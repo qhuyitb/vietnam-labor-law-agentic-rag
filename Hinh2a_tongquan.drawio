@@ -1,0 +1,60 @@
+<mxfile host="app.diagrams.net" version="24.0.0">
+  <diagram id="hinh2a" name="Hinh 2a - Kien truc tong quan">
+    <mxGraphModel dx="1200" dy="1500" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1169" pageHeight="1654" math="0" shadow="0">
+      <root>
+        <mxCell id="0"/>
+        <mxCell id="1" parent="0"/>
+
+        <mxCell id="s1" value="&lt;b&gt;Câu hỏi người dùng&lt;/b&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;" vertex="1" parent="1"><mxGeometry x="360" y="40" width="300" height="50" as="geometry"/></mxCell>
+
+        <mxCell id="s2" value="&lt;b&gt;Node 1–3. analyze&lt;/b&gt; (LLM, một lượt gọi)&lt;br&gt;Viết lại câu hỏi độc lập + phân loại&lt;br&gt;+ tách câu hỏi con &lt;i&gt;(Adaptive-RAG)&lt;/i&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;" vertex="1" parent="1"><mxGeometry x="360" y="130" width="300" height="90" as="geometry"/></mxCell>
+
+        <mxCell id="dr" value="&lt;b&gt;Câu hỏi pháp lý?&lt;/b&gt;" style="rhombus;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;" vertex="1" parent="1"><mxGeometry x="380" y="260" width="260" height="100" as="geometry"/></mxCell>
+
+        <mxCell id="tr" value="&lt;b&gt;Từ chối / hỏi lại làm rõ&lt;/b&gt;&lt;br&gt;&lt;i&gt;Không dùng kiến thức nội tại&lt;br&gt;của LLM để trả lời pháp lý&lt;/i&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;" vertex="1" parent="1"><mxGeometry x="740" y="265" width="290" height="90" as="geometry"/></mxCell>
+
+        <mxCell id="s3" value="&lt;b&gt;Node 4. agent_retrieve — lõi ReAct&lt;/b&gt;&lt;br&gt;Chọn và gọi tool (tối đa 4 lượt / lần chạy)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;strokeWidth=3;" vertex="1" parent="1"><mxGeometry x="360" y="410" width="300" height="70" as="geometry"/></mxCell>
+
+        <mxCell id="tl" value="&lt;b&gt;6 Tool&lt;/b&gt; — Agent tự chọn&lt;br&gt;&lt;br&gt;&lt;b&gt;Tìm kiếm (mờ):&lt;/b&gt; search_legal · keyword_search&lt;br&gt;&lt;b&gt;Tra cứu (xác định):&lt;/b&gt; get_document ·&lt;br&gt;get_document_status · get_related_documents&lt;br&gt;· lookup_definition" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;" vertex="1" parent="1"><mxGeometry x="330" y="520" width="360" height="120" as="geometry"/></mxCell>
+
+        <mxCell id="s4" value="&lt;b&gt;Node 5–6. filter_validity + rerank&lt;/b&gt; &lt;i&gt;(tất định)&lt;/i&gt;&lt;br&gt;Lọc hiệu lực 2 cấp, xử lý xung đột thứ bậc,&lt;br&gt;RRF + cross-encoder, giữ top 5–8 ★" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;" vertex="1" parent="1"><mxGeometry x="360" y="680" width="300" height="90" as="geometry"/></mxCell>
+
+        <mxCell id="s5" value="&lt;b&gt;Node 7. grade_context&lt;/b&gt; (LLM)&lt;br&gt;Đánh giá ngữ cảnh &lt;b&gt;3 mức&lt;/b&gt; &lt;i&gt;(CRAG + Self-RAG)&lt;/i&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="1"><mxGeometry x="360" y="810" width="300" height="70" as="geometry"/></mxCell>
+
+        <mxCell id="dg" value="&lt;b&gt;Đủ căn cứ?&lt;/b&gt;" style="rhombus;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;" vertex="1" parent="1"><mxGeometry x="380" y="920" width="260" height="100" as="geometry"/></mxCell>
+
+        <mxCell id="s6" value="&lt;b&gt;Node 8. expand_or_rewrite&lt;/b&gt; (LLM)&lt;br&gt;Tham chiếu chéo → &lt;b&gt;multi-hop&lt;/b&gt;&lt;br&gt;Diễn đạt → viết lại truy vấn&lt;br&gt;Không dùng được → đổi chiến lược" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;" vertex="1" parent="1"><mxGeometry x="30" y="905" width="290" height="110" as="geometry"/></mxCell>
+
+        <mxCell id="fb" value="&lt;b&gt;Fallback&lt;/b&gt; — báo chưa đủ căn cứ,&lt;br&gt;liệt kê văn bản liên quan" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;" vertex="1" parent="1"><mxGeometry x="30" y="1070" width="290" height="80" as="geometry"/></mxCell>
+
+        <mxCell id="s7" value="&lt;b&gt;Node 9. generate&lt;/b&gt; (LLM)&lt;br&gt;Câu trả lời + trích dẫn (structured output)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="1"><mxGeometry x="360" y="1070" width="300" height="70" as="geometry"/></mxCell>
+
+        <mxCell id="s8" value="&lt;b&gt;Node 10. verify_citations&lt;/b&gt; &lt;i&gt;(tất định, không LLM)&lt;/i&gt;&lt;br&gt;Đối chiếu từng trích dẫn với ngữ cảnh ★" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;strokeWidth=3;" vertex="1" parent="1"><mxGeometry x="360" y="1180" width="300" height="70" as="geometry"/></mxCell>
+
+        <mxCell id="s9" value="&lt;b&gt;Node 11. self_critique&lt;/b&gt; (LLM)&lt;br&gt;Faithfulness / Completeness &lt;i&gt;(Self-RAG)&lt;/i&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="1"><mxGeometry x="360" y="1290" width="300" height="70" as="geometry"/></mxCell>
+
+        <mxCell id="s10" value="&lt;b&gt;Câu trả lời + Trích dẫn&lt;/b&gt;&lt;br&gt;Điều/Khoản + trạng thái hiệu lực + nguồn" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;strokeWidth=3;" vertex="1" parent="1"><mxGeometry x="360" y="1400" width="300" height="70" as="geometry"/></mxCell>
+
+        <mxCell id="lg" value="&lt;b&gt;★ Đóng góp riêng của đề tài&lt;/b&gt;&lt;br&gt;&lt;br&gt;Lọc hiệu lực hai cấp và kiểm tra&lt;br&gt;trích dẫn tất định — hai bước không&lt;br&gt;có trong RAG tổng quát, xuất phát từ&lt;br&gt;đặc thù dữ liệu pháp luật.&lt;br&gt;&lt;br&gt;&lt;i&gt;Sơ đồ chi tiết đầy đủ: xem báo cáo.&lt;/i&gt;" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#E8F5E9;strokeColor=#2E7D32;dashed=1;align=left;spacingLeft=10;fontSize=11;" vertex="1" parent="1"><mxGeometry x="740" y="1070" width="290" height="180" as="geometry"/></mxCell>
+
+        <mxCell id="g1" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;" edge="1" parent="1" source="s1" target="s2"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="g2" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;" edge="1" parent="1" source="s2" target="dr"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="g3" value="Không" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;" edge="1" parent="1" source="dr" target="tr"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="g4" value="Có → BẮT BUỘC truy xuất" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;" edge="1" parent="1" source="dr" target="s3"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="g5" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;" edge="1" parent="1" source="s3" target="tl"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="g6" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;" edge="1" parent="1" source="tl" target="s4"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="g7" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;" edge="1" parent="1" source="s4" target="s5"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="g8" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;" edge="1" parent="1" source="s5" target="dg"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="g9" value="Đủ" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;" edge="1" parent="1" source="dg" target="s7"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="g10" value="Chưa đủ, còn vòng&#10;(tối đa 3)" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;" edge="1" parent="1" source="dg" target="s6"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="g11" value="Hết vòng" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;" edge="1" parent="1" source="s6" target="fb"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="g12" value="iter += 1" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="s6" target="s3"><mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="10" y="960"/><mxPoint x="10" y="445"/></Array></mxGeometry></mxCell>
+        <mxCell id="g13" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;" edge="1" parent="1" source="s7" target="s8"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="g14" value="Trích dẫn bịa → sinh lại (≤1)" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=1;entryY=0.5;entryDx=0;entryDy=0;dashed=1;" edge="1" parent="1" source="s8" target="s7"><mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="700" y="1215"/><mxPoint x="700" y="1105"/></Array></mxGeometry></mxCell>
+        <mxCell id="g15" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;" edge="1" parent="1" source="s8" target="s9"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="g16" value="Đạt" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;" edge="1" parent="1" source="s9" target="s10"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="g17" value="Chưa đạt → sinh lại&#10;hoặc truy xuất thêm" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryX=0.5;entryY=1;entryDx=0;entryDy=0;dashed=1;" edge="1" parent="1" source="s9" target="dg"><mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="345" y="1325"/><mxPoint x="345" y="1045"/><mxPoint x="510" y="1045"/></Array></mxGeometry></mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>
