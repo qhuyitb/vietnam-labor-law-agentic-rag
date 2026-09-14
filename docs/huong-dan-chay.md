@@ -208,7 +208,8 @@ toàn bộ chỉ sáu tháng sau khi có hiệu lực.
 
 ## 4. Cơ sở dữ liệu và dịch vụ nền
 
-Cần Docker.
+Cần Docker. Bản đầy đủ gồm cài Docker, tạo khóa Langfuse, hình dạng collection Qdrant, sao lưu và sự cố hay gặp nằm ở
+[docs/setup-ha-tang.md](setup-ha-tang.md); dưới đây chỉ là bốn lệnh tối thiểu.
 
 ```bash
 make up                                     # Qdrant, PostgreSQL, Langfuse

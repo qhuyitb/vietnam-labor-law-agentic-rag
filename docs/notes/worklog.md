@@ -97,6 +97,14 @@ Ba ranh giới đã chốt: chỉ `vbpl/` gọi mạng; `processing/` không ghi
 | README cho tests | Xong | `tests/README.md` |
 | README gốc trỏ sang toàn bộ tài liệu | Xong | `README.md` |
 
+### Tài liệu hạ tầng và fine-tune
+
+| Việc | Trạng thái | Sản phẩm |
+|---|---|---|
+| Hướng dẫn dựng Docker, PostgreSQL, Qdrant, Langfuse: cài đặt, migration, khóa Langfuse, hình dạng collection, sao lưu, sự cố | Xong | `docs/setup-ha-tang.md` |
+| Hướng dẫn fine-tune embedding: khi nào nên làm, sinh dữ liệu theo khía cạnh, hard negative, cấu hình huấn luyện, ngưỡng quyết định giữ hay bỏ | Xong | `docs/fine-tune-embedding.md` |
+| Trỏ hai tài liệu từ README gốc, hướng dẫn chạy, README của storage và retrieval | Xong | |
+
 ### GĐ 2 — Metadata, quan hệ, hiệu lực cấp Điều (code, chưa chạy trên dữ liệu thật)
 
 | Việc | Trạng thái | Sản phẩm |
