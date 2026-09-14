@@ -1,0 +1,131 @@
+# CLAUDE.md
+
+Hướng dẫn cho Claude Code khi làm việc trong repo này. Đọc trước khi làm bất cứ việc gì.
+
+## Dự án
+
+Đồ án: **Xây dựng hệ thống Agentic RAG hỗ trợ tra cứu và hỏi đáp pháp luật lao động Việt Nam.**
+
+Tài liệu gốc là `De_cuong_so_bo_v2.docx` (đề cương sơ bộ). Mọi quyết định thiết kế bên dưới
+lấy từ đề cương đó. Khi đề cương và code mâu thuẫn, hỏi người dùng rồi sửa cả hai cho khớp.
+
+Kế hoạch công việc nằm ở `TODO.md`. Xem mục "Quy trình làm việc" bên dưới.
+
+## Trạng thái hiện tại
+
+Repo mới chỉ có tài liệu (docx, drawio). Chưa có code. Cấu trúc thư mục dự kiến ở mục
+"Cấu trúc repo" là đích đến, không phải hiện trạng.
+
+## Quyết định đã chốt (không mở lại trừ khi người dùng yêu cầu)
+
+- **LLM:** Qwen3-14B ở mọi môi trường, chỉ khác nơi chạy.
+  - Dev: gọi Qwen3-14B host sẵn (OpenRouter/DeepInfra hoặc tương đương) qua API tương thích
+    OpenAI. Máy cá nhân yếu, **không self-host khi dev**.
+  - Eval và demo: self-host Qwen3-14B AWQ int4 bằng vLLM trên GPU thuê theo buổi, 1 card 24GB.
+    Bật tool calling (parser hermes), structured output theo JSON schema, tắt thinking mode
+    ở node phân loại, context 16k. **Mọi số liệu đánh giá đo trên bản self-host.**
+  - Code không đổi giữa hai chế độ. Chỉ đổi `LLM_BASE_URL`, `LLM_MODEL`, `LLM_API_KEY` trong `.env`.
+  - **Không dùng API thương mại (Gemini/GPT/Claude) ở bất kỳ khâu nào.** Provider host mô hình
+    mã nguồn mở dùng lúc dev, và giữ trong `.env` làm **dự phòng khẩn cấp ngày demo** nếu pod GPU lỗi.
+  - LLM-as-judge: Qwen3-32B AWQ tự host bằng vLLM trên card 48GB thuê vài giờ. Độ đo tất định
+    (Recall@k, trích dẫn, kết quả số) là bằng chứng chính, judge chỉ bổ trợ.
+- **GPU thuê theo buổi, không dài hạn:** RunPod với network volume (trọng số + cache biên dịch)
+  và pod template cố định; script `gpu-up` / `gpu-down` qua API; tạo pod mới mỗi lần, terminate
+  khi xong, không stop/start. Danh sách card dự phòng 4090 → 3090 → A5000 → L4.
+  Judge Qwen3-32B cần card 48GB (L40S/A6000).
+- **Hạ tầng ứng dụng:** Qdrant, PostgreSQL, FastAPI, Streamlit, Langfuse chạy Docker Compose
+  trên máy cá nhân hoặc VPS; embedding và reranker chạy CPU. GPU box chỉ chạy vLLM.
+- **Embedding:** BGE-M3 (dense + sparse) → Qdrant, một collection cho hybrid search.
+  **Reranker:** bge-reranker-v2-m3. Fine-tune embedding là tùy chọn, chỉ làm nếu Recall@k thấp.
+- **Kiến trúc Agent:** Single Agent, lõi ReAct, đặt trong LangGraph StateGraph gồm 11 node:
+  contextualize, route, plan (ba node này gộp thành 1 lượt gọi LLM), agent_retrieve,
+  filter_validity, rerank, grade_context (3 mức kiểu CRAG), expand_or_rewrite, generate,
+  verify_citations (tất định), self_critique.
+- **Tool và node là hai thứ khác nhau.** Tool là thứ Agent tự chọn gọi. Node là bước bắt buộc.
+  Mọi bước bảo đảm độ tin cậy (filter_validity, rerank, grade_context, verify_citations,
+  self_critique) phải là node, không được cài thành tool.
+- **8 tool:** search_legal, keyword_search, get_document, get_document_status,
+  get_related_documents, lookup_definition, check_source, calculate. Không thêm tool mới nếu chưa hỏi.
+  Tool thiết kế theo cấu trúc chung của văn bản pháp luật, không đặc thù lao động.
+- **Không có web search.** Căn cứ pháp lý chỉ lấy từ kho. `check_source(ref)` chỉ được gọi khi
+  get_document không thấy: tìm số hiệu/tên trên vbpl.vn, trả về "không tồn tại" hoặc
+  "tồn tại nhưng chưa nạp" kèm link. Không tải, không nạp văn bản lúc chạy.
+- **HITL dạng nhẹ, hai chỗ:** (1) hết vòng lặp mà ngữ cảnh vẫn "mơ hồ" thì `interrupt()`
+  hỏi người dùng thêm chi tiết rồi truy xuất tiếp; (2) câu không trả lời được thì lưu vào
+  PostgreSQL kèm ngữ cảnh và lý do (hàng đợi leo thang), có trang admin xem.
+  Không cài vòng chuyên gia trả lời rồi nạp ngược vào kho (hướng phát triển).
+  Khi chạy đánh giá phải tắt HITL bằng cờ `hitl_enabled=false`.
+- **Bốn loại kết quả đầu ra** phải được ghi vào state (`outcome`): answered, clarify,
+  refused (ngoài phạm vi), no_basis. Bảng kết quả đánh giá tách theo bốn loại này.
+- **calculate:** bộ đánh giá biểu thức số học an toàn, tuyệt đối không dùng `eval`.
+  LLM trích công thức từ điều luật, tool tính. Kết quả trả về kèm doc_id của điều luật.
+- **Ngân sách gọi tool:** tối đa 4 lượt/lần chạy agent_retrieve, 3 vòng truy xuất ngoài,
+  12 lượt tool cho toàn bộ một câu hỏi. Tool call trùng (cùng tool, cùng tham số) trả từ cache
+  và kết thúc vòng trong ngay.
+- **Không có nhánh cho LLM trả lời câu hỏi pháp lý bằng kiến thức nội tại.** Hết vòng lặp
+  hoặc không có căn cứ thì trả lời kèm cảnh báo và liệt kê văn bản liên quan.
+- **Dữ liệu:** vbpl.vn, văn bản trung ương về lao động, ưu tiên văn bản hợp nhất, snapshot
+  có ghi ngày. Chunk = 1 Điều, tách xuống Khoản nếu quá dài, gắn chuỗi ngữ cảnh
+  (Tên văn bản > Chương > Mục > tên Điều). Trạng thái hiệu lực ở cả cấp văn bản và cấp Điều.
+- **Đánh giá:** bộ kiểm thử 150–200 câu, 5 nhóm, chia dev/test. LLM-as-judge là Qwen3-32B
+  tự host, không dùng API thương mại. Baseline "LLM không RAG" dùng đúng Qwen3-14B AWQ.
+
+## Công nghệ
+
+Python 3.11+, LangGraph + LangChain, FastAPI, Streamlit, Qdrant, PostgreSQL, vLLM,
+Langfuse (self-host), RAGAS, Docker Compose, GitHub Actions. pyvi/underthesea cho tách từ.
+
+## Cấu trúc repo (dự kiến)
+
+```
+src/lawrag/
+  config.py            # pydantic-settings, đọc .env
+  data/                # crawler, cleaner, parser, chunker, indexer
+  retrieval/           # semantic, bm25, hybrid (RRF), rerank, filters
+  tools/               # 8 tool, mỗi tool một file, có JSON schema
+  agent/               # state.py, nodes/, graph.py, prompts/
+  eval/                # bộ kiểm thử, script đo retrieval/answer/citation
+  api/                 # FastAPI: /invoke, /stream
+  ui/                  # Streamlit
+data/
+  raw/                 # HTML gốc từ vbpl.vn (không commit)
+  processed/           # JSONL sau parse/chunk (không commit)
+  testset/             # câu hỏi kiểm thử (commit)
+tests/                 # pytest, mirror src/
+docker/                # Dockerfile, docker-compose.yml
+docs/                  # đề cương, hình, báo cáo
+```
+
+## Quy ước code
+
+- Provider (bf16) và self-host (AWQ) dùng cùng code. Gói cách tắt thinking mode
+  (vLLM: `chat_template_kwargs.enable_thinking`; OpenRouter: `reasoning`) vào một hàm trong
+  `agent/llm.py`, đọc từ config. Cố định temperature, seed, max_tokens trong config.
+
+- Quản lý môi trường bằng `uv` (hoặc venv). **Không** `pip install` vào Python hệ thống
+  (máy này chặn theo PEP 668).
+- Lint/format: `ruff`. Test: `pytest`. Type hint cho mọi hàm public.
+- Mỗi tool trả về kết quả có cấu trúc (pydantic model) gồm doc_id, số hiệu, vị trí điều khoản,
+  nguyên văn, trạng thái hiệu lực.
+- Prompt đặt trong `src/lawrag/agent/prompts/`, không viết inline trong node.
+- Ví dụ few-shot trong prompt lấy từ tình huống lao động.
+- Không hard-code đường dẫn, API key, endpoint. Tất cả qua `config.py`.
+- Test bắt buộc cho: parser cấu trúc (liên tục số Điều), chunker, từng tool, calculate,
+  verify_citations, filter_validity.
+
+## Quy ước tài liệu
+
+- Sửa docx bằng script `python-docx` chạy trong venv ở scratchpad, thao tác ở mức run
+  để giữ định dạng. Backup trước khi sửa. Sau khi sửa, convert sang PDF bằng
+  `soffice --headless --convert-to pdf` để chắc file không hỏng.
+- Hình vẽ nguồn là file `.drawio`. Ảnh trong docx là PNG nhúng, người dùng tự xuất và thay.
+- `Hinh1_pipeline_v2.drawio` = Hình 1, `Hinh2_kien_truc_v2.drawio` = Hình 2. Không xóa.
+
+## Quy trình làm việc
+
+- **`TODO.md` là nguồn sự thật về tiến độ.** Trước khi làm, đọc TODO.md để biết đang ở đâu.
+  Làm xong việc nào thì đổi `- [ ]` thành `- [x]` ngay trong cùng lượt, không để dồn.
+  Việc mới phát sinh thì thêm vào đúng giai đoạn, không tạo danh sách riêng.
+- Không commit khi người dùng chưa bảo. Không commit `data/raw`, `data/processed`, `.env`.
+- Trả lời người dùng bằng tiếng Việt, thuật ngữ kỹ thuật giữ tiếng Anh.
+- Khi gặp quyết định thiết kế chưa có trong đề cương thì hỏi, đừng tự chọn rồi làm.

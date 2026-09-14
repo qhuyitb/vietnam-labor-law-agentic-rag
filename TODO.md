@@ -1,0 +1,176 @@
+# TODO
+
+Kế hoạch theo 6 giai đoạn của đề cương (15 tuần). Làm xong việc nào thì tích `[x]` ngay.
+Việc phát sinh thêm vào đúng giai đoạn. Ưu tiên trong mỗi giai đoạn đi từ trên xuống.
+
+Ký hiệu: `(GPU)` = cần bật GPU thuê; `(tùy chọn)` = bỏ được nếu thiếu thời gian.
+
+---
+
+## GĐ 0. Đề cương và tài liệu (làm ngay)
+
+- [ ] Xuất lại Hình 2 từ `Hinh2_kien_truc_v2.drawio` (đã thêm tool calculate và check_source) và thay ảnh trong docx
+- [ ] Điền tên phụ trách vào bảng phân công (mục 6) cho cả 6 giai đoạn
+- [ ] Kiểm tra lại giá thuê 4090 community cloud và network volume trên RunPod, sửa số ở mục 4.5 nếu lệch
+- [ ] Nộp đề cương, ghi lại phản hồi của giảng viên vào `docs/feedback.md`
+- [ ] Chuyển docx và drawio vào `docs/` khi bắt đầu có code
+
+## GĐ 1. Nghiên cứu và khởi tạo (tuần 1–2)
+
+### Khảo sát
+- [ ] Đọc kỹ 5 bài: RAG (Lewis), ReAct, Self-RAG, CRAG, Adaptive-RAG; ghi 1 trang tóm tắt mỗi bài vào `docs/notes/`
+- [ ] Khảo sát vbpl.vn: cấu trúc HTML một văn bản, mục "Lược đồ", cách phân trang, có cần Playwright không, rate limit
+- [ ] Chốt danh sách văn bản lao động cần thu thập (Bộ luật Lao động 2019, Luật BHXH 2024, Luật Việc làm, Luật ATVSLĐ, Luật Công đoàn, nghị định, thông tư hướng dẫn) → `data/testset/document_list.csv` có cột: số hiệu, tên, loại, trạng thái, có văn bản hợp nhất không
+- [ ] Đối chiếu danh sách: mọi văn bản được tham chiếu (hướng dẫn/sửa đổi/thay thế) đều nằm trong danh sách
+
+### Khởi tạo repo
+- [ ] Tạo cấu trúc thư mục theo CLAUDE.md, `pyproject.toml` (uv), `ruff`, `pytest`, `.gitignore` (data/raw, data/processed, .env)
+- [ ] `src/lawrag/config.py` bằng pydantic-settings, `.env.example` đầy đủ biến
+- [ ] `docker/docker-compose.yml`: Qdrant, PostgreSQL, Langfuse; chạy được `docker compose up`
+- [ ] Thiết kế schema PostgreSQL: documents, articles, clauses, doc_relations, article_status, definitions, snapshots, sessions, logs, escalations (câu hỏi không trả lời được: câu hỏi, ngữ cảnh, chuỗi tool, lý do) → migration bằng Alembic
+- [ ] Thiết kế schema JSONL cho chunk: chunk_id, doc_id, parent_id, level (article/clause), position, context_string, text, metadata
+
+### LLM cho môi trường dev (không cần GPU)
+- [ ] Đăng ký nhà cung cấp host sẵn Qwen3-14B (OpenRouter / DeepInfra / tương đương), lấy API key, nạp vài USD
+- [ ] Test tool calling và structured output (JSON schema) qua LangChain `ChatOpenAI` với `base_url` của provider; chọn provider nào qua được cả hai test
+- [ ] `agent/llm.py`: gói cách tắt thinking mode (vLLM `chat_template_kwargs.enable_thinking` / OpenRouter `reasoning`) vào một hàm đọc từ config; cố định temperature, seed, max_tokens
+- [ ] `config.py` có `LLM_BASE_URL`, `LLM_MODEL`, `LLM_API_KEY`; `.env.example` có sẵn 2 bộ giá trị mẫu (dev = provider, demo = vLLM)
+- [ ] Ghi vào `docs/notes/llm-setup.md`: provider, model id, giá token, giới hạn rate
+
+## GĐ 2. Xây dựng kho dữ liệu (tuần 2–5)
+
+### Thu thập
+- [ ] `data/crawler.py`: tải HTML gốc, metadata, lược đồ quan hệ theo danh sách văn bản; lưu `data/raw/{doc_id}/` (html, meta.json, relations.json)
+- [ ] Ghi `snapshot_date` cho mỗi lần thu thập
+- [ ] Giới hạn tốc độ request, retry, log lỗi từng văn bản
+- [ ] Ưu tiên tải văn bản hợp nhất khi có
+
+### Làm sạch và phân tích cấu trúc
+- [ ] `data/cleaner.py`: chuẩn hóa Unicode NFC, chuẩn hóa dấu tiếng Việt, loại trùng, bỏ biểu mẫu và phụ lục dạng bảng
+- [ ] `data/parser.py`: regex tách Phần/Chương/Mục/Điều/Khoản/Điểm theo thể thức VBQPPL
+- [ ] Kiểm tra tự động số Điều liên tục; in báo cáo văn bản nào lỗi
+- [ ] Kiểm tra thủ công 5 văn bản mẫu (1 luật, 2 nghị định, 2 thông tư), ghi lỗi vào `docs/notes/parser-issues.md`
+- [ ] Test pytest cho parser với 3 văn bản mẫu cố định
+
+### Chunking và metadata
+- [ ] `data/chunker.py`: chunk = 1 Điều; tách xuống Khoản nếu vượt giới hạn token; gắn chuỗi ngữ cảnh (Tên văn bản > Chương > Mục > tên Điều); lưu liên kết parent–child
+- [ ] Sinh metadata đầy đủ: doc_id, số hiệu, loại, cơ quan ban hành, ngày ban hành, ngày hiệu lực, trạng thái hiệu lực cấp văn bản, cấp Điều (bị sửa/bãi bỏ bởi văn bản nào), vị trí, văn bản liên quan, `domain`
+- [ ] Bảng quan hệ văn bản từ "Lược đồ": hướng dẫn / sửa đổi / thay thế / bãi bỏ, hai chiều
+- [ ] Bảng định nghĩa thuật ngữ: trích điều "Giải thích từ ngữ" của từng luật
+- [ ] Test pytest cho chunker (kích thước, parent–child, context string)
+
+### Đánh chỉ mục
+- [ ] `data/indexer.py`: embedding BGE-M3 dense + sparse → Qdrant một collection, payload = metadata (GPU hoặc CPU)
+- [ ] Nạp metadata, quan hệ, định nghĩa, trạng thái vào PostgreSQL
+- [ ] Script `make reindex` chạy lại toàn bộ pipeline từ `data/raw`
+- [ ] Thống kê kho: số văn bản, số Điều, số chunk, phân bố độ dài → `docs/notes/corpus-stats.md`
+
+### Bộ kiểm thử (đợt 1)
+- [ ] Thiết kế schema câu hỏi: id, nhóm (1–5), câu hỏi, điều/khoản đúng (list), đáp án mẫu, giá trị số (nhóm 5), snapshot_date, người gán nhãn
+- [ ] Viết 50 câu đầu tiên, đủ 5 nhóm, lưu `data/testset/questions.jsonl`
+- [ ] Gán nhãn chéo 50 câu giữa 2 thành viên, ghi tỷ lệ đồng thuận
+
+## GĐ 3. Hệ thống truy xuất (tuần 5–7)
+
+- [ ] `retrieval/semantic.py`: tìm dense trên Qdrant
+- [ ] `retrieval/keyword.py`: BM25 / sparse, khớp số hiệu văn bản và số Điều
+- [ ] `retrieval/hybrid.py`: gộp bằng RRF, khử trùng lặp
+- [ ] `retrieval/filters.py`: lọc metadata (trạng thái hiệu lực mặc định còn hiệu lực, loại văn bản, phạm vi, domain)
+- [ ] `retrieval/rerank.py`: bge-reranker-v2-m3, giữ 5–8 chunk, trả điểm để node grade_context dùng
+- [ ] `eval/retrieval_eval.py`: Recall@k, MRR, nDCG@k trên bộ kiểm thử
+- [ ] Chia bộ kiểm thử thành dev (~25%) và test (~75%); chỉ tune trên dev
+- [ ] Tune top_k, trọng số RRF, ngưỡng rerank trên dev; ghi kết quả vào `docs/notes/retrieval-results.md`
+- [ ] So sánh 3 cấu hình: semantic, BM25, hybrid+rerank
+- [ ] (tùy chọn, GPU) Fine-tune BGE-M3 bằng cặp (câu hỏi, điều luật) sinh bằng LLM + hard negative, chỉ làm nếu Recall@5 < 0,85
+
+## GĐ 4. Agentic RAG (tuần 7–10)
+
+Thứ tự ưu tiên giảm dần. Mỗi bước phải chạy được và có test trước khi sang bước sau.
+
+### Nền tảng
+- [ ] `agent/llm.py`: client OpenAI-compatible trỏ vào vLLM, hàm gọi structured output theo pydantic schema, retry
+- [ ] `agent/state.py`: State gồm question, standalone_question, chat_history, route_label, sub_questions, retrieved_chunks, iteration, retrieval_eval, draft_answer, citations, critique, final_answer, tool_call_count, outcome (answered/clarify/refused/no_basis), escalation_reason
+- [ ] 6 tool truy xuất trong `tools/`: search_legal, keyword_search, get_document (resolve cả số hiệu người dùng nhập), get_document_status, get_related_documents, lookup_definition; mỗi tool có pydantic schema đầu vào/đầu ra và test
+- [ ] Prompt mô tả tool có ví dụ few-shot lấy từ tình huống lao động
+
+### Bản cơ sở (baseline RAG, cũng là cấu hình so sánh số 3)
+- [ ] Graph: truy xuất 1 lần → rerank → generate (structured output: answer + citations) → trả về
+- [ ] Chạy được end-to-end trên 10 câu dev, log ra Langfuse
+
+### Các node bảo đảm độ tin cậy
+- [ ] `verify_citations`: đối chiếu doc_id và số Điều/Khoản với ngữ cảnh, loại trích dẫn sai, yêu cầu sinh lại tối đa 1 lần; test
+- [ ] `filter_validity`: gắn nhãn hiệu lực hai cấp; tự lấy văn bản thay thế nếu điều khoản đã bị thay; quy tắc xung đột (văn bản cao hơn thắng, cùng cấp thì ban hành sau thắng, nêu cả hai); test
+- [ ] `grade_context` 3 mức (đủ / mơ hồ / không dùng được); bỏ qua khi điểm rerank vượt ngưỡng
+- [ ] `expand_or_rewrite`: thiếu do tham chiếu chéo → get_related_documents; thiếu do diễn đạt → viết lại truy vấn; không dùng được → bỏ ngữ cảnh, đổi tool / nới lọc / mở rộng phạm vi
+
+### Multi-hop và ReAct
+- [ ] `agent_retrieve`: vòng ReAct Thought – Action – Observation, tối đa 4 lượt tool
+- [ ] Ngân sách gọi tool 3 mức (4 / 3 vòng / 12 tổng); cache tool call trùng; xử lý khi chạm giới hạn (chuyển ngữ cảnh sang filter_validity, đánh dấu vòng bị cắt)
+- [ ] Multi-hop qua get_related_documents: test trên câu hỏi Luật → Nghị định → Thông tư
+
+### Tool check_source và hàng đợi leo thang
+- [ ] `tools/check_source.py`: chỉ gọi khi get_document không thấy; tìm số hiệu/tên trên vbpl.vn; trả về "không tồn tại" hoặc "tồn tại nhưng chưa nạp" kèm link; không tải, không nạp lúc chạy; test với 1 văn bản có trong kho, 1 có trên vbpl.vn nhưng chưa nạp, 1 không tồn tại
+- [ ] Nhánh kết thúc ghi `outcome` và `escalation_reason` vào state; lưu câu hỏi không trả lời được vào bảng escalations kèm ngữ cảnh và chuỗi tool
+- [ ] Câu trả lời ở nhánh "thiếu văn bản" nêu rõ kho còn thiếu và kèm link vbpl.vn
+
+### Tool calculate
+- [ ] `tools/calculate.py`: bộ đánh giá biểu thức số học an toàn (AST whitelist: + − × ÷, %, lũy thừa, min/max/round), nhận `expression` và `variables`, trả kết quả kèm các bước; **không dùng eval**
+- [ ] Kết quả trả về kèm doc_id điều luật chứa công thức để verify_citations kiểm tra
+- [ ] Prompt hướng dẫn LLM trích công thức và tham số từ điều luật rồi gọi calculate
+- [ ] Test với 3 tình huống: làm thêm giờ (Điều 98), trợ cấp thôi việc (Điều 46), phép năm theo thâm niên (Điều 114)
+
+### Node đầu vào
+- [ ] contextualize + route + plan gộp thành 1 lượt gọi LLM, trả structured output (standalone_question, route_label, sub_questions ≤ 3)
+- [ ] Nhánh từ chối lịch sự (ngoài phạm vi) và nhánh hỏi lại (mơ hồ)
+- [ ] Nhánh fallback: hết vòng lặp → trả lời kèm cảnh báo "chưa đủ căn cứ" và liệt kê văn bản liên quan
+- [ ] HITL hỏi lại: hết vòng lặp mà grade_context vẫn "mơ hồ" → `interrupt()` hỏi người dùng thêm chi tiết → resume và truy xuất tiếp; cần checkpointer
+- [ ] Cờ `hitl_enabled` trong config; khi tắt thì nhánh hỏi lại chuyển thành kết thúc với outcome = clarify
+
+### Self-critique (tùy chọn nếu thiếu thời gian)
+- [ ] `self_critique`: chấm bám ngữ cảnh và đầy đủ; thiếu ngữ cảnh → truy xuất lại nếu còn vòng; chưa bám ngữ cảnh → chỉ sinh lại
+
+### Hoàn thiện
+- [ ] Checkpointer SqliteSaver; đường nâng cấp PostgresSaver
+- [ ] Đo phân vị 95 số lượt tool qua Langfuse trên dev, hiệu chỉnh ngân sách
+- [ ] (GPU, 2–3 h) Chạy thử toàn bộ graph trên vLLM self-host Qwen3-14B-AWQ để phát hiện khác biệt tool-call parser so với bản host sẵn; sửa prompt nếu cần
+- [ ] Bộ kiểm thử đủ 150–200 câu, gán nhãn chéo toàn bộ, tính Cohen's kappa, ghi vào `docs/notes/testset.md`
+
+## GĐ 5. Ứng dụng và triển khai (tuần 10–12)
+
+- [ ] `api/`: FastAPI với `/invoke` và `/stream` (SSE từng bước: đang truy xuất gì, đánh giá ra sao)
+- [ ] `ui/`: Streamlit chatbot gọi backend, hiển thị streaming các bước
+- [ ] Hiển thị trích dẫn: đoạn nguyên văn, link tới vbpl.vn, trạng thái hiệu lực; cảnh báo không thay thế tư vấn pháp lý
+- [ ] UI hỗ trợ tạm dừng khi Agent hỏi lại (interrupt) và gửi câu trả lời của người dùng để resume graph
+- [ ] Trang quản trị Streamlit: xem hàng đợi leo thang (lọc theo lý do, xuất CSV)
+- [ ] Langfuse tracing đầy đủ: routing, truy xuất, rerank, đánh giá, sinh; độ trễ, token
+- [ ] Dockerfile cho api và ui; `docker-compose.yml` đầy đủ cho VPS
+- [ ] Endpoint GPU cấu hình qua `.env`; app vẫn khởi động được khi GPU tắt (báo lỗi rõ ràng)
+- [ ] (GPU) RunPod: tạo network volume 50 GB, tải sẵn trọng số Qwen3-14B-AWQ, trỏ cache vLLM/torch vào volume
+- [ ] (GPU) Pod template: image vLLM pin version, lệnh `vllm serve ... --enable-auto-tool-choice --tool-call-parser hermes --max-model-len 16384`, env trỏ volume
+- [ ] Script `scripts/gpu-up.sh` / `gpu-down.sh` gọi RunPod API: tạo pod từ template + volume, thử lần lượt 4090 → 3090 → A5000 → L4, in endpoint; terminate khi xong
+- [ ] Đo thời gian từ lúc bật đến lúc endpoint trả lời, ghi vào `docs/notes/gpu-setup.md`
+- [ ] GitHub Actions CI: ruff + pytest khi push
+- [ ] GitHub Actions CD: build/push image, deploy Docker Compose lên VPS khi merge main
+- [ ] Deploy demo lên VPS, chạy thử end-to-end từ trình duyệt
+
+## GĐ 6. Đánh giá và báo cáo (tuần 12–15)
+
+### Đánh giá
+- [ ] (GPU 48GB) Thuê L40S/A6000, chạy vLLM Qwen3-32B-AWQ làm judge; template và volume riêng cho judge
+- [ ] `eval/answer_eval.py`: RAGAS (Faithfulness, Answer Relevancy, Context Precision/Recall) với judge là Qwen3-32B self-host qua endpoint OpenAI-compatible
+- [ ] Kiểm tra judge trên 20 câu có nhãn tay để chắc judge chấm hợp lý trước khi chạy full
+- [ ] Answer Correctness bằng LLM-as-judge so với đáp án mẫu
+- [ ] `eval/citation_eval.py`: precision/recall trích dẫn; phân bố 4 loại kết quả (answered/clarify/refused/no_basis) theo nhóm câu hỏi; tỷ lệ từ chối đúng (nhóm 4); độ chính xác kết quả số (nhóm 5)
+- [ ] Chạy đánh giá với `hitl_enabled=false`
+- [ ] Độ đo vận hành: độ trễ đầu-cuối (p50/p95), số vòng lặp, số lượt tool, token mỗi câu
+- [ ] Chạy 6 cấu hình ablation trên test set (GPU, bản self-host, không dùng provider): (1) Qwen3-14B không RAG, (2) semantic, (3) hybrid+rerank 1 lần, (4) Agentic đầy đủ, (5) bỏ self-critique / bỏ multi-hop, (6) bỏ calculate
+- [ ] Bảng kết quả theo từng nhóm câu hỏi; lưu `docs/results/`
+- [ ] Phân tích lỗi: 20 câu sai tiêu biểu, phân loại nguyên nhân (truy xuất / hiệu lực / sinh / tool)
+
+### Báo cáo
+- [ ] Viết báo cáo: đặt vấn đề, khảo sát, thiết kế, cài đặt, đánh giá, kết luận, hướng phát triển
+- [ ] Sơ đồ chi tiết đầy đủ các node và nhánh (đề cương hứa "trình bày trong báo cáo")
+- [ ] Slide bảo vệ + kịch bản demo (chuẩn bị câu hỏi mỗi nhóm, có câu tính toán)
+- [ ] Thuê GPU trước ngày demo 30 phút, chạy một câu warm-up; chuẩn bị pod dự phòng ở datacenter khác
+- [ ] Dự phòng khẩn cấp: `.env.demo-fallback` trỏ sang endpoint Qwen3-14B host sẵn của provider, test đổi qua lại trước ngày demo
+- [ ] Dọn repo: README, hướng dẫn chạy, license dữ liệu
