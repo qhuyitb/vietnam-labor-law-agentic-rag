@@ -53,6 +53,9 @@ Ký hiệu: `(GPU)` = cần bật GPU thuê; `(tùy chọn)` = bỏ được n�
 - [ ] (tùy chọn) Bổ sung seed từ 12 shard sitemap trung ương theo từ khóa slug và từ `POST /doc/all` keyword để đo recall
 - [ ] Lấy thêm 6 trường metadata nguồn đang có mà mình chưa lưu: người ký, chức danh, ngành, lĩnh vực, phạm vi áp dụng, ngày đăng công báo (không tốn request, xem `docs/notes/related-work-data.md` mục 4)
 - [ ] Đối chiếu tay 5 văn bản mẫu với congbao.chinhphu.vn để xác nhận toàn văn khớp, ghi kết quả vào báo cáo
+- [ ] `make delta`: so sánh với `manifest.jsonl` của snapshot trước, in ra văn bản mới, văn bản đổi nội dung (theo `content_hash`), văn bản biến mất khỏi sitemap. Không tự tải lại, chỉ báo cáo và in lệnh cần chạy
+- [ ] Bẫy của delta: văn bản tự hết hiệu lực đúng ngày `effTo` đã ghi sẵn thì `lastmod` **không đổi**, so `lastmod` sẽ không phát hiện được → với mọi văn bản đang còn hiệu lực phải luôn gọi lại `/doc/{id}/history` mỗi lần chạy delta, bất kể `lastmod`
+- [ ] Thêm `content_hash` vào `manifest.jsonl` ở bước crawl để phân biệt đổi thật với đổi vặt (viewCount tăng cũng làm payload khác)
 
 ### Làm sạch và phân tích cấu trúc
 - [x] `processing/cleaner.py`: chuẩn hóa Unicode NFC, khoảng trắng, loại đoạn trùng liền kề, bỏ bảng/style/script; giữ nguyên id và class `prov-*`
@@ -158,6 +161,7 @@ Thứ tự ưu tiên giảm dần. Mỗi bước phải chạy được và có 
 - [ ] Hiển thị trích dẫn: đoạn nguyên văn, link tới vbpl.vn, trạng thái hiệu lực; cảnh báo không thay thế tư vấn pháp lý
 - [ ] UI hỗ trợ tạm dừng khi Agent hỏi lại (interrupt) và gửi câu trả lời của người dùng để resume graph
 - [ ] Trang quản trị Streamlit: xem hàng đợi leo thang (lọc theo lý do, xuất CSV)
+- [ ] Khối trạng thái kho ở đầu trang quản trị (không phải dashboard): ngày snapshot, số văn bản, số Điều, số chunk, số văn bản có `validity_conflict`, số văn bản đổi từ lần `make delta` gần nhất
 - [ ] Langfuse tracing đầy đủ: routing, truy xuất, rerank, đánh giá, sinh; độ trễ, token
 - [ ] Dockerfile cho api và ui; `docker-compose.yml` đầy đủ cho VPS
 - [ ] Endpoint GPU cấu hình qua `.env`; app vẫn khởi động được khi GPU tắt (báo lỗi rõ ràng)

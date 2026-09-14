@@ -97,6 +97,13 @@ Ba ranh giới đã chốt: chỉ `vbpl/` gọi mạng; `processing/` không ghi
 | README cho tests | Xong | `tests/README.md` |
 | README gốc trỏ sang toàn bộ tài liệu | Xong | `README.md` |
 
+### Quyết định: không làm dashboard theo dõi cập nhật luật
+
+| Việc | Trạng thái | Sản phẩm |
+|---|---|---|
+| Khảo sát xem các repo cùng loại có làm dashboard không | Xong | Không repo nào làm; một luận văn GraphRAG có delta crawl dạng script, một repo có Grafana nhưng là giám sát hạ tầng |
+| Chốt: giữ phạm vi snapshot theo đề cương mục 2.3, thay dashboard bằng lệnh `make delta` và một khối trạng thái kho trên trang quản trị đã có kế hoạch | Xong | 4 việc mới trong `TODO.md`, không phải sửa docx |
+
 ### GĐ 1 — Tóm tắt 5 bài nền tảng
 
 | Việc | Trạng thái | Sản phẩm |
