@@ -50,6 +50,12 @@ class ChunkMetadata(BaseModel):
     article_title: str | None = None
     clause_number: str | None = None
 
+    # Tiêu đề và tóm tắt do LLM sinh, CHỈ cho những Điều mà parser báo là không có tiêu đề.
+    # Dùng khi embedding và khi hiển thị gợi ý; tuyệt đối không dùng làm nội dung trích dẫn
+    # (đề cương mục 3.1 và rủi ro tương ứng ở mục 4.4).
+    generated_title: str | None = None
+    generated_summary: str | None = None
+
     domain: str = "labor"
     snapshot_date: date | None = None
     source_url: str | None = None
@@ -74,8 +80,18 @@ class Chunk(BaseModel):
 
     @property
     def embedding_text(self) -> str:
-        """Chuỗi thật sự đem đi embedding: ngữ cảnh nối với nguyên văn."""
-        return f"{self.context_string}\n{self.text}".strip() if self.context_string else self.text
+        """Chuỗi thật sự đem đi embedding: ngữ cảnh, phần máy sinh (nếu có), rồi nguyên văn.
+
+        Phần máy sinh chỉ xuất hiện ở đây, không bao giờ ở `text` hay `citation`.
+        """
+        parts = [self.context_string] if self.context_string else []
+        meta = self.metadata
+        if not meta.article_title and meta.generated_title:
+            parts.append(f"[tiêu đề tạm do máy sinh] {meta.generated_title}")
+        if meta.generated_summary:
+            parts.append(f"[tóm tắt tạm do máy sinh] {meta.generated_summary}")
+        parts.append(self.text)
+        return "\n".join(parts).strip()
 
     @property
     def citation(self) -> str:

@@ -1,4 +1,4 @@
-.PHONY: setup lint format test up down gateway-check discover crawl process migrate migration reindex
+.PHONY: setup lint format test up down gateway-check discover crawl process knowledge migrate migration reindex
 
 PY ?= .venv/bin/python
 PIP ?= .venv/bin/pip
@@ -35,6 +35,9 @@ crawl:            ## Phase 2: fetch /doc and /history for every discovered id ->
 
 process:          ## Phase 2: clean, parse and chunk data/raw -> data/processed/chunks.jsonl
 	$(PY) -m lawrag.processing.pipeline
+
+knowledge:        ## Phase 2: relations, article-level validity and definitions -> data/processed
+	$(PY) -m lawrag.processing.knowledge
 
 migrate:          ## Apply Alembic migrations to POSTGRES_DSN (needs the database up)
 	.venv/bin/alembic upgrade head
