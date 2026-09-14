@@ -1,4 +1,4 @@
-.PHONY: setup lint format test up down gateway-check discover crawl reindex
+.PHONY: setup lint format test up down gateway-check discover crawl migrate migration reindex
 
 PY ?= .venv/bin/python
 PIP ?= .venv/bin/pip
@@ -32,6 +32,13 @@ discover:         ## Phase 2: walk relations from the seed laws -> data/raw/disc
 
 crawl:            ## Phase 2: fetch /doc and /history for every discovered id -> data/raw/docs, history
 	$(PY) -m lawrag.data.crawler
+
+migrate:          ## Apply Alembic migrations to POSTGRES_DSN (needs the database up)
+	.venv/bin/alembic upgrade head
+
+migration:        ## Autogenerate a migration offline against SQLite: make migration M="add x"
+	ALEMBIC_URL=sqlite:///.tmp-schema.sqlite .venv/bin/alembic revision --autogenerate -m "$(M)"
+	rm -f .tmp-schema.sqlite
 
 reindex:          ## Rebuild index from data/raw (implemented later in phase 2)
 	$(PY) -m lawrag.data.indexer

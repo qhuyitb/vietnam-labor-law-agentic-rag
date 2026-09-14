@@ -25,6 +25,7 @@ data/processed/*
 # Runtime
 *.sqlite
 *.db
+.tmp-schema.sqlite
 logs/
 docker/volumes/
 

@@ -1,0 +1,90 @@
+"""Schema của chunk và metadata đi kèm, dùng chung cho chunker, indexer và các tool.
+
+Chunk được ghi ra data/processed/chunks.jsonl, mỗi dòng một chunk. Đây là ranh giới giữa bước
+xử lý offline và bước đánh chỉ mục: đổi cách chunk thì chạy lại từ data/raw, không crawl lại.
+
+Hai điều quan trọng về nội dung chunk:
+- `text` là nguyên văn điều khoản, dùng để hiển thị và để kiểm tra trích dẫn.
+- `embedding_text` là thứ thật sự đem đi embedding: chuỗi ngữ cảnh (Tên văn bản > Chương > Mục >
+  tên Điều) nối với nguyên văn. Tách hai trường để không bao giờ trích dẫn nhầm phần ngữ cảnh
+  do mình thêm vào thành nội dung điều luật.
+"""
+
+from __future__ import annotations
+
+from datetime import date
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field
+
+ChunkLevel = Literal["article", "clause"]
+
+
+class ChunkMetadata(BaseModel):
+    """Metadata đi kèm mỗi chunk, chính là payload lưu trong Qdrant để lọc trước khi rerank."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    doc_id: str
+    doc_num: str | None = None
+    doc_title: str
+    doc_type: str | None = None
+    agency_name: str | None = None
+
+    issue_date: date | None = None
+    eff_from: date | None = None
+    eff_to: date | None = None
+
+    # Hiệu lực cấp văn bản và cấp Điều; cấp Điều để None nghĩa là theo cấp văn bản
+    eff_status_code: str | None = None
+    eff_effect: str | None = None
+    article_eff_effect: str | None = None
+    repealed_by_doc_id: str | None = None
+    validity_conflict: bool = False
+
+    # Vị trí trong văn bản, phục vụ trích dẫn và tool get_document
+    part_title: str | None = None
+    chapter_title: str | None = None
+    section_title: str | None = None
+    article_number: str | None = None
+    article_title: str | None = None
+    clause_number: str | None = None
+
+    domain: str = "labor"
+    snapshot_date: date | None = None
+    source_url: str | None = None
+
+
+class Chunk(BaseModel):
+    """Một chunk trong kho chỉ mục. chunk_id ổn định để nạp lại là upsert, không sinh bản trùng."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    chunk_id: str
+    doc_id: str
+    parent_id: str | None = Field(
+        default=None, description="article_id của Điều cha khi level là clause"
+    )
+    level: ChunkLevel
+    position: int = Field(default=0, description="thứ tự trong văn bản, để lấy các Điều lân cận")
+
+    text: str = Field(description="nguyên văn điều khoản, không kèm ngữ cảnh tự thêm")
+    context_string: str = Field(default="", description="Tên văn bản > Chương > Mục > tên Điều")
+    metadata: ChunkMetadata
+
+    @property
+    def embedding_text(self) -> str:
+        """Chuỗi thật sự đem đi embedding: ngữ cảnh nối với nguyên văn."""
+        return f"{self.context_string}\n{self.text}".strip() if self.context_string else self.text
+
+    @property
+    def citation(self) -> str:
+        """Trích dẫn ngắn gọn để hiển thị, ví dụ: Khoản 2 Điều 35 Bộ luật Lao động 45/2019/QH14."""
+        meta = self.metadata
+        parts: list[str] = []
+        if meta.clause_number:
+            parts.append(f"Khoản {meta.clause_number}")
+        if meta.article_number:
+            parts.append(f"Điều {meta.article_number}")
+        parts.append(meta.doc_title if not meta.doc_num else f"{meta.doc_title} {meta.doc_num}")
+        return " ".join(parts)
