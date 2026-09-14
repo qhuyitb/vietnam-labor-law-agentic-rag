@@ -95,7 +95,8 @@ Thu thập dữ liệu: `requests` gọi gateway JSON (Playwright chỉ khi cầ
 ```
 src/lawrag/
   config.py            # pydantic-settings, đọc .env
-  data/                # crawler, cleaner, parser, chunker, indexer
+  data/                # api_client, discover, crawler, storage, vocab, models, schemas,
+                       # cleaner, parser, chunker, indexer
   retrieval/           # semantic, bm25, hybrid (RRF), rerank, filters
   tools/               # 8 tool, mỗi tool một file, có JSON schema
   agent/               # state.py, nodes/, graph.py, prompts/
@@ -107,6 +108,7 @@ data/
   processed/           # JSONL sau parse/chunk (không commit)
   testset/             # câu hỏi kiểm thử (commit)
 tests/                 # pytest, mirror src/
+alembic/               # migration (sinh offline bằng SQLite: make migration M="...")
 docker/                # Dockerfile, docker-compose.yml
 docs/                  # đề cương, hình, báo cáo
 ```

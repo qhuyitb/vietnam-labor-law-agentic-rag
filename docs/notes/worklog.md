@@ -49,6 +49,22 @@ Mới nhất ở trên.
 | Bố cục data/raw | Xong | `src/lawrag/data/storage.py` |
 | Chạy thật discover và crawl, đo số văn bản | Chưa (cần máy có mạng) | |
 
+### GĐ 1 — Schema dữ liệu
+
+| Việc | Trạng thái | Sản phẩm |
+|---|---|---|
+| Schema PostgreSQL 10 bảng (snapshots, documents, articles, clauses, doc_relations, article_status, definitions, sessions, query_logs, escalations) | Xong | `src/lawrag/data/models.py` |
+| Migration Alembic đầu tiên, sinh offline bằng SQLite | Xong | `alembic/`, `make migration` / `make migrate` |
+| Schema JSONL cho chunk, tách nguyên văn khỏi chuỗi ngữ cảnh | Xong | `src/lawrag/data/schemas.py` |
+| Test schema trên SQLite trong bộ nhớ (10 bảng, ràng buộc unique, cascade) | Xong | `tests/data/test_models.py`, `test_schemas.py` |
+| Chạy migration lên PostgreSQL thật | Chưa (cần docker) | |
+
+### Toàn bộ docstring và comment chuyển sang tiếng Việt
+
+| Việc | Trạng thái | Sản phẩm |
+|---|---|---|
+| Dịch docstring, comment trong `src/` và `tests/`; commit vẫn tiếng Anh | Xong | quy ước ghi trong `CLAUDE.md` |
+
 ### Kết quả khảo sát ảnh hưởng tới TODO
 
 - Kênh thu thập đổi từ cào HTML sang gateway JSON `vbpl-bientap-gateway.moj.gov.vn/api/qtdc/public/doc/{id}` (+ `/history`, `/diagram`). Khối "Thu thập" GĐ 2 đã viết lại.
@@ -60,5 +76,7 @@ Mới nhất ở trên.
 
 - Branch `feature/project-scaffold`: 2 commit (docs đề cương + scaffold).
 - Branch `feature/vbpl-survey` (tạo từ scaffold): khảo sát, worklog, deviations, quy ước.
-- Branch `feature/gateway-crawler` (tạo từ survey): code thu thập GĐ 2, 20 test pass.
-- Chưa merge vào main, chưa push. Thứ tự merge: scaffold → survey → gateway-crawler.
+- Branch `feature/gateway-crawler`: code thu thập GĐ 2. Đã merge vào main.
+- Branch `feature/vietnamese-docstrings`: dịch docstring. Đã merge vào main.
+- Branch `feature/db-schema`: schema PostgreSQL, Alembic, schema chunk. 30 test pass.
+- Chưa push lên GitHub.
