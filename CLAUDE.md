@@ -154,6 +154,12 @@ Trước khi commit phải chạy `make lint test` và pass.
 - **`docs/notes/worklog.md` là nhật ký thực hiện, bám theo TODO.md.** Cuối mỗi phiên thêm một
   mục ngày gồm bảng: việc trong TODO | trạng thái (xong / dở / chưa) | sản phẩm (đường dẫn file).
   Không ghi lại trao đổi, lý do hay lịch sử hội thoại. Mới nhất ở trên.
+- **Bám sát đề cương và TODO.md.** Không tự đổi thiết kế, không tự sửa docx, không làm việc
+  ngoài TODO. Khi cài đặt hoặc khảo sát cho kết quả **khác với đề cương** (cách làm không khả
+  thi, nguồn dữ liệu khác, con số khác, kỹ thuật khác), ghi ngay một dòng vào
+  `docs/notes/deviations.md` (mục đề cương | đề cương viết | thực tế | đề xuất | trạng thái
+  `chờ`) rồi làm tiếp theo cách gần đề cương nhất. Người dùng sẽ quyết định sửa docx hay đổi
+  ý tưởng; chỉ đổi trạng thái dòng đó khi họ đã quyết.
 - **`TODO.md` là nguồn sự thật về tiến độ.** Trước khi làm, đọc TODO.md để biết đang ở đâu.
   Làm xong việc nào thì đổi `- [ ]` thành `- [x]` ngay trong cùng lượt, không để dồn.
   Việc mới phát sinh thì thêm vào đúng giai đoạn, không tạo danh sách riêng.
