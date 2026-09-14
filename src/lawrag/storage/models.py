@@ -134,6 +134,11 @@ class Article(Base):
     # True khi Điều được lấy bằng đường regex dự phòng (HTML cũ, không có class prov-*)
     from_fallback_parser: Mapped[bool] = mapped_column(Boolean, default=False)
 
+    # Tiêu đề và tóm tắt do LLM sinh cho Điều không có tiêu đề. Chỉ dùng cho embedding và
+    # hiển thị gợi ý; trích dẫn luôn lấy từ `text`. Xem đề cương mục 3.1.
+    generated_title: Mapped[str | None] = mapped_column(Text)
+    generated_summary: Mapped[str | None] = mapped_column(Text)
+
     document: Mapped[Document] = relationship(back_populates="articles")
     clauses: Mapped[list[Clause]] = relationship(
         back_populates="article", cascade="all, delete-orphan"

@@ -1,0 +1,138 @@
+"""Test suy hiệu lực cấp Điều và phát hiện mâu thuẫn trong dữ liệu của nguồn."""
+
+from __future__ import annotations
+
+from datetime import date
+
+from lawrag.processing.relations import build_relations
+from lawrag.processing.validity import (
+    article_statuses,
+    build_validity,
+    check_conflicts,
+    parse_provision,
+)
+
+TODAY = date(2026, 9, 14)
+
+
+def doc(**kw):
+    base = {
+        "id": "1",
+        "docNum": "1/2020/NĐ-CP",
+        "docType": {"name": "Nghị định"},
+        "effStatus": {"code": "CHL", "name": "Còn hiệu lực"},
+        "effFrom": "2020-01-01T00:00:00",
+        "effTo": None,
+    }
+    base.update(kw)
+    return base
+
+
+def history(*rows):
+    return {"id": "1", "history": list(rows)}
+
+
+def row(content, *, created_by="Job", created="2021-01-01T00:00:00", source=None, provisions=None):
+    return {
+        "content": content,
+        "createdBy": created_by,
+        "createdDate": created,
+        "sourceDocumentName": source,
+        "expiryProvisions": provisions,
+    }
+
+
+def edges(*triples):
+    return build_relations(
+        [{"source": s, "target": t, "code": c, "seen_on": t} for s, t, c in triples]
+    )
+
+
+def test_parse_provision_reads_article_and_clause():
+    assert parse_provision("Khoản 3, Điều 9, Mục 3, Chương II") == ("9", "3")
+    assert parse_provision("Điều 5, Chương II") == ("5", None)
+    assert parse_provision("Toàn bộ văn bản") == (None, None)
+
+
+def test_expiry_provisions_become_article_level_rows():
+    rows = article_statuses("1", history(row("HHL1P3", provisions="Khoản 3, Điều 9, Chương II")))
+    assert len(rows) == 1
+    assert rows[0].article_number == "9" and rows[0].clause_number == "3"
+    assert rows[0].effect == "expired_partial" and rows[0].source == "history"
+
+
+def test_date_markers_and_free_text_rows_are_skipped():
+    rows = article_statuses(
+        "1", history(row("DATE_BH"), row("Cập nhật trạng thái hiệu lực từ X sang Y."), row("HHL"))
+    )
+    assert [r.status_code for r in rows] == ["HHL"]
+
+
+def test_admin_rows_do_not_carry_a_legal_date():
+    rows = article_statuses(
+        "1", history(row("HHL", created_by="Admin", created="2025-12-24T00:00:00"))
+    )
+    assert rows[0].is_legal_date is False and rows[0].event_date is None
+
+
+def test_clean_document_has_no_conflict():
+    assert check_conflicts(doc(), history(row("DATE_HL")), edges(), today=TODAY) == []
+
+
+def test_expired_without_a_killing_document_is_flagged():
+    conflicts = check_conflicts(
+        doc(effStatus={"code": "HHL"}, effTo="2024-01-01T00:00:00"), history(), edges(), today=TODAY
+    )
+    assert any("không có văn bản nào bãi bỏ hoặc thay thế" in c for c in conflicts)
+
+
+def test_in_force_despite_a_replacing_document_is_flagged():
+    conflicts = check_conflicts(doc(), history(), edges(("99", "1", 12)), today=TODAY)
+    assert any("đã có văn bản bãi bỏ hoặc thay thế" in c for c in conflicts)
+
+
+def test_expiry_date_in_the_past_while_still_in_force_is_flagged():
+    conflicts = check_conflicts(doc(effTo="2024-01-01T00:00:00"), history(), edges(), today=TODAY)
+    assert any("đã qua" in c for c in conflicts)
+
+
+def test_a_law_that_dies_within_months_is_flagged_as_suspicious():
+    """Đúng ca Luật Bảo hiểm xã hội 41/2024: hiệu lực 01/7/2025, nguồn ghi hết hiệu lực 01/01/2026."""
+    conflicts = check_conflicts(
+        doc(
+            id="175027",
+            docNum="41/2024/QH15",
+            docType={"name": "Luật"},
+            effStatus={"code": "HHL"},
+            effFrom="2025-07-01T00:00:00",
+            effTo="2026-01-01T00:00:00",
+        ),
+        history(),
+        edges(("179273", "175027", 12)),
+        today=TODAY,
+    )
+    assert any("nghi nhập sai loại quan hệ" in c for c in conflicts)
+
+
+def test_history_saying_dead_while_status_says_otherwise_is_flagged():
+    """Đúng ca Bộ luật Lao động 2019: từng bị ghi hết hiệu lực toàn bộ rồi sửa lại."""
+    conflicts = check_conflicts(
+        doc(effStatus={"code": "HHL1P"}),
+        history(row("HHL", created_by="Admin", provisions="Toàn bộ văn bản")),
+        edges(("99", "1", 10)),
+        today=TODAY,
+    )
+    assert any("từng ghi hết hiệu lực toàn bộ" in c for c in conflicts)
+
+
+def test_build_validity_adds_edge_based_rows_with_their_own_source():
+    report = build_validity(
+        doc(effStatus={"code": "HHL1P"}),
+        history(row("HHL1P3", provisions="Điều 9")),
+        edges(("99", "1", 10)),
+        today=TODAY,
+    )
+    sources = {r.source for r in report.statuses}
+    assert sources == {"history", "amending_edge"}
+    edge_row = next(r for r in report.statuses if r.source == "amending_edge")
+    assert edge_row.source_doc_id == "99" and edge_row.is_legal_date is False

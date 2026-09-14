@@ -10,7 +10,12 @@
 | `cleaner.py` | Chuẩn hóa Unicode NFC, gộp khoảng trắng, bỏ đoạn trùng liền kề, bỏ bảng/style/script. Giữ nguyên `id` và `class` của thẻ. |
 | `parser.py` | Tách Phần / Chương / Mục / Điều / Khoản / Điểm. Hai đường đi, chọn tự động. |
 | `chunker.py` | Chunking phân cấp parent-child, gắn chuỗi ngữ cảnh và metadata. |
-| `pipeline.py` | Lệnh chạy cả ba bước cho toàn bộ kho. |
+| `pipeline.py` | Lệnh chạy cả ba bước trên cho toàn bộ kho (`make process`). |
+| `relations.py` | Chuẩn hóa cạnh quan hệ văn bản, gắn nhãn từ bảng mã, tra được hai chiều. |
+| `validity.py` | Suy hiệu lực cấp Điều và phát hiện mâu thuẫn trong dữ liệu hiệu lực của nguồn. |
+| `definitions.py` | Trích bảng thuật ngữ từ điều "Giải thích từ ngữ". |
+| `abbreviations.py` | Bảng khai triển từ viết tắt lao động, dùng khi chuẩn hóa truy vấn. |
+| `knowledge.py` | Lệnh dựng ba bảng tra cứu trên (`make knowledge`). |
 | `indexer.py` | *(chưa có)* Embedding BGE-M3 dense + sparse, nạp vào Qdrant. |
 
 ## Parser đi hai đường
@@ -48,10 +53,30 @@ Mỗi chunk mang chuỗi ngữ cảnh `Tên văn bản > Chương > Mục > Đi�
 nối vào trước nội dung khi embedding (`Chunk.embedding_text`), **không** trộn vào trường `text`.
 Tách hai trường để không bao giờ trích dẫn nhầm phần ngữ cảnh tự thêm thành nội dung điều luật.
 
+## Hiệu lực cấp Điều và mâu thuẫn dữ liệu
+
+`effStatus` của nguồn chỉ nói trạng thái cả văn bản. Với văn bản "hết hiệu lực một phần" thì
+`effTo` rỗng và không trường nào nói Điều nào đã chết. `validity.py` ghép hai nguồn và ghi rõ
+nguồn nào vào cột `source`:
+
+| Nguồn | Độ tin | Ghi chú |
+|---|---|---|
+| `history[].expiryProvisions` | chắc chắn | Nguồn nói thẳng "Khoản 3, Điều 9, Chương II". Chỉ khoảng một phần tư văn bản có. |
+| Cạnh quan hệ chiều vào mã 1/5/6/10/11/12 | suy luận | Biết ai tác động, chưa biết vào Điều nào. |
+
+Hai cái bẫy của `history` đã xử lý: `createdDate` chỉ là ngày pháp lý khi `createdBy` là `Job`
+(dòng do `Admin` nhập mang thời điểm gõ dữ liệu), và mã có hậu tố `HHL1P1..4` chỉ tin phần tiền tố.
+
+Bảy phép kiểm tra mâu thuẫn, **chỉ đánh dấu chứ không sửa dữ liệu**, vì nguồn là cơ quan nhà nước.
+Hai phép trong đó sinh ra từ lỗi thật đã gặp: một Luật hết hiệu lực toàn bộ sau chưa đầy 400 ngày
+(ca Luật Bảo hiểm xã hội 41/2024), và history từng ghi hết hiệu lực toàn bộ rồi sửa lại (ca Bộ
+luật Lao động 2019).
+
 ## Cách chạy
 
 ```bash
-make process
+make process     # làm sạch, tách cấu trúc, chunk -> chunks.jsonl
+make knowledge   # quan hệ, hiệu lực cấp Điều, thuật ngữ -> 3 bảng + danh sách mâu thuẫn
 ```
 
 Dạng đầy đủ và các cờ:
@@ -70,6 +95,10 @@ Dạng đầy đủ và các cờ:
 | `data/processed/chunks.jsonl` | mỗi chunk một dòng, theo schema `lawrag.schemas.Chunk` |
 | `data/processed/parser_report.jsonl` | mỗi văn bản một dòng: số Điều, số Khoản, số chunk, có dùng parser dự phòng không, danh sách cảnh báo |
 | `data/processed/parser_issues.txt` | chỉ những văn bản có cảnh báo: `id, số hiệu, class|fallback, cảnh báo` |
+| `data/processed/relations.jsonl` | cạnh quan hệ đã chuẩn hóa, nguồn của tool `get_related_documents` |
+| `data/processed/article_status.jsonl` | sự kiện hiệu lực cấp Điều, nguồn của node `filter_validity` |
+| `data/processed/definitions.jsonl` | bảng thuật ngữ, nguồn của tool `lookup_definition` |
+| `data/processed/validity_conflicts.txt` | văn bản có dữ liệu hiệu lực mâu thuẫn, chờ người duyệt |
 
 Lệnh ghi đè toàn bộ đầu ra mỗi lần chạy.
 

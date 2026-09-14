@@ -97,6 +97,23 @@ Ba ranh giới đã chốt: chỉ `vbpl/` gọi mạng; `processing/` không ghi
 | README cho tests | Xong | `tests/README.md` |
 | README gốc trỏ sang toàn bộ tài liệu | Xong | `README.md` |
 
+### GĐ 2 — Metadata, quan hệ, hiệu lực cấp Điều (code, chưa chạy trên dữ liệu thật)
+
+| Việc | Trạng thái | Sản phẩm |
+|---|---|---|
+| Hai trường tiêu đề và tóm tắt do máy sinh trong schema chunk và bảng articles, kèm migration | Xong | `schemas.py`, `storage/models.py`, `alembic/versions/` |
+| Chuẩn hóa cạnh quan hệ, tra hai chiều | Xong | `processing/relations.py` |
+| Hiệu lực cấp Điều từ expiryProvisions và cạnh sửa đổi; 7 phép kiểm tra mâu thuẫn | Xong | `processing/validity.py` |
+| Bảng thuật ngữ từ điều "Giải thích từ ngữ" | Xong | `processing/definitions.py` |
+| Bảng khai triển 33 từ viết tắt lao động | Xong | `processing/abbreviations.py` |
+| Lệnh `make knowledge` sinh 3 bảng tra cứu và danh sách mâu thuẫn | Xong | `processing/knowledge.py` |
+| Test | Xong, 81 test pass | `tests/processing/` |
+| Chạy trên dữ liệu thật, duyệt danh sách mâu thuẫn | Chưa (chờ crawl) | |
+
+Hai phép kiểm tra mâu thuẫn sinh ra từ lỗi thật đã bắt gặp khi khảo sát: một Luật hết hiệu lực
+toàn bộ sau chưa đầy 400 ngày (Luật Bảo hiểm xã hội 41/2024), và history từng ghi hết hiệu lực
+toàn bộ rồi sửa lại (Bộ luật Lao động 2019). Cả hai đều có test riêng.
+
 ### Chốt hai đề xuất từ khảo sát, sửa đề cương
 
 | Việc | Trạng thái | Sản phẩm |

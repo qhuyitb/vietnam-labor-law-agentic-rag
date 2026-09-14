@@ -61,15 +61,15 @@ Ký hiệu: `(GPU)` = cần bật GPU thuê; `(tùy chọn)` = bỏ được n�
 - [x] Test pytest cho parser với fixture HTML kiểu mới và kiểu cũ → `tests/processing/fixtures/`, `test_parser.py`
 - [ ] Bổ sung fixture từ HTML thật sau khi crawl (1 luật, 2 nghị định, 2 thông tư) để thay fixture tự dựng
 - [ ] Sinh tiêu đề bằng LLM cho các Điều parser báo "không có tiêu đề", lưu ở trường riêng đánh dấu do máy sinh, chỉ dùng cho embedding và hiển thị, không dùng làm nội dung trích dẫn
-- [ ] Thêm trường `generated_title` và `generated_summary` vào `ChunkMetadata` và bảng `articles`, kèm cờ đánh dấu do máy sinh; `embedding_text` dùng chúng khi Điều không có tiêu đề, `citation` thì không
+- [x] Thêm trường `generated_title` và `generated_summary` vào `ChunkMetadata` và bảng `articles`; `embedding_text` dùng chúng khi Điều không có tiêu đề, `text` và `citation` thì không
 
 ### Chunking và metadata
 - [x] `processing/chunker.py`: chunk = 1 Điều, tách xuống Khoản khi vượt ngưỡng ký tự, gắn chuỗi ngữ cảnh và `parent_id`; `text` nguyên văn tách khỏi `embedding_text`
 - [ ] Sinh metadata đầy đủ từ raw JSON: doc_id, số hiệu, loại, cơ quan ban hành, ngày ban hành, ngày hiệu lực, effStatus (mã + tên), cấp Điều (bị sửa/bãi bỏ bởi văn bản nào, suy từ cạnh 10/1/12 + `expiryProvisions` khi có), vị trí, văn bản liên quan, `domain`
-- [ ] Kiểm tra mâu thuẫn hiệu lực: effStatus vs cạnh chiều vào 1/10/12 vs history; gắn cờ `validity_conflict` và ghi danh sách để duyệt tay (đã thấy Luật BHXH 41/2024 sai)
-- [ ] Bảng quan hệ văn bản từ `references[]` + diagram: mã 1..14 theo bảng, chuẩn hóa chiều (văn bản tác động = source), hai chiều tra được
-- [ ] Bảng định nghĩa thuật ngữ: trích điều "Giải thích từ ngữ" của từng luật
-- [ ] Bảng khai triển từ viết tắt lao động (~30 mục: BHXH, BHYT, BHTN, NLĐ, NSDLĐ, HĐLĐ, ATVSLĐ, TƯLĐTT...), áp dụng khi chuẩn hóa truy vấn
+- [x] Kiểm tra mâu thuẫn hiệu lực (7 phép kiểm tra, gồm cả ca Luật BHXH 41/2024 và ca BLLĐ 2019) → `processing/validity.py`, `data/processed/validity_conflicts.txt`
+- [x] Bảng quan hệ văn bản: chuẩn hóa chiều (văn bản tác động = source), khử trùng, gắn nhãn từ bảng mã, tra được hai chiều → `processing/relations.py`
+- [x] Bảng định nghĩa thuật ngữ: trích điều "Giải thích từ ngữ" → `processing/definitions.py`
+- [x] Bảng khai triển từ viết tắt lao động (33 mục) → `processing/abbreviations.py`; còn phải nối vào bước chuẩn hóa truy vấn ở GĐ 3
 - [x] Test pytest cho chunker (kích thước, parent–child, context string) → `tests/processing/test_chunker.py`
 - [x] Lệnh chạy bước xử lý offline: `make process` (raw → chunks.jsonl + báo cáo parser) → `src/lawrag/processing/pipeline.py`
 

@@ -178,6 +178,32 @@ cat data/processed/parser_issues.txt       # văn bản nào số Điều nhảy
 Sau đó mở tay 5 văn bản mẫu (1 luật, 2 nghị định, 2 thông tư) đối chiếu với trang gốc trên
 vbpl.vn, ghi lỗi vào `docs/notes/parser-issues.md`.
 
+### 3.1. Dựng bảng tra cứu
+
+```bash
+make knowledge
+```
+
+Cũng không gọi mạng. Đọc `data/raw` và `edges.jsonl`, sinh ba bảng mà Agent sẽ dùng:
+
+| File | Phục vụ |
+|---|---|
+| `data/processed/relations.jsonl` | tool `get_related_documents` |
+| `data/processed/article_status.jsonl` | node `filter_validity`, tool `get_document_status` |
+| `data/processed/definitions.jsonl` | tool `lookup_definition` |
+| `data/processed/validity_conflicts.txt` | danh sách văn bản có dữ liệu hiệu lực mâu thuẫn |
+
+Kiểm tra:
+
+```bash
+wc -l data/processed/relations.jsonl data/processed/definitions.jsonl
+cat data/processed/validity_conflicts.txt
+```
+
+File mâu thuẫn **không phải lỗi hệ thống**, nó là danh sách chờ người đọc. Mỗi dòng gồm id, số
+hiệu, mã hiệu lực và lý do. Ca đã biết: Luật Bảo hiểm xã hội 41/2024 bị nguồn ghi hết hiệu lực
+toàn bộ chỉ sáu tháng sau khi có hiệu lực.
+
 ---
 
 ## 4. Cơ sở dữ liệu và dịch vụ nền
