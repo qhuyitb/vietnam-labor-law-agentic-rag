@@ -39,7 +39,7 @@ models = [
 crawl = ["playwright>=1.45"]
 eval = ["ragas>=0.2", "datasets>=2.20"]
 dev = [
-    "ruff>=0.6",
+    "ruff>=0.16,<0.17",
     "pytest>=8.3",
     "pytest-asyncio>=0.24",
     "pytest-cov>=5.0",
@@ -57,6 +57,9 @@ packages = ["src/lawrag"]
 line-length = 100
 target-version = "py311"
 src = ["src", "tests"]
+# Ruff từ 0.13 có format cả khối code trong Markdown. Tài liệu của dự án chứa nhiều đoạn minh họa
+# và giả mã cố ý viết không đầy đủ, để ruff gác cổng chúng thì CI sẽ đỏ vì lý do không liên quan.
+extend-exclude = ["*.md"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP", "N", "W"]

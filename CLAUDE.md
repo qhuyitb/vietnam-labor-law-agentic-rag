@@ -159,7 +159,8 @@ Trước khi commit phải chạy `make lint test` và pass.
 
 - Môi trường là `.venv` trong repo (tạo bằng `make setup`). **Không** `pip install` vào Python
   hệ thống (máy này chặn theo PEP 668).
-- Lint/format: `ruff`. Test: `pytest`. Type hint cho mọi hàm public.
+- Lint/format: `ruff` (đã loại `*.md` khỏi phạm vi, xem lý do trong `pyproject.toml`). Test: `pytest`. Type hint cho mọi hàm public.
+- **Chạy `make lint test` trước mỗi commit**, không chỉ `pytest`. CI chạy cả `ruff format --check` nên bỏ qua bước format là CI đỏ.
 - Mỗi tool trả về kết quả có cấu trúc (pydantic model) gồm doc_id, số hiệu, vị trí điều khoản,
   nguyên văn, trạng thái hiệu lực.
 - **Docstring và comment viết bằng tiếng Việt**, giữ nguyên thuật ngữ tiếng Anh (tool, node,

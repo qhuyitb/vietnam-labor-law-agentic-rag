@@ -97,6 +97,13 @@ Ba ranh giới đã chốt: chỉ `vbpl/` gọi mạng; `processing/` không ghi
 | README cho tests | Xong | `tests/README.md` |
 | README gốc trỏ sang toàn bộ tài liệu | Xong | `README.md` |
 
+### Sửa CI đỏ
+
+| Việc | Trạng thái | Sản phẩm |
+|---|---|---|
+| CI đỏ ở lần chạy #7: `ruff format --check` đòi format khối code Python trong `docs/setup-ha-tang.md` | Xong | `pyproject.toml` loại `*.md` khỏi ruff, ghim `ruff>=0.16,<0.17` |
+| Nguyên nhân: commit tài liệu chỉ chạy pytest và bộ kiểm liên kết, không chạy `make lint` | Xong | Thêm vào `CLAUDE.md`: bắt buộc `make lint test` trước mỗi commit |
+
 ### Quyết định: không làm dashboard theo dõi cập nhật luật
 
 | Việc | Trạng thái | Sản phẩm |
