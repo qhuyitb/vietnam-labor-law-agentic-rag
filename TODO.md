@@ -50,6 +50,8 @@ Ký hiệu: `(GPU)` = cần bật GPU thuê; `(tùy chọn)` = bỏ được n�
 - [x] Bảng mã `referenceType` và `effStatus` đóng băng trong `src/lawrag/vbpl/vocab.py`; gặp mã lạ thì raise
 - [ ] Danh sách gom được → người duyệt tay, ghi loại trừ vào `data/testset/excluded_ids.txt` (loại trừ áp dụng lúc đọc, không xóa raw)
 - [ ] (tùy chọn) Bổ sung seed từ 12 shard sitemap trung ương theo từ khóa slug và từ `POST /doc/all` keyword để đo recall
+- [ ] Lấy thêm 6 trường metadata nguồn đang có mà mình chưa lưu: người ký, chức danh, ngành, lĩnh vực, phạm vi áp dụng, ngày đăng công báo (không tốn request, xem `docs/notes/related-work-data.md` mục 4)
+- [ ] Đối chiếu tay 5 văn bản mẫu với congbao.chinhphu.vn để xác nhận toàn văn khớp, ghi kết quả vào báo cáo
 
 ### Làm sạch và phân tích cấu trúc
 - [x] `processing/cleaner.py`: chuẩn hóa Unicode NFC, khoảng trắng, loại đoạn trùng liền kề, bỏ bảng/style/script; giữ nguyên id và class `prov-*`
@@ -58,6 +60,7 @@ Ký hiệu: `(GPU)` = cần bật GPU thuê; `(tùy chọn)` = bỏ được n�
 - [ ] Kiểm tra thủ công 5 văn bản mẫu (1 luật, 2 nghị định, 2 thông tư) sau khi chạy `make process` trên dữ liệu thật, ghi lỗi vào `docs/notes/parser-issues.md`
 - [x] Test pytest cho parser với fixture HTML kiểu mới và kiểu cũ → `tests/processing/fixtures/`, `test_parser.py`
 - [ ] Bổ sung fixture từ HTML thật sau khi crawl (1 luật, 2 nghị định, 2 thông tư) để thay fixture tự dựng
+- [ ] (đề xuất, chờ chốt) Sinh tiêu đề bằng LLM cho các Điều parser báo "không có tiêu đề", lưu ở trường riêng đánh dấu do máy sinh, chỉ dùng cho embedding và hiển thị, không dùng làm nội dung trích dẫn
 
 ### Chunking và metadata
 - [x] `processing/chunker.py`: chunk = 1 Điều, tách xuống Khoản khi vượt ngưỡng ký tự, gắn chuỗi ngữ cảnh và `parent_id`; `text` nguyên văn tách khỏi `embedding_text`
@@ -65,6 +68,7 @@ Ký hiệu: `(GPU)` = cần bật GPU thuê; `(tùy chọn)` = bỏ được n�
 - [ ] Kiểm tra mâu thuẫn hiệu lực: effStatus vs cạnh chiều vào 1/10/12 vs history; gắn cờ `validity_conflict` và ghi danh sách để duyệt tay (đã thấy Luật BHXH 41/2024 sai)
 - [ ] Bảng quan hệ văn bản từ `references[]` + diagram: mã 1..14 theo bảng, chuẩn hóa chiều (văn bản tác động = source), hai chiều tra được
 - [ ] Bảng định nghĩa thuật ngữ: trích điều "Giải thích từ ngữ" của từng luật
+- [ ] Bảng khai triển từ viết tắt lao động (~30 mục: BHXH, BHYT, BHTN, NLĐ, NSDLĐ, HĐLĐ, ATVSLĐ, TƯLĐTT...), áp dụng khi chuẩn hóa truy vấn
 - [x] Test pytest cho chunker (kích thước, parent–child, context string) → `tests/processing/test_chunker.py`
 - [x] Lệnh chạy bước xử lý offline: `make process` (raw → chunks.jsonl + báo cáo parser) → `src/lawrag/processing/pipeline.py`
 
@@ -77,6 +81,7 @@ Ký hiệu: `(GPU)` = cần bật GPU thuê; `(tùy chọn)` = bỏ được n�
 ### Bộ kiểm thử (đợt 1)
 - [ ] Thiết kế schema câu hỏi: id, nhóm (1–5), câu hỏi, điều/khoản đúng (list), đáp án mẫu, giá trị số (nhóm 5), snapshot_date, người gán nhãn
 - [ ] Viết 50 câu đầu tiên, đủ 5 nhóm, lưu `data/testset/questions.jsonl`
+- [ ] (đề xuất, chờ chốt) Sinh câu hỏi nháp cho nhóm 1 và 2 bằng nhắc theo khía cạnh (1–5 khía cạnh mỗi Điều, mỗi khía cạnh một câu), lọc bỏ câu có tham chiếu nội bộ và câu mà đoạn nguồn không nằm trong top 40; người duyệt lại toàn bộ
 - [ ] Gán nhãn chéo 50 câu giữa 2 thành viên, ghi tỷ lệ đồng thuận
 
 ## GĐ 3. Hệ thống truy xuất (tuần 5–7)
@@ -90,7 +95,7 @@ Ký hiệu: `(GPU)` = cần bật GPU thuê; `(tùy chọn)` = bỏ được n�
 - [ ] Chia bộ kiểm thử thành dev (~25%) và test (~75%); chỉ tune trên dev
 - [ ] Tune top_k, trọng số RRF, ngưỡng rerank trên dev; ghi kết quả vào `docs/notes/retrieval-results.md`
 - [ ] So sánh 3 cấu hình: semantic, BM25, hybrid+rerank
-- [ ] (tùy chọn, GPU) Fine-tune BGE-M3 bằng cặp (câu hỏi, điều luật) sinh bằng LLM + hard negative, chỉ làm nếu Recall@5 < 0,85
+- [ ] (tùy chọn, GPU) Fine-tune BGE-M3, chỉ làm nếu Recall@5 < 0,85: sinh cặp (câu hỏi, điều luật) bằng nhắc theo khía cạnh, hard negative khai thác bằng chính BGE-M3, mỗi câu 1 đoạn đúng và 7 đoạn khó (công thức của arXiv:2412.00657)
 
 ## GĐ 4. Agentic RAG (tuần 7–10)
 

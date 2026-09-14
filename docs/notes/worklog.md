@@ -97,6 +97,14 @@ Ba ranh giới đã chốt: chỉ `vbpl/` gọi mạng; `processing/` không ghi
 | README cho tests | Xong | `tests/README.md` |
 | README gốc trỏ sang toàn bộ tài liệu | Xong | `README.md` |
 
+### Khảo sát công trình liên quan, phần dữ liệu
+
+| Việc | Trạng thái | Sản phẩm |
+|---|---|---|
+| So phần dữ liệu với các dự án và bài báo cùng làm RAG pháp luật Việt Nam | Xong | `docs/notes/related-work-data.md` |
+| Bổ sung 5 việc mới vào TODO (3 trong phạm vi đề cương, 2 là đề xuất chờ chốt) | Xong | `TODO.md` |
+| Thêm dòng 9 và 10 vào bảng khác biệt | Xong | `docs/notes/deviations.md` |
+
 ### Kết quả khảo sát ảnh hưởng tới TODO
 
 - Kênh thu thập đổi từ cào HTML sang gateway JSON `vbpl-bientap-gateway.moj.gov.vn/api/qtdc/public/doc/{id}` (+ `/history`, `/diagram`). Khối "Thu thập" GĐ 2 đã viết lại.
