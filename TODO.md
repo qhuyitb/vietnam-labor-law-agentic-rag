@@ -13,7 +13,7 @@ Ký hiệu: `(GPU)` = cần bật GPU thuê; `(tùy chọn)` = bỏ được n�
 - [ ] Điền tên phụ trách vào bảng phân công (mục 6) cho cả 6 giai đoạn
 - [ ] Kiểm tra lại giá thuê 4090 community cloud và network volume trên RunPod, sửa số ở mục 4.5 nếu lệch
 - [ ] Nộp đề cương, ghi lại phản hồi của giảng viên vào `docs/feedback.md`
-- [ ] Chuyển docx và drawio vào `docs/` khi bắt đầu có code
+- [x] Chuyển docx và drawio vào `docs/` khi bắt đầu có code
 
 ## GĐ 1. Nghiên cứu và khởi tạo (tuần 1–2)
 
@@ -24,9 +24,9 @@ Ký hiệu: `(GPU)` = cần bật GPU thuê; `(tùy chọn)` = bỏ được n�
 - [ ] Đối chiếu danh sách: mọi văn bản được tham chiếu (hướng dẫn/sửa đổi/thay thế) đều nằm trong danh sách
 
 ### Khởi tạo repo
-- [ ] Tạo cấu trúc thư mục theo CLAUDE.md, `pyproject.toml` (uv), `ruff`, `pytest`, `.gitignore` (data/raw, data/processed, .env)
-- [ ] `src/lawrag/config.py` bằng pydantic-settings, `.env.example` đầy đủ biến
-- [ ] `docker/docker-compose.yml`: Qdrant, PostgreSQL, Langfuse; chạy được `docker compose up`
+- [x] Tạo cấu trúc thư mục theo CLAUDE.md, `pyproject.toml` (venv + pip, máy không có uv), `ruff`, `pytest`, `.gitignore` (data/raw, data/processed, .env)
+- [x] `src/lawrag/config.py` bằng pydantic-settings, `.env.example` đầy đủ biến
+- [ ] `docker/docker-compose.yml`: Qdrant, PostgreSQL, Langfuse (file đã viết, chưa chạy thử vì máy không có docker); cài docker rồi chạy `make up`, tạo database `langfuse` theo `docker/init-langfuse-db.sql`
 - [ ] Thiết kế schema PostgreSQL: documents, articles, clauses, doc_relations, article_status, definitions, snapshots, sessions, logs, escalations (câu hỏi không trả lời được: câu hỏi, ngữ cảnh, chuỗi tool, lý do) → migration bằng Alembic
 - [ ] Thiết kế schema JSONL cho chunk: chunk_id, doc_id, parent_id, level (article/clause), position, context_string, text, metadata
 
@@ -34,7 +34,7 @@ Ký hiệu: `(GPU)` = cần bật GPU thuê; `(tùy chọn)` = bỏ được n�
 - [ ] Đăng ký nhà cung cấp host sẵn Qwen3-14B (OpenRouter / DeepInfra / tương đương), lấy API key, nạp vài USD
 - [ ] Test tool calling và structured output (JSON schema) qua LangChain `ChatOpenAI` với `base_url` của provider; chọn provider nào qua được cả hai test
 - [ ] `agent/llm.py`: gói cách tắt thinking mode (vLLM `chat_template_kwargs.enable_thinking` / OpenRouter `reasoning`) vào một hàm đọc từ config; cố định temperature, seed, max_tokens
-- [ ] `config.py` có `LLM_BASE_URL`, `LLM_MODEL`, `LLM_API_KEY`; `.env.example` có sẵn 2 bộ giá trị mẫu (dev = provider, demo = vLLM)
+- [x] `config.py` có `LLM_BASE_URL`, `LLM_MODEL`, `LLM_API_KEY`; `.env.example` có sẵn 2 bộ giá trị mẫu (dev = provider, demo = vLLM)
 - [ ] Ghi vào `docs/notes/llm-setup.md`: provider, model id, giá token, giới hạn rate
 
 ## GĐ 2. Xây dựng kho dữ liệu (tuần 2–5)
@@ -149,7 +149,7 @@ Thứ tự ưu tiên giảm dần. Mỗi bước phải chạy được và có 
 - [ ] (GPU) Pod template: image vLLM pin version, lệnh `vllm serve ... --enable-auto-tool-choice --tool-call-parser hermes --max-model-len 16384`, env trỏ volume
 - [ ] Script `scripts/gpu-up.sh` / `gpu-down.sh` gọi RunPod API: tạo pod từ template + volume, thử lần lượt 4090 → 3090 → A5000 → L4, in endpoint; terminate khi xong
 - [ ] Đo thời gian từ lúc bật đến lúc endpoint trả lời, ghi vào `docs/notes/gpu-setup.md`
-- [ ] GitHub Actions CI: ruff + pytest khi push
+- [x] GitHub Actions CI: ruff + pytest khi push (file đã có, xác nhận chạy xanh ở lần push đầu)
 - [ ] GitHub Actions CD: build/push image, deploy Docker Compose lên VPS khi merge main
 - [ ] Deploy demo lên VPS, chạy thử end-to-end từ trình duyệt
 

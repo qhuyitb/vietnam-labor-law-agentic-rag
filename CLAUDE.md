@@ -6,15 +6,16 @@ Hướng dẫn cho Claude Code khi làm việc trong repo này. Đọc trước 
 
 Đồ án: **Xây dựng hệ thống Agentic RAG hỗ trợ tra cứu và hỏi đáp pháp luật lao động Việt Nam.**
 
-Tài liệu gốc là `De_cuong_so_bo_v2.docx` (đề cương sơ bộ). Mọi quyết định thiết kế bên dưới
+Tài liệu gốc là `docs/De_cuong_so_bo_v2.docx` (đề cương sơ bộ). Mọi quyết định thiết kế bên dưới
 lấy từ đề cương đó. Khi đề cương và code mâu thuẫn, hỏi người dùng rồi sửa cả hai cho khớp.
 
 Kế hoạch công việc nằm ở `TODO.md`. Xem mục "Quy trình làm việc" bên dưới.
 
 ## Trạng thái hiện tại
 
-Repo mới chỉ có tài liệu (docx, drawio). Chưa có code. Cấu trúc thư mục dự kiến ở mục
-"Cấu trúc repo" là đích đến, không phải hiện trạng.
+Đã có scaffold: `pyproject.toml`, `src/lawrag/` với `config.py` và các package rỗng,
+`tests/`, `docker/docker-compose.yml`, CI. Chưa có logic nghiệp vụ. Xem `TODO.md` để biết
+việc kế tiếp.
 
 ## Quyết định đã chốt (không mở lại trừ khi người dùng yêu cầu)
 
@@ -75,7 +76,7 @@ Repo mới chỉ có tài liệu (docx, drawio). Chưa có code. Cấu trúc th�
 Python 3.11+, LangGraph + LangChain, FastAPI, Streamlit, Qdrant, PostgreSQL, vLLM,
 Langfuse (self-host), RAGAS, Docker Compose, GitHub Actions. pyvi/underthesea cho tách từ.
 
-## Cấu trúc repo (dự kiến)
+## Cấu trúc repo
 
 ```
 src/lawrag/
@@ -96,14 +97,27 @@ docker/                # Dockerfile, docker-compose.yml
 docs/                  # đề cương, hình, báo cáo
 ```
 
+## Lệnh thường dùng
+
+```bash
+make setup      # tạo .venv, pip install -e ".[dev]", copy .env.example -> .env
+make lint       # ruff check + format check
+make format     # ruff format + fix
+make test       # pytest
+make up / down  # docker compose: Qdrant, PostgreSQL, Langfuse (chưa chạy thử trên máy này, không có docker)
+```
+
+Máy này không có `uv` và `docker`. Dùng `.venv/bin/python`, `.venv/bin/pytest`, `.venv/bin/ruff`.
+Trước khi commit phải chạy `make lint test` và pass.
+
 ## Quy ước code
 
 - Provider (bf16) và self-host (AWQ) dùng cùng code. Gói cách tắt thinking mode
   (vLLM: `chat_template_kwargs.enable_thinking`; OpenRouter: `reasoning`) vào một hàm trong
   `agent/llm.py`, đọc từ config. Cố định temperature, seed, max_tokens trong config.
 
-- Quản lý môi trường bằng `uv` (hoặc venv). **Không** `pip install` vào Python hệ thống
-  (máy này chặn theo PEP 668).
+- Môi trường là `.venv` trong repo (tạo bằng `make setup`). **Không** `pip install` vào Python
+  hệ thống (máy này chặn theo PEP 668).
 - Lint/format: `ruff`. Test: `pytest`. Type hint cho mọi hàm public.
 - Mỗi tool trả về kết quả có cấu trúc (pydantic model) gồm doc_id, số hiệu, vị trí điều khoản,
   nguyên văn, trạng thái hiệu lực.
@@ -119,13 +133,18 @@ docs/                  # đề cương, hình, báo cáo
   để giữ định dạng. Backup trước khi sửa. Sau khi sửa, convert sang PDF bằng
   `soffice --headless --convert-to pdf` để chắc file không hỏng.
 - Hình vẽ nguồn là file `.drawio`. Ảnh trong docx là PNG nhúng, người dùng tự xuất và thay.
-- `Hinh1_pipeline_v2.drawio` = Hình 1, `Hinh2_kien_truc_v2.drawio` = Hình 2. Không xóa.
+- `docs/Hinh1_pipeline_v2.drawio` = Hình 1, `docs/Hinh2_kien_truc_v2.drawio` = Hình 2. Không xóa.
 
 ## Quy trình làm việc
 
 - **`TODO.md` là nguồn sự thật về tiến độ.** Trước khi làm, đọc TODO.md để biết đang ở đâu.
   Làm xong việc nào thì đổi `- [ ]` thành `- [x]` ngay trong cùng lượt, không để dồn.
   Việc mới phát sinh thì thêm vào đúng giai đoạn, không tạo danh sách riêng.
-- Không commit khi người dùng chưa bảo. Không commit `data/raw`, `data/processed`, `.env`.
+- **Git:** mỗi đầu việc một branch mới tạo từ `main`, tên `feature/<slug>` hoặc `fix/<slug>`.
+  Không commit thẳng lên `main`. Commit message **hoàn toàn bằng tiếng Anh**, theo Conventional
+  Commits: `feat:`, `fix:`, `docs:`, `chore:`, `test:`, `refactor:`. Dòng đầu ngắn gọn ở thì
+  mệnh lệnh, thân commit liệt kê thay đổi chính nếu cần. Commit trên branch của việc đó sau khi
+  lint và test pass; merge vào `main` và push là việc của người dùng trừ khi được bảo.
+- Không commit `data/raw`, `data/processed`, `.env`, `.venv`.
 - Trả lời người dùng bằng tiếng Việt, thuật ngữ kỹ thuật giữ tiếng Anh.
 - Khi gặp quyết định thiết kế chưa có trong đề cương thì hỏi, đừng tự chọn rồi làm.

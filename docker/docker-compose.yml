@@ -1,0 +1,47 @@
+# Application services. The LLM is NOT here: it is an OpenAI-compatible endpoint
+# configured through .env (hosted provider in dev, self-hosted vLLM on a rented GPU for demo).
+name: lawrag
+
+services:
+  qdrant:
+    image: qdrant/qdrant:v1.12.4
+    ports:
+      - "6333:6333"
+      - "6334:6334"
+    volumes:
+      - qdrant_data:/qdrant/storage
+
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: lawrag
+      POSTGRES_PASSWORD: lawrag
+      POSTGRES_DB: lawrag
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U lawrag"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # Langfuse v2 only needs Postgres (v3 also needs ClickHouse, Redis, MinIO).
+  langfuse:
+    image: langfuse/langfuse:2
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://lawrag:lawrag@postgres:5432/langfuse
+      NEXTAUTH_URL: http://localhost:3000
+      NEXTAUTH_SECRET: change-me-nextauth-secret
+      SALT: change-me-salt
+      TELEMETRY_ENABLED: "false"
+    ports:
+      - "3000:3000"
+
+volumes:
+  qdrant_data:
+  postgres_data:
