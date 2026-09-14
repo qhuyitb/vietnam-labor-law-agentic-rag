@@ -29,3 +29,6 @@ make reindex                                   # dựng chỉ mục trước (pr
 ```
 
 Qdrant có chế độ in-memory nên phần lớn test viết được mà không cần Docker.
+
+Nếu Recall@5 trên tập dev dưới 0,85 thì mới tính tới fine-tune embedding, quy trình đầy đủ ở
+[docs/fine-tune-embedding.md](../../../docs/fine-tune-embedding.md).
