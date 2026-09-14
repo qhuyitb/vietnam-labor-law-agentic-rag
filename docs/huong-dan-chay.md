@@ -1,0 +1,276 @@
+# Hướng dẫn chạy
+
+Tài liệu này đi từ máy trắng tới lúc có kho dữ liệu. Mỗi bước ghi rõ **cần gì** (mạng, docker,
+GPU), **chạy lệnh nào**, **sinh ra file gì**, và **kiểm tra thế nào để biết là đúng**.
+
+Tổng quan từng package nằm ở README.md trong chính package đó, xem `src/lawrag/README.md`.
+
+---
+
+## 0. Yêu cầu
+
+| Bước | Cần mạng | Cần Docker | Cần GPU |
+|---|---|---|---|
+| Cài đặt, lint, test | có (lần đầu) | không | không |
+| Thu thập dữ liệu (`discover`, `crawl`) | có | không | không |
+| Xử lý dữ liệu (`process`) | không | không | không |
+| Cơ sở dữ liệu và migration | không | có | không |
+| Đánh chỉ mục (`reindex`) | có (tải mô hình lần đầu) | có (Qdrant) | không (CPU chạy được) |
+| Chạy Agent, đánh giá, demo | có | có | có (hoặc API provider) |
+
+Python 3.11 trở lên. Máy công ty không có `uv` và `docker` thì vẫn làm được toàn bộ phần xử lý
+offline, xem mục 6.
+
+---
+
+## 1. Cài đặt lần đầu
+
+```bash
+git clone https://github.com/qhuyitb/vietnam-labor-law-agentic-rag.git
+cd vietnam-labor-law-agentic-rag
+make setup
+```
+
+`make setup` tạo `.venv`, cài package ở chế độ editable kèm nhóm `dev`, và copy `.env.example`
+thành `.env` nếu chưa có. Sau đó sửa `.env` theo môi trường của bạn (mục 5).
+
+Kiểm tra:
+
+```bash
+make lint test      # ruff + pytest, phải pass hết trước khi làm gì tiếp
+```
+
+Các nhóm phụ thuộc chỉ cài khi cần, vì chúng nặng:
+
+```bash
+.venv/bin/pip install -e ".[models]"   # sentence-transformers, FlagEmbedding (kéo theo torch)
+.venv/bin/pip install -e ".[crawl]"    # playwright, chỉ cần nếu phải lấy cây điều khoản
+.venv/bin/pip install -e ".[eval]"     # ragas, datasets
+```
+
+---
+
+## 2. Thu thập dữ liệu (GĐ 2)
+
+Ba lệnh chạy theo thứ tự. Cả ba đều **chạy lại được**: file đã có là điểm đánh dấu, lần chạy sau
+chỉ làm phần còn thiếu. Không lệnh nào xóa dữ liệu trong `data/raw`.
+
+### 2.1. Xác nhận gateway (chạy một lần)
+
+```bash
+make gateway-check
+```
+
+Gọi thật vào gateway của vbpl.vn để kiểm chứng những điều ghi trong `docs/notes/vbpl-survey.md`,
+ghi kết quả ra `docs/notes/gateway-check.json`.
+
+Đọc bốn thứ trong file đó:
+
+| Trường | Mong đợi | Nếu sai thì sao |
+|---|---|---|
+| `without_headers_status` | 403 | Nếu là 200 thì header không còn bắt buộc, ghi vào deviations |
+| `doc.prov_article_count` | bằng số Điều của Bộ luật Lao động | Nếu 0 thì HTML đã đổi, parser phải sửa |
+| `doc.references_len` | lớn hơn 0 | Nếu 0 thì quan hệ chỉ lấy được qua `/diagram` |
+| `list_all.total` | một con số | Nếu có `error` thì endpoint listing đã đổi |
+
+### 2.2. Gom danh sách văn bản
+
+```bash
+make discover
+```
+
+Đi từ các luật gốc trong `data/testset/document_list.csv` (dòng có `role` là `seed` hoặc
+`seed-old`), lần theo quan hệ văn bản cho tới khi hội tụ.
+
+Sinh ra:
+
+| File | Nội dung |
+|---|---|
+| `data/raw/diagrams/{id}.json` | quan hệ hai chiều của từng văn bản, cache lại |
+| `data/raw/discovered.jsonl` | mỗi văn bản trong phạm vi một dòng, kèm depth và nguồn gốc |
+| `data/raw/edges.jsonl` | mọi cạnh quan hệ gặp được, kể cả cạnh không mở rộng qua |
+| `data/raw/failed_ids.txt` | id đã bị gỡ khỏi nguồn (lỗi 4xx), không thử lại |
+
+Tùy chọn hay dùng:
+
+```bash
+.venv/bin/python -m lawrag.vbpl.discover --max-depth 2 --max-docs 500
+```
+
+`--max-docs` là **cầu dao an toàn**, không phải giới hạn phạm vi. Nếu chạm nó thì kết quả bị cắt
+cụt mà không báo lỗi, nên luôn đặt cao hơn hẳn số văn bản đang có.
+
+Kiểm tra:
+
+```bash
+wc -l data/raw/discovered.jsonl
+.venv/bin/python -c "
+import json,collections
+rows=[json.loads(l) for l in open('data/raw/discovered.jsonl')]
+print('theo depth:', collections.Counter(r['depth'] for r in rows))
+print('theo mã quan hệ:', collections.Counter(r['via_code'] for r in rows))
+"
+```
+
+Con số này phải ghi vào `docs/notes/worklog.md` và cập nhật dòng 6 của
+`docs/notes/deviations.md` (đề cương ước lượng "vài chục văn bản").
+
+### 2.3. Tải toàn văn
+
+```bash
+.venv/bin/python -m lawrag.vbpl.crawler --limit 20   # thử 20 văn bản trước
+make crawl                                           # rồi tải hết
+```
+
+Sinh ra `data/raw/docs/{id}.json`, `data/raw/history/{id}.json` và một dòng cho mỗi văn bản
+trong `data/raw/manifest.jsonl`.
+
+Tùy chọn: `--ids 139264 175027` để tải đúng vài văn bản, `--refresh` để tải đè,
+`--retry-failures` để thử lại các id từng lỗi.
+
+Kiểm tra:
+
+```bash
+.venv/bin/python -c "
+import json,collections
+rows=[json.loads(l) for l in open('data/raw/manifest.jsonl')]
+print('tổng:',len(rows))
+print('rỗng nội dung:',sum(1 for r in rows if r['content_chars']==0))
+print('không có prov-article:',sum(1 for r in rows if r['prov_article_count']==0))
+print(collections.Counter(r['docType'] for r in rows))
+print(collections.Counter(r['effStatusCode'] for r in rows))
+"
+```
+
+Văn bản rỗng nội dung là chuyện bình thường với Công văn và Văn bản hợp nhất, nhưng một Luật hay
+Nghị định rỗng là dấu hiệu phải xem lại.
+
+---
+
+## 3. Xử lý dữ liệu (GĐ 2)
+
+```bash
+make process
+```
+
+Không gọi mạng. Đọc `data/raw/docs/*.json`, làm sạch HTML, tách Điều và Khoản, rồi chunk.
+
+Sinh ra:
+
+| File | Nội dung |
+|---|---|
+| `data/processed/chunks.jsonl` | mỗi chunk một dòng, dùng cho bước đánh chỉ mục |
+| `data/processed/parser_report.jsonl` | mỗi văn bản một dòng: số Điều, số Khoản, có dùng parser dự phòng không |
+| `data/processed/parser_issues.txt` | chỉ những văn bản có cảnh báo, dạng dễ đọc |
+
+Tùy chọn: `--doc-ids 139264`, `--limit 20`, `--max-article-chars 3000`.
+
+Lệnh này ghi đè toàn bộ đầu ra mỗi lần chạy, vì nó là hàm thuần từ `data/raw`. Đổi logic parse
+thì chạy lại, **không phải crawl lại**.
+
+Kiểm tra:
+
+```bash
+wc -l data/processed/chunks.jsonl
+cat data/processed/parser_issues.txt       # văn bản nào số Điều nhảy cóc, Điều nào không có số
+```
+
+Sau đó mở tay 5 văn bản mẫu (1 luật, 2 nghị định, 2 thông tư) đối chiếu với trang gốc trên
+vbpl.vn, ghi lỗi vào `docs/notes/parser-issues.md`.
+
+---
+
+## 4. Cơ sở dữ liệu và dịch vụ nền
+
+Cần Docker.
+
+```bash
+make up                                     # Qdrant, PostgreSQL, Langfuse
+docker compose -f docker/docker-compose.yml exec postgres \
+  psql -U lawrag -c "CREATE DATABASE langfuse;"     # chỉ lần đầu
+make migrate                                # tạo 10 bảng
+make down                                   # dừng khi xong
+```
+
+| Dịch vụ | Cổng | Dùng làm gì |
+|---|---|---|
+| Qdrant | 6333 | vector dense + sparse, hybrid search |
+| PostgreSQL | 5432 | metadata, quan hệ văn bản, phiên, log, hàng đợi leo thang |
+| Langfuse | 3000 | trace từng bước của Agent, token, độ trễ |
+
+Sửa schema thì sinh migration mới, làm được offline vì Alembic chạy autogenerate trên SQLite:
+
+```bash
+make migration M="add bang moi"
+```
+
+---
+
+## 5. Cấu hình `.env`
+
+Ba biến quyết định LLM chạy ở đâu; code không đổi giữa các môi trường.
+
+Khi phát triển, gọi mô hình host sẵn:
+
+```ini
+LLM_BASE_URL=https://openrouter.ai/api/v1
+LLM_MODEL=qwen/qwen3-14b
+LLM_API_KEY=sk-...
+LLM_PROVIDER_KIND=openrouter
+```
+
+Khi đánh giá và demo, trỏ vào vLLM tự host trên GPU thuê:
+
+```ini
+LLM_BASE_URL=http://<ip-pod>:8000/v1
+LLM_MODEL=Qwen/Qwen3-14B-AWQ
+LLM_API_KEY=EMPTY
+LLM_PROVIDER_KIND=vllm
+```
+
+Các biến khác đáng chú ý: `SNAPSHOT_DATE` (ngày chụp kho, đi vào mọi chunk),
+`HITL_ENABLED` (tắt khi chạy đánh giá tự động), `MAX_ITERATIONS` và `MAX_TOOL_CALLS_TOTAL`
+(ngân sách gọi tool), `POSTGRES_DSN`, `QDRANT_URL`.
+
+---
+
+## 6. Làm việc trên máy không có mạng hoặc không có Docker
+
+Phần lớn công việc vẫn chạy được:
+
+```bash
+make lint test                 # toàn bộ test là offline, dùng gateway giả và fixture HTML
+make process                   # nếu đã có sẵn data/raw từ lần crawl trước
+make migration M="..."         # autogenerate trên SQLite, không cần PostgreSQL
+```
+
+Ba thứ **không** chạy được nếu thiếu mạng: `gateway-check`, `discover`, `crawl`.
+Một thứ không chạy được nếu thiếu Docker: `make up` và `make migrate`.
+
+---
+
+## 7. Quy trình thường ngày khi viết code
+
+```bash
+git checkout -b feature/<ten-viec>
+# sửa code
+make format
+make lint test
+git commit -m "feat: ..."       # tiếng Anh, Conventional Commits
+git checkout main && git merge --ff-only feature/<ten-viec>
+```
+
+Quy ước đầy đủ nằm trong `CLAUDE.md`.
+
+---
+
+## 8. Sự cố hay gặp
+
+| Triệu chứng | Nguyên nhân | Cách xử lý |
+|---|---|---|
+| Gateway trả 403 | thiếu header `Referer` hoặc User-Agent giống trình duyệt | đang có sẵn trong `vbpl/client.py`, đừng gọi requests trực tiếp |
+| `HTTP 400 invalid.document.entity.not.found` | văn bản đã bị gỡ nhưng còn văn bản khác trích dẫn | bình thường, id được ghi vào `failed_ids.txt`, không retry |
+| `UnknownCodeError` | nguồn có mã quan hệ hoặc mã hiệu lực mới | kiểm chứng trên giao diện vbpl.vn rồi thêm vào `vbpl/vocab.py`, đừng gán nhãn mặc định |
+| `parser_issues.txt` đầy dòng "nhảy cóc" | văn bản dùng HTML cũ, đi đường parser dự phòng | xem cột thứ ba, nếu là `fallback` thì đối chiếu tay |
+| `pip install` báo lỗi PEP 668 | đang cài vào Python hệ thống | dùng `.venv/bin/pip`, không dùng `pip` trần |
+| `make up` không chạy | chưa có Docker | bỏ qua, phần offline vẫn làm được (mục 6) |

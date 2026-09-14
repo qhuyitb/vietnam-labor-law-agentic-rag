@@ -6,16 +6,26 @@ validity filtering and citation verification, self-hosted Qwen3-14B.
 
 Thesis outline: `docs/De_cuong_so_bo_v2.docx`. Work plan: `TODO.md`. Conventions: `CLAUDE.md`.
 
+## Tài liệu
+
+| Cần gì | Đọc file nào |
+|---|---|
+| Cài đặt và chạy từng bước | [docs/huong-dan-chay.md](docs/huong-dan-chay.md) |
+| Bản đồ mã nguồn và ranh giới giữa các package | [src/lawrag/README.md](src/lawrag/README.md) |
+| Tổng quan một package cụ thể | `README.md` trong chính package đó |
+| Đề cương đồ án | [docs/De_cuong_so_bo_v2.docx](docs/De_cuong_so_bo_v2.docx) |
+| Việc cần làm, tiến độ | [TODO.md](TODO.md) |
+| Nhật ký thực hiện | [docs/notes/worklog.md](docs/notes/worklog.md) |
+| Chỗ thực tế khác đề cương | [docs/notes/deviations.md](docs/notes/deviations.md) |
+| Khảo sát nguồn dữ liệu vbpl.vn | [docs/notes/vbpl-survey.md](docs/notes/vbpl-survey.md) |
+| Quy ước code và git | [CLAUDE.md](CLAUDE.md) |
+
 ## Quick start
 
 ```bash
-make setup          # venv + editable install + copy .env.example to .env
-make up             # Qdrant, PostgreSQL, Langfuse via Docker Compose
-make lint test
+make setup           # venv + editable install + copy .env.example to .env
+make lint test       # ruff + pytest, all offline
 ```
-
-Edit `.env` to point `LLM_BASE_URL` / `LLM_MODEL` at either a hosted Qwen3-14B endpoint (dev)
-or a self-hosted vLLM server (demo/eval). The code is identical in both modes.
 
 ## Data pipeline (phase 2)
 
@@ -26,8 +36,8 @@ make crawl           # -> data/raw/docs/{id}.json, data/raw/history/{id}.json, m
 make process         # clean + parse + chunk -> data/processed/chunks.jsonl, parser_issues.txt
 ```
 
-All three are resumable; nothing under `data/raw/` is ever deleted by a script.
-`python -m lawrag.vbpl.crawler --limit 20` tries a slice first.
+All four are resumable; nothing under `data/raw/` is ever deleted by a script.
+Full walkthrough with expected outputs and checks: [docs/huong-dan-chay.md](docs/huong-dan-chay.md).
 
 ## Layout
 
