@@ -1,4 +1,4 @@
-"""Smoke tests for configuration loading."""
+"""Test khói cho việc nạp cấu hình."""
 
 from lawrag import __version__
 from lawrag.config import Settings

@@ -1,18 +1,18 @@
-"""Client for the public JSON gateway behind vbpl.vn.
+"""Client gọi gateway JSON công khai nằm sau vbpl.vn.
 
-Endpoints (docs/notes/vbpl-survey.md section 2):
-    GET  /qtdc/public/doc/{id}           metadata + documentContent.content (HTML)
-    GET  /qtdc/public/doc/{id}/history   validity timeline
-    GET  /qtdc/public/doc/{id}/diagram   relations in both directions
-    POST /qtdc/public/doc/all            listing with keyword / date filters
+Các endpoint (docs/notes/vbpl-survey.md mục 2):
+    GET  /qtdc/public/doc/{id}           metadata + documentContent.content (HTML toàn văn)
+    GET  /qtdc/public/doc/{id}/history   lịch sử các mốc hiệu lực
+    GET  /qtdc/public/doc/{id}/diagram   quan hệ văn bản theo cả hai chiều
+    POST /qtdc/public/doc/all            listing, lọc theo từ khóa và ngày ban hành
 
-Rules baked in here, do not relax them:
-- Two headers are mandatory (Referer + browser-like User-Agent); the default requests UA is 403.
-- 4xx is permanent (dangling reference, removed document): raise DocumentNotFoundError, never retry.
-- Only network errors and 5xx are retried, with linear backoff.
-- Requests are paced sequentially with a minimum interval; this is a ministry server.
+Bốn quy tắc đã cài sẵn ở đây, không được nới lỏng:
+- Bắt buộc hai header (Referer và User-Agent giống trình duyệt); UA mặc định của requests bị 403.
+- Lỗi 4xx là vĩnh viễn (trích dẫn treo, văn bản đã bị gỡ): ném DocumentNotFoundError, không retry.
+- Chỉ retry lỗi mạng và 5xx, giãn dần theo số lần thử.
+- Gọi tuần tự, cách nhau một khoảng tối thiểu; đây là hạ tầng của Bộ Tư pháp.
 
-Self-check for phase 1 of TODO.md (run at home, not from a network-blocked machine):
+Lệnh tự kiểm cho GĐ 1 trong TODO.md (chạy ở máy có mạng ra ngoài):
     python -m lawrag.data.api_client check --doc-id 139264 --out docs/notes/gateway-check.json
 """
 
@@ -46,11 +46,11 @@ _PROV_ARTICLE_RE = re.compile(r'class="[^"]*\bprov-article\b')
 
 
 class GatewayError(RuntimeError):
-    """Non-2xx after retries, or a 2xx body with success=false."""
+    """Gọi thất bại sau khi hết lượt retry, hoặc body 2xx nhưng success=false."""
 
 
 class DocumentNotFoundError(GatewayError):
-    """4xx from the gateway. Permanent: the id is gone upstream. Never retried."""
+    """Gateway trả 4xx. Vĩnh viễn: id đã bị gỡ khỏi nguồn. Không bao giờ retry."""
 
 
 @dataclass
@@ -62,7 +62,7 @@ class GatewayClient:
     session: requests.Session = field(default_factory=requests.Session)
     _last_request_at: float = field(default=0.0, init=False, repr=False)
 
-    # ---- public endpoints -------------------------------------------------
+    # ---- các endpoint công khai -------------------------------------------
 
     def get_document(self, doc_id: str) -> JsonDict:
         return self._request("GET", f"/qtdc/public/doc/{doc_id}")
@@ -83,7 +83,8 @@ class GatewayClient:
         sort_direction: str = "desc",
         **filters: Any,
     ) -> JsonDict:
-        """POST /doc/all. Only sortBy=issueDate|viewCount work; issueDate is stable for paging."""
+        """POST /doc/all. Chỉ sortBy=issueDate|viewCount chạy được; phân trang phải dùng
+        issueDate vì viewCount đổi ngay trong lúc crawl, thứ tự sẽ trôi giữa các trang."""
         body: JsonDict = {
             "pageSize": page_size,
             "pageNumber": page_number,
@@ -95,7 +96,7 @@ class GatewayClient:
             body["keyword"] = keyword
         return self._request("POST", "/qtdc/public/doc/all", json_body=body)
 
-    # ---- transport ----------------------------------------------------------
+    # ---- tầng truyền tải ----------------------------------------------------
 
     def _request(self, method: str, path: str, json_body: JsonDict | None = None) -> JsonDict:
         url = f"{self.base_url}{path}"
@@ -144,11 +145,11 @@ def _error_message(response: requests.Response) -> str:
     return str(payload.get("messageCode") or payload.get("message") or "")[:200]
 
 
-# ---- helpers used by crawler and checks ------------------------------------
+# ---- hàm phụ trợ dùng cho crawler và lệnh check -----------------------------
 
 
 def content_html(doc: JsonDict) -> str:
-    """The full-text HTML of a /doc payload, or '' when the gateway holds no body."""
+    """HTML toàn văn trong payload /doc, trả về '' khi gateway không có nội dung."""
     content = doc.get("documentContent") or {}
     return content.get("content") or "" if isinstance(content, dict) else ""
 
@@ -157,15 +158,15 @@ def count_prov_articles(html: str) -> int:
     return len(_PROV_ARTICLE_RE.findall(html))
 
 
-# ---- phase 1 self-check ------------------------------------------------------
+# ---- lệnh tự kiểm của GĐ 1 ---------------------------------------------------
 
 
 def run_check(doc_id: str, out: Path | None) -> JsonDict:
-    """Verify the facts in docs/notes/vbpl-survey.md that could not be checked from WebFetch."""
+    """Xác nhận những điều trong docs/notes/vbpl-survey.md mà khảo sát qua web chưa kiểm được."""
     report: JsonDict = {"doc_id": doc_id, "checked_at": time.strftime("%Y-%m-%dT%H:%M:%S")}
     settings = get_settings()
 
-    # 1. Default requests UA should be blocked (documented as 403). Record what actually happens.
+    # 1. UA mặc định của requests lẽ ra bị chặn 403. Ghi lại kết quả thật để đối chiếu.
     bare = requests.get(
         f"{settings.gateway_base_url}/qtdc/public/doc/{doc_id}", timeout=settings.gateway_timeout_s
     )

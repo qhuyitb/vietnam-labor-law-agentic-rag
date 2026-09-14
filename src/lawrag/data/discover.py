@@ -1,23 +1,22 @@
-"""Discover the labor-law document set by walking relations from the seed laws.
+"""Gom danh sách văn bản lao động bằng cách đi theo quan hệ văn bản từ các luật gốc.
 
-Strategy (docs/notes/vbpl-survey.md section 8):
-- Seeds come from data/testset/document_list.csv, rows with role in {seed, seed-old}.
-- For every document we fetch /doc/{id}/diagram (cached in data/raw/diagrams/).
-- Inbound relations (documentNamesBySource = "who acted on me"):
-    * on a seed law: follow code 9 (decrees/circulars implementing it) and the validity codes
-      1/5/6/10/11/12 (what amended/replaced/repealed it);
-    * on any other document: follow the validity codes only. Following code 9 inbound from a
-      decree would pull in every circular of every ministry; from a non-law it is not bounded.
-- Outbound relations (documentNamesByType = "what I acted on"): follow codes 1/10/12 for every
-  document, so the older versions a new decree replaced are in the corpus too (needed for the
-  validity question group).
-- Codes 3/4/8/14 (open citation) and 7 (consolidated) are recorded as edges, never expanded.
-- Unknown codes stop the run (vocab.UnknownCodeError).
+Chiến lược (docs/notes/vbpl-survey.md mục 8):
+- Seed lấy từ data/testset/document_list.csv, các dòng có role là seed hoặc seed-old.
+- Mỗi văn bản đều gọi /doc/{id}/diagram một lần, kết quả cache ở data/raw/diagrams/.
+- Quan hệ chiều vào (documentNamesBySource, nghĩa là "ai tác động lên tôi"):
+    * trên luật gốc: đi theo mã 9 (nghị định, thông tư hướng dẫn luật đó) và nhóm mã thay đổi
+      hiệu lực 1/5/6/10/11/12 (văn bản sửa đổi, thay thế, bãi bỏ nó);
+    * trên văn bản khác: chỉ đi theo nhóm mã thay đổi hiệu lực. Đi theo mã 9 chiều vào từ một
+      nghị định sẽ kéo về thông tư của mọi bộ ngành, phạm vi không còn hữu hạn.
+- Quan hệ chiều ra (documentNamesByType, "tôi tác động lên ai"): đi theo mã 1/10/12 với mọi văn
+  bản, để bản cũ bị một nghị định mới thay thế cũng nằm trong kho (cần cho nhóm câu hỏi hiệu lực).
+- Mã 3/4/8/14 (trích dẫn mở) và mã 7 (hợp nhất) vẫn được ghi thành cạnh nhưng không mở rộng qua.
+- Gặp mã lạ thì dừng cả lần chạy (vocab.UnknownCodeError).
 
-Output: data/raw/discovered.jsonl (id, depth, origin) and data/raw/edges.jsonl.
-Re-running rebuilds both from the seeds; cached diagrams are reused, nothing is deleted.
+Đầu ra: data/raw/discovered.jsonl (id, depth, nguồn gốc) và data/raw/edges.jsonl.
+Chạy lại sẽ dựng lại hai file đó từ seed; diagram đã cache được dùng lại, không xóa gì.
 
-Usage:
+Cách chạy:
     python -m lawrag.data.discover
     python -m lawrag.data.discover --max-depth 2 --max-docs 500
 """
@@ -45,7 +44,7 @@ OUTBOUND_FOLLOW: frozenset[int] = frozenset({1, 10, 12})
 
 @dataclass
 class Discovery:
-    docs: dict[str, JsonDict] = field(default_factory=dict)  # id -> row for discovered.jsonl
+    docs: dict[str, JsonDict] = field(default_factory=dict)  # id -> dòng ghi ra discovered.jsonl
     edges: list[JsonDict] = field(default_factory=list)
 
 
@@ -58,10 +57,10 @@ def load_seeds(csv_path: Path) -> list[JsonDict]:
 
 
 def _entries(diagram: JsonDict, key: str) -> list[tuple[int, JsonDict]]:
-    """Flatten diagram[key] = {code: [item, ...]} into (code, item), validating each code."""
+    """Duỗi diagram[key] = {mã: [item, ...]} thành từng cặp (mã, item), kiểm tra mã hợp lệ."""
     out: list[tuple[int, JsonDict]] = []
     for raw_code, items in (diagram.get(key) or {}).items():
-        code = reference_type(raw_code).code  # raises UnknownCodeError on a new code
+        code = reference_type(raw_code).code  # gặp mã mới sẽ ném UnknownCodeError
         for item in items or []:
             if isinstance(item, dict) and item.get("id"):
                 out.append((code, item))
@@ -180,7 +179,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--raw-dir", type=Path, default=settings.raw_dir)
     parser.add_argument("--max-depth", type=int, default=3)
     parser.add_argument(
-        "--max-docs", type=int, default=2000, help="circuit breaker, not a scope limit"
+        "--max-docs", type=int, default=2000, help="cầu dao an toàn, không phải giới hạn phạm vi"
     )
     args = parser.parse_args(argv)
 

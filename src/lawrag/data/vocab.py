@@ -1,9 +1,9 @@
-"""Frozen code tables for the vbpl.vn gateway.
+"""Bảng mã đóng băng của gateway vbpl.vn.
 
-Sources: docs/notes/vbpl-survey.md sections 4 and 5. The gateway returns bare codes with no
-labels; these tables were verified by hand against the vbpl.vn UI (by the graphrag-legal-thesis
-project, 2026-08/09). Unknown codes must fail loudly: a silently mislabeled edge ("bãi bỏ" read as
-"sửa đổi") corrupts validity inference downstream.
+Nguồn: docs/notes/vbpl-survey.md mục 4 và 5. Gateway chỉ trả về mã trần, không kèm nhãn chữ;
+các bảng dưới đây đã được kiểm chứng tay trên giao diện vbpl.vn (dự án graphrag-legal-thesis,
+tháng 8-9/2026). Gặp mã lạ thì phải dừng và báo lỗi: một cạnh bị gán nhãn sai (đọc "bãi bỏ"
+thành "sửa đổi") sẽ làm sai lệch toàn bộ suy luận hiệu lực ở các bước sau.
 """
 
 from __future__ import annotations
@@ -29,7 +29,7 @@ class EffStatus:
 
 
 class UnknownCodeError(ValueError):
-    """A code not present in the frozen tables. Stop and add it after verifying on the UI."""
+    """Mã không có trong bảng đóng băng. Dừng lại, kiểm chứng trên giao diện rồi mới thêm."""
 
 
 REFERENCE_TYPES: dict[int, ReferenceType] = {
@@ -51,11 +51,11 @@ REFERENCE_TYPES: dict[int, ReferenceType] = {
     )
 }
 
-# Relations that change whether, or from when, a provision is in force.
+# Nhóm quan hệ làm thay đổi hiệu lực, hoặc thời điểm có hiệu lực, của một quy định.
 VALIDITY_CODES: frozenset[int] = frozenset({1, 5, 6, 10, 11, 12})
-# "Văn bản được quy định chi tiết, hướng dẫn thi hành": inbound on a law = its decrees/circulars.
+# Mã 9 ở chiều vào của một luật chính là danh sách nghị định, thông tư hướng dẫn luật đó.
 GUIDANCE_CODE: int = 9
-# Consolidated documents: derived, mostly without text on the gateway.
+# Văn bản hợp nhất: là văn bản phái sinh, phần lớn không có nội dung text trên gateway.
 CONSOLIDATION_CODE: int = 7
 
 EFF_STATUSES: dict[str, EffStatus] = {
@@ -71,14 +71,14 @@ EFF_STATUSES: dict[str, EffStatus] = {
     )
 }
 
-# history[].content also carries date markers.
+# Trường history[].content còn chứa các mốc thời gian, không chỉ trạng thái.
 HISTORY_DATE_CODES: dict[str, str] = {
     "DATE_BH": "issued",
     "DATE_HL": "effective_from",
     "DATE_HHL": "effective_to",
 }
 
-# Suffixed partial codes (HHL1P1..HHL1P4) have an unresolved digit; only the prefix is trusted.
+# Các mã có hậu tố (HHL1P1..HHL1P4) chưa rõ nghĩa chữ số cuối; chỉ tin phần tiền tố.
 _SUFFIXED_PREFIXES = ("HHL1P", "TNHL1P")
 
 
@@ -94,7 +94,7 @@ def reference_type(code: int | str) -> ReferenceType:
 
 
 def eff_status(code: str) -> EffStatus:
-    """Resolve an effStatus code, mapping suffixed partial codes onto their verified prefix."""
+    """Tra mã effStatus, quy các mã có hậu tố về đúng tiền tố đã được kiểm chứng."""
     if code in EFF_STATUSES:
         return EFF_STATUSES[code]
     for prefix in _SUFFIXED_PREFIXES:

@@ -1,17 +1,17 @@
-"""Fetch raw JSON (document + history) for every discovered id into data/raw.
+"""Tải raw JSON (văn bản và lịch sử hiệu lực) cho mọi id đã gom về data/raw.
 
-Idempotent and resumable: an existing docs/{id}.json is the checkpoint, so re-running only
-fetches what is missing. Permanent failures (4xx) go to failed_ids.txt and are skipped next time
-unless --retry-failures is given. Nothing is ever deleted; use --refresh to overwrite.
+Chạy lại được và tiếp tục được: file docs/{id}.json đã có chính là điểm đánh dấu, nên lần chạy
+sau chỉ tải phần còn thiếu. Lỗi vĩnh viễn (4xx) ghi vào failed_ids.txt và lần sau bỏ qua, trừ khi
+truyền --retry-failures. Không xóa gì; muốn tải đè thì dùng --refresh.
 
-Each fetched document adds one row to manifest.jsonl with the metadata the later phases filter
-on (docNum, effStatus code, dates, content length, number of prov-article tags) and the
-snapshot_date from settings, so the corpus can say "as of when".
+Mỗi văn bản tải xong thêm một dòng vào manifest.jsonl gồm các trường mà các bước sau sẽ lọc
+(số hiệu, mã hiệu lực, các mốc ngày, độ dài nội dung, số thẻ prov-article) và snapshot_date lấy
+từ cấu hình, để kho luôn nói được dữ liệu là ảnh chụp tại thời điểm nào.
 
-Usage:
-    python -m lawrag.data.crawler                # ids from data/raw/discovered.jsonl
+Cách chạy:
+    python -m lawrag.data.crawler                # lấy id từ data/raw/discovered.jsonl
     python -m lawrag.data.crawler --ids 139264 175027
-    python -m lawrag.data.crawler --limit 20     # try a slice first
+    python -m lawrag.data.crawler --limit 20     # thử một lát cắt nhỏ trước
 """
 
 from __future__ import annotations
@@ -124,9 +124,9 @@ def main(argv: list[str] | None = None) -> int:
         description=__doc__, formatter_class=argparse.RawTextHelpFormatter
     )
     parser.add_argument("--raw-dir", type=Path, default=settings.raw_dir)
-    parser.add_argument("--ids", nargs="*", help="explicit ids; default reads discovered.jsonl")
+    parser.add_argument("--ids", nargs="*", help="chỉ định id; mặc định đọc discovered.jsonl")
     parser.add_argument("--limit", type=int, default=0)
-    parser.add_argument("--refresh", action="store_true", help="re-fetch even if the file exists")
+    parser.add_argument("--refresh", action="store_true", help="tải lại dù file đã tồn tại")
     parser.add_argument("--retry-failures", action="store_true")
     args = parser.parse_args(argv)
 

@@ -135,6 +135,10 @@ Trước khi commit phải chạy `make lint test` và pass.
 - Lint/format: `ruff`. Test: `pytest`. Type hint cho mọi hàm public.
 - Mỗi tool trả về kết quả có cấu trúc (pydantic model) gồm doc_id, số hiệu, vị trí điều khoản,
   nguyên văn, trạng thái hiệu lực.
+- **Docstring và comment viết bằng tiếng Việt**, giữ nguyên thuật ngữ tiếng Anh (tool, node,
+  embedding, rerank, structured output, endpoint, retry, snapshot). Tên biến, hàm, log và help
+  của CLI thì tùy: mô tả cho người đọc bằng tiếng Việt, còn định danh giữ tiếng Anh.
+  Commit message vẫn hoàn toàn bằng tiếng Anh.
 - Prompt đặt trong `src/lawrag/agent/prompts/`, không viết inline trong node.
 - Ví dụ few-shot trong prompt lấy từ tình huống lao động.
 - Không hard-code đường dẫn, API key, endpoint. Tất cả qua `config.py`.

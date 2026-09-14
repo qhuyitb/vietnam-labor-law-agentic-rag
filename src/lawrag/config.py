@@ -1,4 +1,4 @@
-"""Central configuration. Every module reads settings from here, never from os.environ."""
+"""Cấu hình tập trung. Mọi module đọc cấu hình ở đây, không đọc thẳng os.environ."""
 
 from __future__ import annotations
 
@@ -11,11 +11,11 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
-    """All runtime settings, loaded from environment variables and an optional .env file."""
+    """Toàn bộ cấu hình lúc chạy, nạp từ biến môi trường và file .env (nếu có)."""
 
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
 
-    # LLM (OpenAI-compatible). Dev = hosted provider, demo/eval = self-hosted vLLM.
+    # LLM (API tương thích OpenAI). Dev dùng provider host sẵn, demo/eval dùng vLLM tự host.
     llm_base_url: str = "http://localhost:8000/v1"
     llm_model: str = "Qwen/Qwen3-14B-AWQ"
     llm_api_key: str = "EMPTY"
@@ -25,38 +25,38 @@ class Settings(BaseSettings):
     llm_seed: int | None = 42
     llm_timeout_s: int = 120
 
-    # Judge model for LLM-as-judge evaluation (self-hosted Qwen3-32B).
+    # Mô hình chấm điểm LLM-as-judge (Qwen3-32B tự host, chỉ bật khi đánh giá).
     judge_base_url: str = "http://localhost:8001/v1"
     judge_model: str = "Qwen/Qwen3-32B-AWQ"
     judge_api_key: str = "EMPTY"
 
-    # Embedding / reranker
+    # Embedding và reranker (mặc định chạy CPU)
     embedding_model: str = "BAAI/bge-m3"
     reranker_model: str = "BAAI/bge-reranker-v2-m3"
     embedding_device: Literal["cpu", "cuda"] = "cpu"
 
-    # Storage
+    # Nơi lưu trữ
     qdrant_url: str = "http://localhost:6333"
     qdrant_collection: str = "labor_law"
     postgres_dsn: str = "postgresql://lawrag:lawrag@localhost:5432/lawrag"
 
-    # Observability
+    # Giám sát
     langfuse_host: str = "http://localhost:3000"
     langfuse_public_key: str = ""
     langfuse_secret_key: str = ""
 
-    # Agent budgets (three nested limits, see thesis outline section 3.3)
+    # Ngân sách gọi tool: ba mức giới hạn lồng nhau (đề cương mục 3.3)
     max_tool_calls_per_run: int = Field(default=4, ge=1)
     max_iterations: int = Field(default=3, ge=1)
     max_tool_calls_total: int = Field(default=12, ge=1)
     hitl_enabled: bool = True
 
-    # Corpus
+    # Kho dữ liệu
     snapshot_date: str = "2026-01-01"
     domain: str = "labor"
     data_dir: Path = Path("data")
 
-    # vbpl.vn gateway (see docs/notes/vbpl-survey.md)
+    # Gateway của vbpl.vn (xem docs/notes/vbpl-survey.md)
     gateway_base_url: str = "https://vbpl-bientap-gateway.moj.gov.vn/api"
     gateway_min_interval_s: float = 0.3
     gateway_timeout_s: int = 30
@@ -73,5 +73,5 @@ class Settings(BaseSettings):
 
 @lru_cache
 def get_settings() -> Settings:
-    """Return the process-wide settings singleton."""
+    """Trả về đối tượng cấu hình dùng chung cho cả tiến trình."""
     return Settings()

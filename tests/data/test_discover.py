@@ -14,13 +14,13 @@ def item(i: str, title: str = "") -> dict:
 
 def test_discover_follows_guidance_only_from_seed_and_validity_everywhere(tmp_path):
     diagrams = {
-        # seed law: inbound 9 (guidance) -> D1; inbound 10 (amended by) -> L2; inbound 3 ignored
+        # Luật gốc: chiều vào mã 9 (hướng dẫn) -> D1; mã 10 (bị sửa đổi) -> L2; mã 3 bỏ qua
         "LAW": {
             "documentNamesBySource": {"9": [item("D1")], "10": [item("L2")], "3": [item("X1")]},
             "documentNamesByType": {},
         },
-        # D1 is a decree: inbound 9 must NOT be followed; inbound 12 (replaced by) -> D1b;
-        # outbound 12 (D1 replaced old decree D0) -> D0
+        # D1 là nghị định: KHÔNG đi theo mã 9 chiều vào; mã 12 chiều vào (bị thay thế) -> D1b;
+        # mã 12 chiều ra (D1 thay thế nghị định cũ D0) -> D0
         "D1": {
             "documentNamesBySource": {"9": [item("C1")], "12": [item("D1b")]},
             "documentNamesByType": {"12": [item("D0")], "3": [item("X2")]},
@@ -39,9 +39,9 @@ def test_discover_follows_guidance_only_from_seed_and_validity_everywhere(tmp_pa
     assert "C1" not in result.docs and "X1" not in result.docs and "X2" not in result.docs
     assert result.docs["D1"]["via_code"] == 9 and result.docs["D1"]["from_id"] == "LAW"
     assert result.docs["D0"]["via_code"] == 12 and result.docs["D0"]["depth"] == 2
-    # open-citation edges are still recorded
+    # Cạnh trích dẫn mở vẫn được ghi lại, chỉ là không mở rộng qua
     assert any(e["code"] == 3 and e["source"] == "X1" for e in result.edges)
-    # diagrams cached on disk, reused on a second run without new calls
+    # Diagram đã cache xuống đĩa, lần chạy sau dùng lại, không gọi gateway thêm
     write_outputs(store, result)
     assert store.discovered.exists() and store.edges.exists()
     before = len(client.calls)

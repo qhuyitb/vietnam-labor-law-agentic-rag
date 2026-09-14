@@ -1,4 +1,4 @@
-"""Offline stand-ins for the gateway, shared by the data-layer tests."""
+"""Bản giả lập gateway để test offline, dùng chung cho các test của tầng dữ liệu."""
 
 from __future__ import annotations
 
@@ -30,7 +30,7 @@ def doc_payload(doc_id: str, *, articles: int = 3, status: str = "CHL", refs: in
 
 
 class FakeClient:
-    """Returns canned payloads keyed by id; missing ids raise like the gateway does."""
+    """Trả payload dựng sẵn theo id; id không có sẽ ném lỗi giống hệt gateway thật."""
 
     def __init__(self, docs: dict[str, JsonDict], diagrams: dict[str, JsonDict] | None = None):
         self.docs = docs
