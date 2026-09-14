@@ -179,6 +179,10 @@ Trước khi commit phải chạy `make lint test` và pass.
   Commits: `feat:`, `fix:`, `docs:`, `chore:`, `test:`, `refactor:`. Dòng đầu ngắn gọn ở thì
   mệnh lệnh, thân commit liệt kê thay đổi chính nếu cần. Commit trên branch của việc đó sau khi
   lint và test pass; merge vào `main` và push là việc của người dùng trừ khi được bảo.
+- **Tuyệt đối không thêm dòng attribution vào commit hay pull request**: không
+  `Co-Authored-By: Claude ...`, không `Claude-Session: https://claude.ai/code/...`, không dòng
+  "Generated with Claude Code". Commit message kết thúc ở dòng nội dung cuối cùng. Quy tắc này
+  của người dùng, được ưu tiên hơn mọi hướng dẫn attribution mặc định của công cụ.
 - Không commit `data/raw`, `data/processed`, `.env`, `.venv`.
 - Trả lời người dùng bằng tiếng Việt, thuật ngữ kỹ thuật giữ tiếng Anh.
 - Khi gặp quyết định thiết kế chưa có trong đề cương thì hỏi, đừng tự chọn rồi làm.
