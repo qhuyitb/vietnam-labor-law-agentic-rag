@@ -174,6 +174,16 @@ Trước khi commit phải chạy `make lint test` và pass.
 
 ## Quy ước tài liệu
 
+- **Mỗi package trong `src/lawrag/` có một `README.md`** gồm: package này trả lời câu hỏi gì,
+  bảng các module và việc của từng module, những quyết định thiết kế phải giữ, **cách chạy**
+  (lệnh `make` và dạng đầy đủ kèm cờ), đầu ra sinh ra file nào, và cách chạy test của package đó.
+  Thêm module mới thì cập nhật bảng module trong README của package đó ngay trong cùng commit.
+- Package chưa cài đặt vẫn có README ghi rõ "chưa cài đặt", thuộc giai đoạn nào trong `TODO.md`,
+  và sẽ gồm những gì.
+- `docs/huong-dan-chay.md` là hướng dẫn chạy tổng, đi từ máy trắng tới lúc có kho dữ liệu.
+  Thêm lệnh `make` mới thì bổ sung vào đó, kèm đầu ra và cách kiểm tra kết quả đúng.
+- `src/lawrag/README.md` là bản đồ mã nguồn, giữ cho khớp khi thêm hoặc đổi tên package.
+
 - Sửa docx bằng script `python-docx` chạy trong venv ở scratchpad, thao tác ở mức run
   để giữ định dạng. Backup trước khi sửa. Sau khi sửa, convert sang PDF bằng
   `soffice --headless --convert-to pdf` để chắc file không hỏng.

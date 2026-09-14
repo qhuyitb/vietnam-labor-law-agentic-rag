@@ -1,0 +1,74 @@
+# `storage` — dữ liệu nằm ở đâu
+
+Định nghĩa hình dạng chỗ chứa dữ liệu. Không chứa logic nghiệp vụ, không gọi mạng.
+
+| Module | Việc |
+|---|---|
+| `raw.py` | Bố cục thư mục `data/raw` và các hàm đọc ghi json/jsonl. |
+| `models.py` | 10 bảng PostgreSQL (SQLAlchemy 2.0). `Base.metadata` là nguồn cho Alembic. |
+
+## Bố cục `data/raw` (`raw.py`)
+
+```
+data/raw/
+  docs/{id}.json         payload /doc/{id}
+  history/{id}.json      payload /doc/{id}/history
+  diagrams/{id}.json     payload /doc/{id}/diagram
+  discovered.jsonl       danh sách văn bản trong phạm vi, kèm nguồn gốc
+  edges.jsonl            các cạnh quan hệ
+  manifest.jsonl         tóm tắt metadata mỗi văn bản đã tải
+  failed_ids.txt         id hỏng vĩnh viễn (4xx) kèm lý do
+```
+
+Nguyên tắc: tách **tải về** khỏi **diễn giải**. Không bước nào trong pipeline được xóa
+`data/raw`; loại trừ văn bản là bỏ qua lúc đọc, không phải xóa file.
+
+## 10 bảng (`models.py`)
+
+Kho tri thức, dựng lại được từ `data/raw`:
+
+| Bảng | Nội dung |
+|---|---|
+| `snapshots` | mỗi lần thu thập một dòng, để kho nói được "dữ liệu tính đến ngày nào" |
+| `documents` | một văn bản một dòng |
+| `articles` | một Điều một dòng, kèm Phần/Chương/Mục và chuỗi ngữ cảnh |
+| `clauses` | một Khoản một dòng, trỏ về Điều cha |
+| `doc_relations` | cạnh quan hệ, đã chuẩn hóa chiều (văn bản tác động luôn là `source`) |
+| `article_status` | sự kiện hiệu lực cấp Điều: điều nào chết, từ khi nào, do văn bản nào |
+| `definitions` | thuật ngữ từ điều "Giải thích từ ngữ", nguồn của tool `lookup_definition` |
+
+Vận hành, không dựng lại được:
+
+| Bảng | Nội dung |
+|---|---|
+| `sessions` | phiên hội thoại |
+| `query_logs` | mỗi câu hỏi một dòng: `outcome`, số vòng lặp, số lượt tool, token, độ trễ |
+| `escalations` | hàng đợi leo thang: câu hỏi không trả lời được, kèm ngữ cảnh và lý do |
+
+## Hai quy ước trong schema
+
+1. **Khóa chính là id từ nguồn**, không dùng id tự tăng. Nạp lại nhiều lần là ghi đè, không sinh
+   bản trùng.
+2. **Hiệu lực lưu cả mã gốc lẫn nghĩa quy chuẩn** (`eff_status_code` và `eff_effect`), vì mã có
+   hậu tố như `HHL1P3` chưa rõ nghĩa chữ số cuối, không được tự suy diễn. Cột `validity_conflict`
+   đánh dấu văn bản mà nguồn ghi mâu thuẫn, đã gặp thật với Luật Bảo hiểm xã hội 41/2024.
+
+## Cách chạy
+
+```bash
+make up                       # PostgreSQL lên trước (cần Docker)
+make migrate                  # alembic upgrade head, tạo 10 bảng
+make migration M="add bang x" # sinh migration mới, autogenerate offline trên SQLite
+```
+
+Alembic lấy URL theo thứ tự: biến `ALEMBIC_URL` (dùng khi autogenerate offline), rồi
+`POSTGRES_DSN` trong `.env`.
+
+## Test
+
+```bash
+.venv/bin/pytest tests/storage -q
+```
+
+Chạy trên SQLite trong bộ nhớ nên không cần PostgreSQL. Nhưng migration thì vẫn phải chạy thử
+một lần trên PostgreSQL thật, vì SQLite bỏ qua một số ràng buộc.

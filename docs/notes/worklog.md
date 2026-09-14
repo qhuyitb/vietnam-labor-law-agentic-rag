@@ -87,6 +87,16 @@ Mới nhất ở trên.
 Ba ranh giới đã chốt: chỉ `vbpl/` gọi mạng; `processing/` không ghi vào `data/raw`; `schemas.py`
 ở tầng gốc để `retrieval/` không phải import ngược vào `processing/`.
 
+### Tài liệu hướng dẫn
+
+| Việc | Trạng thái | Sản phẩm |
+|---|---|---|
+| Hướng dẫn chạy tổng: cài đặt, thu thập, xử lý, cơ sở dữ liệu, cấu hình, làm việc offline, sự cố hay gặp | Xong | `docs/huong-dan-chay.md` |
+| README tổng quan + cách chạy cho từng package (9 package) | Xong | `src/lawrag/*/README.md` |
+| Bản đồ mã nguồn và ba ranh giới giữa các package | Xong | `src/lawrag/README.md` |
+| README cho tests | Xong | `tests/README.md` |
+| README gốc trỏ sang toàn bộ tài liệu | Xong | `README.md` |
+
 ### Kết quả khảo sát ảnh hưởng tới TODO
 
 - Kênh thu thập đổi từ cào HTML sang gateway JSON `vbpl-bientap-gateway.moj.gov.vn/api/qtdc/public/doc/{id}` (+ `/history`, `/diagram`). Khối "Thu thập" GĐ 2 đã viết lại.
