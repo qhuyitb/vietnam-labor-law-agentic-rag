@@ -1,0 +1,35 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+build/
+dist/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Environment and secrets
+.env
+.env.*
+!.env.example
+
+# Data (regenerate from data/raw via the pipeline; raw is re-crawlable)
+data/raw/*
+data/processed/*
+!data/raw/.gitkeep
+!data/processed/.gitkeep
+
+# Runtime
+*.sqlite
+*.db
+logs/
+docker/volumes/
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+*~
