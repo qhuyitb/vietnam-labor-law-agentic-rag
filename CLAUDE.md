@@ -160,6 +160,11 @@ Trước khi commit phải chạy `make lint test` và pass.
   `docs/notes/deviations.md` (mục đề cương | đề cương viết | thực tế | đề xuất | trạng thái
   `chờ`) rồi làm tiếp theo cách gần đề cương nhất. Người dùng sẽ quyết định sửa docx hay đổi
   ý tưởng; chỉ đổi trạng thái dòng đó khi họ đã quyết.
+- **Script chính của đồ án phải là code trong repo, người dùng tự chạy.** Mọi bước thuộc
+  pipeline (thu thập từ gateway, làm sạch, parser, chunking, đánh chỉ mục, truy xuất, agent,
+  đánh giá) viết thành module trong `src/lawrag/` có entry point CLI hoặc target Makefile, có test
+  offline, có ghi cách chạy. Không coi WebFetch hay Python chạy tay từ phía Claude là sản phẩm
+  của các bước đó. Thăm dò lặt vặt thì không cần thành code, kết quả ghi vào `docs/notes/`.
 - **`TODO.md` là nguồn sự thật về tiến độ.** Trước khi làm, đọc TODO.md để biết đang ở đâu.
   Làm xong việc nào thì đổi `- [ ]` thành `- [x]` ngay trong cùng lượt, không để dồn.
   Việc mới phát sinh thì thêm vào đúng giai đoạn, không tạo danh sách riêng.
