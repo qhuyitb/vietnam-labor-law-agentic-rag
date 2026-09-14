@@ -23,6 +23,7 @@ or a self-hosted vLLM server (demo/eval). The code is identical in both modes.
 make gateway-check   # once, at home: confirms the gateway facts in docs/notes/vbpl-survey.md
 make discover        # seeds in data/testset/document_list.csv -> data/raw/discovered.jsonl + edges.jsonl
 make crawl           # -> data/raw/docs/{id}.json, data/raw/history/{id}.json, manifest.jsonl
+make process         # clean + parse + chunk -> data/processed/chunks.jsonl, parser_issues.txt
 ```
 
 All three are resumable; nothing under `data/raw/` is ever deleted by a script.
