@@ -1,11 +1,11 @@
 from __future__ import annotations
 
 import pytest
-from tests.data.fakes import FakeClient
+from tests.vbpl.fakes import FakeClient
 
-from lawrag.data.discover import discover, write_outputs
-from lawrag.data.storage import RawStore
-from lawrag.data.vocab import UnknownCodeError
+from lawrag.storage.raw import RawStore
+from lawrag.vbpl.discover import discover, write_outputs
+from lawrag.vbpl.vocab import UnknownCodeError
 
 
 def item(i: str, title: str = "") -> dict:

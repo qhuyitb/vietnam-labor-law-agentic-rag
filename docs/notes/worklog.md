@@ -42,21 +42,21 @@ Mới nhất ở trên.
 
 | Việc | Trạng thái | Sản phẩm |
 |---|---|---|
-| Bảng mã referenceType / effStatus, fail-loud khi mã lạ | Xong | `src/lawrag/data/vocab.py` |
-| Client gateway: GET doc/history/diagram, POST doc/all, header bắt buộc, pacing, 4xx không retry; lệnh `check` cho việc xác nhận GĐ 1 | Xong (test offline) | `src/lawrag/data/api_client.py`, `make gateway-check` |
-| Discover: mở rộng từ seed qua diagram theo bảng mã, cache diagram, breaker | Xong (test offline) | `src/lawrag/data/discover.py`, `make discover` |
-| Crawler: tải doc + history, resume, manifest, failed_ids | Xong (test offline) | `src/lawrag/data/crawler.py`, `make crawl` |
-| Bố cục data/raw | Xong | `src/lawrag/data/storage.py` |
+| Bảng mã referenceType / effStatus, fail-loud khi mã lạ | Xong | `src/lawrag/vbpl/vocab.py` |
+| Client gateway: GET doc/history/diagram, POST doc/all, header bắt buộc, pacing, 4xx không retry; lệnh `check` cho việc xác nhận GĐ 1 | Xong (test offline) | `src/lawrag/vbpl/client.py`, `make gateway-check` |
+| Discover: mở rộng từ seed qua diagram theo bảng mã, cache diagram, breaker | Xong (test offline) | `src/lawrag/vbpl/discover.py`, `make discover` |
+| Crawler: tải doc + history, resume, manifest, failed_ids | Xong (test offline) | `src/lawrag/vbpl/crawler.py`, `make crawl` |
+| Bố cục data/raw | Xong | `src/lawrag/storage/raw.py` |
 | Chạy thật discover và crawl, đo số văn bản | Chưa (cần máy có mạng) | |
 
 ### GĐ 1 — Schema dữ liệu
 
 | Việc | Trạng thái | Sản phẩm |
 |---|---|---|
-| Schema PostgreSQL 10 bảng (snapshots, documents, articles, clauses, doc_relations, article_status, definitions, sessions, query_logs, escalations) | Xong | `src/lawrag/data/models.py` |
+| Schema PostgreSQL 10 bảng (snapshots, documents, articles, clauses, doc_relations, article_status, definitions, sessions, query_logs, escalations) | Xong | `src/lawrag/storage/models.py` |
 | Migration Alembic đầu tiên, sinh offline bằng SQLite | Xong | `alembic/`, `make migration` / `make migrate` |
-| Schema JSONL cho chunk, tách nguyên văn khỏi chuỗi ngữ cảnh | Xong | `src/lawrag/data/schemas.py` |
-| Test schema trên SQLite trong bộ nhớ (10 bảng, ràng buộc unique, cascade) | Xong | `tests/data/test_models.py`, `test_schemas.py` |
+| Schema JSONL cho chunk, tách nguyên văn khỏi chuỗi ngữ cảnh | Xong | `src/lawrag/schemas.py` |
+| Test schema trên SQLite trong bộ nhớ (10 bảng, ràng buộc unique, cascade) | Xong | `tests/storage/test_models.py`, `tests/test_schemas.py` |
 | Chạy migration lên PostgreSQL thật | Chưa (cần docker) | |
 
 ### Toàn bộ docstring và comment chuyển sang tiếng Việt
@@ -69,13 +69,23 @@ Mới nhất ở trên.
 
 | Việc | Trạng thái | Sản phẩm |
 |---|---|---|
-| Làm sạch HTML: NFC, khoảng trắng, bỏ bảng và đoạn trùng, giữ id/class prov-* | Xong | `src/lawrag/data/cleaner.py` |
-| Parser hai đường: theo class prov-* và dự phòng regex cho HTML cũ | Xong | `src/lawrag/data/parser.py` |
+| Làm sạch HTML: NFC, khoảng trắng, bỏ bảng và đoạn trùng, giữ id/class prov-* | Xong | `src/lawrag/processing/cleaner.py` |
+| Parser hai đường: theo class prov-* và dự phòng regex cho HTML cũ | Xong | `src/lawrag/processing/parser.py` |
 | Kiểm tra số Điều liên tục, báo cáo văn bản lỗi | Xong | `parser_report.jsonl`, `parser_issues.txt` |
-| Chunking 1 Điều một chunk, tách xuống Khoản khi dài, có parent_id và chuỗi ngữ cảnh | Xong | `src/lawrag/data/chunker.py` |
-| Lệnh chạy offline raw → chunks.jsonl | Xong | `src/lawrag/data/process.py`, `make process` |
-| Test với fixture HTML kiểu mới và kiểu cũ | Xong, 52 test pass | `tests/data/fixtures/`, `test_cleaner/parser/chunker/process.py` |
+| Chunking 1 Điều một chunk, tách xuống Khoản khi dài, có parent_id và chuỗi ngữ cảnh | Xong | `src/lawrag/processing/chunker.py` |
+| Lệnh chạy offline raw → chunks.jsonl | Xong | `src/lawrag/processing/pipeline.py`, `make process` |
+| Test với fixture HTML kiểu mới và kiểu cũ | Xong, 52 test pass | `tests/processing/fixtures/`, `test_cleaner/parser/chunker/process.py` |
 | Chạy trên dữ liệu thật, kiểm tay 5 văn bản mẫu | Chưa (chờ crawl) | |
+
+### Sắp xếp lại package theo chức năng
+
+| Việc | Trạng thái | Sản phẩm |
+|---|---|---|
+| Tách `data/` (11 module) thành `vbpl/` (nguồn), `processing/` (biến đổi), `storage/` (lưu trữ), `schemas.py` (hợp đồng dùng chung) | Xong | `src/lawrag/`, `tests/` gương theo |
+| Cập nhật Makefile, README, CLAUDE.md, TODO theo đường dẫn mới | Xong | |
+
+Ba ranh giới đã chốt: chỉ `vbpl/` gọi mạng; `processing/` không ghi vào `data/raw`; `schemas.py`
+ở tầng gốc để `retrieval/` không phải import ngược vào `processing/`.
 
 ### Kết quả khảo sát ảnh hưởng tới TODO
 

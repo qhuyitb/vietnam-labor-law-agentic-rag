@@ -7,7 +7,7 @@ from sqlalchemy import create_engine, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session as OrmSession
 
-from lawrag.data.models import (
+from lawrag.storage.models import (
     Article,
     ArticleStatus,
     Base,

@@ -92,26 +92,51 @@ Thu thập dữ liệu: `requests` gọi gateway JSON (Playwright chỉ khi cầ
 
 ## Cấu trúc repo
 
+Chia theo **chức năng**, không gom chung vào một thư mục `data/`. Mỗi package trả lời một câu hỏi
+khác nhau: lấy dữ liệu ở đâu, biến đổi nó thế nào, lưu nó ra sao.
+
 ```
 src/lawrag/
-  config.py            # pydantic-settings, đọc .env
-  data/                # api_client, discover, crawler, storage, vocab, models, schemas,
-                       # cleaner, parser, chunker, indexer
-  retrieval/           # semantic, bm25, hybrid (RRF), rerank, filters
-  tools/               # 8 tool, mỗi tool một file, có JSON schema
-  agent/               # state.py, nodes/, graph.py, prompts/
-  eval/                # bộ kiểm thử, script đo retrieval/answer/citation
-  api/                 # FastAPI: /invoke, /stream
-  ui/                  # Streamlit
-data/
-  raw/                 # HTML gốc từ vbpl.vn (không commit)
-  processed/           # JSONL sau parse/chunk (không commit)
-  testset/             # câu hỏi kiểm thử (commit)
-tests/                 # pytest, mirror src/
-alembic/               # migration (sinh offline bằng SQLite: make migration M="...")
-docker/                # Dockerfile, docker-compose.yml
-docs/                  # đề cương, hình, báo cáo
+  config.py          cấu hình tập trung (pydantic-settings), mọi module đọc từ đây
+  schemas.py         hợp đồng dữ liệu dùng chung: Chunk, ChunkMetadata
+
+  vbpl/              NGUỒN — mọi thứ dính tới vbpl.vn, và chỉ ở đây mới gọi mạng
+    client.py        client gateway JSON (doc / history / diagram / doc all) + lệnh check
+    vocab.py         bảng mã referenceType và effStatus đóng băng, fail-loud khi mã lạ
+    discover.py      mở rộng từ luật gốc theo quan hệ văn bản -> discovered.jsonl, edges.jsonl
+    crawler.py       tải raw JSON, resume được -> data/raw, manifest.jsonl
+
+  processing/        BIẾN ĐỔI — hàm thuần từ data/raw, không gọi mạng, chạy lại thoải mái
+    cleaner.py       làm sạch HTML, chuẩn hóa NFC, giữ id và class prov-*
+    parser.py        tách Phần/Chương/Mục/Điều/Khoản/Điểm, có đường dự phòng regex
+    chunker.py       chunk 1 Điều, tách xuống Khoản khi dài, gắn chuỗi ngữ cảnh
+    pipeline.py      lệnh chạy cả ba bước: data/raw -> data/processed/chunks.jsonl
+    indexer.py       (chưa có) embedding + nạp Qdrant
+
+  storage/           LƯU TRỮ — hình dạng dữ liệu nằm ở đâu
+    raw.py           bố cục thư mục data/raw, đọc ghi json/jsonl
+    models.py        10 bảng PostgreSQL (SQLAlchemy), Base cho Alembic
+
+  retrieval/         semantic, keyword, hybrid (RRF), lọc metadata, rerank
+  tools/             8 tool của Agent
+  agent/             state, nodes/, prompts/, graph
+  eval/              bộ kiểm thử và script đo
+  api/               FastAPI
+  ui/                Streamlit
+
+tests/               gương của src: tests/vbpl, tests/processing, tests/storage
+  processing/fixtures/   HTML mẫu (kiểu mới có class prov-*, kiểu cũ dùng div)
+alembic/             migration (sinh offline bằng SQLite: make migration M="...")
+docker/              docker-compose.yml
+docs/                đề cương, hình, notes, results
+data/                raw / processed (không commit), testset (có commit)
 ```
+
+Ba ranh giới phải giữ:
+- Chỉ `vbpl/` được gọi mạng. `processing/` và `storage/` chỉ đọc ghi file và cơ sở dữ liệu.
+- `processing/` không bao giờ ghi vào `data/raw`; đổi logic thì chạy lại, không crawl lại.
+- `schemas.py` là hợp đồng giữa processing và retrieval, nên nó ở tầng gốc chứ không nằm trong
+  package nào, tránh việc retrieval phải import ngược vào processing.
 
 ## Lệnh thường dùng
 

@@ -5,8 +5,8 @@ from __future__ import annotations
 from datetime import date
 from pathlib import Path
 
-from lawrag.data.chunker import build_metadata, chunk_document, context_string
-from lawrag.data.parser import parse_document
+from lawrag.processing.chunker import build_metadata, chunk_document, context_string
+from lawrag.processing.parser import parse_document
 
 FIXTURES = Path(__file__).parent / "fixtures"
 

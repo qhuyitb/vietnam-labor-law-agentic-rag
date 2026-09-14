@@ -9,9 +9,9 @@ Mỗi văn bản tải xong thêm một dòng vào manifest.jsonl gồm các tr�
 từ cấu hình, để kho luôn nói được dữ liệu là ảnh chụp tại thời điểm nào.
 
 Cách chạy:
-    python -m lawrag.data.crawler                # lấy id từ data/raw/discovered.jsonl
-    python -m lawrag.data.crawler --ids 139264 175027
-    python -m lawrag.data.crawler --limit 20     # thử một lát cắt nhỏ trước
+    python -m lawrag.vbpl.crawler                # lấy id từ data/raw/discovered.jsonl
+    python -m lawrag.vbpl.crawler --ids 139264 175027
+    python -m lawrag.vbpl.crawler --limit 20     # thử một lát cắt nhỏ trước
 """
 
 from __future__ import annotations
@@ -23,15 +23,15 @@ from pathlib import Path
 from typing import Any
 
 from lawrag.config import get_settings
-from lawrag.data.api_client import (
+from lawrag.storage.raw import RawStore
+from lawrag.vbpl.client import (
     DocumentNotFoundError,
     GatewayClient,
     GatewayError,
     content_html,
     count_prov_articles,
 )
-from lawrag.data.storage import RawStore
-from lawrag.data.vocab import UnknownCodeError, eff_status
+from lawrag.vbpl.vocab import UnknownCodeError, eff_status
 
 JsonDict = dict[str, Any]
 
@@ -137,7 +137,7 @@ def main(argv: list[str] | None = None) -> int:
         doc_ids = [str(r["id"]) for r in store.read_jsonl(store.discovered)]
         if not doc_ids:
             raise SystemExit(
-                f"{store.discovered} is empty; run python -m lawrag.data.discover first"
+                f"{store.discovered} is empty; run python -m lawrag.vbpl.discover first"
             )
     crawl(
         GatewayClient(),

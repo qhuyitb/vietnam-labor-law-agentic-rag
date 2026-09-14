@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from lawrag.data.api_client import DocumentNotFoundError, GatewayError
+from lawrag.vbpl.client import DocumentNotFoundError, GatewayError
 
 JsonDict = dict[str, Any]
 

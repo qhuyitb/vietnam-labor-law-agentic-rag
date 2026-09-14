@@ -17,8 +17,8 @@ Chiến lược (docs/notes/vbpl-survey.md mục 8):
 Chạy lại sẽ dựng lại hai file đó từ seed; diagram đã cache được dùng lại, không xóa gì.
 
 Cách chạy:
-    python -m lawrag.data.discover
-    python -m lawrag.data.discover --max-depth 2 --max-docs 500
+    python -m lawrag.vbpl.discover
+    python -m lawrag.vbpl.discover --max-depth 2 --max-docs 500
 """
 
 from __future__ import annotations
@@ -32,9 +32,9 @@ from pathlib import Path
 from typing import Any
 
 from lawrag.config import get_settings
-from lawrag.data.api_client import DocumentNotFoundError, GatewayClient, GatewayError
-from lawrag.data.storage import RawStore
-from lawrag.data.vocab import GUIDANCE_CODE, VALIDITY_CODES, reference_type
+from lawrag.storage.raw import RawStore
+from lawrag.vbpl.client import DocumentNotFoundError, GatewayClient, GatewayError
+from lawrag.vbpl.vocab import GUIDANCE_CODE, VALIDITY_CODES, reference_type
 
 JsonDict = dict[str, Any]
 

@@ -7,7 +7,7 @@ from datetime import date
 import pytest
 from pydantic import ValidationError
 
-from lawrag.data.schemas import Chunk, ChunkMetadata
+from lawrag.schemas import Chunk, ChunkMetadata
 
 
 def make_chunk(**kw) -> Chunk:

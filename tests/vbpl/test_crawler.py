@@ -1,9 +1,9 @@
 from __future__ import annotations
 
-from tests.data.fakes import FakeClient, doc_payload
+from tests.vbpl.fakes import FakeClient, doc_payload
 
-from lawrag.data.crawler import crawl, manifest_row
-from lawrag.data.storage import RawStore
+from lawrag.storage.raw import RawStore
+from lawrag.vbpl.crawler import crawl, manifest_row
 
 
 def test_crawl_writes_files_manifest_and_is_resumable(tmp_path):

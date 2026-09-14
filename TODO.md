@@ -28,9 +28,9 @@ Ký hiệu: `(GPU)` = cần bật GPU thuê; `(tùy chọn)` = bỏ được n�
 - [x] Tạo cấu trúc thư mục theo CLAUDE.md, `pyproject.toml` (venv + pip, máy không có uv), `ruff`, `pytest`, `.gitignore` (data/raw, data/processed, .env)
 - [x] `src/lawrag/config.py` bằng pydantic-settings, `.env.example` đầy đủ biến
 - [ ] `docker/docker-compose.yml`: Qdrant, PostgreSQL, Langfuse (file đã viết, chưa chạy thử vì máy không có docker); cài docker rồi chạy `make up`, tạo database `langfuse` theo `docker/init-langfuse-db.sql`
-- [x] Thiết kế schema PostgreSQL 10 bảng (snapshots, documents, articles, clauses, doc_relations, article_status, definitions, sessions, query_logs, escalations) → `src/lawrag/data/models.py`, migration đầu tiên trong `alembic/versions/`
+- [x] Thiết kế schema PostgreSQL 10 bảng (snapshots, documents, articles, clauses, doc_relations, article_status, definitions, sessions, query_logs, escalations) → `src/lawrag/storage/models.py`, migration đầu tiên trong `alembic/versions/`
 - [ ] Chạy `make migrate` lên PostgreSQL thật (cần docker) để xác nhận migration chạy được trên Postgres, không chỉ SQLite
-- [x] Thiết kế schema JSONL cho chunk: chunk_id, doc_id, parent_id, level, position, context_string, text, metadata → `src/lawrag/data/schemas.py` (tách `text` nguyên văn khỏi `embedding_text` có ngữ cảnh)
+- [x] Thiết kế schema JSONL cho chunk: chunk_id, doc_id, parent_id, level, position, context_string, text, metadata → `src/lawrag/schemas.py` (tách `text` nguyên văn khỏi `embedding_text` có ngữ cảnh)
 
 ### LLM cho môi trường dev (không cần GPU)
 - [ ] Đăng ký nhà cung cấp host sẵn Qwen3-14B (OpenRouter / DeepInfra / tương đương), lấy API key, nạp vài USD
@@ -42,34 +42,34 @@ Ký hiệu: `(GPU)` = cần bật GPU thuê; `(tùy chọn)` = bỏ được n�
 ## GĐ 2. Xây dựng kho dữ liệu (tuần 2–5)
 
 ### Thu thập (qua gateway JSON, xem docs/notes/vbpl-survey.md)
-- [x] `data/api_client.py`: GET `/doc/{id}`, `/doc/{id}/history`, `/doc/{id}/diagram`, POST `/doc/all`; header Referer + UA; ≥ 0,3 s giữa request; retry chỉ lỗi mạng/5xx; 4xx là vĩnh viễn (code + test offline xong; chưa gọi thật)
-- [x] `data/discover.py`: từ seed trong `document_list.csv`, đi theo diagram chiều vào mã 9 (chỉ trên luật seed) và 1/5/6/10/11/12, chiều ra 1/10/12; không đi theo 3/4/8/14; ghi nguồn gốc mỗi id (code + test offline xong)
+- [x] `vbpl/client.py`: GET `/doc/{id}`, `/doc/{id}/history`, `/doc/{id}/diagram`, POST `/doc/all`; header Referer + UA; ≥ 0,3 s giữa request; retry chỉ lỗi mạng/5xx; 4xx là vĩnh viễn (code + test offline xong; chưa gọi thật)
+- [x] `vbpl/discover.py`: từ seed trong `document_list.csv`, đi theo diagram chiều vào mã 9 (chỉ trên luật seed) và 1/5/6/10/11/12, chiều ra 1/10/12; không đi theo 3/4/8/14; ghi nguồn gốc mỗi id (code + test offline xong)
 - [ ] Chạy thật `make discover`, xem `data/raw/discovered.jsonl`, ghi số văn bản theo depth vào worklog và cập nhật dòng 6 của `docs/notes/deviations.md`
-- [x] `data/crawler.py`: tải raw JSON cho mọi id đã gom, lưu `data/raw/docs/{id}.json` + `history/{id}.json` (+ `diagrams/` từ discover); idempotent, resume; manifest có `snapshot_date` (code + test offline xong)
+- [x] `vbpl/crawler.py`: tải raw JSON cho mọi id đã gom, lưu `data/raw/docs/{id}.json` + `history/{id}.json` (+ `diagrams/` từ discover); idempotent, resume; manifest có `snapshot_date` (code + test offline xong)
 - [ ] Chạy thật `make crawl` (thử `--limit 20` trước), kiểm tra manifest: số văn bản rỗng nội dung, số không có `prov-article`
-- [x] Bảng mã `referenceType` và `effStatus` đóng băng trong `src/lawrag/data/vocab.py`; gặp mã lạ thì raise
+- [x] Bảng mã `referenceType` và `effStatus` đóng băng trong `src/lawrag/vbpl/vocab.py`; gặp mã lạ thì raise
 - [ ] Danh sách gom được → người duyệt tay, ghi loại trừ vào `data/testset/excluded_ids.txt` (loại trừ áp dụng lúc đọc, không xóa raw)
 - [ ] (tùy chọn) Bổ sung seed từ 12 shard sitemap trung ương theo từ khóa slug và từ `POST /doc/all` keyword để đo recall
 
 ### Làm sạch và phân tích cấu trúc
-- [x] `data/cleaner.py`: chuẩn hóa Unicode NFC, khoảng trắng, loại đoạn trùng liền kề, bỏ bảng/style/script; giữ nguyên id và class `prov-*`
-- [x] `data/parser.py`: tách Phần/Chương/Mục/Điều/Khoản/Điểm theo class `prov-*` và id UUID; đường dự phòng regex cho HTML cũ, đánh dấu `from_fallback_parser`
+- [x] `processing/cleaner.py`: chuẩn hóa Unicode NFC, khoảng trắng, loại đoạn trùng liền kề, bỏ bảng/style/script; giữ nguyên id và class `prov-*`
+- [x] `processing/parser.py`: tách Phần/Chương/Mục/Điều/Khoản/Điểm theo class `prov-*` và id UUID; đường dự phòng regex cho HTML cũ, đánh dấu `from_fallback_parser`
 - [x] Kiểm tra tự động số Điều liên tục và Điều không có số → `data/processed/parser_report.jsonl` và `parser_issues.txt` (lệnh `make process`)
 - [ ] Kiểm tra thủ công 5 văn bản mẫu (1 luật, 2 nghị định, 2 thông tư) sau khi chạy `make process` trên dữ liệu thật, ghi lỗi vào `docs/notes/parser-issues.md`
-- [x] Test pytest cho parser với fixture HTML kiểu mới và kiểu cũ → `tests/data/fixtures/`, `test_parser.py`
+- [x] Test pytest cho parser với fixture HTML kiểu mới và kiểu cũ → `tests/processing/fixtures/`, `test_parser.py`
 - [ ] Bổ sung fixture từ HTML thật sau khi crawl (1 luật, 2 nghị định, 2 thông tư) để thay fixture tự dựng
 
 ### Chunking và metadata
-- [x] `data/chunker.py`: chunk = 1 Điều, tách xuống Khoản khi vượt ngưỡng ký tự, gắn chuỗi ngữ cảnh và `parent_id`; `text` nguyên văn tách khỏi `embedding_text`
+- [x] `processing/chunker.py`: chunk = 1 Điều, tách xuống Khoản khi vượt ngưỡng ký tự, gắn chuỗi ngữ cảnh và `parent_id`; `text` nguyên văn tách khỏi `embedding_text`
 - [ ] Sinh metadata đầy đủ từ raw JSON: doc_id, số hiệu, loại, cơ quan ban hành, ngày ban hành, ngày hiệu lực, effStatus (mã + tên), cấp Điều (bị sửa/bãi bỏ bởi văn bản nào, suy từ cạnh 10/1/12 + `expiryProvisions` khi có), vị trí, văn bản liên quan, `domain`
 - [ ] Kiểm tra mâu thuẫn hiệu lực: effStatus vs cạnh chiều vào 1/10/12 vs history; gắn cờ `validity_conflict` và ghi danh sách để duyệt tay (đã thấy Luật BHXH 41/2024 sai)
 - [ ] Bảng quan hệ văn bản từ `references[]` + diagram: mã 1..14 theo bảng, chuẩn hóa chiều (văn bản tác động = source), hai chiều tra được
 - [ ] Bảng định nghĩa thuật ngữ: trích điều "Giải thích từ ngữ" của từng luật
-- [x] Test pytest cho chunker (kích thước, parent–child, context string) → `tests/data/test_chunker.py`
-- [x] Lệnh chạy bước xử lý offline: `make process` (raw → chunks.jsonl + báo cáo parser) → `src/lawrag/data/process.py`
+- [x] Test pytest cho chunker (kích thước, parent–child, context string) → `tests/processing/test_chunker.py`
+- [x] Lệnh chạy bước xử lý offline: `make process` (raw → chunks.jsonl + báo cáo parser) → `src/lawrag/processing/pipeline.py`
 
 ### Đánh chỉ mục
-- [ ] `data/indexer.py`: embedding BGE-M3 dense + sparse → Qdrant một collection, payload = metadata (GPU hoặc CPU)
+- [ ] `processing/indexer.py`: embedding BGE-M3 dense + sparse → Qdrant một collection, payload = metadata (GPU hoặc CPU)
 - [ ] Nạp metadata, quan hệ, định nghĩa, trạng thái vào PostgreSQL
 - [ ] Script `make reindex` chạy lại toàn bộ pipeline từ `data/raw`
 - [ ] Thống kê kho: số văn bản, số Điều, số chunk, phân bố độ dài → `docs/notes/corpus-stats.md`
