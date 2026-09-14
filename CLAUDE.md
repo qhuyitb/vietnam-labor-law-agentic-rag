@@ -151,6 +151,9 @@ Trước khi commit phải chạy `make lint test` và pass.
 
 ## Quy trình làm việc
 
+- **`docs/notes/worklog.md` là nhật ký.** Cuối mỗi phiên (hoặc khi người dùng yêu cầu) thêm một
+  mục ngày: đã làm gì, quyết định gì, còn gì dở. Mới nhất ở trên. Ngắn gọn, chi tiết kỹ thuật
+  để ở file riêng trong `docs/notes/`.
 - **`TODO.md` là nguồn sự thật về tiến độ.** Trước khi làm, đọc TODO.md để biết đang ở đâu.
   Làm xong việc nào thì đổi `- [ ]` thành `- [x]` ngay trong cùng lượt, không để dồn.
   Việc mới phát sinh thì thêm vào đúng giai đoạn, không tạo danh sách riêng.
