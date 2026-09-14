@@ -97,6 +97,15 @@ Ba ranh giới đã chốt: chỉ `vbpl/` gọi mạng; `processing/` không ghi
 | README cho tests | Xong | `tests/README.md` |
 | README gốc trỏ sang toàn bộ tài liệu | Xong | `README.md` |
 
+### Chốt hai đề xuất từ khảo sát, sửa đề cương
+
+| Việc | Trạng thái | Sản phẩm |
+|---|---|---|
+| Thêm bullet "Bổ sung tiêu đề bằng mô hình ngôn ngữ" vào mục 3.1 | Xong | `docs/De_cuong_so_bo_v2.docx` |
+| Viết lại bullet bộ kiểm thử ở mục 3.5: nhóm 1 và 2 có bản nháp do LLM sinh theo khía cạnh, nhóm 3/4/5 viết tay, nhãn cuối do người gán | Xong | nt |
+| Thêm rủi ro "Dùng LLM ở khâu dữ liệu có thể sinh nội dung sai" vào mục 4.4 | Xong | nt |
+| Dòng 10 bảng khác biệt chuyển sang trạng thái "sửa docx" | Xong | `docs/notes/deviations.md` |
+
 ### Khảo sát công trình liên quan, phần dữ liệu
 
 | Việc | Trạng thái | Sản phẩm |

@@ -60,7 +60,8 @@ Ký hiệu: `(GPU)` = cần bật GPU thuê; `(tùy chọn)` = bỏ được n�
 - [ ] Kiểm tra thủ công 5 văn bản mẫu (1 luật, 2 nghị định, 2 thông tư) sau khi chạy `make process` trên dữ liệu thật, ghi lỗi vào `docs/notes/parser-issues.md`
 - [x] Test pytest cho parser với fixture HTML kiểu mới và kiểu cũ → `tests/processing/fixtures/`, `test_parser.py`
 - [ ] Bổ sung fixture từ HTML thật sau khi crawl (1 luật, 2 nghị định, 2 thông tư) để thay fixture tự dựng
-- [ ] (đề xuất, chờ chốt) Sinh tiêu đề bằng LLM cho các Điều parser báo "không có tiêu đề", lưu ở trường riêng đánh dấu do máy sinh, chỉ dùng cho embedding và hiển thị, không dùng làm nội dung trích dẫn
+- [ ] Sinh tiêu đề bằng LLM cho các Điều parser báo "không có tiêu đề", lưu ở trường riêng đánh dấu do máy sinh, chỉ dùng cho embedding và hiển thị, không dùng làm nội dung trích dẫn
+- [ ] Thêm trường `generated_title` và `generated_summary` vào `ChunkMetadata` và bảng `articles`, kèm cờ đánh dấu do máy sinh; `embedding_text` dùng chúng khi Điều không có tiêu đề, `citation` thì không
 
 ### Chunking và metadata
 - [x] `processing/chunker.py`: chunk = 1 Điều, tách xuống Khoản khi vượt ngưỡng ký tự, gắn chuỗi ngữ cảnh và `parent_id`; `text` nguyên văn tách khỏi `embedding_text`
@@ -81,7 +82,7 @@ Ký hiệu: `(GPU)` = cần bật GPU thuê; `(tùy chọn)` = bỏ được n�
 ### Bộ kiểm thử (đợt 1)
 - [ ] Thiết kế schema câu hỏi: id, nhóm (1–5), câu hỏi, điều/khoản đúng (list), đáp án mẫu, giá trị số (nhóm 5), snapshot_date, người gán nhãn
 - [ ] Viết 50 câu đầu tiên, đủ 5 nhóm, lưu `data/testset/questions.jsonl`
-- [ ] (đề xuất, chờ chốt) Sinh câu hỏi nháp cho nhóm 1 và 2 bằng nhắc theo khía cạnh (1–5 khía cạnh mỗi Điều, mỗi khía cạnh một câu), lọc bỏ câu có tham chiếu nội bộ và câu mà đoạn nguồn không nằm trong top 40; người duyệt lại toàn bộ
+- [ ] Sinh câu hỏi nháp cho nhóm 1 và 2 bằng nhắc theo khía cạnh (1–5 khía cạnh mỗi Điều, mỗi khía cạnh một câu), lọc bỏ câu có tham chiếu nội bộ và câu mà đoạn nguồn không nằm trong top 40; người duyệt lại toàn bộ
 - [ ] Gán nhãn chéo 50 câu giữa 2 thành viên, ghi tỷ lệ đồng thuận
 
 ## GĐ 3. Hệ thống truy xuất (tuần 5–7)
