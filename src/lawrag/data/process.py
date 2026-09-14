@@ -1,0 +1,109 @@
+"""Chạy bước xử lý offline: data/raw/docs/*.json → data/processed/chunks.jsonl.
+
+Ba việc trong một lượt, vì cả ba đều chỉ đọc file trên đĩa và không gọi mạng:
+làm sạch HTML → tách cấu trúc Điều/Khoản → chunking phân cấp kèm metadata.
+
+Ngoài chunks.jsonl còn ghi hai file phục vụ kiểm tra chất lượng, đúng yêu cầu "kiểm tra tự động
+số Điều liên tục, in báo cáo văn bản nào lỗi" của đề cương:
+    data/processed/parser_report.jsonl   mỗi văn bản một dòng: số Điều, số Khoản, có dùng đường
+                                         dự phòng không, danh sách cảnh báo
+    data/processed/parser_issues.txt     chỉ những văn bản có cảnh báo, dạng dễ đọc để soi tay
+
+Chạy lại luôn ghi đè toàn bộ đầu ra, vì đây là hàm thuần từ data/raw: đổi logic parse thì chạy
+lại là xong, không phải crawl lại.
+
+Cách chạy:
+    python -m lawrag.data.process
+    python -m lawrag.data.process --limit 20
+    python -m lawrag.data.process --doc-ids 139264 175027
+"""
+
+from __future__ import annotations
+
+import argparse
+import sys
+from pathlib import Path
+
+from lawrag.config import get_settings
+from lawrag.data.chunker import MAX_ARTICLE_CHARS, chunk_document
+from lawrag.data.parser import parse_document
+from lawrag.data.storage import RawStore
+
+
+def main(argv: list[str] | None = None) -> int:
+    settings = get_settings()
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawTextHelpFormatter
+    )
+    parser.add_argument("--raw-dir", type=Path, default=settings.raw_dir)
+    parser.add_argument("--out-dir", type=Path, default=settings.data_dir / "processed")
+    parser.add_argument("--doc-ids", nargs="*", help="chỉ xử lý các id này")
+    parser.add_argument("--limit", type=int, default=0)
+    parser.add_argument("--max-article-chars", type=int, default=MAX_ARTICLE_CHARS)
+    args = parser.parse_args(argv)
+
+    store = RawStore(args.raw_dir)
+    paths = sorted(store.docs.glob("*.json"))
+    if args.doc_ids:
+        wanted = {str(i) for i in args.doc_ids}
+        paths = [p for p in paths if p.stem in wanted]
+    if args.limit:
+        paths = paths[: args.limit]
+    if not paths:
+        raise SystemExit(f"không có file nào trong {store.docs}; chạy crawler trước")
+
+    args.out_dir.mkdir(parents=True, exist_ok=True)
+    chunks_path = args.out_dir / "chunks.jsonl"
+    report_path = args.out_dir / "parser_report.jsonl"
+    issues_path = args.out_dir / "parser_issues.txt"
+
+    total_chunks = fallback_docs = docs_with_warnings = 0
+    reports: list[dict] = []
+    issue_lines: list[str] = []
+
+    with chunks_path.open("w", encoding="utf-8") as out:
+        for path in paths:
+            doc = store.read_json(path) or {}
+            parsed = parse_document(doc)
+            chunks = chunk_document(
+                parsed,
+                doc,
+                snapshot_date=settings.snapshot_date,
+                max_article_chars=args.max_article_chars,
+            )
+            for chunk in chunks:
+                out.write(chunk.model_dump_json() + "\n")
+
+            total_chunks += len(chunks)
+            fallback_docs += int(parsed.used_fallback)
+            reports.append(
+                {
+                    "doc_id": parsed.doc_id or path.stem,
+                    "doc_num": doc.get("docNum"),
+                    "articles": len(parsed.articles),
+                    "clauses": sum(len(a.clauses) for a in parsed.articles),
+                    "chunks": len(chunks),
+                    "used_fallback": parsed.used_fallback,
+                    "warnings": parsed.warnings,
+                }
+            )
+            if parsed.warnings:
+                docs_with_warnings += 1
+                issue_lines.append(
+                    f"{path.stem}\t{doc.get('docNum') or ''}\t"
+                    f"{'fallback' if parsed.used_fallback else 'class'}\t"
+                    + "; ".join(parsed.warnings)
+                )
+
+    RawStore.write_jsonl(report_path, reports)
+    issues_path.write_text("\n".join(issue_lines) + ("\n" if issue_lines else ""), encoding="utf-8")
+
+    print(f"văn bản xử lý: {len(paths)}")
+    print(f"chunk sinh ra: {total_chunks} -> {chunks_path}")
+    print(f"dùng parser dự phòng (HTML cũ): {fallback_docs}")
+    print(f"văn bản có cảnh báo: {docs_with_warnings} -> {issues_path}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

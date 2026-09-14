@@ -65,6 +65,18 @@ Mới nhất ở trên.
 |---|---|---|
 | Dịch docstring, comment trong `src/` và `tests/`; commit vẫn tiếng Anh | Xong | quy ước ghi trong `CLAUDE.md` |
 
+### GĐ 2 — Làm sạch, phân tích cấu trúc, chunking (code, chưa chạy trên dữ liệu thật)
+
+| Việc | Trạng thái | Sản phẩm |
+|---|---|---|
+| Làm sạch HTML: NFC, khoảng trắng, bỏ bảng và đoạn trùng, giữ id/class prov-* | Xong | `src/lawrag/data/cleaner.py` |
+| Parser hai đường: theo class prov-* và dự phòng regex cho HTML cũ | Xong | `src/lawrag/data/parser.py` |
+| Kiểm tra số Điều liên tục, báo cáo văn bản lỗi | Xong | `parser_report.jsonl`, `parser_issues.txt` |
+| Chunking 1 Điều một chunk, tách xuống Khoản khi dài, có parent_id và chuỗi ngữ cảnh | Xong | `src/lawrag/data/chunker.py` |
+| Lệnh chạy offline raw → chunks.jsonl | Xong | `src/lawrag/data/process.py`, `make process` |
+| Test với fixture HTML kiểu mới và kiểu cũ | Xong, 52 test pass | `tests/data/fixtures/`, `test_cleaner/parser/chunker/process.py` |
+| Chạy trên dữ liệu thật, kiểm tay 5 văn bản mẫu | Chưa (chờ crawl) | |
+
 ### Kết quả khảo sát ảnh hưởng tới TODO
 
 - Kênh thu thập đổi từ cào HTML sang gateway JSON `vbpl-bientap-gateway.moj.gov.vn/api/qtdc/public/doc/{id}` (+ `/history`, `/diagram`). Khối "Thu thập" GĐ 2 đã viết lại.
@@ -78,5 +90,6 @@ Mới nhất ở trên.
 - Branch `feature/vbpl-survey` (tạo từ scaffold): khảo sát, worklog, deviations, quy ước.
 - Branch `feature/gateway-crawler`: code thu thập GĐ 2. Đã merge vào main.
 - Branch `feature/vietnamese-docstrings`: dịch docstring. Đã merge vào main.
-- Branch `feature/db-schema`: schema PostgreSQL, Alembic, schema chunk. 30 test pass.
+- Branch `feature/db-schema`: schema PostgreSQL, Alembic, schema chunk. Đã merge vào main.
+- Branch `feature/parser-chunker`: cleaner, parser, chunker, lệnh process. 52 test pass.
 - Chưa push lên GitHub.

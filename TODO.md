@@ -52,19 +52,21 @@ Ký hiệu: `(GPU)` = cần bật GPU thuê; `(tùy chọn)` = bỏ được n�
 - [ ] (tùy chọn) Bổ sung seed từ 12 shard sitemap trung ương theo từ khóa slug và từ `POST /doc/all` keyword để đo recall
 
 ### Làm sạch và phân tích cấu trúc
-- [ ] `data/cleaner.py`: chuẩn hóa Unicode NFC, chuẩn hóa dấu tiếng Việt, loại trùng, bỏ biểu mẫu và phụ lục dạng bảng
-- [ ] `data/parser.py`: đọc `documentContent.content`, tách Phần/Chương/Mục/Điều/Khoản/Điểm theo class `prov-*` và id UUID; đường dự phòng regex "Điều N." cho HTML cũ (`<div>`, không id), log văn bản đi đường dự phòng
-- [ ] Kiểm tra tự động số Điều liên tục; in báo cáo văn bản nào lỗi
-- [ ] Kiểm tra thủ công 5 văn bản mẫu (1 luật, 2 nghị định, 2 thông tư), ghi lỗi vào `docs/notes/parser-issues.md`
-- [ ] Test pytest cho parser với 3 văn bản mẫu cố định
+- [x] `data/cleaner.py`: chuẩn hóa Unicode NFC, khoảng trắng, loại đoạn trùng liền kề, bỏ bảng/style/script; giữ nguyên id và class `prov-*`
+- [x] `data/parser.py`: tách Phần/Chương/Mục/Điều/Khoản/Điểm theo class `prov-*` và id UUID; đường dự phòng regex cho HTML cũ, đánh dấu `from_fallback_parser`
+- [x] Kiểm tra tự động số Điều liên tục và Điều không có số → `data/processed/parser_report.jsonl` và `parser_issues.txt` (lệnh `make process`)
+- [ ] Kiểm tra thủ công 5 văn bản mẫu (1 luật, 2 nghị định, 2 thông tư) sau khi chạy `make process` trên dữ liệu thật, ghi lỗi vào `docs/notes/parser-issues.md`
+- [x] Test pytest cho parser với fixture HTML kiểu mới và kiểu cũ → `tests/data/fixtures/`, `test_parser.py`
+- [ ] Bổ sung fixture từ HTML thật sau khi crawl (1 luật, 2 nghị định, 2 thông tư) để thay fixture tự dựng
 
 ### Chunking và metadata
-- [ ] `data/chunker.py`: chunk = 1 Điều; tách xuống Khoản nếu vượt giới hạn token; gắn chuỗi ngữ cảnh (Tên văn bản > Chương > Mục > tên Điều); lưu liên kết parent–child
+- [x] `data/chunker.py`: chunk = 1 Điều, tách xuống Khoản khi vượt ngưỡng ký tự, gắn chuỗi ngữ cảnh và `parent_id`; `text` nguyên văn tách khỏi `embedding_text`
 - [ ] Sinh metadata đầy đủ từ raw JSON: doc_id, số hiệu, loại, cơ quan ban hành, ngày ban hành, ngày hiệu lực, effStatus (mã + tên), cấp Điều (bị sửa/bãi bỏ bởi văn bản nào, suy từ cạnh 10/1/12 + `expiryProvisions` khi có), vị trí, văn bản liên quan, `domain`
 - [ ] Kiểm tra mâu thuẫn hiệu lực: effStatus vs cạnh chiều vào 1/10/12 vs history; gắn cờ `validity_conflict` và ghi danh sách để duyệt tay (đã thấy Luật BHXH 41/2024 sai)
 - [ ] Bảng quan hệ văn bản từ `references[]` + diagram: mã 1..14 theo bảng, chuẩn hóa chiều (văn bản tác động = source), hai chiều tra được
 - [ ] Bảng định nghĩa thuật ngữ: trích điều "Giải thích từ ngữ" của từng luật
-- [ ] Test pytest cho chunker (kích thước, parent–child, context string)
+- [x] Test pytest cho chunker (kích thước, parent–child, context string) → `tests/data/test_chunker.py`
+- [x] Lệnh chạy bước xử lý offline: `make process` (raw → chunks.jsonl + báo cáo parser) → `src/lawrag/data/process.py`
 
 ### Đánh chỉ mục
 - [ ] `data/indexer.py`: embedding BGE-M3 dense + sparse → Qdrant một collection, payload = metadata (GPU hoặc CPU)
