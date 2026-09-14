@@ -1,0 +1,9 @@
+doc_id,doc_num,title,doc_type,issue_date,eff_from,eff_status_code,role,verified,note
+139264,45/2019/QH14,Bộ luật Lao động,Luật,2019-11-20,2021-01-01,HHL1P,seed,2026-09-14,
+175027,41/2024/QH15,Luật Bảo hiểm xã hội,Luật,2024-06-29,2025-07-01,HHL,seed,2026-09-14,"gateway ghi HHL/effTo 2026-01-01 và bị 'thay thế' bởi Luật Việc làm 74/2025, nghi nhập sai"
+179273,74/2025/QH15,Luật Việc làm,Luật,2025-06-16,2026-01-01,CHL,seed,2026-09-14,
+70811,84/2015/QH13,"Luật An toàn, vệ sinh lao động",Luật,2015-06-25,2016-07-01,HHL1P,seed,2026-09-14,
+172553,50/2024/QH15,Luật Công đoàn,Luật,2024-11-27,2025-07-01,HHL1P,seed,2026-09-14,
+46744,58/2014/QH13,Luật Bảo hiểm xã hội 2014,Luật,,,,seed-old,,"id lấy từ diagram BLLĐ, chưa xác nhận qua /doc; cần cho câu hỏi hiệu lực"
+152668,145/2020/NĐ-CP,NĐ quy định chi tiết và hướng dẫn thi hành một số điều của BLLĐ về điều kiện lao động và quan hệ lao động,Nghị định,2020-12-14,2021-02-01,HHL1P,guidance,2026-09-14,"bị sửa bởi 35/2022, 10/2024, 129/2025"
+152669,152/2020/NĐ-CP,NĐ về người lao động nước ngoài làm việc tại Việt Nam,Nghị định,,,,guidance,,"id từ sitemap, chưa xác nhận qua /doc"

@@ -1,0 +1,187 @@
+# Khảo sát nguồn dữ liệu vbpl.vn (GĐ 1)
+
+Ngày khảo sát: 2026-09-14. Công cụ: WebFetch (GET), đọc code các dự án đã crawl.
+Chưa test được request POST và server action từ máy này; các mục đánh dấu **[chưa tự kiểm]**
+lấy từ tài liệu của dự án `cmtri2005/graphrag-legal-thesis` (kiểm ngày 2026-09-04) và phải
+xác nhận lại ở nhà bằng `curl`/Python trước khi viết crawler.
+
+## 1. Kết luận chính
+
+1. **vbpl.vn phiên bản mới (từ 23/4/2026) là Next.js, nội dung tải bằng JavaScript.**
+   Trang tìm kiếm, danh sách, chi tiết đều chỉ trả về vỏ "Đang tải dữ liệu...".
+   Cào HTML trực tiếp bằng requests/BeautifulSoup như đề cương dự kiến **không dùng được**.
+2. **Dữ liệu thật nằm ở gateway JSON công khai, không cần token:**
+   `https://vbpl-bientap-gateway.moj.gov.vn/api/qtdc/public/doc/{id}`.
+   Trả metadata đầy đủ, trạng thái hiệu lực có mã, và toàn văn HTML.
+3. **HTML toàn văn của văn bản mới đã được gắn cấu trúc sẵn**: mỗi `<p>` có `id` UUID và class
+   `prov-chapter` / `prov-article` / `prov-clause` / `prov-item`. Bước "phân tích cấu trúc bằng
+   regex" trong đề cương trở thành đọc class, chỉ cần regex dự phòng cho văn bản cũ.
+4. **Quan hệ văn bản có endpoint riêng** `/doc/{id}/diagram`, hai chiều, mã quan hệ là số
+   (`referenceType`) đã có bảng tra kiểm chứng tay (mục 5).
+5. **Dữ liệu hiệu lực của nguồn có lỗi thật**, không được tin mù (mục 7). Đây là bằng chứng
+   trực tiếp cho node `filter_validity` và cho phần rủi ro của đề cương.
+
+Đề cương mục 3.1 cần sửa: nguồn vẫn là CSDLQG về pháp luật, nhưng kênh lấy là API gateway,
+không phải cào HTML; Playwright chỉ cần cho cây điều khoản (tùy chọn) hoặc khi build id đổi.
+
+## 2. Endpoint đã xác nhận (GET, không auth)
+
+| Endpoint | Đã tự kiểm | Nội dung |
+|---|---|---|
+| `GET /api/qtdc/public/doc/{id}` | ✅ | metadata + `documentContent.content` (HTML) |
+| `GET /api/qtdc/public/doc/{id}/history` | ✅ | lịch sử mốc hiệu lực (`DATE_BH`, `DATE_HL`, `DATE_HHL`, `HHL`, `HHL1P*`...) |
+| `GET /api/qtdc/public/doc/{id}/diagram` | ✅ | quan hệ hai chiều: `documentNamesByType` (ra), `documentNamesBySource` (vào) |
+| `GET /api/qtdc/public/doc/{id}/related` | ❌ (500 khi thử) | bản dịch / văn bản gốc liên quan |
+| `POST /api/qtdc/public/doc/all` | **[chưa tự kiểm]** | listing: body `{"pageSize":500,"pageNumber":1,"sortBy":"issueDate","sortDirection":"desc","keyword":"..."}`; mỗi item đã kèm `effStatus`, `effFrom`, `effTo`, `docType`, `agencyName`, `issueDate`, `documentMajors` |
+| `/doc/search`, `/docs`, `/doctype`, `/org` | — | 401, token nội bộ, không dùng |
+| `/api/qtdc/public/file/{tên}` (PDF gốc) | — | 401 |
+
+Header bắt buộc khi gọi bằng Python **[chưa tự kiểm]**: `Referer: https://vbpl.vn/` và
+`User-Agent` giống trình duyệt. UA mặc định của `requests` bị WAF chặn 403.
+
+`id` là số nguyên (văn bản cũ, trùng ItemID của portal cũ) hoặc UUID (văn bản từ 2024+).
+URL trang web: `https://vbpl.vn/van-ban/chi-tiet/{slug}--{id}`, server chỉ đọc phần `--{id}`.
+
+Lỗi 4xx (`invalid.document.entity.not.found`) là vĩnh viễn (văn bản bị gỡ nhưng còn được
+trích dẫn), không retry. Chỉ retry lỗi mạng và 5xx. Tốc độ: tuần tự, cách nhau ≥ 0,3 s.
+
+## 3. Cấu trúc JSON `/doc/{id}`
+
+Khóa dưới `data` (đo trên 152668 và 139264): `id`, `docType{id,name,code,parentCode}`,
+`docGroup` ("VBQPPL"), `docNum`, `title`, `applicationNote` (văn bản nào sửa/bãi bỏ, dạng chữ),
+`issueDate`, `effFrom`, `effTo`, `publicDate`, `effStatus{id,name,code}`, `status`, `lang`,
+`agencyName`, `organization{code,name,shortName}`, `isLw`, `documentContent{id,title,content}`.
+Theo tài liệu của dự án khác còn có `references[]` (quan hệ chiều ra, có `referenceType`),
+`documentFields`, `documentMajors`, `documentIssues`, `hasClauseRelation`,
+`isConsolidatedDocument`, `provisionTree` (luôn null), `hasContent` (không đáng tin,
+đo độ dài text thật) **[chưa tự kiểm vì WebFetch cắt bớt payload]**.
+
+Ví dụ HTML trong `documentContent.content` của Bộ luật Lao động 2019:
+
+```html
+<p id="edbf3bf0-1c8f-11f1-86e6-e13e379a644e" class="MsoNormal prov-chapter" align="center"><strong>Chương I</strong></p>
+<p id="3b82dbe0-315c-11f1-a6ce-a95a72d62c0d" class="MsoNormal prov-article"><strong><b>Điều 1. Phạm vi điều chỉnh</b></strong></p>
+<p id="4b53bff0-315f-11f1-bbde-f57535264fd8" class="MsoNormal prov-clause">2. Khi người lao động làm việc có liên quan trực tiếp đến bí mật kinh doanh...</p>
+```
+
+Cả 5 luật gốc (mục 6) đều có class `prov-article`. Văn bản cũ có thể là HTML thường, bọc bằng
+`<div>` thay vì `<p>`, không id: parser phải có đường dự phòng bằng regex "Điều N." và phải
+báo cáo văn bản nào đi đường dự phòng.
+
+Cây điều khoản (Phần/Chương/Mục/Điều/Khoản/Điểm, có UUID từng node) lấy được qua Next.js
+server action `POST https://vbpl.vn/van-ban/chi-tiet/x--{id}` với header `next-action: <build id>`,
+body `["{id}"]`, phản hồi React Flight, cây ở dòng `1:`. Build id đổi mỗi lần vbpl.vn deploy,
+lấy lại bằng DevTools. **[chưa tự kiểm]**. Với đề tài này có thể không cần vì HTML đã có class;
+cây chỉ hữu ích để kiểm chứng parser.
+
+## 4. Mã trạng thái hiệu lực (`effStatus.code`, `history[].content`)
+
+| Mã | Nghĩa | Ghi chú |
+|---|---|---|
+| `CHL` | Còn hiệu lực | |
+| `HHL` | Hết hiệu lực toàn bộ | |
+| `HHL1P`, `HHL1P1..4` | Hết hiệu lực một phần | chữ số cuối chưa rõ nghĩa, chỉ tin tiền tố |
+| `TNHL`, `TNHL1P` | Ngưng hiệu lực (một phần) | |
+| `CCHL` | Chưa có hiệu lực | |
+| `KCPH` | Không còn phù hợp | |
+| `DATE_BH`, `DATE_HL`, `DATE_HHL` | mốc ban hành / có hiệu lực / hết hiệu lực | trong `history` |
+
+Bẫy `history`: `createdDate` chỉ là ngày pháp lý khi `createdBy == "Job"`; dòng `Admin` là
+thời điểm nhập liệu. `expiryProvisions` (điều nào hết hiệu lực) rỗng ở ~71% văn bản hết hiệu
+lực một phần, nên hiệu lực cấp Điều phải suy từ nội dung văn bản sửa đổi (đi theo cạnh 10/1/12).
+
+## 5. Mã quan hệ `referenceType` (bảng đã kiểm chứng tay của graphrag-legal-thesis)
+
+| Mã | Nhãn trên vbpl.vn | Nhóm |
+|---|---|---|
+| 1 | Văn bản bị bãi bỏ | phả hệ |
+| 2 | Văn bản được công bố | trích dẫn mở |
+| 3 | Căn cứ ban hành | trích dẫn mở (chiều vào cực lớn, không mở rộng) |
+| 4 | Văn bản được dẫn chiếu | trích dẫn mở |
+| 5 | Văn bản bị đình chỉ thi hành | phả hệ |
+| 6 | Văn bản được đính chính | phả hệ |
+| 7 | Văn bản được hợp nhất | phả hệ (văn bản hợp nhất 85% không có text) |
+| 8 | Văn bản được hướng dẫn áp dụng | trích dẫn mở |
+| 9 | Văn bản được quy định chi tiết, hướng dẫn thi hành | phả hệ |
+| 10 | Văn bản được sửa đổi bổ sung | phả hệ |
+| 11 | Văn bản bị tạm ngưng hiệu lực | phả hệ |
+| 12 | Văn bản được thay thế | phả hệ |
+| 14 | Văn bản được giải thích | trích dẫn mở |
+
+Chiều: `references[]` và `documentNamesByType` là chiều ra (văn bản này tác động lên ai);
+`documentNamesBySource` là chiều vào (ai tác động lên văn bản này). Với luật gốc, chiều vào mã 9
+chính là danh sách nghị định/thông tư hướng dẫn, chiều vào mã 10/12/1 là văn bản sửa đổi/thay
+thế/bãi bỏ. Đây là nguồn cho `get_related_documents`.
+
+Gặp mã lạ thì dừng và báo, không gán nhãn mặc định.
+
+## 6. Luật gốc đã xác nhận ID
+
+| ID | Số hiệu | Tên | Hiệu lực từ | effStatus theo gateway |
+|---|---|---|---|---|
+| 139264 | 45/2019/QH14 | Bộ luật Lao động | 2021-01-01 | HHL1P |
+| 175027 | 41/2024/QH15 | Luật Bảo hiểm xã hội | 2025-07-01 | **HHL, effTo 2026-01-01 (nghi sai, mục 7)** |
+| 179273 | 74/2025/QH15 | Luật Việc làm | 2026-01-01 | CHL |
+| 70811 | 84/2015/QH13 | Luật An toàn, vệ sinh lao động | 2016-07-01 | HHL1P |
+| 172553 | 50/2024/QH15 | Luật Công đoàn | 2025-07-01 | HHL1P |
+| 152668 | 145/2020/NĐ-CP | NĐ hướng dẫn BLLĐ về điều kiện lao động, quan hệ lao động | 2021-02-01 | HHL1P (bị sửa bởi 35/2022, 10/2024, 129/2025) |
+| 152669 | 152/2020/NĐ-CP | NĐ về người lao động nước ngoài | | |
+
+Lưu ý phạm vi: Luật Việc làm 2013 và Luật BHXH 2014 đã bị thay thế; kho phải lấy cả bản cũ lẫn
+bản mới để phục vụ nhóm câu hỏi hiệu lực, đúng như đề cương mục 2.1 (iii).
+
+Diagram của Bộ luật Lao động (139264) chiều vào: mã 3 có hơn 380 văn bản lấy BLLĐ làm căn cứ
+(không dùng để mở rộng), mã 9 là nghị định/thông tư hướng dẫn, mã 10 có 3 luật sửa đổi
+(71/2025, 19/2023, 59/2020). Không có chiều vào mã 1 hay 12, nghĩa là BLLĐ chưa bị thay thế.
+
+## 7. Lỗi dữ liệu hiệu lực đã bắt gặp
+
+1. **Luật BHXH 41/2024/QH15** bị gateway ghi `effStatus = HHL`, `effTo = 2026-01-01`. Diagram
+   chiều vào mã 12 ghi văn bản thay thế là **Luật Việc làm 74/2025/QH15**, điều này sai về nội
+   dung: Luật Việc làm 2025 thay Luật Việc làm 2013 và chỉ sửa một số điều về bảo hiểm thất
+   nghiệp của Luật BHXH. Khả năng cao người nhập chọn nhầm mã 12 thay vì 10, kéo theo trạng thái
+   toàn văn bản sai.
+2. **Bộ luật Lao động 2019**: `history` có hai dòng `HHL` "Toàn bộ văn bản" (Admin, 01/2026 và
+   03/2026) và `DATE_HHL 2025-07-01` (Job), rồi một dòng System Scheduler 05/2026 đổi lại trạng
+   thái. `effStatus` hiện là HHL1P và diagram không có chiều vào mã 1/12. Tức dữ liệu từng bị
+   nhập sai rồi sửa.
+
+Hệ quả thiết kế: `filter_validity` phải kết hợp ba nguồn (effStatus, cạnh chiều vào 1/10/12,
+nội dung văn bản tác động) và gắn cờ "mâu thuẫn" khi chúng không khớp, thay vì tin một trường.
+Snapshot của kho phải ghi ngày và lưu raw JSON để đối chiếu lại.
+
+## 8. Chiến lược thu thập cho kho lao động (thay cho crawler HTML trong đề cương)
+
+1. Seed: 5 luật gốc ở mục 6 (cộng Luật Việc làm 2013 và Luật BHXH 2014 để có bản cũ).
+2. Với mỗi seed, gọi `/diagram`, lấy chiều vào mã 9 (hướng dẫn thi hành) và mã 10/12/1/5/6/11
+   (thay đổi hiệu lực). Lặp trên các văn bản mới tìm được cho tới khi hội tụ. Không đi theo mã
+   3/4/8/14 và không đi theo chiều vào mã 9 của văn bản không phải luật gốc để tránh nổ phạm vi.
+3. Với mỗi id đã gom: `GET /doc/{id}` và `GET /doc/{id}/history`, lưu raw JSON theo id vào
+   `data/raw/{id}.json` và `data/raw/{id}.history.json`. Idempotent, resume được.
+4. Bổ sung bằng slug sitemap (12 shard trung ương, ~100 URL/shard) với từ khóa
+   `lao-dong`, `bao-hiem-xa-hoi`, `viec-lam`, `an-toan-ve-sinh-lao-dong`, `cong-doan`,
+   `tien-luong`, `luong-toi-thieu`, `bldtbxh`, `bnv` để đo recall, và bằng `POST /doc/all`
+   với `keyword` nếu endpoint này xác nhận dùng được.
+5. Lọc thủ công có người duyệt trên danh sách gom được; không lọc tự động theo
+   `documentMajors`/`documentFields` vì 56% chưa phân loại và có gán sai.
+6. Ưu tiên văn bản hợp nhất khi có text; phần lớn văn bản hợp nhất trên gateway không có text
+   nên thường phải dùng bản gốc cộng văn bản sửa đổi.
+
+## 9. Việc phải làm ở nhà trước khi code crawler
+
+- Xác nhận `POST /doc/all` và hai header bắt buộc bằng Python.
+- Lấy đủ payload `/doc/139264` để xem `references[]`, `documentFields`, `documentMajors`.
+- Thử server action cây điều khoản, ghi lại build id hiện tại (chỉ khi cần).
+- Kiểm tra bằng mắt trên vbpl.vn trang Luật BHXH 41/2024 để xác nhận lỗi ở mục 7.
+
+## 10. Nguồn tham khảo
+
+- `cmtri2005/graphrag-legal-thesis` (GitHub): README, `docs/crawling-plan.md`,
+  `src/legal_crawler/sources/api_client.py`, `provisions/tree.py`, `graph/diagram.py`,
+  `data/reference_type_map.json`, `data/eff_status_map.json`.
+- `LeeLin04/scraper_vbpl` (GitHub): bắt API tìm kiếm qua Playwright.
+- HF datasets `Monmoonluna/vbpl-vn-legal-corpus` (42k văn bản TW, chunk theo Điều/Khoản, 14 loại
+  quan hệ, CC-BY-SA-4.0) và `tmquan/vbpl-vn` (158k văn bản, CC-BY-4.0): dùng để đối chiếu
+  hoặc bổ sung, không thay cho việc tự thu thập.
+- Báo Dân trí 23/4/2026: ra mắt CSDLQG về pháp luật phiên bản mới, "quản lý chi tiết đến từng
+  điều, khoản, điểm".
