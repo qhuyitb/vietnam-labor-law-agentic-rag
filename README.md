@@ -17,6 +17,17 @@ make lint test
 Edit `.env` to point `LLM_BASE_URL` / `LLM_MODEL` at either a hosted Qwen3-14B endpoint (dev)
 or a self-hosted vLLM server (demo/eval). The code is identical in both modes.
 
+## Data pipeline (phase 2)
+
+```bash
+make gateway-check   # once, at home: confirms the gateway facts in docs/notes/vbpl-survey.md
+make discover        # seeds in data/testset/document_list.csv -> data/raw/discovered.jsonl + edges.jsonl
+make crawl           # -> data/raw/docs/{id}.json, data/raw/history/{id}.json, manifest.jsonl
+```
+
+All three are resumable; nothing under `data/raw/` is ever deleted by a script.
+`python -m lawrag.data.crawler --limit 20` tries a slice first.
+
 ## Layout
 
 ```
