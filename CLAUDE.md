@@ -71,10 +71,24 @@ việc kế tiếp.
 - **Đánh giá:** bộ kiểm thử 150–200 câu, 5 nhóm, chia dev/test. LLM-as-judge là Qwen3-32B
   tự host, không dùng API thương mại. Baseline "LLM không RAG" dùng đúng Qwen3-14B AWQ.
 
+## Nguồn dữ liệu (kết quả khảo sát, chi tiết ở docs/notes/vbpl-survey.md)
+
+- vbpl.vn mới là Next.js, HTML trang không có nội dung. **Không cào HTML trang web.**
+- Lấy dữ liệu qua gateway JSON công khai, không token:
+  `https://vbpl-bientap-gateway.moj.gov.vn/api/qtdc/public/doc/{id}` (+ `/history`, `/diagram`).
+  Gửi kèm header `Referer: https://vbpl.vn/` và User-Agent giống trình duyệt.
+- Toàn văn là HTML trong `documentContent.content`; văn bản mới có `<p id="<uuid>" class="prov-chapter|prov-article|prov-clause|prov-item">`.
+  Parser đọc class trước, regex "Điều N." chỉ là đường dự phòng cho văn bản cũ, và phải log văn bản nào đi đường dự phòng.
+- Quan hệ văn bản: `referenceType` là số, tra bảng ở docs/notes/vbpl-survey.md mục 5. Gặp mã lạ thì dừng, không gán mặc định.
+- Trạng thái hiệu lực của nguồn có lỗi thật (Luật BHXH 41/2024 bị ghi hết hiệu lực). `filter_validity` phải đối chiếu effStatus với cạnh chiều vào 1/10/12 và gắn cờ mâu thuẫn.
+- Lỗi 4xx từ gateway là vĩnh viễn, không retry. Tuần tự, ≥ 0,3 s giữa request.
+- Lưu raw JSON theo id trong `data/raw/`, không bao giờ xóa; mọi lọc áp dụng lúc đọc.
+
 ## Công nghệ
 
 Python 3.11+, LangGraph + LangChain, FastAPI, Streamlit, Qdrant, PostgreSQL, vLLM,
 Langfuse (self-host), RAGAS, Docker Compose, GitHub Actions. pyvi/underthesea cho tách từ.
+Thu thập dữ liệu: `requests` gọi gateway JSON (Playwright chỉ khi cần cây điều khoản).
 
 ## Cấu trúc repo
 

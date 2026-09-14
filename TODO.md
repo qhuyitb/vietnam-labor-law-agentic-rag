@@ -19,9 +19,10 @@ Ký hiệu: `(GPU)` = cần bật GPU thuê; `(tùy chọn)` = bỏ được n�
 
 ### Khảo sát
 - [ ] Đọc kỹ 5 bài: RAG (Lewis), ReAct, Self-RAG, CRAG, Adaptive-RAG; ghi 1 trang tóm tắt mỗi bài vào `docs/notes/`
-- [ ] Khảo sát vbpl.vn: cấu trúc HTML một văn bản, mục "Lược đồ", cách phân trang, có cần Playwright không, rate limit
-- [ ] Chốt danh sách văn bản lao động cần thu thập (Bộ luật Lao động 2019, Luật BHXH 2024, Luật Việc làm, Luật ATVSLĐ, Luật Công đoàn, nghị định, thông tư hướng dẫn) → `data/testset/document_list.csv` có cột: số hiệu, tên, loại, trạng thái, có văn bản hợp nhất không
-- [ ] Đối chiếu danh sách: mọi văn bản được tham chiếu (hướng dẫn/sửa đổi/thay thế) đều nằm trong danh sách
+- [x] Khảo sát vbpl.vn: cấu trúc HTML một văn bản, mục "Lược đồ", cách phân trang, có cần Playwright không, rate limit → `docs/notes/vbpl-survey.md` (kết luận: dùng gateway JSON, không cào HTML)
+- [ ] Ở nhà: xác nhận bằng Python `POST /doc/all`, hai header bắt buộc, payload đầy đủ `/doc/139264` (references[], documentMajors), và lỗi hiệu lực của Luật BHXH 41/2024 trên giao diện
+- [ ] Chốt danh sách văn bản lao động cần thu thập → `data/testset/document_list.csv` (đã có 5 luật seed + 2 nghị định với ID gateway; phần còn lại sinh từ diagram chiều vào mã 9/10/12/1 của các seed, rồi duyệt tay)
+- [ ] Đối chiếu danh sách: mọi văn bản được tham chiếu (hướng dẫn/sửa đổi/thay thế) đều nằm trong danh sách (kiểm bằng cạnh phả hệ trong raw JSON)
 
 ### Khởi tạo repo
 - [x] Tạo cấu trúc thư mục theo CLAUDE.md, `pyproject.toml` (venv + pip, máy không có uv), `ruff`, `pytest`, `.gitignore` (data/raw, data/processed, .env)
@@ -39,23 +40,26 @@ Ký hiệu: `(GPU)` = cần bật GPU thuê; `(tùy chọn)` = bỏ được n�
 
 ## GĐ 2. Xây dựng kho dữ liệu (tuần 2–5)
 
-### Thu thập
-- [ ] `data/crawler.py`: tải HTML gốc, metadata, lược đồ quan hệ theo danh sách văn bản; lưu `data/raw/{doc_id}/` (html, meta.json, relations.json)
-- [ ] Ghi `snapshot_date` cho mỗi lần thu thập
-- [ ] Giới hạn tốc độ request, retry, log lỗi từng văn bản
-- [ ] Ưu tiên tải văn bản hợp nhất khi có
+### Thu thập (qua gateway JSON, xem docs/notes/vbpl-survey.md)
+- [ ] `data/api_client.py`: GET `/doc/{id}`, `/doc/{id}/history`, `/doc/{id}/diagram`; header Referer + UA; ≥ 0,3 s giữa request; retry chỉ lỗi mạng/5xx; 4xx là vĩnh viễn, ghi vào `data/raw/failed_ids.txt`
+- [ ] `data/discover.py`: từ seed trong `document_list.csv`, đi theo diagram chiều vào mã 9 (hướng dẫn) và 1/5/6/10/11/12 (thay đổi hiệu lực) tới khi hội tụ; không đi theo 3/4/8/14; ghi nguồn gốc mỗi id (seed / mã nào / từ văn bản nào)
+- [ ] `data/crawler.py`: tải raw JSON cho mọi id đã gom, lưu `data/raw/{id}.json` + `{id}.history.json` + `{id}.diagram.json`; idempotent, resume; ghi `snapshot_date`
+- [ ] Bảng mã `referenceType` và `effStatus` đóng băng trong `src/lawrag/data/vocab.py`; gặp mã lạ thì raise
+- [ ] Danh sách gom được → người duyệt tay, ghi loại trừ vào `data/testset/excluded_ids.txt` (loại trừ áp dụng lúc đọc, không xóa raw)
+- [ ] (tùy chọn) Bổ sung seed từ 12 shard sitemap trung ương theo từ khóa slug và từ `POST /doc/all` keyword để đo recall
 
 ### Làm sạch và phân tích cấu trúc
 - [ ] `data/cleaner.py`: chuẩn hóa Unicode NFC, chuẩn hóa dấu tiếng Việt, loại trùng, bỏ biểu mẫu và phụ lục dạng bảng
-- [ ] `data/parser.py`: regex tách Phần/Chương/Mục/Điều/Khoản/Điểm theo thể thức VBQPPL
+- [ ] `data/parser.py`: đọc `documentContent.content`, tách Phần/Chương/Mục/Điều/Khoản/Điểm theo class `prov-*` và id UUID; đường dự phòng regex "Điều N." cho HTML cũ (`<div>`, không id), log văn bản đi đường dự phòng
 - [ ] Kiểm tra tự động số Điều liên tục; in báo cáo văn bản nào lỗi
 - [ ] Kiểm tra thủ công 5 văn bản mẫu (1 luật, 2 nghị định, 2 thông tư), ghi lỗi vào `docs/notes/parser-issues.md`
 - [ ] Test pytest cho parser với 3 văn bản mẫu cố định
 
 ### Chunking và metadata
 - [ ] `data/chunker.py`: chunk = 1 Điều; tách xuống Khoản nếu vượt giới hạn token; gắn chuỗi ngữ cảnh (Tên văn bản > Chương > Mục > tên Điều); lưu liên kết parent–child
-- [ ] Sinh metadata đầy đủ: doc_id, số hiệu, loại, cơ quan ban hành, ngày ban hành, ngày hiệu lực, trạng thái hiệu lực cấp văn bản, cấp Điều (bị sửa/bãi bỏ bởi văn bản nào), vị trí, văn bản liên quan, `domain`
-- [ ] Bảng quan hệ văn bản từ "Lược đồ": hướng dẫn / sửa đổi / thay thế / bãi bỏ, hai chiều
+- [ ] Sinh metadata đầy đủ từ raw JSON: doc_id, số hiệu, loại, cơ quan ban hành, ngày ban hành, ngày hiệu lực, effStatus (mã + tên), cấp Điều (bị sửa/bãi bỏ bởi văn bản nào, suy từ cạnh 10/1/12 + `expiryProvisions` khi có), vị trí, văn bản liên quan, `domain`
+- [ ] Kiểm tra mâu thuẫn hiệu lực: effStatus vs cạnh chiều vào 1/10/12 vs history; gắn cờ `validity_conflict` và ghi danh sách để duyệt tay (đã thấy Luật BHXH 41/2024 sai)
+- [ ] Bảng quan hệ văn bản từ `references[]` + diagram: mã 1..14 theo bảng, chuẩn hóa chiều (văn bản tác động = source), hai chiều tra được
 - [ ] Bảng định nghĩa thuật ngữ: trích điều "Giải thích từ ngữ" của từng luật
 - [ ] Test pytest cho chunker (kích thước, parent–child, context string)
 
