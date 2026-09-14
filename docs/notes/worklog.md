@@ -38,6 +38,17 @@ Mới nhất ở trên.
 | Xác nhận bằng Python `POST /doc/all`, header bắt buộc, payload đầy đủ `/doc/139264` | Chưa (cần máy có mạng ra ngoài) | |
 | Thiết kế schema PostgreSQL, schema JSONL chunk | Chưa | |
 
+### GĐ 2 — Thu thập (code, chưa chạy thật)
+
+| Việc | Trạng thái | Sản phẩm |
+|---|---|---|
+| Bảng mã referenceType / effStatus, fail-loud khi mã lạ | Xong | `src/lawrag/data/vocab.py` |
+| Client gateway: GET doc/history/diagram, POST doc/all, header bắt buộc, pacing, 4xx không retry; lệnh `check` cho việc xác nhận GĐ 1 | Xong (test offline) | `src/lawrag/data/api_client.py`, `make gateway-check` |
+| Discover: mở rộng từ seed qua diagram theo bảng mã, cache diagram, breaker | Xong (test offline) | `src/lawrag/data/discover.py`, `make discover` |
+| Crawler: tải doc + history, resume, manifest, failed_ids | Xong (test offline) | `src/lawrag/data/crawler.py`, `make crawl` |
+| Bố cục data/raw | Xong | `src/lawrag/data/storage.py` |
+| Chạy thật discover và crawl, đo số văn bản | Chưa (cần máy có mạng) | |
+
 ### Kết quả khảo sát ảnh hưởng tới TODO
 
 - Kênh thu thập đổi từ cào HTML sang gateway JSON `vbpl-bientap-gateway.moj.gov.vn/api/qtdc/public/doc/{id}` (+ `/history`, `/diagram`). Khối "Thu thập" GĐ 2 đã viết lại.
@@ -48,5 +59,6 @@ Mới nhất ở trên.
 ### Git
 
 - Branch `feature/project-scaffold`: 2 commit (docs đề cương + scaffold).
-- Branch `feature/vbpl-survey` (tạo từ scaffold): 2 commit (khảo sát + worklog).
-- Chưa merge vào main, chưa push.
+- Branch `feature/vbpl-survey` (tạo từ scaffold): khảo sát, worklog, deviations, quy ước.
+- Branch `feature/gateway-crawler` (tạo từ survey): code thu thập GĐ 2, 20 test pass.
+- Chưa merge vào main, chưa push. Thứ tự merge: scaffold → survey → gateway-crawler.

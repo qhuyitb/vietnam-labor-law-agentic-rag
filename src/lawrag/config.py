@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from functools import lru_cache
+from pathlib import Path
 from typing import Literal
 
 from pydantic import Field
@@ -53,6 +54,21 @@ class Settings(BaseSettings):
     # Corpus
     snapshot_date: str = "2026-01-01"
     domain: str = "labor"
+    data_dir: Path = Path("data")
+
+    # vbpl.vn gateway (see docs/notes/vbpl-survey.md)
+    gateway_base_url: str = "https://vbpl-bientap-gateway.moj.gov.vn/api"
+    gateway_min_interval_s: float = 0.3
+    gateway_timeout_s: int = 30
+    gateway_max_retries: int = 3
+
+    @property
+    def raw_dir(self) -> Path:
+        return self.data_dir / "raw"
+
+    @property
+    def document_list_path(self) -> Path:
+        return self.data_dir / "testset" / "document_list.csv"
 
 
 @lru_cache

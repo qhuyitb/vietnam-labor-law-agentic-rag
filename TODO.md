@@ -20,7 +20,7 @@ Ký hiệu: `(GPU)` = cần bật GPU thuê; `(tùy chọn)` = bỏ được n�
 ### Khảo sát
 - [ ] Đọc kỹ 5 bài: RAG (Lewis), ReAct, Self-RAG, CRAG, Adaptive-RAG; ghi 1 trang tóm tắt mỗi bài vào `docs/notes/`
 - [x] Khảo sát vbpl.vn: cấu trúc HTML một văn bản, mục "Lược đồ", cách phân trang, có cần Playwright không, rate limit → `docs/notes/vbpl-survey.md` (kết luận: dùng gateway JSON, không cào HTML)
-- [ ] Ở nhà: xác nhận bằng Python `POST /doc/all`, hai header bắt buộc, payload đầy đủ `/doc/139264` (references[], documentMajors), và lỗi hiệu lực của Luật BHXH 41/2024 trên giao diện
+- [ ] Ở nhà: chạy `make gateway-check` (xác nhận `POST /doc/all`, header bắt buộc, payload đầy đủ `/doc/139264`), đọc `docs/notes/gateway-check.json`, và xem lỗi hiệu lực của Luật BHXH 41/2024 trên giao diện
 - [ ] Chốt danh sách văn bản lao động cần thu thập → `data/testset/document_list.csv` (đã có 5 luật seed + 2 nghị định với ID gateway; phần còn lại sinh từ diagram chiều vào mã 9/10/12/1 của các seed, rồi duyệt tay)
 - [ ] Đối chiếu danh sách: mọi văn bản được tham chiếu (hướng dẫn/sửa đổi/thay thế) đều nằm trong danh sách (kiểm bằng cạnh phả hệ trong raw JSON)
 
@@ -41,10 +41,12 @@ Ký hiệu: `(GPU)` = cần bật GPU thuê; `(tùy chọn)` = bỏ được n�
 ## GĐ 2. Xây dựng kho dữ liệu (tuần 2–5)
 
 ### Thu thập (qua gateway JSON, xem docs/notes/vbpl-survey.md)
-- [ ] `data/api_client.py`: GET `/doc/{id}`, `/doc/{id}/history`, `/doc/{id}/diagram`; header Referer + UA; ≥ 0,3 s giữa request; retry chỉ lỗi mạng/5xx; 4xx là vĩnh viễn, ghi vào `data/raw/failed_ids.txt`
-- [ ] `data/discover.py`: từ seed trong `document_list.csv`, đi theo diagram chiều vào mã 9 (hướng dẫn) và 1/5/6/10/11/12 (thay đổi hiệu lực) tới khi hội tụ; không đi theo 3/4/8/14; ghi nguồn gốc mỗi id (seed / mã nào / từ văn bản nào)
-- [ ] `data/crawler.py`: tải raw JSON cho mọi id đã gom, lưu `data/raw/{id}.json` + `{id}.history.json` + `{id}.diagram.json`; idempotent, resume; ghi `snapshot_date`
-- [ ] Bảng mã `referenceType` và `effStatus` đóng băng trong `src/lawrag/data/vocab.py`; gặp mã lạ thì raise
+- [x] `data/api_client.py`: GET `/doc/{id}`, `/doc/{id}/history`, `/doc/{id}/diagram`, POST `/doc/all`; header Referer + UA; ≥ 0,3 s giữa request; retry chỉ lỗi mạng/5xx; 4xx là vĩnh viễn (code + test offline xong; chưa gọi thật)
+- [x] `data/discover.py`: từ seed trong `document_list.csv`, đi theo diagram chiều vào mã 9 (chỉ trên luật seed) và 1/5/6/10/11/12, chiều ra 1/10/12; không đi theo 3/4/8/14; ghi nguồn gốc mỗi id (code + test offline xong)
+- [ ] Chạy thật `make discover`, xem `data/raw/discovered.jsonl`, ghi số văn bản theo depth vào worklog và cập nhật dòng 6 của `docs/notes/deviations.md`
+- [x] `data/crawler.py`: tải raw JSON cho mọi id đã gom, lưu `data/raw/docs/{id}.json` + `history/{id}.json` (+ `diagrams/` từ discover); idempotent, resume; manifest có `snapshot_date` (code + test offline xong)
+- [ ] Chạy thật `make crawl` (thử `--limit 20` trước), kiểm tra manifest: số văn bản rỗng nội dung, số không có `prov-article`
+- [x] Bảng mã `referenceType` và `effStatus` đóng băng trong `src/lawrag/data/vocab.py`; gặp mã lạ thì raise
 - [ ] Danh sách gom được → người duyệt tay, ghi loại trừ vào `data/testset/excluded_ids.txt` (loại trừ áp dụng lúc đọc, không xóa raw)
 - [ ] (tùy chọn) Bổ sung seed từ 12 shard sitemap trung ương theo từ khóa slug và từ `POST /doc/all` keyword để đo recall
 

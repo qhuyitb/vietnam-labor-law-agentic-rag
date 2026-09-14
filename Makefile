@@ -1,4 +1,4 @@
-.PHONY: setup lint format test up down reindex
+.PHONY: setup lint format test up down gateway-check discover crawl reindex
 
 PY ?= .venv/bin/python
 PIP ?= .venv/bin/pip
@@ -24,5 +24,14 @@ up:               ## Start Qdrant, PostgreSQL, Langfuse
 down:             ## Stop services
 	docker compose -f docker/docker-compose.yml down
 
-reindex:          ## Rebuild index from data/raw (implemented in phase 2)
+gateway-check:    ## Phase 1: verify gateway facts (needs network); writes docs/notes/gateway-check.json
+	$(PY) -m lawrag.data.api_client check --doc-id 139264 --out docs/notes/gateway-check.json
+
+discover:         ## Phase 2: walk relations from the seed laws -> data/raw/discovered.jsonl
+	$(PY) -m lawrag.data.discover
+
+crawl:            ## Phase 2: fetch /doc and /history for every discovered id -> data/raw/docs, history
+	$(PY) -m lawrag.data.crawler
+
+reindex:          ## Rebuild index from data/raw (implemented later in phase 2)
 	$(PY) -m lawrag.data.indexer
