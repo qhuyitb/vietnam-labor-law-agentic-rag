@@ -1,13 +1,15 @@
-"""Layout of data/raw: one JSON file per document per endpoint, never deleted by any step.
+"""Bố cục thư mục data/raw: mỗi văn bản mỗi endpoint một file JSON, không bước nào được xóa.
 
 data/raw/
   docs/{id}.json         GET /doc/{id}
   history/{id}.json      GET /doc/{id}/history
   diagrams/{id}.json     GET /doc/{id}/diagram
-  discovered.jsonl       output of discover: one row per document in scope, with its origin
-  edges.jsonl            output of discover: relation edges seen while expanding
-  manifest.jsonl         output of crawler: one row per fetched document (metadata summary)
-  failed_ids.txt         permanent failures (4xx) with reason, appended, never retried by default
+  discovered.jsonl       kết quả của discover: mỗi văn bản trong phạm vi một dòng, kèm nguồn gốc
+  edges.jsonl            kết quả của discover: các cạnh quan hệ gặp được khi mở rộng
+  manifest.jsonl         kết quả của crawler: mỗi văn bản đã tải một dòng tóm tắt metadata
+  failed_ids.txt         các id hỏng vĩnh viễn (4xx) kèm lý do, chỉ ghi thêm, mặc định không tải lại
+
+Nguyên tắc: tách "tải về" khỏi "diễn giải". Đổi logic parse thì đọc lại raw, không crawl lại.
 """
 
 from __future__ import annotations
@@ -57,7 +59,7 @@ class RawStore:
         for d in (self.docs, self.history, self.diagrams):
             d.mkdir(parents=True, exist_ok=True)
 
-    # ---- json files ------------------------------------------------------
+    # ---- file json ---------------------------------------------------------
 
     @staticmethod
     def read_json(path: Path) -> JsonDict | None:
@@ -70,7 +72,7 @@ class RawStore:
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
 
-    # ---- jsonl -----------------------------------------------------------------
+    # ---- file jsonl --------------------------------------------------------
 
     @staticmethod
     def read_jsonl(path: Path) -> Iterator[JsonDict]:
@@ -98,7 +100,7 @@ class RawStore:
         with path.open("a", encoding="utf-8") as fh:
             fh.write(json.dumps(row, ensure_ascii=False) + "\n")
 
-    # ---- failures ----------------------------------------------------------------
+    # ---- danh sách hỏng vĩnh viễn ------------------------------------------
 
     def failed_ids(self) -> set[str]:
         if not self.failed.exists():

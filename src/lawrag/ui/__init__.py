@@ -1,1 +1,1 @@
-"""ui package."""
+"""Giao diện chatbot Streamlit."""
