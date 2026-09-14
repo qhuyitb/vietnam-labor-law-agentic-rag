@@ -27,22 +27,28 @@ make process         # clean + parse + chunk -> data/processed/chunks.jsonl, par
 ```
 
 All three are resumable; nothing under `data/raw/` is ever deleted by a script.
-`python -m lawrag.data.crawler --limit 20` tries a slice first.
+`python -m lawrag.vbpl.crawler --limit 20` tries a slice first.
 
 ## Layout
 
 ```
 src/lawrag/
   config.py      settings (pydantic-settings)
-  data/          crawler, cleaner, parser, chunker, indexer
+  schemas.py     Chunk / ChunkMetadata, the contract between processing and retrieval
+  vbpl/          the data source: gateway client, code tables, discovery, crawler
+  processing/    pure transforms over data/raw: cleaner, parser, chunker, pipeline
+  storage/       data/raw layout and the SQLAlchemy tables
   retrieval/     semantic, keyword, hybrid (RRF), rerank, filters
-  tools/         8 agent tools
+  tools/         the agent's 8 tools
   agent/         state, nodes, graph, prompts
   eval/          test set and metrics
-  api/           FastAPI
-  ui/            Streamlit
-tests/           pytest
+  api/ ui/       FastAPI backend and Streamlit front end
+tests/           mirrors src (tests/vbpl, tests/processing, tests/storage)
+alembic/         migrations
 docker/          docker-compose.yml
 docs/            thesis outline, diagrams, notes, results
 data/            raw / processed (ignored), testset (committed)
 ```
+
+Only `vbpl/` talks to the network. `processing/` reads `data/raw` and never writes to it, so
+changing the parsing logic means re-running `make process`, not re-crawling.

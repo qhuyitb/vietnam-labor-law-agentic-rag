@@ -23,7 +23,7 @@ from typing import Any
 
 from bs4 import Tag
 
-from lawrag.data.cleaner import block_text, clean_html, dedupe_adjacent
+from lawrag.processing.cleaner import block_text, clean_html, dedupe_adjacent
 
 JsonDict = dict[str, Any]
 

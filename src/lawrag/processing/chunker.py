@@ -19,9 +19,9 @@ from __future__ import annotations
 from datetime import date, datetime
 from typing import Any
 
-from lawrag.data.parser import ParsedArticle, ParsedDocument
-from lawrag.data.schemas import Chunk, ChunkMetadata
-from lawrag.data.vocab import UnknownCodeError, eff_status
+from lawrag.processing.parser import ParsedArticle, ParsedDocument
+from lawrag.schemas import Chunk, ChunkMetadata
+from lawrag.vbpl.vocab import UnknownCodeError, eff_status
 
 JsonDict = dict[str, Any]
 

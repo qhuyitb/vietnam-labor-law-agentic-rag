@@ -13,9 +13,9 @@ Chạy lại luôn ghi đè toàn bộ đầu ra, vì đây là hàm thuần t�
 lại là xong, không phải crawl lại.
 
 Cách chạy:
-    python -m lawrag.data.process
-    python -m lawrag.data.process --limit 20
-    python -m lawrag.data.process --doc-ids 139264 175027
+    python -m lawrag.processing.pipeline
+    python -m lawrag.processing.pipeline --limit 20
+    python -m lawrag.processing.pipeline --doc-ids 139264 175027
 """
 
 from __future__ import annotations
@@ -25,9 +25,9 @@ import sys
 from pathlib import Path
 
 from lawrag.config import get_settings
-from lawrag.data.chunker import MAX_ARTICLE_CHARS, chunk_document
-from lawrag.data.parser import parse_document
-from lawrag.data.storage import RawStore
+from lawrag.processing.chunker import MAX_ARTICLE_CHARS, chunk_document
+from lawrag.processing.parser import parse_document
+from lawrag.storage.raw import RawStore
 
 
 def main(argv: list[str] | None = None) -> int:

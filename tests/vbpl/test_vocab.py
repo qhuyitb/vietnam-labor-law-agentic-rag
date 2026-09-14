@@ -1,6 +1,6 @@
 import pytest
 
-from lawrag.data import vocab
+from lawrag.vbpl import vocab
 
 
 def test_reference_type_known_and_groups():

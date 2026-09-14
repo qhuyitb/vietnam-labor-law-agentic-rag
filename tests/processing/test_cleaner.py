@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import unicodedata
 
-from lawrag.data.cleaner import (
+from lawrag.processing.cleaner import (
     block_text,
     clean_html,
     dedupe_adjacent,

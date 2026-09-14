@@ -13,7 +13,7 @@ Bốn quy tắc đã cài sẵn ở đây, không được nới lỏng:
 - Gọi tuần tự, cách nhau một khoảng tối thiểu; đây là hạ tầng của Bộ Tư pháp.
 
 Lệnh tự kiểm cho GĐ 1 trong TODO.md (chạy ở máy có mạng ra ngoài):
-    python -m lawrag.data.api_client check --doc-id 139264 --out docs/notes/gateway-check.json
+    python -m lawrag.vbpl.client check --doc-id 139264 --out docs/notes/gateway-check.json
 """
 
 from __future__ import annotations

@@ -5,8 +5,8 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from lawrag.data.process import main
-from lawrag.data.storage import RawStore
+from lawrag.processing.pipeline import main
+from lawrag.storage.raw import RawStore
 
 FIXTURES = Path(__file__).parent / "fixtures"
 

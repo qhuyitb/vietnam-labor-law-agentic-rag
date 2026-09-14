@@ -6,7 +6,12 @@ from pathlib import Path
 
 import pytest
 
-from lawrag.data.parser import ParsedArticle, ParsedDocument, check_article_numbers, parse_document
+from lawrag.processing.parser import (
+    ParsedArticle,
+    ParsedDocument,
+    check_article_numbers,
+    parse_document,
+)
 
 FIXTURES = Path(__file__).parent / "fixtures"
 

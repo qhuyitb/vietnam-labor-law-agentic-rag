@@ -5,8 +5,8 @@ import json
 import pytest
 import requests
 
-from lawrag.data import api_client
-from lawrag.data.api_client import DocumentNotFoundError, GatewayClient, GatewayError
+from lawrag.vbpl import client as api_client
+from lawrag.vbpl.client import DocumentNotFoundError, GatewayClient, GatewayError
 
 
 class _Resp:

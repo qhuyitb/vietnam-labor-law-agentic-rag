@@ -25,16 +25,16 @@ down:             ## Stop services
 	docker compose -f docker/docker-compose.yml down
 
 gateway-check:    ## Phase 1: verify gateway facts (needs network); writes docs/notes/gateway-check.json
-	$(PY) -m lawrag.data.api_client check --doc-id 139264 --out docs/notes/gateway-check.json
+	$(PY) -m lawrag.vbpl.client check --doc-id 139264 --out docs/notes/gateway-check.json
 
 discover:         ## Phase 2: walk relations from the seed laws -> data/raw/discovered.jsonl
-	$(PY) -m lawrag.data.discover
+	$(PY) -m lawrag.vbpl.discover
 
 crawl:            ## Phase 2: fetch /doc and /history for every discovered id -> data/raw/docs, history
-	$(PY) -m lawrag.data.crawler
+	$(PY) -m lawrag.vbpl.crawler
 
 process:          ## Phase 2: clean, parse and chunk data/raw -> data/processed/chunks.jsonl
-	$(PY) -m lawrag.data.process
+	$(PY) -m lawrag.processing.pipeline
 
 migrate:          ## Apply Alembic migrations to POSTGRES_DSN (needs the database up)
 	.venv/bin/alembic upgrade head
@@ -44,4 +44,4 @@ migration:        ## Autogenerate a migration offline against SQLite: make migra
 	rm -f .tmp-schema.sqlite
 
 reindex:          ## Rebuild index from data/raw (implemented later in phase 2)
-	$(PY) -m lawrag.data.indexer
+	$(PY) -m lawrag.processing.indexer
