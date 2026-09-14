@@ -20,6 +20,7 @@ Thesis outline: `docs/De_cuong_so_bo_v2.docx`. Work plan: `TODO.md`. Conventions
 | Nhật ký thực hiện | [docs/notes/worklog.md](docs/notes/worklog.md) |
 | Chỗ thực tế khác đề cương | [docs/notes/deviations.md](docs/notes/deviations.md) |
 | Khảo sát nguồn dữ liệu vbpl.vn | [docs/notes/vbpl-survey.md](docs/notes/vbpl-survey.md) |
+| Tóm tắt 5 bài nền tảng và cách áp dụng | [docs/notes/papers/](docs/notes/papers/README.md) |
 | Quy ước code và git | [CLAUDE.md](CLAUDE.md) |
 
 ## Quick start

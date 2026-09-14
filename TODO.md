@@ -18,7 +18,8 @@ Ký hiệu: `(GPU)` = cần bật GPU thuê; `(tùy chọn)` = bỏ được n�
 ## GĐ 1. Nghiên cứu và khởi tạo (tuần 1–2)
 
 ### Khảo sát
-- [ ] Đọc kỹ 5 bài: RAG (Lewis), ReAct, Self-RAG, CRAG, Adaptive-RAG; ghi 1 trang tóm tắt mỗi bài vào `docs/notes/`
+- [x] Đọc kỹ 5 bài: RAG (Lewis), ReAct, Self-RAG, CRAG, Adaptive-RAG; tóm tắt mỗi bài một trang kèm phần áp dụng vào đồ án → `docs/notes/papers/`
+- [ ] Bổ sung vào mục 3.5 một độ đo riêng cho node `route`: độ chính xác phân loại câu hỏi, dùng nhãn 5 nhóm của bộ kiểm thử làm nhãn độ phức tạp (theo cách Adaptive-RAG đánh giá bộ phân loại)
 - [x] Khảo sát vbpl.vn: cấu trúc HTML một văn bản, mục "Lược đồ", cách phân trang, có cần Playwright không, rate limit → `docs/notes/vbpl-survey.md` (kết luận: dùng gateway JSON, không cào HTML)
 - [ ] Ở nhà: chạy `make gateway-check` (xác nhận `POST /doc/all`, header bắt buộc, payload đầy đủ `/doc/139264`), đọc `docs/notes/gateway-check.json`, và xem lỗi hiệu lực của Luật BHXH 41/2024 trên giao diện
 - [ ] Chốt danh sách văn bản lao động cần thu thập → `data/testset/document_list.csv` (đã có 5 luật seed + 2 nghị định với ID gateway; phần còn lại sinh từ diagram chiều vào mã 9/10/12/1 của các seed, rồi duyệt tay)

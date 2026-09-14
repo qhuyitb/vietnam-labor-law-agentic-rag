@@ -97,6 +97,14 @@ Ba ranh giới đã chốt: chỉ `vbpl/` gọi mạng; `processing/` không ghi
 | README cho tests | Xong | `tests/README.md` |
 | README gốc trỏ sang toàn bộ tài liệu | Xong | `README.md` |
 
+### GĐ 1 — Tóm tắt 5 bài nền tảng
+
+| Việc | Trạng thái | Sản phẩm |
+|---|---|---|
+| Tóm tắt RAG, ReAct, Self-RAG, CRAG, Adaptive-RAG, mỗi bài một trang có số liệu và phần áp dụng vào đồ án | Xong | `docs/notes/papers/` |
+| Mạch phát triển 5 bài và bốn chỗ đề tài đi xa hơn, để viết phần khảo sát báo cáo | Xong | `docs/notes/papers/README.md` |
+| Thêm một việc mới vào TODO: độ đo riêng cho node route | Xong | `TODO.md` |
+
 ### Tài liệu hạ tầng và fine-tune
 
 | Việc | Trạng thái | Sản phẩm |
