@@ -144,7 +144,8 @@ Ba ranh giới phải giữ:
 make setup      # tạo .venv, pip install -e ".[dev]", copy .env.example -> .env
 make lint       # ruff check + format check
 make format     # ruff format + fix
-make test       # pytest
+make test       # pytest, chỉ test offline (đúng tập CI chạy)
+make test-all   # cả test mang marker models / integration / llm, xem tests/README.md
 make up / down  # docker compose: Qdrant, PostgreSQL, Langfuse (chưa chạy thử trên máy này, không có docker)
 ```
 
