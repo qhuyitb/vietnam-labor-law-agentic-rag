@@ -5,7 +5,8 @@ sau chỉ tải phần còn thiếu. Lỗi vĩnh viễn (4xx) ghi vào failed_id
 truyền --retry-failures. Không xóa gì; muốn tải đè thì dùng --refresh.
 
 Mỗi văn bản tải xong thêm một dòng vào manifest.jsonl gồm các trường mà các bước sau sẽ lọc
-(số hiệu, mã hiệu lực, các mốc ngày, độ dài nội dung, số thẻ prov-article) và snapshot_date lấy
+(số hiệu, mã hiệu lực, các mốc ngày, độ dài nội dung, số thẻ prov-article), hai vân tay
+content_hash và meta_hash để lần snapshot sau so được bằng `make delta`, và snapshot_date lấy
 từ cấu hình, để kho luôn nói được dữ liệu là ảnh chụp tại thời điểm nào.
 
 Cách chạy:
@@ -31,12 +32,15 @@ from lawrag.vbpl.client import (
     content_html,
     count_prov_articles,
 )
+from lawrag.vbpl.fingerprint import content_hash, history_hash, history_rows, meta_hash
 from lawrag.vbpl.vocab import UnknownCodeError, eff_status
 
 JsonDict = dict[str, Any]
 
 
-def manifest_row(doc_id: str, doc: JsonDict, snapshot_date: str) -> JsonDict:
+def manifest_row(
+    doc_id: str, doc: JsonDict, snapshot_date: str, history: JsonDict | None = None
+) -> JsonDict:
     html = content_html(doc)
     status = doc.get("effStatus") or {}
     code = status.get("code") if isinstance(status, dict) else None
@@ -61,6 +65,11 @@ def manifest_row(doc_id: str, doc: JsonDict, snapshot_date: str) -> JsonDict:
         "content_chars": len(html),
         "prov_article_count": count_prov_articles(html),
         "references_len": len(doc.get("references") or []),
+        # Ba vân tay để make delta phân biệt đổi thật với đổi vặt, xem vbpl/fingerprint.py.
+        "content_hash": content_hash(doc),
+        "meta_hash": meta_hash(doc),
+        "history_hash": history_hash(history),
+        "history_rows": len(history_rows(history)),
         "snapshot_date": snapshot_date,
         "fetched_at": time.strftime("%Y-%m-%dT%H:%M:%S"),
     }
@@ -103,7 +112,7 @@ def crawl(
 
         store.write_json(doc_path, doc)
         store.write_json(store.history / f"{doc_id}.json", history)
-        row = manifest_row(doc_id, doc, snapshot_date)
+        row = manifest_row(doc_id, doc, snapshot_date, history)
         store.append_jsonl(store.manifest, row)
         stats["fetched"] += 1
         if row["content_chars"] == 0:

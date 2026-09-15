@@ -6,6 +6,28 @@ Mới nhất ở trên.
 
 ---
 
+## 2026-09-15
+
+### GĐ 1 — Xác nhận gateway bằng máy thật
+
+| Việc | Trạng thái | Sản phẩm |
+|---|---|---|
+| Chạy `make gateway-check`, cả bốn endpoint trả 200; `POST /doc/all` total 49276; `/doc/139264` 347 775 ký tự, 220 `prov-article`, `provisionTree` rỗng | Xong | `docs/notes/gateway-check.json` |
+| Header `Referer` + UA hóa ra không bắt buộc (gọi trần vẫn 200), khác dự đoán của khảo sát | Xong | mục 2 và mục 9 `docs/notes/vbpl-survey.md`, quy tắc 1 `src/lawrag/vbpl/README.md` |
+| Xem lỗi hiệu lực Luật BHXH 41/2024 trên giao diện | Chưa (việc làm tay trên trình duyệt) | |
+| Chạy thật `make discover` | Dở: dừng giữa chừng, đã cache 74 file diagram | `data/raw/diagrams/` |
+
+### GĐ 2 — Vân tay và lệnh delta
+
+| Việc | Trạng thái | Sản phẩm |
+|---|---|---|
+| Ba vân tay `content_hash` / `meta_hash` / `history_hash`, bỏ qua trường biến động (`viewCount`, `updatedDate`, `aiResults`) và khoảng trắng giữa hai thẻ | Xong | `src/lawrag/vbpl/fingerprint.py` |
+| Ghi ba vân tay và `history_rows` vào `manifest.jsonl` ở bước crawl | Xong | `src/lawrag/vbpl/crawler.py` |
+| `make delta`: hai chế độ probe qua gateway và `--old` so hai manifest offline; không tải gì, chỉ in lệnh cần chạy | Xong | `src/lawrag/vbpl/delta.py`, Makefile |
+| Bẫy tự hết hiệu lực: probe luôn gọi `/history` cho mọi văn bản, kể cả văn bản đã hết hiệu lực | Xong | `delta.probe` |
+| Test | Xong, 98 test pass | `tests/vbpl/test_fingerprint.py`, `test_delta.py`, bổ sung `test_crawler.py`, `fakes.py` |
+| Tài liệu: bảng module, hai chế độ delta, mục 2.4 hướng dẫn chạy | Xong | `src/lawrag/vbpl/README.md`, `docs/huong-dan-chay.md` |
+
 ## 2026-09-14
 
 ### GĐ 0 — Đề cương

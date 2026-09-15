@@ -21,7 +21,8 @@ Ký hiệu: `(GPU)` = cần bật GPU thuê; `(tùy chọn)` = bỏ được n�
 - [x] Đọc kỹ 5 bài: RAG (Lewis), ReAct, Self-RAG, CRAG, Adaptive-RAG; tóm tắt mỗi bài một trang kèm phần áp dụng vào đồ án → `docs/notes/papers/`
 - [ ] Bổ sung vào mục 3.5 một độ đo riêng cho node `route`: độ chính xác phân loại câu hỏi, dùng nhãn 5 nhóm của bộ kiểm thử làm nhãn độ phức tạp (theo cách Adaptive-RAG đánh giá bộ phân loại)
 - [x] Khảo sát vbpl.vn: cấu trúc HTML một văn bản, mục "Lược đồ", cách phân trang, có cần Playwright không, rate limit → `docs/notes/vbpl-survey.md` (kết luận: dùng gateway JSON, không cào HTML)
-- [ ] Ở nhà: chạy `make gateway-check` (xác nhận `POST /doc/all`, header bắt buộc, payload đầy đủ `/doc/139264`), đọc `docs/notes/gateway-check.json`, và xem lỗi hiệu lực của Luật BHXH 41/2024 trên giao diện
+- [x] Chạy `make gateway-check` (xác nhận `POST /doc/all`, header, payload đầy đủ `/doc/139264`) và đọc `docs/notes/gateway-check.json` — chạy 2026-09-15, cả bốn endpoint trả 200, header không bắt buộc như dự đoán, `docs/notes/vbpl-survey.md` đã sửa
+- [ ] Xem lỗi hiệu lực của Luật BHXH 41/2024 trên giao diện vbpl.vn (việc làm tay trên trình duyệt)
 - [ ] Chốt danh sách văn bản lao động cần thu thập → `data/testset/document_list.csv` (đã có 5 luật seed + 2 nghị định với ID gateway; phần còn lại sinh từ diagram chiều vào mã 9/10/12/1 của các seed, rồi duyệt tay)
 - [ ] Đối chiếu danh sách: mọi văn bản được tham chiếu (hướng dẫn/sửa đổi/thay thế) đều nằm trong danh sách (kiểm bằng cạnh phả hệ trong raw JSON)
 
@@ -53,9 +54,9 @@ Ký hiệu: `(GPU)` = cần bật GPU thuê; `(tùy chọn)` = bỏ được n�
 - [ ] (tùy chọn) Bổ sung seed từ 12 shard sitemap trung ương theo từ khóa slug và từ `POST /doc/all` keyword để đo recall
 - [ ] Lấy thêm 6 trường metadata nguồn đang có mà mình chưa lưu: người ký, chức danh, ngành, lĩnh vực, phạm vi áp dụng, ngày đăng công báo (không tốn request, xem `docs/notes/related-work-data.md` mục 4)
 - [ ] Đối chiếu tay 5 văn bản mẫu với congbao.chinhphu.vn để xác nhận toàn văn khớp, ghi kết quả vào báo cáo
-- [ ] `make delta`: so sánh với `manifest.jsonl` của snapshot trước, in ra văn bản mới, văn bản đổi nội dung (theo `content_hash`), văn bản biến mất khỏi sitemap. Không tự tải lại, chỉ báo cáo và in lệnh cần chạy
-- [ ] Bẫy của delta: văn bản tự hết hiệu lực đúng ngày `effTo` đã ghi sẵn thì `lastmod` **không đổi**, so `lastmod` sẽ không phát hiện được → với mọi văn bản đang còn hiệu lực phải luôn gọi lại `/doc/{id}/history` mỗi lần chạy delta, bất kể `lastmod`
-- [ ] Thêm `content_hash` vào `manifest.jsonl` ở bước crawl để phân biệt đổi thật với đổi vặt (viewCount tăng cũng làm payload khác)
+- [x] `make delta`: so sánh với `manifest.jsonl` của snapshot trước, in ra văn bản mới, văn bản đổi nội dung (theo `content_hash`), văn bản biến mất khỏi nguồn. Không tự tải lại, chỉ báo cáo và in lệnh cần chạy → `src/lawrag/vbpl/delta.py`, hai chế độ: probe qua gateway và `--old` so hai manifest offline
+- [x] Bẫy của delta: văn bản tự hết hiệu lực đúng ngày `effTo` đã ghi sẵn thì `lastmod` **không đổi** → delta luôn gọi lại `/doc/{id}/history` cho **mọi** văn bản, kể cả văn bản đã hết hiệu lực (BLLĐ 45/2019 từng được trả ngược về còn hiệu lực), và so bằng `history_hash` riêng
+- [x] Thêm `content_hash` vào `manifest.jsonl` ở bước crawl để phân biệt đổi thật với đổi vặt → `src/lawrag/vbpl/fingerprint.py`, ba vân tay `content_hash` / `meta_hash` / `history_hash`, bỏ qua `viewCount`, `updatedDate`, `aiResults`
 
 ### Làm sạch và phân tích cấu trúc
 - [x] `processing/cleaner.py`: chuẩn hóa Unicode NFC, khoảng trắng, loại đoạn trùng liền kề, bỏ bảng/style/script; giữ nguyên id và class `prov-*`
