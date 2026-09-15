@@ -93,11 +93,13 @@ Ký hiệu: `(GPU)` = cần bật GPU thuê; `(tùy chọn)` = bỏ được n�
 
 ## GĐ 3. Hệ thống truy xuất (tuần 5–7)
 
-- [ ] `retrieval/semantic.py`: tìm dense trên Qdrant
-- [ ] `retrieval/keyword.py`: BM25 / sparse, khớp số hiệu văn bản và số Điều
-- [ ] `retrieval/hybrid.py`: gộp bằng RRF, khử trùng lặp
-- [ ] `retrieval/filters.py`: lọc metadata (trạng thái hiệu lực mặc định còn hiệu lực, loại văn bản, phạm vi, domain)
-- [ ] `retrieval/rerank.py`: bge-reranker-v2-m3, giữ 5–8 chunk, trả điểm để node grade_context dùng
+- [x] `retrieval/semantic.py`: tìm dense trên Qdrant (code + test với embedder giả trên Qdrant in-memory; chưa chạy với BGE-M3 thật)
+- [x] `retrieval/keyword.py`: sparse của BGE-M3 trên cùng collection thay cho BM25 riêng; số hiệu trong câu hỏi thành lọc cứng, số Điều thành ưu tiên
+- [x] `retrieval/hybrid.py`: gộp bằng RRF, khử trùng lặp
+- [x] `retrieval/filters.py`: lọc metadata (hiệu lực mặc định còn hiệu lực theo cả hai cấp, loại văn bản, văn bản cụ thể, domain, cấp chunk); vị từ Python và Filter của Qdrant có test kiểm cho cùng kết quả
+- [x] `retrieval/rerank.py`: bge-reranker-v2-m3 qua Protocol, giữ `RERANK_KEEP` chunk, trả `rerank_score` cho node grade_context (chưa chạy với model thật)
+- [ ] Chạy thử `Retriever.from_settings()` với BGE-M3 và reranker thật trên kho đã index; ghi thời gian embedding và rerank trên CPU vào `docs/notes/retrieval-results.md`
+- [ ] Thêm `RETRIEVAL_TOP_K`, `RRF_K`, `RERANK_KEEP` vào `.env.example`
 - [ ] `eval/retrieval_eval.py`: Recall@k, MRR, nDCG@k trên bộ kiểm thử
 - [ ] Chia bộ kiểm thử thành dev (~25%) và test (~75%); chỉ tune trên dev
 - [ ] Tune top_k, trọng số RRF, ngưỡng rerank trên dev; ghi kết quả vào `docs/notes/retrieval-results.md`
