@@ -8,6 +8,15 @@ Mới nhất ở trên.
 
 ## 2026-09-15
 
+### GĐ 5 — CI
+
+| Việc | Trạng thái | Sản phẩm |
+|---|---|---|
+| Marker `models` / `integration` / `llm`, `--strict-markers`; CI và `make test` bỏ qua, `make test-all` chạy hết | Xong | `pyproject.toml`, `Makefile`, `tests/README.md` |
+| `timeout-minutes`, `concurrency` hủy run cũ, báo coverage | Xong | `.github/workflows/ci.yml` |
+| Python tối thiểu 3.12, ruff target py312 | Xong | `pyproject.toml`, `CLAUDE.md`, `docs/huong-dan-chay.md` |
+| Branch protection cho `main` | Chưa (cài đặt trên GitHub, người dùng làm) | |
+
 ### GĐ 1 — Xác nhận gateway bằng máy thật
 
 | Việc | Trạng thái | Sản phẩm |

@@ -1,4 +1,4 @@
-.PHONY: setup lint format test up down gateway-check discover crawl delta process knowledge migrate migration reindex
+.PHONY: setup lint format test test-all up down gateway-check discover crawl delta process knowledge migrate migration reindex
 
 PY ?= .venv/bin/python
 PIP ?= .venv/bin/pip
@@ -15,7 +15,10 @@ lint:             ## Ruff lint + format check
 format:           ## Auto-format
 	.venv/bin/ruff format . && .venv/bin/ruff check --fix .
 
-test:             ## Run pytest
+test:             ## Run offline tests, same selection as CI
+	.venv/bin/pytest -m "not models and not integration and not llm"
+
+test-all:         ## Run every test, including ones marked models / integration / llm
 	.venv/bin/pytest
 
 up:               ## Start Qdrant, PostgreSQL, Langfuse

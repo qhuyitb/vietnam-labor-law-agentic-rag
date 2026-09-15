@@ -86,7 +86,7 @@ việc kế tiếp.
 
 ## Công nghệ
 
-Python 3.11+, LangGraph + LangChain, FastAPI, Streamlit, Qdrant, PostgreSQL, vLLM,
+Python 3.12+, LangGraph + LangChain, FastAPI, Streamlit, Qdrant, PostgreSQL, vLLM,
 Langfuse (self-host), RAGAS, Docker Compose, GitHub Actions. pyvi/underthesea cho tách từ.
 Thu thập dữ liệu: `requests` gọi gateway JSON (Playwright chỉ khi cần cây điều khoản).
 
