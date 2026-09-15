@@ -29,12 +29,31 @@ def doc_payload(doc_id: str, *, articles: int = 3, status: str = "CHL", refs: in
     }
 
 
+def history_payload(doc_id: str, *contents: str) -> JsonDict:
+    """Lịch sử hiệu lực giả; không truyền gì thì là một dòng ngày bắt đầu hiệu lực."""
+    rows = contents or ("DATE_BH",)
+    return {
+        "id": doc_id,
+        "history": [
+            {"content": c, "createdDate": f"2026-0{i + 1}-01T00:00:00", "createdBy": "Job"}
+            for i, c in enumerate(rows)
+        ],
+    }
+
+
 class FakeClient:
     """Trả payload dựng sẵn theo id; id không có sẽ ném lỗi giống hệt gateway thật."""
 
-    def __init__(self, docs: dict[str, JsonDict], diagrams: dict[str, JsonDict] | None = None):
+    def __init__(
+        self,
+        docs: dict[str, JsonDict],
+        diagrams: dict[str, JsonDict] | None = None,
+        histories: dict[str, JsonDict] | None = None,
+    ):
         self.docs = docs
         self.diagrams = diagrams or {}
+        # Id nào không khai ở đây thì dùng lịch sử mặc định một dòng.
+        self.histories = histories or {}
         self.calls: list[tuple[str, str]] = []
         self.flaky: set[str] = set()
 
@@ -48,7 +67,11 @@ class FakeClient:
 
     def get_history(self, doc_id: str) -> JsonDict:
         self.calls.append(("history", doc_id))
-        return {"id": doc_id, "history": [{"content": "DATE_BH", "createdBy": "Job"}]}
+        if doc_id in self.flaky:
+            raise GatewayError("HTTP 500")
+        if doc_id in self.histories:
+            return self.histories[doc_id]
+        return history_payload(doc_id)
 
     def get_diagram(self, doc_id: str) -> JsonDict:
         self.calls.append(("diagram", doc_id))

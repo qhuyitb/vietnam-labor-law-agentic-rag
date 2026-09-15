@@ -1,0 +1,206 @@
+{
+  "doc_id": "139264",
+  "checked_at": "2026-09-15T10:35:30",
+  "without_headers_status": 200,
+  "doc": {
+    "keys": [
+      "agencyName",
+      "aiResults",
+      "applicationNote",
+      "defaultLanguage",
+      "docGroup",
+      "docNum",
+      "docType",
+      "documentContent",
+      "documentContentEn",
+      "documentContentFileDocName",
+      "documentContentFileName",
+      "documentFields",
+      "documentIssues",
+      "documentMajors",
+      "documentRelatedList",
+      "effFrom",
+      "effStatus",
+      "effTo",
+      "hasAIProcessed",
+      "hasClauseRelation",
+      "hasContent",
+      "hasOriginalPdf",
+      "id",
+      "isAdministrativeDocument",
+      "isConsolidatedDocument",
+      "isConstitutionDocument",
+      "isEffectAllDocument",
+      "isLw",
+      "isOld",
+      "isTranslationDoc",
+      "issueDate",
+      "lang",
+      "organization",
+      "provisionTree",
+      "publicDate",
+      "references",
+      "reviewStatus",
+      "reviewed",
+      "showViewCount",
+      "status",
+      "title",
+      "updatedBy",
+      "updatedDate",
+      "viewCount"
+    ],
+    "docNum": "45/2019/QH14",
+    "title": "Bộ Luật lao động số 45/2019/QH14",
+    "effStatus": {
+      "id": "9c20e89d-e048-4f3a-b6c2-df87fe0b1ada",
+      "name": "Hết hiệu lực một phần",
+      "code": "HHL1P",
+      "parentCode": null,
+      "parentName": null
+    },
+    "references_len": 0,
+    "references_sample": [],
+    "documentMajors": [],
+    "documentFields": [
+      {
+        "id": "76e2c0d5-e93e-4ee9-8c72-59dae1167432",
+        "name": "Chưa phân loại",
+        "code": null,
+        "parentCode": null,
+        "parentName": null
+      }
+    ],
+    "hasContent": true,
+    "isConsolidatedDocument": false,
+    "provisionTree_is_null": true,
+    "content_chars": 347775,
+    "prov_article_count": 220
+  },
+  "history": {
+    "keys": [
+      "history",
+      "id"
+    ],
+    "rows": [
+      {
+        "content": "Cập nhật trạng thái hiệu lực từ Hết hiệu lực một phần sang Còn hiệu lực.",
+        "createdDate": "2026-05-08T18:46:31.942935",
+        "createdBy": "System Scheduler",
+        "sourceDocumentName": "45/2019/QH14"
+      },
+      {
+        "content": "HHL",
+        "createdDate": "2026-03-11T17:19:35.664058",
+        "createdBy": "Admin",
+        "sourceDocumentName": "45/2019/QH14"
+      },
+      {
+        "content": "HHL",
+        "createdDate": "2026-01-10T00:53:17.282767",
+        "createdBy": "Admin",
+        "sourceDocumentName": "45/2019/QH14"
+      },
+      {
+        "content": "DATE_BH",
+        "createdDate": "2025-12-26T00:49:18.849236",
+        "createdBy": "Admin",
+        "sourceDocumentName": null
+      },
+      {
+        "content": "DATE_HHL",
+        "createdDate": "2025-07-01T07:00:00",
+        "createdBy": "Job",
+        "sourceDocumentName": null
+      },
+      {
+        "content": "DATE_HL",
+        "createdDate": "2021-01-01T07:00:00",
+        "createdBy": "Job",
+        "sourceDocumentName": null
+      },
+      {
+        "content": "DATE_BH",
+        "createdDate": "2019-11-20T00:00:00",
+        "createdBy": "Job",
+        "sourceDocumentName": null
+      }
+    ]
+  },
+  "diagram": {
+    "keys": [
+      "documentNamesBySource",
+      "documentNamesByType"
+    ],
+    "inbound_counts": {
+      "3": 248,
+      "4": 5,
+      "7": 1,
+      "9": 9,
+      "10": 3
+    },
+    "outbound_counts": {
+      "3": 1,
+      "10": 2
+    },
+    "inbound_item_sample": {
+      "id": "156774",
+      "name": "Nghị quyết số 09/2022/NQ-HĐND Về ban hành mức thu lệ phí cấp giấy phép lao động cho người nước ngoài làm việc trên địa bàn Thành phố Hồ Chí Minh",
+      "effectAllType": null
+    }
+  },
+  "list_all": {
+    "keys": [
+      "items",
+      "pageNumber",
+      "pageSize",
+      "tokens",
+      "total"
+    ],
+    "total": 49276,
+    "first_titles": [
+      [
+        "b9e93820-b01f-11f1-8dea-23e69fd16f4f",
+        "Quyết định số 75/2026/QĐ-UBND Ban hành Quy chế phối hợp trong hoạt động thực thi quyền sở hữu trí tuệ trên địa bàn thành phố Hải Phòng"
+      ],
+      [
+        "ac158d60-b04d-11f1-a9b1-27d5a9a1f6d2",
+        "Nghị quyết số 35/2026/NQ-HĐND Quy định mức chi bảo đảm cho công tác kiểm tra, rà soát, xử lý, hệ thống hóa văn bản quy phạm pháp luật trên địa bàn tỉnh Ninh Bình"
+      ],
+      [
+        "429a16c0-b021-11f1-8269-935d69b14f5a",
+        "Quyết định số 117/2026/QĐ-UBND Quy định một số nội dung về bồi thường, hỗ trợ liên quan đến nhà, nhà ở, công trình xây dựng và mồ mả khi Nhà nước thu hồi đất trên địa bàn tỉnh Tuyên Quang"
+      ],
+      [
+        "cc1f64a0-acba-11f1-8d79-e762652a9e65",
+        "Quyết định số 183/2026/QĐ-UBND Phân cấp thực hiện hỗ trợ người lao động đi làm việc ở nước ngoài theo hợp đồng trên địa bàn tỉnh Cà Mau"
+      ],
+      [
+        "dcc4b9b0-a76d-11f1-87e3-0340b2362f3c",
+        "Quyết định số 115/2026/QĐ-UBND Bãi bỏ quyết định số 07/2015/QĐ-UBND ngày 09 tháng 4 năm 2015 của UBND thành phố Hà Nội về việc ban hành quy định chế độ đối với lao động hợp đồng làm nhân viên nấu ăn trong các trường mầm non công lập trên địa bàn thành phố Hà Nội"
+      ]
+    ],
+    "item_keys": [
+      "administrativeUnitIds",
+      "agencyIds",
+      "agencyName",
+      "docAbs",
+      "docNum",
+      "docType",
+      "documentMajors",
+      "documentRelatedList",
+      "document_url",
+      "effFrom",
+      "effStatus",
+      "effTo",
+      "id",
+      "isLw",
+      "isNew",
+      "issueDate",
+      "managementUnitIds",
+      "publicDate",
+      "sourceDocumentId",
+      "title",
+      "updatedDate"
+    ]
+  }
+}

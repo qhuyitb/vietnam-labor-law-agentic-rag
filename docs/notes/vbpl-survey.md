@@ -32,12 +32,14 @@ không phải cào HTML; Playwright chỉ cần cho cây điều khoản (tùy c
 | `GET /api/qtdc/public/doc/{id}/history` | ✅ | lịch sử mốc hiệu lực (`DATE_BH`, `DATE_HL`, `DATE_HHL`, `HHL`, `HHL1P*`...) |
 | `GET /api/qtdc/public/doc/{id}/diagram` | ✅ | quan hệ hai chiều: `documentNamesByType` (ra), `documentNamesBySource` (vào) |
 | `GET /api/qtdc/public/doc/{id}/related` | ❌ (500 khi thử) | bản dịch / văn bản gốc liên quan |
-| `POST /api/qtdc/public/doc/all` | **[chưa tự kiểm]** | listing: body `{"pageSize":500,"pageNumber":1,"sortBy":"issueDate","sortDirection":"desc","keyword":"..."}`; mỗi item đã kèm `effStatus`, `effFrom`, `effTo`, `docType`, `agencyName`, `issueDate`, `documentMajors` |
+| `POST /api/qtdc/public/doc/all` | **[đã kiểm 2026-09-15]** | listing: body `{"pageSize":500,"pageNumber":1,"sortBy":"issueDate","sortDirection":"desc","keyword":"..."}`; mỗi item đã kèm `effStatus`, `effFrom`, `effTo`, `docType`, `agencyName`, `issueDate`, `documentMajors` |
 | `/doc/search`, `/docs`, `/doctype`, `/org` | — | 401, token nội bộ, không dùng |
 | `/api/qtdc/public/file/{tên}` (PDF gốc) | — | 401 |
 
-Header bắt buộc khi gọi bằng Python **[chưa tự kiểm]**: `Referer: https://vbpl.vn/` và
-`User-Agent` giống trình duyệt. UA mặc định của `requests` bị WAF chặn 403.
+Header `Referer: https://vbpl.vn/` và `User-Agent` giống trình duyệt **[đã kiểm 2026-09-15]**:
+gọi `/doc/139264` bằng `requests` với UA mặc định, không Referer, vẫn trả 200. WAF không chặn như
+khảo sát qua web đã đoán. Client vẫn gửi hai header này: chúng không tốn gì, và WAF có thể được
+bật lại bất cứ lúc nào. Nếu sau này gặp 403 hàng loạt thì đây là chỗ xem trước tiên.
 
 `id` là số nguyên (văn bản cũ, trùng ItemID của portal cũ) hoặc UUID (văn bản từ 2024+).
 URL trang web: `https://vbpl.vn/van-ban/chi-tiet/{slug}--{id}`, server chỉ đọc phần `--{id}`.
@@ -169,8 +171,15 @@ Snapshot của kho phải ghi ngày và lưu raw JSON để đối chiếu lại
 
 ## 9. Việc phải làm ở nhà trước khi code crawler
 
-- Xác nhận `POST /doc/all` và hai header bắt buộc bằng Python.
-- Lấy đủ payload `/doc/139264` để xem `references[]`, `documentFields`, `documentMajors`.
+Ba việc đầu đã làm xong ngày 2026-09-15 bằng `make gateway-check`, kết quả thô ở
+`docs/notes/gateway-check.json`. Tóm tắt: cả bốn endpoint đều trả 200; `POST /doc/all` báo
+`total = 49276`; `/doc/139264` trả 347 775 ký tự HTML và 220 đoạn `prov-article`, `provisionTree`
+rỗng nên phải tự parse; `/history` và `/diagram` đều có dữ liệu.
+
+- [x] Xác nhận `POST /doc/all` và hai header bắt buộc bằng Python (header hóa ra không bắt buộc,
+      xem mục 2).
+- [x] Lấy đủ payload `/doc/139264` để xem `references[]`, `documentFields`, `documentMajors`
+      (`references[]` của văn bản này rỗng, quan hệ phải lấy từ `/diagram`).
 - Thử server action cây điều khoản, ghi lại build id hiện tại (chỉ khi cần).
 - Kiểm tra bằng mắt trên vbpl.vn trang Luật BHXH 41/2024 để xác nhận lỗi ở mục 7.
 
