@@ -18,7 +18,7 @@ Tổng quan từng package nằm ở README.md trong chính package đó, xem `s
 | Đánh chỉ mục (`reindex`) | có (tải mô hình lần đầu) | có (Qdrant) | không (CPU chạy được) |
 | Chạy Agent, đánh giá, demo | có | có | có (hoặc API provider) |
 
-Python 3.11 trở lên. Máy công ty không có `uv` và `docker` thì vẫn làm được toàn bộ phần xử lý
+Python 3.12 trở lên. Máy công ty không có `uv` và `docker` thì vẫn làm được toàn bộ phần xử lý
 offline, xem mục 6.
 
 ---
@@ -332,9 +332,13 @@ git checkout -b feature/<ten-viec>
 # sửa code
 make format
 make lint test
-git commit -m "feat: ..."       # tiếng Anh, Conventional Commits
+git commit -m "feat(<scope>): ..."   # tiếng Anh, <type>(<scope>): mô tả ngắn, xem CLAUDE.md
 git checkout main && git merge --ff-only feature/<ten-viec>
 ```
+
+`make test` chỉ chạy test offline, đúng tập mà CI chạy. `make test-all` chạy thêm test mang
+marker `models`, `integration`, `llm` khi máy có mô hình, Docker hoặc endpoint LLM; quy ước
+marker ở `tests/README.md`.
 
 Quy ước đầy đủ nằm trong `CLAUDE.md`.
 

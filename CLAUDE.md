@@ -86,7 +86,7 @@ việc kế tiếp.
 
 ## Công nghệ
 
-Python 3.11+, LangGraph + LangChain, FastAPI, Streamlit, Qdrant, PostgreSQL, vLLM,
+Python 3.12+, LangGraph + LangChain, FastAPI, Streamlit, Qdrant, PostgreSQL, vLLM,
 Langfuse (self-host), RAGAS, Docker Compose, GitHub Actions. pyvi/underthesea cho tách từ.
 Thu thập dữ liệu: `requests` gọi gateway JSON (Playwright chỉ khi cần cây điều khoản).
 
@@ -144,7 +144,8 @@ Ba ranh giới phải giữ:
 make setup      # tạo .venv, pip install -e ".[dev]", copy .env.example -> .env
 make lint       # ruff check + format check
 make format     # ruff format + fix
-make test       # pytest
+make test       # pytest, chỉ test offline (đúng tập CI chạy)
+make test-all   # cả test mang marker models / integration / llm, xem tests/README.md
 make up / down  # docker compose: Qdrant, PostgreSQL, Langfuse (chưa chạy thử trên máy này, không có docker)
 ```
 
@@ -201,7 +202,10 @@ Trước khi commit phải chạy `make lint test` và pass.
   thi, nguồn dữ liệu khác, con số khác, kỹ thuật khác), ghi ngay một dòng vào
   `docs/notes/deviations.md` (mục đề cương | đề cương viết | thực tế | đề xuất | trạng thái
   `chờ`) rồi làm tiếp theo cách gần đề cương nhất. Người dùng sẽ quyết định sửa docx hay đổi
-  ý tưởng; chỉ đổi trạng thái dòng đó khi họ đã quyết.
+  ý tưởng; chỉ đổi trạng thái dòng đó khi họ đã quyết. **Soát deviation thường xuyên**: sau mỗi
+  đầu việc, đọc lại mục đề cương liên quan và tự hỏi lựa chọn vừa làm (thư viện, phương án chọn
+  trong số đề cương liệt kê, con số, cách gọi tên) còn khớp nghĩa đen không; lệch cả chữ cũng ghi,
+  ở mức `ghi nhận` nếu không cần quyết định.
 - **Script chính của đồ án phải là code trong repo, người dùng tự chạy.** Mọi bước thuộc
   pipeline (thu thập từ gateway, làm sạch, parser, chunking, đánh chỉ mục, truy xuất, agent,
   đánh giá) viết thành module trong `src/lawrag/` có entry point CLI hoặc target Makefile, có test
@@ -211,10 +215,14 @@ Trước khi commit phải chạy `make lint test` và pass.
   Làm xong việc nào thì đổi `- [ ]` thành `- [x]` ngay trong cùng lượt, không để dồn.
   Việc mới phát sinh thì thêm vào đúng giai đoạn, không tạo danh sách riêng.
 - **Git:** mỗi đầu việc một branch mới tạo từ `main`, tên `feature/<slug>` hoặc `fix/<slug>`.
-  Không commit thẳng lên `main`. Commit message **hoàn toàn bằng tiếng Anh**, theo Conventional
-  Commits: `feat:`, `fix:`, `docs:`, `chore:`, `test:`, `refactor:`. Dòng đầu ngắn gọn ở thì
-  mệnh lệnh, thân commit liệt kê thay đổi chính nếu cần. Commit trên branch của việc đó sau khi
-  lint và test pass; merge vào `main` và push là việc của người dùng trừ khi được bảo.
+  Không commit thẳng lên `main`. Commit message **hoàn toàn bằng tiếng Anh**, định dạng
+  `<type>(<scope>): <description>`, luôn có scope: type là `feat`, `fix`, `docs`, `chore`,
+  `test`, `refactor`; scope là package hoặc vùng chạm tới (`vbpl`, `processing`, `retrieval`,
+  `ci`, `todo`, `readme`...). Description **ngắn, đúng trọng tâm**, thì mệnh lệnh, ví dụ
+  `feat(retrieval): add hybrid search with RRF and rerank`. Thân commit chỉ khi lý do không
+  hiển nhiên, và chỉ vài dòng. Mặc định **không tự commit**: làm xong thì để nguyên thay đổi
+  trong working tree, người dùng tự commit; chỉ commit khi được bảo rõ cho branch đó. Merge vào
+  `main` và push là việc của người dùng.
 - **Tuyệt đối không thêm dòng attribution vào commit hay pull request**: không
   `Co-Authored-By: Claude ...`, không `Claude-Session: https://claude.ai/code/...`, không dòng
   "Generated with Claude Code". Commit message kết thúc ở dòng nội dung cuối cùng. Quy tắc này
