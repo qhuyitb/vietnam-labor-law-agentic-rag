@@ -1,7 +1,7 @@
 # `tests`
 
-Cấu trúc gương theo `src/lawrag`. **Toàn bộ chạy offline**: không gọi mạng, không cần Docker,
-không cần GPU.
+Cấu trúc gương theo `src/lawrag`. **Mặc định chạy offline**: không gọi mạng, không cần Docker,
+không cần GPU. Test nào cần thứ khác thì mang marker, xem mục "Marker" bên dưới.
 
 | Thư mục | Test cho | Cách giả lập |
 |---|---|---|
@@ -14,10 +14,35 @@ không cần GPU.
 ## Chạy
 
 ```bash
-make test                                   # tất cả
+make test                                   # offline, đúng tập mà CI chạy
+make test-all                               # cả test cần mô hình, Docker, LLM
 .venv/bin/pytest tests/processing -q        # một nhóm
 .venv/bin/pytest tests/processing/test_parser.py::test_legacy_html_falls_back_to_regex_and_is_flagged -q
 .venv/bin/pytest -q --cov=lawrag            # kèm độ phủ
+```
+
+## Marker
+
+Ba marker khai trong `pyproject.toml`, `--strict-markers` bật nên gõ sai tên là lỗi:
+
+| Marker | Dùng khi test cần | Có gì để chạy |
+|---|---|---|
+| `models` | tải BGE-M3 hoặc bge-reranker-v2-m3 | `.venv/bin/pip install -e ".[models]"` |
+| `integration` | Qdrant, PostgreSQL hoặc Langfuse thật | `make up` |
+| `llm` | endpoint LLM (provider hoặc vLLM) | `LLM_BASE_URL` trong `.env` |
+
+CI và `make test` bỏ qua cả ba. Test có marker vẫn phải tự bỏ qua sạch sẽ khi thiếu điều kiện
+(`pytest.importorskip`, hoặc `pytest.skip` khi không nối được dịch vụ), để `make test-all` trên
+máy thiếu một thứ không đỏ vì lý do không liên quan.
+
+```python
+import pytest
+
+pytestmark = pytest.mark.models
+
+def test_bge_m3_returns_1024_dims():
+    pytest.importorskip("FlagEmbedding")
+    ...
 ```
 
 ## Quy ước

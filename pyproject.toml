@@ -3,7 +3,7 @@ name = "lawrag"
 version = "0.1.0"
 description = "Agentic RAG system for Vietnamese labor law question answering"
 readme = "README.md"
-requires-python = ">=3.11"
+requires-python = ">=3.12"
 license = { text = "MIT" }
 dependencies = [
     "pydantic>=2.7",
@@ -55,7 +55,7 @@ packages = ["src/lawrag"]
 
 [tool.ruff]
 line-length = 100
-target-version = "py311"
+target-version = "py312"
 src = ["src", "tests"]
 # Ruff từ 0.13 có format cả khối code trong Markdown. Tài liệu của dự án chứa nhiều đoạn minh họa
 # và giả mã cố ý viết không đầy đủ, để ruff gác cổng chúng thì CI sẽ đỏ vì lý do không liên quan.
@@ -71,5 +71,18 @@ quote-style = "double"
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src", "."]
-addopts = "-q"
+# --strict-markers: marker gõ sai tên là lỗi, không phải im lặng chạy trong CI.
+addopts = "-q --strict-markers"
 asyncio_mode = "auto"
+# Test mang một trong ba marker này không chạy trong CI và `make test`; chạy bằng `make test-all`.
+markers = [
+    "models: cần tải mô hình embedding hoặc reranker (nhóm phụ thuộc `models`)",
+    "integration: cần Qdrant, PostgreSQL hoặc Langfuse thật (Docker)",
+    "llm: cần endpoint LLM (provider hoặc vLLM)",
+]
+
+[tool.coverage.run]
+source = ["lawrag"]
+
+[tool.coverage.report]
+skip_empty = true
