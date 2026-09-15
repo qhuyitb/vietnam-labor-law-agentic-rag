@@ -52,26 +52,41 @@ Các nhóm phụ thuộc chỉ cài khi cần, vì chúng nặng:
 
 ## 2. Thu thập dữ liệu (GĐ 2)
 
-Ba lệnh chạy theo thứ tự. Cả ba đều **chạy lại được**: file đã có là điểm đánh dấu, lần chạy sau
-chỉ làm phần còn thiếu. Không lệnh nào xóa dữ liệu trong `data/raw`.
+Chạy theo thứ tự dưới đây. Không lệnh nào xóa dữ liệu trong `data/raw`.
 
-### 2.1. Xác nhận gateway (chạy một lần)
+```bash
+make gateway-check                                   # một lần, đã chạy 2026-09-15
+make discover                                        # phải chạy hết một lượt
+.venv/bin/python -m lawrag.vbpl.crawler --limit 20   # thử 20 văn bản
+make crawl                                           # rồi tải hết, dừng giữa chừng vẫn resume được
+make delta                                           # về sau, khi muốn biết nguồn đã đổi gì
+```
+
+`crawl` resume được: file `docs/{id}.json` đã có chính là điểm đánh dấu, lần chạy sau chỉ tải
+phần còn thiếu. `discover` thì **không**, xem mục 2.2.
+
+### 2.1. Xác nhận gateway (đã chạy, chỉ chạy lại khi nghi nguồn đổi)
 
 ```bash
 make gateway-check
 ```
 
 Gọi thật vào gateway của vbpl.vn để kiểm chứng những điều ghi trong `docs/notes/vbpl-survey.md`,
-ghi kết quả ra `docs/notes/gateway-check.json`.
+ghi kết quả ra `docs/notes/gateway-check.json`. Bước này **không** thuộc pipeline dữ liệu: chạy
+một lần là đủ, chạy lại chỉ để chẩn đoán khi `crawl` lỗi hàng loạt và cần biết gateway còn sống
+hay không.
 
-Đọc bốn thứ trong file đó:
+Đã chạy ngày 2026-09-15, kết quả thật như bảng dưới. Chạy lại mà lệch cột "đã đo" thì nguồn đã
+đổi, phải xem lại parser hoặc client trước khi crawl tiếp.
 
-| Trường | Mong đợi | Nếu sai thì sao |
+| Trường | Đã đo 2026-09-15 | Nghĩa là gì |
 |---|---|---|
-| `without_headers_status` | 403 | Nếu là 200 thì header không còn bắt buộc, ghi vào deviations |
-| `doc.prov_article_count` | bằng số Điều của Bộ luật Lao động | Nếu 0 thì HTML đã đổi, parser phải sửa |
-| `doc.references_len` | lớn hơn 0 | Nếu 0 thì quan hệ chỉ lấy được qua `/diagram` |
-| `list_all.total` | một con số | Nếu có `error` thì endpoint listing đã đổi |
+| `without_headers_status` | 200 | Gọi trần không Referer, không UA vẫn được. Header hiện không bắt buộc, client vẫn gửi để phòng tường lửa bật lại |
+| `doc.prov_article_count` | 220 | Bằng số Điều của Bộ luật Lao động. Nếu về 0 thì HTML đã đổi, parser phải sửa |
+| `doc.content_chars` | 347775 | Toàn văn nằm trong `documentContent.content` |
+| `doc.provisionTree_is_null` | true | Nguồn không trả cây điều khoản, cấu trúc phải tự parse |
+| `doc.references_len` | 0 | Văn bản này không có `references`, quan hệ chỉ lấy được qua `/diagram` |
+| `list_all.total` | 49276 | `POST /doc/all` còn sống. Nếu có `error` thì endpoint listing đã đổi |
 
 ### 2.2. Gom danh sách văn bản
 
@@ -81,6 +96,11 @@ make discover
 
 Đi từ các luật gốc trong `data/testset/document_list.csv` (dòng có `role` là `seed` hoặc
 `seed-old`), lần theo quan hệ văn bản cho tới khi hội tụ.
+
+**Phải chạy cho hết trong một lượt.** `discovered.jsonl` và `edges.jsonl` chỉ được ghi ở cuối,
+sau khi đã đi hết hàng đợi. Bấm Ctrl-C giữa chừng thì hai file đó không có, không resume được,
+lần sau chạy lại từ đầu. Phần không mất là `data/raw/diagrams/`: mỗi văn bản đã lấy diagram thì
+lần chạy sau đọc từ cache, không gọi mạng lại, nên chạy lại rẻ hơn lần đầu nhiều.
 
 Sinh ra:
 
@@ -299,7 +319,8 @@ make process                   # nếu đã có sẵn data/raw từ lần crawl 
 make migration M="..."         # autogenerate trên SQLite, không cần PostgreSQL
 ```
 
-Ba thứ **không** chạy được nếu thiếu mạng: `gateway-check`, `discover`, `crawl`.
+Bốn thứ **không** chạy được nếu thiếu mạng: `gateway-check`, `discover`, `crawl`, và `delta` ở
+chế độ mặc định. Riêng `delta --old <manifest cũ>` so hai file manifest nên vẫn chạy offline.
 Một thứ không chạy được nếu thiếu Docker: `make up` và `make migrate`.
 
 ---
