@@ -17,6 +17,16 @@ Mới nhất ở trên.
 | Xem lỗi hiệu lực Luật BHXH 41/2024 trên giao diện | Chưa (việc làm tay trên trình duyệt) | |
 | Chạy thật `make discover` | Dở: dừng giữa chừng, đã cache 74 file diagram | `data/raw/diagrams/` |
 
+### GĐ 2 — Hiệu lực cấp Điều vào metadata chunk
+
+| Việc | Trạng thái | Sản phẩm |
+|---|---|---|
+| `chunk_document` nhận `ValidityReport`, gắn `article_eff_effect`, `repealed_by_doc_id`, `validity_conflict` cho từng chunk | Xong | `src/lawrag/processing/chunker.py` |
+| Ba quy tắc gán: sự kiện cấp Điều phủ mọi Khoản, sự kiện cấp Khoản không phủ ngược, lấy mức nặng nhất, bỏ qua sự kiện suy từ cạnh sửa đổi | Xong | `chunker.validity_index`, `chunker.article_validity` |
+| `make process` đọc thêm `history/{id}.json` và `edges.jsonl`, in thêm số văn bản mâu thuẫn và số chunk có hiệu lực riêng | Xong | `src/lawrag/processing/pipeline.py` |
+| Test | Xong, 106 test pass | `tests/processing/test_chunk_validity.py` |
+| Tài liệu | Xong | `src/lawrag/processing/README.md` |
+
 ### GĐ 2 — Vân tay và lệnh delta
 
 | Việc | Trạng thái | Sản phẩm |
@@ -27,6 +37,7 @@ Mới nhất ở trên.
 | Bẫy tự hết hiệu lực: probe luôn gọi `/history` cho mọi văn bản, kể cả văn bản đã hết hiệu lực | Xong | `delta.probe` |
 | Test | Xong, 98 test pass | `tests/vbpl/test_fingerprint.py`, `test_delta.py`, bổ sung `test_crawler.py`, `fakes.py` |
 | Tài liệu: bảng module, hai chế độ delta, mục 2.4 hướng dẫn chạy | Xong | `src/lawrag/vbpl/README.md`, `docs/huong-dan-chay.md` |
+| Sửa hướng dẫn chạy theo kết quả đo thật: bảng mong đợi của `gateway-check` thay bằng số đã đo, cảnh báo `discover` không resume được, thứ tự lệnh GĐ 2, `delta` vào danh sách lệnh cần mạng | Xong | `docs/huong-dan-chay.md` mục 2, 2.1, 2.2, 6 |
 
 ## 2026-09-14
 

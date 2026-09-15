@@ -27,6 +27,8 @@ from pathlib import Path
 from lawrag.config import get_settings
 from lawrag.processing.chunker import MAX_ARTICLE_CHARS, chunk_document
 from lawrag.processing.parser import parse_document
+from lawrag.processing.relations import build_relations
+from lawrag.processing.validity import build_validity
 from lawrag.storage.raw import RawStore
 
 
@@ -52,12 +54,19 @@ def main(argv: list[str] | None = None) -> int:
     if not paths:
         raise SystemExit(f"không có file nào trong {store.docs}; chạy crawler trước")
 
+    # Hiệu lực cấp Điều cần lịch sử của chính văn bản và các cạnh quan hệ. Thiếu file nào thì
+    # bỏ qua phần đó chứ không dừng: chunk vẫn dựng được, chỉ là không có hiệu lực cấp Điều.
+    relations = build_relations(store.read_jsonl(store.edges))
+    if not relations:
+        print(f"chú ý: {store.edges} trống, chunk sẽ không có hiệu lực cấp Điều")
+
     args.out_dir.mkdir(parents=True, exist_ok=True)
     chunks_path = args.out_dir / "chunks.jsonl"
     report_path = args.out_dir / "parser_report.jsonl"
     issues_path = args.out_dir / "parser_issues.txt"
 
     total_chunks = fallback_docs = docs_with_warnings = 0
+    docs_with_conflict = dated_chunks = 0
     reports: list[dict] = []
     issue_lines: list[str] = []
 
@@ -65,17 +74,22 @@ def main(argv: list[str] | None = None) -> int:
         for path in paths:
             doc = store.read_json(path) or {}
             parsed = parse_document(doc)
+            history = store.read_json(store.history / f"{path.stem}.json") or {}
+            validity = build_validity(doc, history, relations)
             chunks = chunk_document(
                 parsed,
                 doc,
                 snapshot_date=settings.snapshot_date,
                 max_article_chars=args.max_article_chars,
+                validity=validity,
             )
             for chunk in chunks:
                 out.write(chunk.model_dump_json() + "\n")
 
             total_chunks += len(chunks)
             fallback_docs += int(parsed.used_fallback)
+            docs_with_conflict += int(validity.has_conflict)
+            dated_chunks += sum(1 for c in chunks if c.metadata.article_eff_effect)
             reports.append(
                 {
                     "doc_id": parsed.doc_id or path.stem,
@@ -84,6 +98,10 @@ def main(argv: list[str] | None = None) -> int:
                     "clauses": sum(len(a.clauses) for a in parsed.articles),
                     "chunks": len(chunks),
                     "used_fallback": parsed.used_fallback,
+                    "validity_conflict": validity.has_conflict,
+                    "articles_with_own_status": sum(
+                        1 for c in chunks if c.metadata.article_eff_effect
+                    ),
                     "warnings": parsed.warnings,
                 }
             )
@@ -102,6 +120,8 @@ def main(argv: list[str] | None = None) -> int:
     print(f"chunk sinh ra: {total_chunks} -> {chunks_path}")
     print(f"dùng parser dự phòng (HTML cũ): {fallback_docs}")
     print(f"văn bản có cảnh báo: {docs_with_warnings} -> {issues_path}")
+    print(f"văn bản có mâu thuẫn hiệu lực: {docs_with_conflict}")
+    print(f"chunk có hiệu lực riêng ở cấp Điều/Khoản: {dated_chunks}")
     return 0
 
 

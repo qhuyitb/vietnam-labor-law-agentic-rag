@@ -70,7 +70,8 @@ Ký hiệu: `(GPU)` = cần bật GPU thuê; `(tùy chọn)` = bỏ được n�
 
 ### Chunking và metadata
 - [x] `processing/chunker.py`: chunk = 1 Điều, tách xuống Khoản khi vượt ngưỡng ký tự, gắn chuỗi ngữ cảnh và `parent_id`; `text` nguyên văn tách khỏi `embedding_text`
-- [ ] Sinh metadata đầy đủ từ raw JSON: doc_id, số hiệu, loại, cơ quan ban hành, ngày ban hành, ngày hiệu lực, effStatus (mã + tên), cấp Điều (bị sửa/bãi bỏ bởi văn bản nào, suy từ cạnh 10/1/12 + `expiryProvisions` khi có), vị trí, văn bản liên quan, `domain`
+- [x] Sinh metadata đầy đủ từ raw JSON: doc_id, số hiệu, loại, cơ quan, ngày ban hành, ngày hiệu lực, effStatus, vị trí, `domain` (đã có trong `build_metadata`) và hiệu lực cấp Điều suy từ `expiryProvisions` + cạnh sửa đổi → `make process` gọi `build_validity` rồi truyền vào `chunk_document`, chunk có `article_eff_effect`, `repealed_by_doc_id`, `validity_conflict`
+- [ ] Thêm trường "văn bản liên quan" vào metadata chunk (hiện quan hệ chỉ nằm ở `relations.jsonl`, chunk chưa mang theo) — quyết định sau khi có indexer, vì payload Qdrant không nên phình
 - [x] Kiểm tra mâu thuẫn hiệu lực (7 phép kiểm tra, gồm cả ca Luật BHXH 41/2024 và ca BLLĐ 2019) → `processing/validity.py`, `data/processed/validity_conflicts.txt`
 - [x] Bảng quan hệ văn bản: chuẩn hóa chiều (văn bản tác động = source), khử trùng, gắn nhãn từ bảng mã, tra được hai chiều → `processing/relations.py`
 - [x] Bảng định nghĩa thuật ngữ: trích điều "Giải thích từ ngữ" → `processing/definitions.py`
