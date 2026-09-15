@@ -17,12 +17,16 @@ Dữ liệu thật nằm ở một gateway JSON công khai, không cần token. 
 | `vocab.py` | Bảng mã `referenceType` (13 mã) và `effStatus` đóng băng, đã kiểm chứng tay. Gặp mã lạ thì ném `UnknownCodeError`. | không |
 | `discover.py` | Đi từ luật gốc theo quan hệ văn bản, gom danh sách văn bản trong phạm vi. | có |
 | `crawler.py` | Tải raw JSON cho mọi id đã gom, resume được. | có |
+| `fingerprint.py` | Vân tay `content_hash` / `meta_hash` / `history_hash` của một payload, bỏ qua trường biến động như `viewCount`. | không |
+| `delta.py` | Báo cáo nguồn đã đổi gì kể từ lần crawl trước. Không tải gì, chỉ in lệnh cần chạy. | có |
 
 ## Bốn quy tắc đã cài sẵn trong `client.py`
 
-1. **Hai header bắt buộc**: `Referer: https://vbpl.vn/` và User-Agent giống trình duyệt.
-   User-Agent mặc định của `requests` bị tường lửa chặn 403. Đừng gọi `requests` trực tiếp,
-   luôn đi qua `GatewayClient`.
+1. **Luôn gửi `Referer: https://vbpl.vn/` và User-Agent giống trình duyệt.** Khảo sát ban đầu
+   đoán UA mặc định của `requests` bị tường lửa chặn 403; `make gateway-check` ngày 2026-09-15
+   cho thấy gọi trần vẫn ra 200, nên hai header này hiện không bắt buộc. Vẫn giữ vì chúng không
+   tốn gì và tường lửa có thể được bật lại bất cứ lúc nào. Đừng gọi `requests` trực tiếp, luôn
+   đi qua `GatewayClient`.
 2. **Lỗi 4xx là vĩnh viễn**, nghĩa là văn bản đã bị gỡ nhưng văn bản khác còn trích dẫn. Ném
    `DocumentNotFoundError`, không retry. Chỉ retry lỗi mạng và 5xx.
 3. **Gọi tuần tự**, cách nhau tối thiểu 0,3 giây. Đây là hạ tầng của Bộ Tư pháp.
@@ -47,6 +51,7 @@ mã 3 ("căn cứ ban hành") có thể kéo về gần như toàn bộ cơ sở
 make gateway-check     # xác nhận gateway chưa đổi -> docs/notes/gateway-check.json
 make discover          # gom danh sách -> data/raw/discovered.jsonl, edges.jsonl
 make crawl             # tải toàn văn -> data/raw/docs, history, manifest.jsonl
+make delta             # nguồn đã đổi gì từ lần crawl trước; không tải gì
 ```
 
 Dạng đầy đủ và các cờ:
@@ -57,7 +62,23 @@ Dạng đầy đủ và các cờ:
 .venv/bin/python -m lawrag.vbpl.crawler  --limit 20            # thử một lát cắt
 .venv/bin/python -m lawrag.vbpl.crawler  --ids 139264 175027   # chỉ vài văn bản
 .venv/bin/python -m lawrag.vbpl.crawler  --refresh             # tải đè
+.venv/bin/python -m lawrag.vbpl.delta    --limit 20            # dò thử 20 văn bản đầu
+.venv/bin/python -m lawrag.vbpl.delta    --out docs/notes/delta-2026-09-15.txt
+.venv/bin/python -m lawrag.vbpl.delta    --old data/raw/manifest.2026-08-01.jsonl   # offline
 ```
+
+`delta` có hai chế độ. Mặc định là **probe**: đọc `manifest.jsonl` làm mốc rồi gọi lại gateway
+cho từng id, dựng manifest mới trong bộ nhớ và so, không ghi gì xuống `data/raw`. Chế độ `--old`
+so hai file manifest đã có, hoàn toàn offline.
+
+Probe luôn gọi cả `/doc` lẫn `/history` cho **mọi** văn bản, kể cả văn bản đã hết hiệu lực. Lý do:
+văn bản tự hết hiệu lực đúng ngày `effTo` đã ghi sẵn thì toàn văn và metadata không đổi, chỉ thêm
+một dòng lịch sử, nên bỏ `/history` là bỏ sót đúng loại thay đổi mà lệnh này sinh ra để bắt. Chiều
+ngược lại cũng có thật: Bộ luật Lao động 45/2019 từng bị ghi hết hiệu lực rồi được trả về còn hiệu
+lực ngày 2026-05-08, nên văn bản đã hết hiệu lực cũng không được coi là bất biến.
+
+Delta không tự tải lại bao giờ. Nó in ra lệnh cần chạy để người làm tự quyết, vì tải lại kéo theo
+chạy lại parser, chunker và embedding.
 
 ## Đầu ra
 
@@ -68,7 +89,7 @@ Dạng đầy đủ và các cờ:
 | `data/raw/edges.jsonl` | discover | mọi cạnh gặp được, kể cả cạnh không mở rộng qua |
 | `data/raw/docs/{id}.json` | crawl | payload `/doc/{id}` nguyên vẹn |
 | `data/raw/history/{id}.json` | crawl | payload `/doc/{id}/history` nguyên vẹn |
-| `data/raw/manifest.jsonl` | crawl | tóm tắt metadata mỗi văn bản, kèm `snapshot_date` |
+| `data/raw/manifest.jsonl` | crawl | tóm tắt metadata mỗi văn bản, kèm `snapshot_date` và ba vân tay `content_hash`, `meta_hash`, `history_hash` |
 | `data/raw/failed_ids.txt` | cả hai | id hỏng vĩnh viễn kèm lý do |
 
 Tất cả đều **chỉ ghi thêm hoặc ghi đè chính file đó**, không lệnh nào xóa dữ liệu trong `data/raw`.

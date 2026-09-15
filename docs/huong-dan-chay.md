@@ -145,6 +145,34 @@ print(collections.Counter(r['effStatusCode'] for r in rows))
 Văn bản rỗng nội dung là chuyện bình thường với Công văn và Văn bản hợp nhất, nhưng một Luật hay
 Nghị định rỗng là dấu hiệu phải xem lại.
 
+### 2.4. Kiểm tra nguồn đã đổi gì (chạy lại định kỳ)
+
+```bash
+make delta                                              # dò toàn bộ kho, cần mạng
+.venv/bin/python -m lawrag.vbpl.delta --limit 20        # thử một lát cắt trước
+.venv/bin/python -m lawrag.vbpl.delta --out docs/notes/delta-2026-09-15.txt
+```
+
+Lệnh này **không tải gì**. Nó đọc `data/raw/manifest.jsonl` làm mốc, gọi lại gateway cho từng id,
+so ba vân tay và in ra văn bản nào mới, đổi nội dung, đổi metadata, đổi lịch sử hiệu lực, hoặc đã
+biến mất khỏi nguồn. Cuối báo cáo là lệnh cần chạy nếu quyết định cập nhật, đại ý:
+
+```bash
+.venv/bin/python -m lawrag.vbpl.crawler --refresh --ids <các id đã đổi>
+make process
+make knowledge
+```
+
+Đã crawl sang snapshot mới rồi thì so hai file manifest, không cần mạng:
+
+```bash
+cp data/raw/manifest.jsonl data/raw/manifest.2026-09-15.jsonl   # giữ mốc trước khi crawl lại
+.venv/bin/python -m lawrag.vbpl.delta --old data/raw/manifest.2026-09-15.jsonl
+```
+
+Manifest crawl từ trước khi có vân tay sẽ bị xếp vào mục "chưa có mốc so": crawl lại một lượt để
+lập mốc, lần delta sau mới so được.
+
 ---
 
 ## 3. Xử lý dữ liệu (GĐ 2)

@@ -18,6 +18,10 @@ def test_crawl_writes_files_manifest_and_is_resumable(tmp_path):
     assert [r["id"] for r in rows] == ["1", "2"]
     assert rows[0]["prov_article_count"] == 4
     assert rows[0]["effStatusCode"] == "HHL1P3" and rows[0]["effStatusEffect"] == "expired_partial"
+    # Ba vân tay phải có mặt ngay từ snapshot đầu, nếu không thì delta không có mốc để so.
+    assert all(rows[0][k] for k in ("content_hash", "meta_hash", "history_hash"))
+    assert rows[0]["history_rows"] == 1
+    assert rows[0]["content_hash"] != rows[1]["content_hash"]
     assert store.failed_ids() == {"404"}
 
     # second run: everything skipped, no new gateway calls
