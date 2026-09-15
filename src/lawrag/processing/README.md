@@ -9,7 +9,7 @@
 |---|---|
 | `cleaner.py` | Chuẩn hóa Unicode NFC, gộp khoảng trắng, bỏ đoạn trùng liền kề, bỏ bảng/style/script. Giữ nguyên `id` và `class` của thẻ. |
 | `parser.py` | Tách Phần / Chương / Mục / Điều / Khoản / Điểm. Hai đường đi, chọn tự động. |
-| `chunker.py` | Chunking phân cấp parent-child, gắn chuỗi ngữ cảnh và metadata. |
+| `chunker.py` | Chunking phân cấp parent-child, gắn chuỗi ngữ cảnh, metadata và hiệu lực cấp Điều. |
 | `pipeline.py` | Lệnh chạy cả ba bước trên cho toàn bộ kho (`make process`). |
 | `relations.py` | Chuẩn hóa cạnh quan hệ văn bản, gắn nhãn từ bảng mã, tra được hai chiều. |
 | `validity.py` | Suy hiệu lực cấp Điều và phát hiện mâu thuẫn trong dữ liệu hiệu lực của nguồn. |
@@ -68,6 +68,24 @@ Hai cái bẫy của `history` đã xử lý: `createdDate` chỉ là ngày phá
 (dòng do `Admin` nhập mang thời điểm gõ dữ liệu), và mã có hậu tố `HHL1P1..4` chỉ tin phần tiền tố.
 
 Bảy phép kiểm tra mâu thuẫn, **chỉ đánh dấu chứ không sửa dữ liệu**, vì nguồn là cơ quan nhà nước.
+
+`make process` gọi `build_validity` cho từng văn bản rồi truyền kết quả vào `chunk_document`, nên
+ba trường sau có sẵn trong payload Qdrant, không phải tra bảng lúc truy xuất:
+
+| Trường của chunk | Ý nghĩa |
+|---|---|
+| `article_eff_effect` | hiệu lực riêng của Điều hoặc Khoản này. `None` nghĩa là **theo cấp văn bản**, không phải "còn hiệu lực" |
+| `repealed_by_doc_id` | văn bản đã sửa hoặc bãi bỏ điều khoản này |
+| `validity_conflict` | cờ cấp văn bản, bật cho mọi chunk của văn bản có dữ liệu hiệu lực mâu thuẫn |
+
+Ba quy tắc gán đã cài trong `chunker.py` và có test ở `tests/processing/test_chunk_validity.py`:
+
+1. Sự kiện ghi ở cấp Điều áp cho mọi Khoản của Điều đó. Chiều ngược lại thì không: "bãi bỏ khoản 3
+   Điều 60" không nói gì về khoản 1.
+2. Một Điều dính nhiều sự kiện thì lấy mức nặng nhất, theo thứ tự còn hiệu lực < chưa có hiệu lực
+   < hết hiệu lực một phần < hết hiệu lực toàn bộ.
+3. Sự kiện suy từ cạnh văn bản sửa đổi (`source="amending_edge"`) **không** được gán cho Điều nào,
+   vì nó chỉ biết ai tác động chứ không biết tác động vào đâu. Gán bừa sẽ đánh dấu sai cả văn bản.
 Hai phép trong đó sinh ra từ lỗi thật đã gặp: một Luật hết hiệu lực toàn bộ sau chưa đầy 400 ngày
 (ca Luật Bảo hiểm xã hội 41/2024), và history từng ghi hết hiệu lực toàn bộ rồi sửa lại (ca Bộ
 luật Lao động 2019).
@@ -92,8 +110,8 @@ Dạng đầy đủ và các cờ:
 
 | File | Nội dung |
 |---|---|
-| `data/processed/chunks.jsonl` | mỗi chunk một dòng, theo schema `lawrag.schemas.Chunk` |
-| `data/processed/parser_report.jsonl` | mỗi văn bản một dòng: số Điều, số Khoản, số chunk, có dùng parser dự phòng không, danh sách cảnh báo |
+| `data/processed/chunks.jsonl` | mỗi chunk một dòng, theo schema `lawrag.schemas.Chunk`, đã gắn hiệu lực cấp Điều |
+| `data/processed/parser_report.jsonl` | mỗi văn bản một dòng: số Điều, số Khoản, số chunk, có dùng parser dự phòng không, có mâu thuẫn hiệu lực không, số chunk có hiệu lực riêng, danh sách cảnh báo |
 | `data/processed/parser_issues.txt` | chỉ những văn bản có cảnh báo: `id, số hiệu, class|fallback, cảnh báo` |
 | `data/processed/relations.jsonl` | cạnh quan hệ đã chuẩn hóa, nguồn của tool `get_related_documents` |
 | `data/processed/article_status.jsonl` | sự kiện hiệu lực cấp Điều, nguồn của node `filter_validity` |
