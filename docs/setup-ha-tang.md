@@ -147,10 +147,11 @@ hybrid search trong cùng một truy vấn thay vì phải thêm Elasticsearch.
 | Vector dense `dense` | 1024 chiều, khoảng cách Cosine | Đúng số chiều đầu ra của BGE-M3 |
 | Vector sparse `sparse` | IDF modifier | Trọng số từ vựng của chính BGE-M3, thay cho BM25 riêng |
 | Payload | toàn bộ `ChunkMetadata` | Lọc hiệu lực, loại văn bản, `domain` trước khi rerank |
-| Payload index | `doc_id`, `eff_effect`, `article_eff_effect`, `doc_type`, `domain` | Lọc nhanh, bắt buộc khi kho lớn dần |
+| Payload index | `doc_id`, `eff_effect`, `article_eff_effect`, `doc_type`, `domain`, `doc_num`, `article_number`, `level` | Lọc nhanh, bắt buộc khi kho lớn dần; ba trường sau cho tool `get_document` và khớp số hiệu, số Điều |
 
-Việc tạo collection thuộc `processing/indexer.py`, chưa cài đặt. Khi viết module đó, tạo collection
-bằng `recreate_collection` với hai named vector như trên, rồi tạo payload index cho năm trường kia.
+Hình dạng này đã cài trong `src/lawrag/storage/qdrant.py` (`ensure_collection`, `make_point`,
+`payload_to_chunk`). `processing/indexer.py` (chưa có) chỉ việc gọi vào đó, không tự định nghĩa
+lại. Bản in-memory không hỗ trợ payload index, `ensure_collection` tự bỏ qua bước đó.
 
 ### 4.3. Thử nhanh không cần Docker
 
