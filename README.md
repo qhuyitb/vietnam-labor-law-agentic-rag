@@ -27,7 +27,8 @@ Thesis outline: `docs/De_cuong_so_bo_v2.docx`. Work plan: `TODO.md`. Conventions
 
 ```bash
 make setup           # venv + editable install + copy .env.example to .env
-make lint test       # ruff + pytest, all offline
+make lint test       # ruff + offline pytest, the same selection CI runs
+make test-all        # also tests marked models / integration / llm, see tests/README.md
 ```
 
 ## Data pipeline (phase 2)
