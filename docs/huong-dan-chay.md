@@ -332,7 +332,7 @@ git checkout -b feature/<ten-viec>
 # sửa code
 make format
 make lint test
-git commit -m "feat: ..."       # tiếng Anh, Conventional Commits
+git commit -m "feat(<scope>): ..."   # tiếng Anh, <type>(<scope>): mô tả ngắn, xem CLAUDE.md
 git checkout main && git merge --ff-only feature/<ten-viec>
 ```
 
