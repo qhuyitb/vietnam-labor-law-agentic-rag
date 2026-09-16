@@ -38,6 +38,11 @@ class Retriever:
         self.rrf_k = rrf_k
         self.keep = keep
 
+    @property
+    def reranker(self) -> Reranker | None:
+        """Cho node `rerank` của Agent dùng lại đúng mô hình đã nạp, không nạp lần hai."""
+        return self._reranker
+
     def search(self, query: str, *, filters: RetrievalFilters | None = None) -> list[Hit]:
         """Hybrid + rerank. Không có reranker thì trả `keep` chunk đầu sau RRF."""
         filters = filters or RetrievalFilters()

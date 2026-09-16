@@ -1,6 +1,8 @@
 # `agent` — điều phối bằng LangGraph
 
-**Trạng thái: đang cài đặt** (GĐ 4 trong `TODO.md`). Có `llm.py`; state, node, graph chưa có.
+**Trạng thái: đang cài đặt** (GĐ 4 trong `TODO.md`). Có `llm.py`, `state.py`, `deps.py`, node
+`intake` (contextualize + route + plan) và `agent_retrieve` (ReAct); các node còn lại và graph
+chưa có.
 
 Một Agent duy nhất, lõi ReAct đặt bên trong một `StateGraph`. Cách kết hợp này giữ được sự linh
 hoạt của ReAct khi chọn tool, đồng thời vẫn ràng buộc các bước kiểm soát bắt buộc theo hướng
@@ -11,9 +13,12 @@ Self-RAG và CRAG, thay vì phó mặc toàn bộ quyết định cho LLM.
 | Module | Việc | Trạng thái |
 |---|---|---|
 | `llm.py` | `make_llm` / `make_judge` dựng client OpenAI-compatible từ config; `thinking_kwargs` tắt thinking mode cho vLLM (`chat_template_kwargs`) và OpenRouter (`reasoning`); `structured` / `invoke_structured` lấy structured output theo pydantic schema, thử lại một lần khi JSON hỏng. | có, chưa gọi provider thật |
-| `state.py` | `State` của graph. | chưa |
-| `nodes/` | 11 node, mỗi node một file. | chưa |
-| `prompts/` | Prompt để ngoài code, không viết inline trong node. | chưa |
+| `state.py` | `State` (TypedDict) của graph: đầu vào, kết quả intake, `retrieved` / `context`, `tool_trace` / `tool_cache` / `tool_call_count` (reducer cộng dồn), mức chấm, bản nháp, `Citation`, `Critique`, `outcome`. | có |
+| `deps.py` | `AgentDeps`: LLM, `ToolContext`, reranker, cấu hình, hàm ghi leo thang; `from_settings` dựng với mô hình thật. | có |
+| `nodes/intake.py` | Node gộp contextualize + route + plan, structured output `IntakeResult`; cạnh `route_after_intake` → refuse / clarify / retrieve. | có |
+| `nodes/retrieve.py` | `agent_retrieve`: vòng ReAct với `bind_tools`, ngân sách mỗi lần chạy và tổng, cache lời gọi trùng và dừng ngay, một tool mỗi lượt, observation JSON cắt ngắn. | có |
+| `nodes/` còn lại | filter_validity, rerank, grade_context, expand_or_rewrite, generate, verify_citations, self_critique, clarify, finalize. | chưa |
+| `prompts/intake.py`, `prompts/react.py` | Prompt hai node trên, few-shot tình huống lao động. | có |
 | `graph.py` | Lắp các node thành `StateGraph`, compile kèm checkpointer. | chưa |
 
 ## Một mô hình, hai nơi chạy
