@@ -52,5 +52,5 @@ migration:        ## Autogenerate a migration offline against SQLite: make migra
 	ALEMBIC_URL=sqlite:///.tmp-schema.sqlite .venv/bin/alembic revision --autogenerate -m "$(M)"
 	rm -f .tmp-schema.sqlite
 
-reindex:          ## Rebuild index from data/raw (implemented later in phase 2)
+reindex:          ## Phase 2: embed data/processed/chunks.jsonl with BGE-M3 and upsert into Qdrant
 	$(PY) -m lawrag.processing.indexer
