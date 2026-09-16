@@ -1,0 +1,16 @@
+.git
+.venv
+.env
+.env.*
+data/raw
+data/processed
+data/checkpoints.sqlite
+docs
+tests
+**/__pycache__
+**/*.pyc
+.pytest_cache
+.ruff_cache
+.coverage
+htmlcov
+*.sqlite

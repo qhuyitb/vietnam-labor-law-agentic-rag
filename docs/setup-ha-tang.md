@@ -258,3 +258,57 @@ make reindex                                # khi indexer.py đã có
 | Qdrant trả 404 cho collection | Chưa đánh chỉ mục | Chạy `make reindex` |
 | Tải mô hình bị treo | Mạng tới Hugging Face chậm | Đặt `HF_ENDPOINT=https://hf-mirror.com` rồi thử lại |
 | Máy hết RAM khi embedding | Nạp cả hai mô hình cùng lúc | Chạy embedding trước, rerank sau; hoặc giảm batch |
+
+## 9. Chạy ứng dụng bằng Docker trên VPS
+
+Hai ảnh `api` và `ui` nằm trong cùng compose, dưới profile `app`, nên `make up` trên máy dev vẫn
+chỉ lên ba dịch vụ nền. Trên VPS:
+
+```bash
+git clone https://github.com/qhuyitb/vietnam-labor-law-agentic-rag.git && cd vietnam-labor-law-agentic-rag
+cp .env.example .env && nano .env            # LLM_* trỏ vào vLLM hoặc provider dự phòng
+docker compose -f docker/docker-compose.yml --profile app up -d --build
+docker compose -f docker/docker-compose.yml exec api python -m lawrag.processing.loader   # nếu data/ đã có
+curl -s localhost:8080/health
+```
+
+`api` tự chạy `alembic upgrade head` lúc khởi động; `QDRANT_URL`, `POSTGRES_DSN`, `LANGFUSE_HOST`
+trong container bị ghi đè sang tên dịch vụ, `.env` chỉ cần đúng phần LLM và khóa Langfuse.
+`data/` mount vào `/data` (chunks, checkpoint, testset), trọng số BGE-M3 và reranker tải vào
+volume `hf_cache` lần đầu (khoảng 3 GB). Kho Qdrant và PostgreSQL vẫn phải nạp bằng `make index`
+/ `make load-db` chạy trong container `api` (hoặc từ máy dev trỏ tới VPS).
+
+CD: workflow `.github/workflows/cd.yml` build hai ảnh lên GHCR mỗi khi merge `main`; bước deploy
+chỉ chạy khi đặt biến repo `VPS_DEPLOY_ENABLED=true` và secrets `VPS_HOST`, `VPS_USER`,
+`VPS_SSH_KEY` (tùy chọn `VPS_APP_DIR`). Deploy = `git reset --hard origin/main`, `compose pull`,
+`compose up -d`, rồi `curl /health`.
+
+## 10. GPU thuê theo buổi (RunPod)
+
+Chuẩn bị một lần trên RunPod: network volume 50 GB (cùng datacenter với card định thuê), pod
+template image `vllm/vllm-openai:<pin version>` với lệnh khởi động là nội dung
+`scripts/vllm-serve.sh` (env `VLLM_JUDGE=1` cho template judge), cổng `8000/http`, volume mount
+`/workspace`. Ghi id template và volume vào `.env`:
+
+```
+RUNPOD_API_KEY=...
+RUNPOD_TEMPLATE_ID=...
+RUNPOD_VOLUME_ID=...
+```
+
+Mỗi buổi:
+
+```bash
+set -a; source .env; set +a
+scripts/gpu-up.sh                 # thử 4090 -> 3090 -> A5000 -> L4, in LLM_BASE_URL khi vLLM trả lời
+# dán LLM_BASE_URL vào .env, LLM_PROVIDER_KIND=vllm, rồi make ask / make api
+scripts/gpu-down.sh               # terminate, in số phút đã thuê
+RUNPOD_JUDGE=1 scripts/gpu-up.sh  # card 48 GB cho Qwen3-32B khi chạy eval-answer
+RUNPOD_JUDGE=1 scripts/gpu-down.sh
+```
+
+Script tạo pod **mới** mỗi lần và terminate khi xong, không stop/start (đề cương 4.5). Trạng thái
+pod ghi ở `.runpod/` (đã gitignore). Lần đầu trên volume mới vLLM tải trọng số khoảng 10 GB
+(Qwen3-14B-AWQ), các lần sau chỉ nạp từ volume; ghi thời gian từ lúc chạy script tới lúc endpoint
+trả lời vào `docs/notes/gpu-setup.md`. Dự phòng ngày demo: `.env.demo-fallback` trỏ
+`LLM_BASE_URL` sang provider host Qwen3-14B, đổi bằng `cp .env.demo-fallback .env`.

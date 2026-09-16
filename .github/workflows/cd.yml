@@ -1,0 +1,69 @@
+name: CD
+
+# Merge vào main: build hai ảnh (api, ui) lên GHCR rồi ssh vào VPS kéo ảnh và lên lại compose.
+# Cần secrets: VPS_HOST, VPS_USER, VPS_SSH_KEY, và thư mục repo trên VPS đã có .env + data/.
+# Bỏ qua bước deploy khi chưa cấu hình secrets, để CD không đỏ trên fork hoặc trước khi có VPS.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: cd-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  REGISTRY: ghcr.io
+  IMAGE_BASE: ghcr.io/${{ github.repository }}
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      matrix:
+        service: [api, ui]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: docker/Dockerfile.${{ matrix.service }}
+          push: true
+          tags: |
+            ${{ env.IMAGE_BASE }}/${{ matrix.service }}:latest
+            ${{ env.IMAGE_BASE }}/${{ matrix.service }}:${{ github.sha }}
+          cache-from: type=gha,scope=${{ matrix.service }}
+          cache-to: type=gha,scope=${{ matrix.service }},mode=max
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    if: ${{ vars.VPS_DEPLOY_ENABLED == 'true' }}
+    steps:
+      - uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          script: |
+            set -e
+            cd ${{ vars.VPS_APP_DIR || '~/vietnam-labor-law-agentic-rag' }}
+            git fetch --depth=1 origin main && git reset --hard origin/main
+            echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u ${{ github.actor }} --password-stdin
+            docker compose -f docker/docker-compose.yml --profile app pull
+            docker compose -f docker/docker-compose.yml --profile app up -d
+            docker image prune -f
+            sleep 10
+            curl -fsS http://localhost:8080/health

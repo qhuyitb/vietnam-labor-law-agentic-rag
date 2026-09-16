@@ -1,5 +1,9 @@
 # Application services. The LLM is NOT here: it is an OpenAI-compatible endpoint
 # configured through .env (hosted provider in dev, self-hosted vLLM on a rented GPU for demo).
+#
+# Two profiles:
+#   (default)   qdrant, postgres, langfuse  -> `make up` on a dev machine, the app runs from .venv
+#   app         api + ui as containers     -> `docker compose --profile app up -d` on the VPS
 name: lawrag
 
 services:
@@ -42,6 +46,48 @@ services:
     ports:
       - "3000:3000"
 
+  # ---- profile app: the application itself, for the VPS -----------------------
+  api:
+    profiles: ["app"]
+    image: ${LAWRAG_API_IMAGE:-ghcr.io/qhuyitb/vietnam-labor-law-agentic-rag/api:latest}
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.api
+    env_file:
+      - ../.env
+    environment:
+      # Inside the compose network the services are reached by name, whatever .env says
+      QDRANT_URL: http://qdrant:6333
+      POSTGRES_DSN: postgresql://lawrag:lawrag@postgres:5432/lawrag
+      LANGFUSE_HOST: http://langfuse:3000
+      DATA_DIR: /data
+    volumes:
+      - ../data:/data          # chunks.jsonl, checkpoints.sqlite, testset
+      - hf_cache:/cache/hf     # BGE-M3 + reranker weights, downloaded once
+    ports:
+      - "8080:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      qdrant:
+        condition: service_started
+    restart: unless-stopped
+
+  ui:
+    profiles: ["app"]
+    image: ${LAWRAG_UI_IMAGE:-ghcr.io/qhuyitb/vietnam-labor-law-agentic-rag/ui:latest}
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.ui
+    environment:
+      LAWRAG_API_URL: http://api:8080
+    ports:
+      - "8501:8501"
+    depends_on:
+      - api
+    restart: unless-stopped
+
 volumes:
   qdrant_data:
   postgres_data:
+  hf_cache:

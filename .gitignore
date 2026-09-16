@@ -34,3 +34,6 @@ docker/volumes/
 .idea/
 .DS_Store
 *~
+
+# RunPod pod state written by scripts/gpu-up.sh
+.runpod/
