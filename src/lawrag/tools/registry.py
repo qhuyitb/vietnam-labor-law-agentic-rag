@@ -122,10 +122,14 @@ def run_tool(ctx: ToolContext, name: str, args: dict[str, Any]) -> BaseModel:
     return s.run(ctx, s.input_model.model_validate(args))
 
 
-def build_tools(ctx: ToolContext) -> list[StructuredTool]:
-    """8 `StructuredTool` gắn với `ctx`, để `llm.bind_tools(...)` trong vòng ReAct."""
+def build_tools(ctx: ToolContext, *, exclude: frozenset[str] = frozenset()) -> list[StructuredTool]:
+    """8 `StructuredTool` gắn với `ctx`, để `llm.bind_tools(...)` trong vòng ReAct.
+
+    `exclude` bỏ tool khỏi danh sách cho cấu hình ablation (ví dụ bỏ `calculate`)."""
     tools: list[StructuredTool] = []
     for s in SPECS:
+        if s.name in exclude:
+            continue
 
         def _make(spec_: ToolSpec) -> Callable[..., dict[str, Any]]:
             def _run(**kwargs: Any) -> dict[str, Any]:

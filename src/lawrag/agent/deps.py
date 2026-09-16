@@ -33,6 +33,9 @@ class AgentDeps:
     # Ngưỡng điểm rerank để bỏ qua bước chấm bằng LLM. Logit của bge-reranker-v2-m3, phải tinh
     # chỉnh trên dev với đúng mô hình đó; None nghĩa là luôn chấm.
     grade_skip_threshold: float | None = None
+    # Cấu hình ablation (eval/run_agent.py): nhánh tìm của graph baseline và tool bị tắt.
+    baseline_mode: str = "hybrid"  # hybrid | semantic | sparse
+    disabled_tools: frozenset[str] = frozenset()
 
     @classmethod
     def from_settings(cls, settings: Settings, **overrides: Any) -> AgentDeps:

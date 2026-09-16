@@ -105,7 +105,7 @@ def agent_retrieve(state: State, deps: AgentDeps) -> State:
         hint=state.get("retrieval_hint"),
         known_context=known,
     )
-    llm = deps.llm.bind_tools(build_tools(deps.tools))
+    llm = deps.llm.bind_tools(build_tools(deps.tools, exclude=deps.disabled_tools))
     cache = dict(state.get("tool_cache", {}))
     iteration = state.get("iteration", 0)
     seen = {p.chunk_id for p in state.get("retrieved", [])}
@@ -141,6 +141,8 @@ def agent_retrieve(state: State, deps: AgentDeps) -> State:
         result: BaseModel | None = None
         error: str | None = None
         try:
+            if name in deps.disabled_tools:
+                raise KeyError(f"tool {name!r} đã bị tắt trong cấu hình này")
             result = run_tool(deps.tools, name, args)
         except (ValidationError, KeyError, ToolUnavailableError) as exc:
             error = str(exc)

@@ -1,4 +1,4 @@
-.PHONY: setup lint format test test-all up down gateway-check discover crawl delta process knowledge migrate migration index load-db stats testset-check testset-split eval-retrieval ask api ui reindex
+.PHONY: setup lint format test test-all up down gateway-check discover crawl delta process knowledge migrate migration index load-db stats testset-check testset-split eval-retrieval ask api ui run-agent eval-citation eval-answer reindex
 
 PY ?= .venv/bin/python
 PIP ?= .venv/bin/pip
@@ -69,6 +69,15 @@ testset-split:    ## Phase 3: assign dev/test split (stratified by group, fixed 
 
 eval-retrieval:   ## Phase 3: Recall@k / MRR / nDCG on the dev split: make eval-retrieval CONFIG=hybrid SPLIT=dev
 	$(PY) -m lawrag.eval.retrieval_eval --config $(or $(CONFIG),hybrid) --split $(or $(SPLIT),dev)
+
+run-agent:        ## Phase 6: run one ablation config on a split: make run-agent CONFIG=agentic SPLIT=test
+	$(PY) -m lawrag.eval.run_agent --config $(or $(CONFIG),agentic) --split $(or $(SPLIT),dev)
+
+eval-citation:    ## Phase 6: deterministic metrics on a run file: make eval-citation RUN=docs/results/run-agentic-dev.jsonl
+	$(PY) -m lawrag.eval.citation_eval --run $(RUN)
+
+eval-answer:      ## Phase 6: LLM-as-judge (Qwen3-32B) on a run file: make eval-answer RUN=... [LIMIT=20]
+	$(PY) -m lawrag.eval.answer_eval --run $(RUN) --limit $(or $(LIMIT),0)
 
 ask:              ## Phase 4: ask one question from the CLI: make ask Q="..." (needs LLM, Qdrant, PostgreSQL)
 	$(PY) -m lawrag.api.cli "$(Q)"

@@ -181,5 +181,5 @@ def test_baseline_mot_luot_tim_khong_react(make_deps) -> None:
     deps = make_deps([legal_intake(), good_answer()])
     out = run_question(build_baseline_graph(deps), "làm thêm giờ")
     assert out["outcome"] == "answered" and out["tool_call_count"] == 1
-    assert out["tool_trace"][0].summary.startswith("baseline")
+    assert out["tool_trace"][0].summary.startswith("baseline hybrid")
     assert len(deps.llm.calls) == 2

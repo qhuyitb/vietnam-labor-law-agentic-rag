@@ -416,6 +416,23 @@ Kiểm tra: hỏi một câu, khung "Đang xử lý…" hiện từng bước r�
 thấy nguyên văn và link vbpl.vn). Trang quản trị phải hiện đúng số văn bản như `make load-db` in
 ra và danh sách leo thang sau khi hỏi một câu ngoài kho.
 
+## 4b. Đánh giá (GĐ 6)
+
+Cần bộ câu hỏi đã chia dev/test (mục 3.6) và LLM như mục 4a. Ba bước, mỗi bước một lệnh:
+
+```bash
+make run-agent CONFIG=agentic SPLIT=dev                        # chạy Agent, ghi docs/results/run-agentic-dev.jsonl
+make eval-citation RUN=docs/results/run-agentic-dev.jsonl      # độ đo tất định, in bảng theo nhóm
+make eval-answer RUN=docs/results/run-agentic-dev.jsonl LIMIT=20   # judge Qwen3-32B, thử 20 câu trước
+```
+
+`run-agent` in `<config>: <n> câu, <k> lỗi`; số lỗi phải là 0, lỗi từng câu nằm trong cột `error`
+của file jsonl. `eval-citation` in bảng có cột đúng outcome, route, cit. P / cit. R, từ chối, số
+đúng, p50/p95; với bộ dev đầu tiên thì cit. R của nhóm 1 phải cao hơn hẳn nhóm 2 (nhóm 2 là
+multi-hop). `eval-answer` cần `JUDGE_BASE_URL` trỏ vào vLLM Qwen3-32B (card 48 GB); chấm 20 câu
+rồi so tay trước khi chạy cả bộ. Sáu cấu hình ablation chạy trên `SPLIT=test` một lần duy nhất
+khi đã chốt tham số, tên cấu hình xem `src/lawrag/eval/README.md`.
+
 ---
 
 ## 5. Cấu hình `.env`

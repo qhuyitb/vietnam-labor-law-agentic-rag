@@ -45,6 +45,8 @@ from lawrag.agent.nodes.retrieve import agent_retrieve
 from lawrag.agent.nodes.validity import filter_validity
 from lawrag.agent.nodes.verify import route_after_verify, verify_citations
 from lawrag.agent.state import State, ToolCallRecord, initial_state
+from lawrag.retrieval.filters import RetrievalFilters
+from lawrag.tools.base import Passage
 from lawrag.tools.search_legal import SearchLegalInput, search_legal
 
 Node = Callable[[State, AgentDeps], State]
@@ -165,24 +167,32 @@ def build_graph(deps: AgentDeps, *, checkpointer: BaseCheckpointSaver | None = N
 
 
 def baseline_retrieve(state: State, deps: AgentDeps) -> State:
-    """Một lượt `search_legal` với câu hỏi độc lập; không chọn tool, không lặp."""
+    """Một lượt tìm với câu hỏi độc lập; không chọn tool, không lặp.
+
+    `deps.baseline_mode` chọn nhánh: `hybrid` (search_legal, cấu hình 3), `semantic` (chỉ dense,
+    cấu hình 2) hay `sparse` (chỉ từ khóa).
+    """
     question = state.get("standalone_question") or state["question"]
-    result = search_legal(
-        deps.tools,
-        SearchLegalInput(
-            query=question,
-            validity="all" if state.get("needs_history") else "in_force",
-            top_k=deps.settings.retrieval_top_k if deps.settings.retrieval_top_k <= 20 else 20,
-        ),
-    )
+    validity = "all" if state.get("needs_history") else "in_force"
+    top_k = min(deps.settings.retrieval_top_k, 20)
+    mode = deps.baseline_mode
+    if mode == "hybrid":
+        passages = search_legal(
+            deps.tools, SearchLegalInput(query=question, validity=validity, top_k=top_k)
+        ).passages
+    else:
+        retriever = deps.tools.require_retriever()
+        filters = RetrievalFilters(validity=validity, domain=deps.settings.domain)
+        search = retriever.semantic_only if mode == "semantic" else retriever.sparse_only
+        passages = [Passage.from_hit(h) for h in search(question, filters=filters)[:top_k]]
     return State(
-        retrieved=result.passages,
+        retrieved=passages,
         tool_trace=[
             ToolCallRecord(
-                name="search_legal",
+                name=f"baseline_{mode}",
                 args={"query": question},
-                summary=f"baseline: {len(result.passages)} đoạn",
-                passages=len(result.passages),
+                summary=f"baseline {mode}: {len(passages)} đoạn",
+                passages=len(passages),
             )
         ],
         tool_call_count=1,
