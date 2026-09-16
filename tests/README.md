@@ -7,7 +7,9 @@ không cần GPU. Test nào cần thứ khác thì mang marker, xem mục "Marke
 |---|---|---|
 | `tests/vbpl/` | client gateway, bảng mã, discover, crawler | `fakes.py` giả lập gateway, trả payload dựng sẵn và ném đúng loại lỗi như gateway thật |
 | `tests/processing/` | cleaner, parser, chunker, pipeline | `fixtures/modern_law.html` (kiểu mới có class `prov-*`) và `fixtures/legacy_doc.html` (kiểu cũ) |
-| `tests/storage/` | 10 bảng, ràng buộc unique, cascade | SQLite trong bộ nhớ |
+| `tests/storage/` | 10 bảng, ràng buộc unique, cascade, hình dạng collection Qdrant | SQLite trong bộ nhớ, Qdrant in-memory |
+| `tests/retrieval/` | dense, sparse, RRF, lọc, rerank, facade | `fakes.py`: embedder và reranker giả tất định trên Qdrant in-memory |
+| `tests/eval/` | schema bộ kiểm thử, chia dev/test, Recall@k / MRR / nDCG | danh sách chunk dựng sẵn và retriever giả của `tests/retrieval/fakes.py` |
 | `tests/test_schemas.py` | `Chunk`, `ChunkMetadata` | không cần gì |
 | `tests/test_config.py` | nạp cấu hình | `monkeypatch` biến môi trường |
 

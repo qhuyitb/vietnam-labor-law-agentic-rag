@@ -321,6 +321,32 @@ make reindex     # = process -> knowledge -> index --recreate -> load-db
 Dùng khi đổi logic parser/chunker hoặc sau `make crawl` lần nữa. Cần cả Qdrant lẫn PostgreSQL
 đang chạy. Không crawl lại, không đụng `data/raw`.
 
+### 3.5. Thống kê kho
+
+```bash
+make stats
+```
+
+Không cần mô hình hay Docker, đọc `data/processed` và `manifest.jsonl`, ghi
+`docs/notes/corpus-stats.md` (bảng Markdown để dán vào báo cáo). Chạy lại sau mỗi lần
+`make process`; file này sinh tự động, không sửa tay. Kiểm tra: dòng "Văn bản" phải bằng số file
+trong `data/raw/docs/`, dòng "Chunk" bằng `wc -l data/processed/chunks.jsonl`.
+
+### 3.6. Bộ kiểm thử và đo truy xuất (GĐ 2–3)
+
+```bash
+make testset-check                        # kiểm schema data/testset/questions.jsonl
+make testset-split                        # gán dev/test (25/75, phân tầng theo nhóm, seed 42)
+make eval-retrieval                       # Recall@k / MRR / nDCG, cấu hình hybrid, split dev
+make eval-retrieval CONFIG=semantic       # so sánh: semantic | sparse | hybrid
+```
+
+Schema câu hỏi và ràng buộc xem `src/lawrag/eval/README.md`. `testset-check` in bảng số câu
+theo nhóm và theo split; `eval-retrieval` cần kho đã `make index`, in bảng theo nhóm ra màn hình
+(dán vào `docs/notes/retrieval-results.md`) và ghi chi tiết từng câu vào
+`docs/results/retrieval-<config>-<split>.json`. Chỉ chạy `SPLIT=test` một lần khi đã chốt tham
+số trên dev.
+
 ---
 
 ## 4. Cơ sở dữ liệu và dịch vụ nền

@@ -1,4 +1,4 @@
-.PHONY: setup lint format test test-all up down gateway-check discover crawl delta process knowledge migrate migration index load-db reindex
+.PHONY: setup lint format test test-all up down gateway-check discover crawl delta process knowledge migrate migration index load-db stats testset-check testset-split eval-retrieval reindex
 
 PY ?= .venv/bin/python
 PIP ?= .venv/bin/pip
@@ -57,6 +57,18 @@ index:            ## Phase 2: embed data/processed/chunks.jsonl with BGE-M3 and 
 
 load-db:          ## Phase 2: load documents, articles, relations, validity, definitions into PostgreSQL
 	$(PY) -m lawrag.processing.loader
+
+stats:            ## Phase 2: corpus statistics from data/processed -> docs/notes/corpus-stats.md
+	$(PY) -m lawrag.processing.stats
+
+testset-check:    ## Phase 2: validate data/testset/questions.jsonl and print counts per group
+	$(PY) -m lawrag.eval.testset validate
+
+testset-split:    ## Phase 3: assign dev/test split (stratified by group, fixed seed) in questions.jsonl
+	$(PY) -m lawrag.eval.testset split
+
+eval-retrieval:   ## Phase 3: Recall@k / MRR / nDCG on the dev split: make eval-retrieval CONFIG=hybrid SPLIT=dev
+	$(PY) -m lawrag.eval.retrieval_eval --config $(or $(CONFIG),hybrid) --split $(or $(SPLIT),dev)
 
 reindex:          ## Phase 2: rebuild everything from data/raw: process, knowledge, index --recreate, load-db
 	$(PY) -m lawrag.processing.pipeline

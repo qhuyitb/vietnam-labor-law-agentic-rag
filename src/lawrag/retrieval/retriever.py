@@ -52,6 +52,12 @@ class Retriever:
         """Cấu hình so sánh số 2 trong đề cương: chỉ dense, không sparse, không rerank."""
         return self._dense.search(query, filters=filters or RetrievalFilters(), top_k=self.keep)
 
+    def sparse_only(self, query: str, *, filters: RetrievalFilters | None = None) -> list[Hit]:
+        """Nhánh từ khóa đứng một mình, để so với semantic và hybrid khi đánh giá truy xuất."""
+        return keyword_search(
+            self._sparse, query, filters=filters or RetrievalFilters(), top_k=self.keep
+        )
+
     @classmethod
     def from_settings(cls, settings: Settings, client: QdrantClient | None = None) -> Retriever:
         """Dựng với mô hình thật. Cần nhóm phụ thuộc `models` và Qdrant (Docker hoặc `:memory:`)."""
