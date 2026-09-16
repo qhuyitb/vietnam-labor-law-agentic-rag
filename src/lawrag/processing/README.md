@@ -19,6 +19,7 @@
 | `indexer.py` | Đọc `chunks.jsonl`, embedding BGE-M3 dense + sparse theo lô, upsert vào Qdrant (`make index`). Hình dạng collection lấy từ `storage/qdrant.py`, mô hình qua protocol `Embedder` của `retrieval/embedder.py`. |
 | `loader.py` | Nạp 7 bảng kho tri thức vào PostgreSQL (`make load-db`): documents/articles/clauses từ raw JSON, ba bảng dẫn xuất từ đầu ra của `knowledge`. Id Điều/Khoản đặt giống `chunk_id`. |
 | `stats.py` | Thống kê kho từ các file đã sinh: số văn bản theo loại và hiệu lực, số Điều/Khoản/chunk, phân bố độ dài chunk → `docs/notes/corpus-stats.md` (`make stats`). |
+| `titles.py` | Bước tùy chọn duy nhất gọi LLM: sinh `generated_title` / `generated_summary` cho Điều không có tiêu đề, ghi lại `chunks.jsonl` (`make titles`). Chỉ vào `embedding_text`, không vào `text` hay trích dẫn. |
 
 ## Parser đi hai đường
 
@@ -101,6 +102,7 @@ make index       # embedding chunks.jsonl bằng BGE-M3 -> collection Qdrant
 make load-db     # 7 bảng kho tri thức -> PostgreSQL (cần make migrate trước)
 make reindex     # cả chuỗi từ data/raw: process -> knowledge -> index --recreate -> load-db
 make stats       # thống kê kho -> docs/notes/corpus-stats.md (không cần mô hình hay Docker)
+make titles      # (LLM) tiêu đề tạm cho Điều không tiêu đề; LIMIT=20 ONLY_MISSING=1 để thử / tiếp tục
 ```
 
 Dạng đầy đủ và các cờ:

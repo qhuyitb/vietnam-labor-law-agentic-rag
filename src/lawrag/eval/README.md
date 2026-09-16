@@ -15,6 +15,7 @@ chưa chạy trên kho thật hay judge thật.
 | `run_agent.py` | Chạy Agent trên một split theo một trong bảy cấu hình ablation, ghi `docs/results/run-<config>-<split>.jsonl` (`make run-agent`). Tự tắt HITL. |
 | `citation_eval.py` | Độ đo tất định trên file run: precision/recall trích dẫn, phân bố 4 outcome, đúng outcome, đúng route, từ chối đúng (nhóm 4), kết quả số (nhóm 5), độ trễ p50/p95, số lượt tool (`make eval-citation`). |
 | `answer_eval.py` | LLM-as-judge Qwen3-32B: faithfulness, answer_relevancy, answer_correctness, thang 1–5 quy về 0–1 (`make eval-answer`). |
+| `draft_questions.py` | Sinh câu hỏi nháp nhóm 1–2 theo khía cạnh bằng LLM, nhóm 2 ghép đoạn hướng dẫn qua quan hệ mã 9; lọc câu có tham chiếu nội bộ và câu mà đoạn nguồn không nằm trong top 40; ghi `questions.draft.jsonl` với `annotator=llm-draft` để người duyệt (`make draft-questions`). |
 
 ## Bộ kiểm thử
 
@@ -60,6 +61,7 @@ RRF k, ngưỡng rerank, ngưỡng bỏ qua chấm) chỉ tinh chỉnh trên dev
 ## Cách chạy
 
 ```bash
+make draft-questions DOC_IDS="139264" LIMIT=30       # (LLM) bản nháp nhóm 1–2 -> questions.draft.jsonl, người duyệt rồi ghép
 make testset-check                                   # kiểm schema, số câu theo nhóm / split
 make testset-split                                   # gán split rồi ghi lại questions.jsonl
 make eval-retrieval CONFIG=hybrid SPLIT=dev          # Recall@k / MRR / nDCG

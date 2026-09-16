@@ -57,6 +57,18 @@ class Retriever:
         """Cấu hình so sánh số 2 trong đề cương: chỉ dense, không sparse, không rerank."""
         return self._dense.search(query, filters=filters or RetrievalFilters(), top_k=self.keep)
 
+    def candidates(
+        self, query: str, *, filters: RetrievalFilters | None = None, top_k: int = 40
+    ) -> list[Hit]:
+        """Danh sách ứng viên sau RRF, không rerank, không cắt theo `keep`.
+
+        Dùng cho bước lọc câu hỏi nháp: đoạn nguồn phải nằm trong top 40 thì câu hỏi mới giữ.
+        """
+        filters = filters or RetrievalFilters()
+        dense_hits = self._dense.search(query, filters=filters, top_k=top_k)
+        sparse_hits = keyword_search(self._sparse, query, filters=filters, top_k=top_k)
+        return rrf([dense_hits, sparse_hits], k=self.rrf_k)[:top_k]
+
     def sparse_only(self, query: str, *, filters: RetrievalFilters | None = None) -> list[Hit]:
         """Nhánh từ khóa đứng một mình, để so với semantic và hybrid khi đánh giá truy xuất."""
         return keyword_search(

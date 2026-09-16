@@ -1,4 +1,4 @@
-.PHONY: setup lint format test test-all up down gateway-check discover crawl delta process knowledge migrate migration index load-db stats testset-check testset-split eval-retrieval ask api ui run-agent eval-citation eval-answer reindex
+.PHONY: setup lint format test test-all up down gateway-check discover crawl delta process knowledge migrate migration index load-db stats testset-check testset-split eval-retrieval ask api ui run-agent eval-citation eval-answer titles draft-questions reindex
 
 PY ?= .venv/bin/python
 PIP ?= .venv/bin/pip
@@ -60,6 +60,12 @@ load-db:          ## Phase 2: load documents, articles, relations, validity, def
 
 stats:            ## Phase 2: corpus statistics from data/processed -> docs/notes/corpus-stats.md
 	$(PY) -m lawrag.processing.stats
+
+titles:           ## Phase 2 (LLM): draft titles for articles without one -> generated_title in chunks.jsonl
+	$(PY) -m lawrag.processing.titles $(if $(LIMIT),--limit $(LIMIT),) $(if $(ONLY_MISSING),--only-missing,)
+
+draft-questions:  ## Phase 2 (LLM): draft group 1-2 questions per article -> data/testset/questions.draft.jsonl
+	$(PY) -m lawrag.eval.draft_questions $(if $(DOC_IDS),--doc-ids $(DOC_IDS),) $(if $(LIMIT),--limit $(LIMIT),)
 
 testset-check:    ## Phase 2: validate data/testset/questions.jsonl and print counts per group
 	$(PY) -m lawrag.eval.testset validate

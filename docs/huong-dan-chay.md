@@ -335,6 +335,8 @@ trong `data/raw/docs/`, dòng "Chunk" bằng `wc -l data/processed/chunks.jsonl`
 ### 3.6. Bộ kiểm thử và đo truy xuất (GĐ 2–3)
 
 ```bash
+make titles LIMIT=20                      # (cần LLM) tiêu đề tạm cho Điều không tiêu đề, rồi make index lại
+make draft-questions DOC_IDS="139264" LIMIT=30   # (cần LLM + kho đã index) bản nháp nhóm 1–2
 make testset-check                        # kiểm schema data/testset/questions.jsonl
 make testset-split                        # gán dev/test (25/75, phân tầng theo nhóm, seed 42)
 make eval-retrieval                       # Recall@k / MRR / nDCG, cấu hình hybrid, split dev
