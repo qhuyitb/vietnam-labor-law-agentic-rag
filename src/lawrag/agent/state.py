@@ -115,6 +115,7 @@ class State(TypedDict, total=False):
     citations: list[Citation]
     rejected_citations: list[Citation]
     regenerations: int
+    generation_hint: str | None
     critique: Critique | None
     final_answer: str
 
@@ -142,6 +143,7 @@ def initial_state(question: str, chat_history: list[ChatTurn] | None = None) -> 
         citations=[],
         rejected_citations=[],
         regenerations=0,
+        generation_hint=None,
         critique=None,
         outcome=None,
         escalation_reason=None,

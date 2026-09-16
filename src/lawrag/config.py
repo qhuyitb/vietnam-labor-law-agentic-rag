@@ -57,6 +57,8 @@ class Settings(BaseSettings):
     max_iterations: int = Field(default=3, ge=1)
     max_tool_calls_total: int = Field(default=12, ge=1)
     hitl_enabled: bool = True
+    # Tắt để chạy cấu hình ablation số 5 (bỏ self-critique) trong đánh giá.
+    self_critique_enabled: bool = True
 
     # Kho dữ liệu
     snapshot_date: str = "2026-01-01"
