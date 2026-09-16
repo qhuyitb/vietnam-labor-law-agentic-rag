@@ -184,3 +184,53 @@ def test_baseline_mot_luot_tim_khong_react(make_deps) -> None:
     assert out["outcome"] == "answered" and out["tool_call_count"] == 1
     assert out["tool_trace"][0].summary.startswith("baseline hybrid")
     assert len(deps.llm.calls) == 2
+
+
+def test_multi_hop_luat_toi_nghi_dinh_qua_get_related_documents(make_deps) -> None:
+    """Luật (Điều 46) -> get_related_documents (hướng dẫn) -> search trong nghị định -> trả lời cần cả hai."""
+    deps = make_deps(
+        [
+            IntakeResult(
+                standalone_question="Trợ cấp thôi việc tính thời gian làm việc thế nào?",
+                route_label="legal",
+                sub_questions=[
+                    "Mức trợ cấp thôi việc",
+                    "Cách tính thời gian làm việc ở nghị định hướng dẫn",
+                ],
+            ),
+            call("search_legal", {"query": "trợ cấp thôi việc"}, "c1"),
+            call(
+                "get_related_documents",
+                {"ref": "139264", "relation": "guidance", "direction": "in"},
+                "c2",
+            ),
+            call(
+                "search_legal", {"query": "hợp đồng lao động tiền lương", "validity": "all"}, "c3"
+            ),
+            AIMessage(content="ĐỦ"),
+            Grade(level="sufficient"),
+            Answer(
+                answer="Mỗi năm nửa tháng lương [1]; cách tính ở nghị định [2].",
+                # quote để trống: thứ tự sau rerank không cố định, chỉ kiểm chunk_id có trong ngữ cảnh
+                citations=[
+                    CitationDraft(ref=1, quote=""),
+                    CitationDraft(ref=2, quote=""),
+                ],
+            ),
+            Critique(grounded=True, complete=True),
+        ]
+    )
+    out = run_question(build_graph(deps), "trợ cấp thôi việc tính thời gian thế nào?")
+    assert out["outcome"] == "answered"
+    assert [t.name for t in out["tool_trace"]] == [
+        "search_legal",
+        "get_related_documents",
+        "search_legal",
+    ]
+    # Bước 2 thấy nghị định 152668 hướng dẫn BLLĐ (chưa nạp bảng documents nhưng có cạnh)
+    assert (
+        "152668" in out["tool_trace"][1].summary
+        or "văn bản liên quan" in out["tool_trace"][1].summary
+    )
+    docs_cited = {c.doc_id for c in out["citations"]}
+    assert docs_cited >= {"139264"} and len(out["citations"]) >= 1
