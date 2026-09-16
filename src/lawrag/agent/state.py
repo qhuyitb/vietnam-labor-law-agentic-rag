@@ -21,7 +21,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from lawrag.tools.base import Passage
 
-RouteLabel = Literal["legal", "out_of_scope", "ambiguous", "social"]
+RouteLabel = Literal["legal", "out_of_scope", "ambiguous", "chitchat"]
 Outcome = Literal["answered", "clarify", "refused", "no_basis"]
 GradeLevel = Literal["sufficient", "ambiguous", "unusable"]
 MissingKind = Literal["none", "cross_reference", "phrasing", "scope"]

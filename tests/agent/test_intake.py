@@ -82,7 +82,7 @@ def test_intake_ngoai_pham_vi(make_deps) -> None:
 
 def test_intake_cau_xa_giao(make_deps) -> None:
     deps = make_deps(
-        [IntakeResult(standalone_question="chào bạn", route_label="social", reason="xã giao")]
+        [IntakeResult(standalone_question="chào bạn", route_label="chitchat", reason="xã giao")]
     )
     out = intake(initial_state("chào bạn"), deps)
-    assert route_after_intake(out) == "social"
+    assert route_after_intake(out) == "chitchat"

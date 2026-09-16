@@ -27,7 +27,7 @@ class IntakeResult(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     standalone_question: str = Field(min_length=3)
-    route_label: Literal["legal", "out_of_scope", "ambiguous", "social"]
+    route_label: Literal["legal", "out_of_scope", "ambiguous", "chitchat"]
     sub_questions: list[str] = Field(default_factory=list)
     needs_history: bool = False
     clarify_question: str | None = None
@@ -57,12 +57,12 @@ def intake(state: State, deps: AgentDeps) -> State:
 
 
 def route_after_intake(state: State) -> str:
-    """Cạnh điều kiện sau intake: refuse / social / clarify / retrieve."""
+    """Cạnh điều kiện sau intake: refuse / chitchat / clarify / retrieve."""
     label = state.get("route_label")
     if label == "out_of_scope":
         return "refuse"
-    if label == "social":
-        return "social"
+    if label == "chitchat":
+        return "chitchat"
     if label == "ambiguous":
         return "clarify"
     return "retrieve"

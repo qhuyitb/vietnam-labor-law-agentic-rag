@@ -36,7 +36,7 @@ from langgraph.graph import END, START, StateGraph
 from lawrag.agent.deps import AgentDeps
 from lawrag.agent.nodes.critique import critique_updates, route_after_critique, self_critique
 from lawrag.agent.nodes.expand import expand_or_rewrite
-from lawrag.agent.nodes.finalize import clarify, finalize, refuse, route_after_clarify, social
+from lawrag.agent.nodes.finalize import chitchat, clarify, finalize, refuse, route_after_clarify
 from lawrag.agent.nodes.generate import generate
 from lawrag.agent.nodes.grade import grade_context
 from lawrag.agent.nodes.intake import intake, route_after_intake
@@ -98,7 +98,7 @@ def build_graph(deps: AgentDeps, *, checkpointer: BaseCheckpointSaver | None = N
     g = StateGraph(State)
     g.add_node("intake", _bind(intake, deps))
     g.add_node("refuse", _bind(refuse, deps))
-    g.add_node("social", _bind(social, deps))
+    g.add_node("chitchat", _bind(chitchat, deps))
     g.add_node("clarify", _bind(clarify, deps))
     g.add_node("clarify_hint", _bind(_clarify_hint, deps))
     g.add_node("agent_retrieve", _bind(agent_retrieve, deps))
@@ -119,13 +119,13 @@ def build_graph(deps: AgentDeps, *, checkpointer: BaseCheckpointSaver | None = N
         route_after_intake,
         {
             "refuse": "refuse",
-            "social": "social",
+            "chitchat": "chitchat",
             "clarify": "clarify",
             "retrieve": "agent_retrieve",
         },
     )
     g.add_edge("refuse", END)
-    g.add_edge("social", END)
+    g.add_edge("chitchat", END)
     g.add_conditional_edges(
         "clarify",
         route_after_clarify,
@@ -212,7 +212,7 @@ def build_baseline_graph(
     g = StateGraph(State)
     g.add_node("intake", _bind(intake, deps))
     g.add_node("refuse", _bind(refuse, deps))
-    g.add_node("social", _bind(social, deps))
+    g.add_node("chitchat", _bind(chitchat, deps))
     g.add_node("clarify", _bind(clarify, deps))
     g.add_node("baseline_retrieve", _bind(baseline_retrieve, deps))
     g.add_node("filter_validity", _bind(filter_validity, deps))
@@ -227,13 +227,13 @@ def build_baseline_graph(
         route_after_intake,
         {
             "refuse": "refuse",
-            "social": "social",
+            "chitchat": "chitchat",
             "clarify": "clarify",
             "retrieve": "baseline_retrieve",
         },
     )
     g.add_edge("refuse", END)
-    g.add_edge("social", END)
+    g.add_edge("chitchat", END)
     g.add_conditional_edges(
         "clarify",
         route_after_clarify,

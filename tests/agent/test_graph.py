@@ -239,7 +239,7 @@ def test_multi_hop_luat_toi_nghi_dinh_qua_get_related_documents(make_deps) -> No
 def test_cau_xa_giao_tra_loi_ngan_khong_truy_xuat_khong_leo_thang(make_deps) -> None:
     calls: list[dict] = []
     deps = make_deps(
-        [IntakeResult(standalone_question="chào bạn", route_label="social", reason="xã giao")],
+        [IntakeResult(standalone_question="chào bạn", route_label="chitchat", reason="xã giao")],
         escalate=calls.append,
     )
     out = run_question(build_graph(deps), "chào bạn, bạn làm được gì?")
