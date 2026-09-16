@@ -1,20 +1,37 @@
 # `agent` — điều phối bằng LangGraph
 
-**Trạng thái: chưa cài đặt.** Thuộc GĐ 4 trong `TODO.md` (tuần 7–10).
+**Trạng thái: đang cài đặt** (GĐ 4 trong `TODO.md`). Có `llm.py`; state, node, graph chưa có.
 
 Một Agent duy nhất, lõi ReAct đặt bên trong một `StateGraph`. Cách kết hợp này giữ được sự linh
 hoạt của ReAct khi chọn tool, đồng thời vẫn ràng buộc các bước kiểm soát bắt buộc theo hướng
 Self-RAG và CRAG, thay vì phó mặc toàn bộ quyết định cho LLM.
 
-## Sẽ gồm
+## Các module
 
-| Module | Việc |
-|---|---|
-| `llm.py` | Client OpenAI-compatible, structured output theo pydantic schema, gói cách tắt thinking mode cho cả vLLM lẫn provider. |
-| `state.py` | `State` của graph. |
-| `nodes/` | 11 node, mỗi node một file. |
-| `prompts/` | Prompt để ngoài code, không viết inline trong node. |
-| `graph.py` | Lắp các node thành `StateGraph`, compile kèm checkpointer. |
+| Module | Việc | Trạng thái |
+|---|---|---|
+| `llm.py` | `make_llm` / `make_judge` dựng client OpenAI-compatible từ config; `thinking_kwargs` tắt thinking mode cho vLLM (`chat_template_kwargs`) và OpenRouter (`reasoning`); `structured` / `invoke_structured` lấy structured output theo pydantic schema, thử lại một lần khi JSON hỏng. | có, chưa gọi provider thật |
+| `state.py` | `State` của graph. | chưa |
+| `nodes/` | 11 node, mỗi node một file. | chưa |
+| `prompts/` | Prompt để ngoài code, không viết inline trong node. | chưa |
+| `graph.py` | Lắp các node thành `StateGraph`, compile kèm checkpointer. | chưa |
+
+## Một mô hình, hai nơi chạy
+
+`make_llm(settings)` đọc `LLM_BASE_URL`, `LLM_MODEL`, `LLM_API_KEY`, `LLM_PROVIDER_KIND`; đổi
+giữa provider (dev) và vLLM tự host (eval/demo) chỉ là đổi `.env`. Thinking mode mặc định **tắt**
+vì phần `<think>` của Qwen3 làm hỏng JSON của structured output; node nào cần suy luận dài thì
+gọi `make_llm(settings, thinking=True)` riêng. Temperature, seed, max_tokens, timeout lấy từ
+config, node không tự đặt.
+
+Test dùng `tests/agent/fakes.py::FakeLLM`: trả lần lượt câu trả lời viết sẵn (chuỗi JSON, đối
+tượng pydantic, hoặc `AIMessage` có `tool_calls`), ghi lại messages đã nhận.
+
+## Test
+
+```bash
+.venv/bin/pytest tests/agent -q
+```
 
 ## 11 node
 

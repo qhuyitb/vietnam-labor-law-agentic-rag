@@ -10,6 +10,8 @@ không cần GPU. Test nào cần thứ khác thì mang marker, xem mục "Marke
 | `tests/storage/` | 10 bảng, ràng buộc unique, cascade, hình dạng collection Qdrant | SQLite trong bộ nhớ, Qdrant in-memory |
 | `tests/retrieval/` | dense, sparse, RRF, lọc, rerank, facade | `fakes.py`: embedder và reranker giả tất định trên Qdrant in-memory |
 | `tests/eval/` | schema bộ kiểm thử, chia dev/test, Recall@k / MRR / nDCG | danh sách chunk dựng sẵn và retriever giả của `tests/retrieval/fakes.py` |
+| `tests/agent/` | client LLM, node, graph | `fakes.py::FakeLLM` trả câu trả lời viết sẵn, ghi lại messages |
+| `tests/tools/` | từng tool, `calculate` | retriever giả, SQLite nạp bằng `processing/loader.py`, gateway giả của `tests/vbpl/fakes.py` |
 | `tests/test_schemas.py` | `Chunk`, `ChunkMetadata` | không cần gì |
 | `tests/test_config.py` | nạp cấu hình | `monkeypatch` biến môi trường |
 

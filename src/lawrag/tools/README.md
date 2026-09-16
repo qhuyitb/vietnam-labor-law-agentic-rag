@@ -1,6 +1,18 @@
 # `tools` — 8 tool của Agent
 
-**Trạng thái: chưa cài đặt.** Thuộc GĐ 4 trong `TODO.md` (tuần 7–10).
+**Trạng thái: đang cài đặt** (GĐ 4 trong `TODO.md`). Có `base.py` và `calculate.py`; 7 tool
+còn lại chưa có.
+
+## Các module
+
+| Module | Việc | Trạng thái |
+|---|---|---|
+| `base.py` | `ToolContext` (retriever, phiên PostgreSQL, gateway, cấu hình — tiêm từ ngoài để test không cần Docker) và `Passage`, hợp đồng đầu ra chung của mọi tool. | có |
+| `calculate.py` | Bộ đánh giá biểu thức số học bằng AST với danh sách trắng, không `eval`; kết quả kèm các bước và `doc_id` điều luật chứa công thức. | có |
+| `search_legal.py`, `keyword_search.py` | Hai tool tìm kiếm trên `Retriever`. | chưa |
+| `get_document.py`, `get_document_status.py`, `get_related_documents.py`, `lookup_definition.py` | Bốn tool tra cứu trên PostgreSQL. | chưa |
+| `check_source.py` | Hỏi vbpl.vn xem văn bản có tồn tại không. | chưa |
+| `registry.py` | Bọc 8 tool thành `StructuredTool` cho vòng ReAct. | chưa |
 
 Tool là thứ Agent **tự quyết định** gọi hay không. Khác với node, là bước bắt buộc của graph.
 Mọi bước bảo đảm độ tin cậy phải là node, không được cài thành tool: nếu để LLM tự chọn thì chính
@@ -37,3 +49,13 @@ thêm điều kiện lọc.
 Mỗi tool trả về kết quả có cấu trúc gồm `doc_id`, số hiệu, vị trí điều khoản, nguyên văn và trạng
 thái hiệu lực, để node `verify_citations` phía sau đối chiếu được. Riêng `calculate` trả kèm
 `doc_id` của điều luật chứa công thức.
+
+## Test
+
+```bash
+.venv/bin/pytest tests/tools -q
+```
+
+`calculate` có test cho ba tình huống lao động (Điều 98, 46, 114) và một danh sách biểu thức phải
+bị chặn (`__import__`, thuộc tính, chỉ số, lambda, chuỗi, số mũ lớn). Các tool còn lại sẽ chạy
+với retriever giả của `tests/retrieval/fakes.py` và SQLite nạp bằng `processing/loader.py`.
