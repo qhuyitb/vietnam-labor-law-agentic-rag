@@ -17,8 +17,12 @@ Self-RAG và CRAG, thay vì phó mặc toàn bộ quyết định cho LLM.
 | `deps.py` | `AgentDeps`: LLM, `ToolContext`, reranker, cấu hình, hàm ghi leo thang; `from_settings` dựng với mô hình thật. | có |
 | `nodes/intake.py` | Node gộp contextualize + route + plan, structured output `IntakeResult`; cạnh `route_after_intake` → refuse / clarify / retrieve. | có |
 | `nodes/retrieve.py` | `agent_retrieve`: vòng ReAct với `bind_tools`, ngân sách mỗi lần chạy và tổng, cache lời gọi trùng và dừng ngay, một tool mỗi lượt, observation JSON cắt ngắn. | có |
-| `nodes/` còn lại | filter_validity, rerank, grade_context, expand_or_rewrite, generate, verify_citations, self_critique, clarify, finalize. | chưa |
-| `prompts/intake.py`, `prompts/react.py` | Prompt hai node trên, few-shot tình huống lao động. | có |
+| `nodes/validity.py` | `filter_validity` (tất định): hiệu lực hai cấp, loại điều khoản chết (giữ khi `needs_history`), tự lấy quy định thay thế trong văn bản đã bãi bỏ nếu có trong kho, sắp theo thứ bậc văn bản và cảnh báo xung đột (nêu cả hai). | có |
+| `nodes/rerank.py` | `rerank` (tất định): khử trùng, cross-encoder chấm lại theo câu hỏi độc lập, giữ `rerank_keep`, điểm ghi vào `Passage.score`. | có |
+| `nodes/grade.py` | `grade_context`: bỏ qua LLM khi điểm rerank ≥ `grade_skip_threshold`; không thì structured output `Grade(level, missing_kind, reason)`. | có |
+| `nodes/expand.py` | `expand_or_rewrite`: tham chiếu chéo → gom văn bản liên quan thành gợi ý; diễn đạt → LLM viết lại 1–2 truy vấn; không dùng được → bỏ ngữ cảnh, gợi ý đổi tool / nới lọc. Tăng `iteration`. | có |
+| `nodes/` còn lại | generate, verify_citations, self_critique, clarify, refuse, finalize. | chưa |
+| `prompts/` | `intake`, `react`, `grade`, `rewrite`; few-shot tình huống lao động. | có |
 | `graph.py` | Lắp các node thành `StateGraph`, compile kèm checkpointer. | chưa |
 
 ## Một mô hình, hai nơi chạy

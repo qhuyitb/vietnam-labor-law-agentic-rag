@@ -25,7 +25,7 @@ def make_deps(ctx):  # noqa: F811 - fixture import lại từ tests.tools
             settings=settings,
             llm=FakeLLM(responses=responses),
             tools=ctx,
-            reranker=ctx.retriever.reranker,
+            reranker=overrides.pop("reranker", ctx.retriever.reranker),
             **overrides,
         )
 
