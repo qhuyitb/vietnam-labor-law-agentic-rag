@@ -406,6 +406,16 @@ trả 503 kèm lỗi, `/status` và `/escalations` vẫn chạy (chỉ cần Pos
 đặt `HITL_ENABLED=false`; cấu hình ablation dùng `SELF_CRITIQUE_ENABLED=false`,
 `MAX_ITERATIONS=1`, hoặc `python -m lawrag.api.cli --baseline`.
 
+Giao diện (cửa sổ khác, backend phải đang chạy):
+
+```bash
+make ui           # http://localhost:8501; trang "Quan tri" ở thanh bên
+```
+
+Kiểm tra: hỏi một câu, khung "Đang xử lý…" hiện từng bước rồi câu trả lời có mục Trích dẫn (mở ra
+thấy nguyên văn và link vbpl.vn). Trang quản trị phải hiện đúng số văn bản như `make load-db` in
+ra và danh sách leo thang sau khi hỏi một câu ngoài kho.
+
 ---
 
 ## 5. Cấu hình `.env`

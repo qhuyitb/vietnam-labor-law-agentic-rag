@@ -1,4 +1,4 @@
-.PHONY: setup lint format test test-all up down gateway-check discover crawl delta process knowledge migrate migration index load-db stats testset-check testset-split eval-retrieval ask api reindex
+.PHONY: setup lint format test test-all up down gateway-check discover crawl delta process knowledge migrate migration index load-db stats testset-check testset-split eval-retrieval ask api ui reindex
 
 PY ?= .venv/bin/python
 PIP ?= .venv/bin/pip
@@ -75,6 +75,9 @@ ask:              ## Phase 4: ask one question from the CLI: make ask Q="..." (n
 
 api:              ## Phase 5: run the FastAPI backend on :8080 (starts even when the LLM is down)
 	.venv/bin/uvicorn lawrag.api.main:app --host 0.0.0.0 --port 8080
+
+ui:               ## Phase 5: run the Streamlit UI on :8501 (needs make api running; LAWRAG_API_URL to point elsewhere)
+	.venv/bin/streamlit run src/lawrag/ui/app.py --server.port 8501
 
 reindex:          ## Phase 2: rebuild everything from data/raw: process, knowledge, index --recreate, load-db
 	$(PY) -m lawrag.processing.pipeline
