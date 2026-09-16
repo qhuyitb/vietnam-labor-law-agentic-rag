@@ -9,7 +9,8 @@
 
 | Module | Việc |
 |---|---|
-| `service.py` | `AgentService`: dựng graph lười (app khởi động được khi GPU tắt), checkpointer `SqliteSaver` ở `data/checkpoints.sqlite`, `ask` / `resume` / `stream`, ghi `query_logs` mỗi câu và `escalations` khi `no_basis` (nối `query_log_id`), gắn Langfuse `CallbackHandler` khi có khóa. |
+| `service.py` | `AgentService`: dựng graph lười (app khởi động được khi GPU tắt), checkpointer `SqliteSaver` ở `data/checkpoints.sqlite`, `ask` / `resume` / `stream`, ghi `query_logs` mỗi câu và `escalations` khi `no_basis` (nối `query_log_id`), gắn tracer Langfuse khi có khóa. |
+| `tracing.py` | `LangfuseTracer`: callback `langchain_core` ghi mỗi lần chạy graph thành một trace Langfuse v2 (span theo node, generation theo lượt LLM kèm token, event theo tool), bọc lỗi để tracing hỏng không làm hỏng câu trả lời. Tự viết vì bộ tích hợp LangChain của SDK v2 không chạy với LangChain 1.x (deviations #16). |
 | `main.py` | `create_app(service)`; endpoint bên dưới. `app = create_app()` cho uvicorn. |
 | `schemas.py` | `AskRequest`, `ResumeRequest`, `AnswerResponse` (trích dẫn kèm nguyên văn, link, hiệu lực, `trace` các bước, `interrupt`), `EscalationOut`, `CorpusStatus`. |
 | `cli.py` | `make ask Q="..."`: hỏi một câu từ dòng lệnh, in từng bước; `--resume <thread_id>` trả lời câu hỏi lại; `--baseline`; `--json`. |

@@ -177,6 +177,13 @@ Bản chụp nằm trong volume `qdrant_data`. Với đồ án thì không cần
 
 ## 5. Langfuse
 
+**Phiên bản.** Compose chạy server `langfuse/langfuse:2` (chỉ cần PostgreSQL). Server v2 đã hết
+hỗ trợ bảo mật, và chỉ SDK Python v2 gửi được trace vào nó, nên `pyproject.toml` ghim
+`langfuse>=2.50,<3`. Bộ tích hợp LangChain của SDK v2 không chạy với LangChain 1.x, nên trace
+được ghi bằng `src/lawrag/api/tracing.py` (client cấp thấp của SDK v2). Cổng 3000 chỉ mở cho
+`127.0.0.1`; trên VPS muốn xem thì mở tunnel: `ssh -L 3000:localhost:3000 <vps>`. Chi tiết và lý
+do: deviations #16.
+
 ### 5.1. Tạo tài khoản và lấy khóa
 
 1. Mở `http://localhost:3000`, đăng ký một tài khoản cục bộ. Đây là bản self-host, dữ liệu nằm
@@ -201,6 +208,11 @@ openssl rand -base64 32      # chạy hai lần, lấy hai giá trị khác nhau
 ```
 
 ### 5.3. Dùng để làm gì
+
+Mỗi câu hỏi (qua `make ask`, API hay UI) là một trace: tên là câu hỏi, gom theo `thread_id`
+(Sessions), mỗi node của graph là một span, mỗi lượt gọi LLM là một generation kèm prompt, đầu ra
+và token, mỗi lượt tool là một event; metadata của trace có `outcome`, `route_label`, số lượt
+tool, số vòng. `query_logs.trace_id` trỏ đúng id trace này.
 
 Langfuse là nơi lấy số liệu vận hành của mục 4.6 trong đề cương: độ trễ đầu cuối, số vòng lặp,
 số lượt gọi tool, token mỗi câu hỏi. Đặc biệt, **phân vị 95 của số lượt gọi tool** là căn cứ để

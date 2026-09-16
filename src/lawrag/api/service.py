@@ -5,15 +5,14 @@ Việc của service, ngoài gọi graph:
   resume); đường nâng cấp là `PostgresSaver` với cùng interface.
 - **Ghi vận hành**: mỗi câu hỏi một dòng `query_logs`; câu không trả lời được thêm một dòng
   `escalations` (qua `AgentDeps.escalate`), nối với `query_log_id`.
-- **Langfuse** khi có khóa trong `.env`: gắn `CallbackHandler` vào mọi lượt chạy, `trace_id` ghi
-  vào `query_logs`.
+- **Langfuse** khi có khóa trong `.env`: gắn `api/tracing.py::LangfuseTracer` (client SDK v2 cấp
+  thấp, vì server tự host là v2) vào mọi lượt chạy, id trace ghi vào `query_logs.trace_id`.
 - **Khởi động được khi GPU tắt**: `from_settings` không dựng mô hình ngay; lần gọi đầu mới dựng,
   lỗi được giữ lại để API trả 503 kèm thông báo rõ thay vì chết lúc khởi động.
 """
 
 from __future__ import annotations
 
-import os
 import sqlite3
 import time
 import uuid
@@ -32,6 +31,7 @@ from lawrag.agent.deps import AgentDeps
 from lawrag.agent.graph import build_baseline_graph, build_graph
 from lawrag.agent.state import State, initial_state
 from lawrag.api.schemas import AnswerResponse, CitationOut, ToolStep
+from lawrag.api.tracing import LangfuseTracer, make_client
 from lawrag.config import Settings
 from lawrag.storage.models import Escalation, QueryLog
 
@@ -89,6 +89,9 @@ class AgentService:
     session_factory: Callable[[], Session] | None = None
     baseline: bool = False
     build_deps: Callable[[], AgentDeps] | None = None
+    # Dựng client Langfuse; None thì dựng từ khóa trong config. Test truyền client giả vào đây.
+    langfuse_factory: Callable[[], Any] | None = None
+    _langfuse: Any = field(default=None, init=False, repr=False)
     _graph: Any = field(default=None, init=False, repr=False)
     _error: str | None = field(default=None, init=False)
     _pending_log: dict[str, int] = field(default_factory=dict, init=False, repr=False)
@@ -143,26 +146,31 @@ class AgentService:
 
     # ---- Langfuse ------------------------------------------------------------
 
-    def _callbacks(self) -> list[Any]:
-        s = self.settings
-        if not (s.langfuse_public_key and s.langfuse_secret_key):
-            return []
-        try:
-            from langfuse.langchain import CallbackHandler
-        except ImportError:
-            return []
-        os.environ.setdefault("LANGFUSE_PUBLIC_KEY", s.langfuse_public_key)
-        os.environ.setdefault("LANGFUSE_SECRET_KEY", s.langfuse_secret_key)
-        os.environ.setdefault("LANGFUSE_HOST", s.langfuse_host)
-        return [CallbackHandler(public_key=s.langfuse_public_key)]
+    def _tracer(self, thread_id: str, question: str) -> LangfuseTracer | None:
+        """Tracer cho một lần chạy; None khi chưa cấu hình khóa Langfuse hoặc dựng client lỗi."""
+        if self._langfuse is None:
+            s = self.settings
+            if self.langfuse_factory is not None:
+                self._langfuse = self.langfuse_factory()
+            elif s.langfuse_public_key and s.langfuse_secret_key:
+                try:
+                    self._langfuse = make_client(
+                        s.langfuse_public_key, s.langfuse_secret_key, s.langfuse_host
+                    )
+                except Exception:  # noqa: BLE001 - thiếu SDK hay sai khóa thì chạy không trace
+                    return None
+            else:
+                return None
+        return LangfuseTracer(self._langfuse, thread_id=thread_id, question=question)
 
-    def _config(self, thread_id: str) -> tuple[dict[str, Any], UsageCounter]:
-        """Config cho một lượt chạy: thread của checkpointer, Langfuse (nếu có), bộ đếm token."""
+    def _config(
+        self, thread_id: str, question: str = ""
+    ) -> tuple[dict[str, Any], UsageCounter, LangfuseTracer | None]:
+        """Config cho một lượt chạy: thread của checkpointer, tracer Langfuse (nếu có), bộ đếm token."""
         usage = UsageCounter()
-        return {
-            "configurable": {"thread_id": thread_id},
-            "callbacks": [*self._callbacks(), usage],
-        }, usage
+        tracer = self._tracer(thread_id, question)
+        callbacks: list[Any] = [usage] if tracer is None else [tracer, usage]
+        return {"configurable": {"thread_id": thread_id}, "callbacks": callbacks}, usage, tracer
 
     # ---- chạy ----------------------------------------------------------------
 
@@ -171,16 +179,16 @@ class AgentService:
     ) -> AnswerResponse:
         thread_id = thread_id or uuid.uuid4().hex
         started = time.perf_counter()
-        config, usage = self._config(thread_id)
+        config, usage, tracer = self._config(thread_id, question)
         state = self.graph().invoke(initial_state(question, chat_history), config=config)
-        return self._finish(state, thread_id, question, started, usage)
+        return self._finish(state, thread_id, question, started, usage, tracer)
 
     def resume(self, thread_id: str, answer: str) -> AnswerResponse:
         started = time.perf_counter()
-        config, usage = self._config(thread_id)
+        config, usage, tracer = self._config(thread_id)
         state = self.graph().invoke(Command(resume=answer), config=config)
         question = state.get("question", "")
-        return self._finish(state, thread_id, question, started, usage)
+        return self._finish(state, thread_id, question, started, usage, tracer)
 
     def stream(
         self, question: str, *, thread_id: str | None = None, chat_history: list | None = None
@@ -189,7 +197,7 @@ class AgentService:
         thread_id = thread_id or uuid.uuid4().hex
         started = time.perf_counter()
         graph = self.graph()
-        config, usage = self._config(thread_id)
+        config, usage, tracer = self._config(thread_id, question)
         yield {"event": "start", "data": {"thread_id": thread_id}}
         for update in graph.stream(
             initial_state(question, chat_history), config=config, stream_mode="updates"
@@ -206,7 +214,7 @@ class AgentService:
                     },
                 }
         state = graph.get_state(config).values
-        response = self._finish(state, thread_id, question, started, usage)
+        response = self._finish(state, thread_id, question, started, usage, tracer)
         yield {"event": "answer", "data": response.model_dump(mode="json")}
 
     # ---- ghi vận hành ------------------------------------------------------------
@@ -218,9 +226,12 @@ class AgentService:
         question: str,
         started: float,
         usage: UsageCounter | None = None,
+        tracer: LangfuseTracer | None = None,
     ) -> AnswerResponse:
         latency_ms = int((time.perf_counter() - started) * 1000)
         interrupt_q = _interrupt_question(state, self.graph(), thread_id)
+        if tracer is not None:
+            tracer.finish(dict(state), interrupted=interrupt_q)
         response = _to_response(state, thread_id, latency_ms, interrupt_q)
         tokens = usage.totals() if usage else {}
         response.llm_calls = tokens.get("llm_calls", 0)
@@ -228,7 +239,12 @@ class AgentService:
         response.completion_tokens = tokens.get("completion_tokens", 0)
         if interrupt_q is None:
             response.query_log_id = self._record_query(
-                state, question, latency_ms, thread_id, tokens
+                state,
+                question,
+                latency_ms,
+                tracer.trace_id if tracer else thread_id,
+                tokens,
+                thread_id=thread_id,
             )
         return response
 
@@ -237,8 +253,10 @@ class AgentService:
         state: State,
         question: str,
         latency_ms: int,
-        thread_id: str,
+        trace_id: str,
         tokens: dict[str, int] | None = None,
+        *,
+        thread_id: str,
     ) -> int | None:
         if self.session_factory is None:
             return None
@@ -256,7 +274,7 @@ class AgentService:
                 completion_tokens=tokens.get("completion_tokens", 0),
                 latency_ms=latency_ms,
                 citation_count=len(state.get("citations", [])),
-                trace_id=thread_id,
+                trace_id=trace_id,
             )
             session.add(row)
             session.flush()

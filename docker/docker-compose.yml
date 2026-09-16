@@ -31,7 +31,8 @@ services:
       timeout: 5s
       retries: 10
 
-  # Langfuse v2 only needs Postgres (v3 also needs ClickHouse, Redis, MinIO).
+  # Langfuse v2 only needs Postgres (v3 also needs ClickHouse, Redis, MinIO). Pair it with the
+  # Python SDK v2 (pyproject pins langfuse<3); SDK v3+ cannot send traces to a v2 server.
   langfuse:
     image: langfuse/langfuse:2
     depends_on:
@@ -44,7 +45,8 @@ services:
       SALT: change-me-salt
       TELEMETRY_ENABLED: "false"
     ports:
-      - "3000:3000"
+      # Langfuse v2 đã hết hỗ trợ bảo mật (deviations #16): chỉ mở cho máy này, không ra Internet
+      - "127.0.0.1:3000:3000"
 
   # ---- profile app: the application itself, for the VPS -----------------------
   api:

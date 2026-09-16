@@ -32,7 +32,9 @@ không API thương mại, GPU thuê theo buổi, hạ tầng chạy trên một
   ([hướng dẫn nâng cấp](https://langfuse.com/self-hosting/upgrade/upgrade-guides/upgrade-v2-to-v3)),
   nặng cho máy cá nhân / VPS nhỏ.
 
-Ba cách, người dùng chọn (deviation #16):
+**Đã chọn A (16/09)**, kèm tracer tự viết vì bộ tích hợp LangChain của SDK v2 không chạy với LangChain 1.x — xem `src/lawrag/api/tracing.py`.
+
+Ba cách đã cân nhắc (deviation #16):
 
 | Cách | Làm gì | Được | Mất |
 |---|---|---|---|

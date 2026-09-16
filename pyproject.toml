@@ -25,7 +25,7 @@ dependencies = [
     "beautifulsoup4>=4.12",
     "lxml>=5.2",
     "pyvi>=0.1.1",
-    "langfuse>=2.50",
+    "langfuse>=2.50,<3",  # server tự host là Langfuse v2; SDK v3+ không gửi được trace vào v2 (deviations #16)
     "orjson>=3.10",
     "tenacity>=8.5",
 ]
