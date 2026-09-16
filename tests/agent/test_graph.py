@@ -234,3 +234,15 @@ def test_multi_hop_luat_toi_nghi_dinh_qua_get_related_documents(make_deps) -> No
     )
     docs_cited = {c.doc_id for c in out["citations"]}
     assert docs_cited >= {"139264"} and len(out["citations"]) >= 1
+
+
+def test_cau_xa_giao_tra_loi_ngan_khong_truy_xuat_khong_leo_thang(make_deps) -> None:
+    calls: list[dict] = []
+    deps = make_deps(
+        [IntakeResult(standalone_question="chào bạn", route_label="social", reason="xã giao")],
+        escalate=calls.append,
+    )
+    out = run_question(build_graph(deps), "chào bạn, bạn làm được gì?")
+    assert out["outcome"] == "refused" and out["escalation_reason"] is None
+    assert "trợ lý tra cứu pháp luật lao động" in out["final_answer"]
+    assert out["tool_call_count"] == 0 and calls == [] and len(deps.llm.calls) == 1

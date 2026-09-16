@@ -78,3 +78,11 @@ def test_intake_ngoai_pham_vi(make_deps) -> None:
     )
     out = intake(initial_state("mua đất có cần công chứng"), deps)
     assert route_after_intake(out) == "refuse" and out["route_reason"] == "đất đai"
+
+
+def test_intake_cau_xa_giao(make_deps) -> None:
+    deps = make_deps(
+        [IntakeResult(standalone_question="chào bạn", route_label="social", reason="xã giao")]
+    )
+    out = intake(initial_state("chào bạn"), deps)
+    assert route_after_intake(out) == "social"

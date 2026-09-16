@@ -37,6 +37,22 @@ def refuse(state: State, deps: AgentDeps) -> State:
     return State(final_answer=answer, outcome="refused", escalation_reason="out_of_scope")
 
 
+SOCIAL_REPLY = (
+    "Chào bạn. Tôi là trợ lý tra cứu pháp luật lao động Việt Nam: Bộ luật Lao động, bảo hiểm xã "
+    "hội, việc làm, an toàn lao động, công đoàn. Bạn mô tả tình huống hoặc đặt câu hỏi, tôi sẽ "
+    "trả lời kèm điều luật làm căn cứ."
+)
+
+
+def social(state: State, deps: AgentDeps) -> State:
+    """Câu xã giao: trả lời cố định, không truy xuất, không ghi leo thang.
+
+    `outcome` vẫn là `refused` để giữ đúng bốn loại kết quả của đề cương (không phải câu hỏi pháp
+    lý được trả lời), nhưng `escalation_reason` để None để hàng đợi leo thang không nhận rác.
+    """
+    return State(final_answer=SOCIAL_REPLY, outcome="refused", escalation_reason=None)
+
+
 def clarify(state: State, deps: AgentDeps) -> State:
     question = state.get("clarify_question") or (
         "Bạn có thể nói rõ hơn tình huống (loại hợp đồng, ai chấm dứt, mốc thời gian) không?"

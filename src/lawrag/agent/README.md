@@ -15,7 +15,7 @@ Self-RAG và CRAG, thay vì phó mặc toàn bộ quyết định cho LLM.
 | `state.py` | `State` (TypedDict): đầu vào, kết quả intake, `retrieved` / `context`, `tool_trace` / `tool_cache` / `tool_call_count` (reducer cộng dồn), mức chấm, bản nháp, `Citation`, `Critique`, `outcome`. |
 | `deps.py` | `AgentDeps`: LLM, `ToolContext`, reranker, cấu hình, hàm ghi leo thang, ngưỡng bỏ qua chấm; `from_settings` dựng với mô hình thật. |
 | `graph.py` | `build_graph` lắp 11 node, `build_baseline_graph` (cấu hình so sánh số 3), `run_question`. Nhận `checkpointer` để dùng HITL. |
-| `nodes/intake.py` | Node 1–3 gộp: contextualize + route + plan trong một lượt LLM, `IntakeResult`. |
+| `nodes/intake.py` | Node 1–3 gộp: contextualize + route + plan trong một lượt LLM, `IntakeResult`; bốn nhãn `legal` / `out_of_scope` / `ambiguous` / `social`. |
 | `nodes/retrieve.py` | Node 4 `agent_retrieve`: ReAct với `bind_tools`, ngân sách mỗi lần chạy và tổng, cache lời gọi trùng, một tool mỗi lượt. |
 | `nodes/validity.py` | Node 5 `filter_validity` (tất định): hiệu lực hai cấp, loại điều chết, tự lấy quy định thay thế, thứ bậc văn bản + cảnh báo xung đột. |
 | `nodes/rerank.py` | Node 6 `rerank` (tất định): khử trùng, cross-encoder, giữ `rerank_keep`. |
@@ -24,13 +24,13 @@ Self-RAG và CRAG, thay vì phó mặc toàn bộ quyết định cho LLM.
 | `nodes/generate.py` | Node 9 `generate`: structured output `Answer(answer, citations[ref, quote], no_basis)`, đổi [n] thành `chunk_id`. |
 | `nodes/verify.py` | Node 10 `verify_citations` (tất định): chunk_id phải trong ngữ cảnh, quote khớp nguyên văn (bỏ dấu; quote dài được lệch ≤ 8%), Điều lạ thành cảnh báo; sinh lại tối đa một lần. |
 | `nodes/critique.py` | Node 11 `self_critique`: `Critique(grounded, complete)`; chưa bám → sinh lại, thiếu ý → truy xuất thêm nếu còn vòng. |
-| `nodes/finalize.py` | `refuse`, `clarify` (HITL bằng `interrupt()`), `finalize` (ghép câu trả lời, `outcome`, ghi leo thang). |
+| `nodes/finalize.py` | `refuse`, `social` (câu xã giao: trả lời cố định, không leo thang), `clarify` (HITL bằng `interrupt()`), `finalize` (ghép câu trả lời, `outcome`, ghi leo thang). |
 | `prompts/` | `intake`, `react`, `grade`, `rewrite`, `generate`, `critique`; few-shot tình huống lao động. |
 
 ## Đường đi
 
 ```
-intake ─┬─ refuse ────────────────────────────────────────────► END
+intake ─┬─ refuse | social ───────────────────────────────────► END
         ├─ clarify (interrupt) ─► intake | retrieve | END
         └─ agent_retrieve ─► filter_validity ─► rerank ─► grade_context
                 ▲                                           │ sufficient ─► generate

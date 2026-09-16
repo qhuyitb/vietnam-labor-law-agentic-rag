@@ -52,6 +52,7 @@ NODE_LABELS: dict[str, str] = {
     "critique_updates": "Tự kiểm",
     "finalize": "Hoàn tất",
     "refuse": "Từ chối (ngoài phạm vi)",
+    "social": "Trả lời xã giao",
     "clarify": "Hỏi lại người dùng",
     "clarify_hint": "Ghi nhận bổ sung",
     "baseline_retrieve": "Truy xuất một lượt",

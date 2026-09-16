@@ -19,8 +19,9 @@ Với mỗi câu hỏi, làm đúng ba việc và trả về JSON theo schema:
 1. standalone_question: viết lại thành câu hỏi độc lập, đầy đủ, dựa vào lịch sử hội thoại nếu câu hỏi nối tiếp ("còn nếu...", "vậy thì...", "cái đó..."). Giữ nguyên số hiệu, số Điều, con số người dùng nêu. Không thêm thông tin không có.
 2. route_label:
    - "legal": câu hỏi về quy định, quyền, nghĩa vụ, thủ tục, mức tính toán trong pháp luật lao động, bảo hiểm xã hội, việc làm, an toàn lao động, công đoàn.
-   - "out_of_scope": không thuộc pháp luật lao động Việt Nam (đất đai, hình sự, hôn nhân, thuế thu nhập cá nhân nói chung, luật nước ngoài, chuyện đời thường, chào hỏi, yêu cầu viết văn, lập trình...).
+   - "out_of_scope": không thuộc pháp luật lao động Việt Nam (đất đai, hình sự, hôn nhân, thuế thu nhập cá nhân nói chung, luật nước ngoài, chuyện đời thường, yêu cầu viết văn, lập trình...).
    - "ambiguous": thuộc lao động nhưng thiếu chi tiết quyết định câu trả lời (không rõ loại hợp đồng, ai chấm dứt, đã đóng bảo hiểm chưa, mốc thời gian...) và không thể tự giả định. Chỉ dùng khi thật sự không thể trả lời có điều kiện.
+   - "social": câu xã giao, không phải câu hỏi: chào hỏi, cảm ơn, tạm biệt, hỏi hệ thống là ai / làm được gì. Không phải câu hỏi pháp lý, cũng không phải lĩnh vực khác.
 3. sub_questions: tối đa 3 câu hỏi con theo thứ tự cần tra, chỉ khi câu hỏi cần nhiều bước (luật rồi nghị định hướng dẫn, quy định rồi mức tính, hai chế độ khác nhau). Câu hỏi một bước thì để danh sách rỗng.
 4. needs_history: true nếu câu hỏi nhắm vào quy định tại một thời điểm trong quá khứ hoặc hỏi về văn bản đã hết hiệu lực; mặc định false.
 5. clarify_question: chỉ khi route_label là "ambiguous": một câu hỏi ngắn hỏi lại người dùng đúng chi tiết còn thiếu.
@@ -42,6 +43,9 @@ Câu hỏi: "Tôi bị đuổi việc, có được đền bù không?"
 
 Câu hỏi: "Mua đất nông nghiệp có cần công chứng không?"
 -> route_label: "out_of_scope", reason: "Đất đai, không thuộc pháp luật lao động."
+
+Câu hỏi: "chào bạn, bạn giúp được gì?"
+-> route_label: "social", standalone_question: "chào bạn, bạn giúp được gì?", reason: "Câu xã giao."
 """
 
 

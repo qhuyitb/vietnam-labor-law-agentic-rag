@@ -14,7 +14,7 @@
 | `relations.py` | Chuẩn hóa cạnh quan hệ văn bản, gắn nhãn từ bảng mã, tra được hai chiều. |
 | `validity.py` | Suy hiệu lực cấp Điều và phát hiện mâu thuẫn trong dữ liệu hiệu lực của nguồn. |
 | `definitions.py` | Trích bảng thuật ngữ từ điều "Giải thích từ ngữ". |
-| `abbreviations.py` | Bảng khai triển từ viết tắt lao động, dùng khi chuẩn hóa truy vấn. |
+| `abbreviations.py` | Bảng khai triển từ viết tắt lao động và bảng đồng nghĩa đời thường → thuật ngữ luật (`SYNONYMS`), nối vào truy vấn trước khi tìm (`expand_query`). |
 | `knowledge.py` | Lệnh dựng ba bảng tra cứu trên (`make knowledge`). |
 | `indexer.py` | Đọc `chunks.jsonl`, embedding BGE-M3 dense + sparse theo lô, upsert vào Qdrant (`make index`). Hình dạng collection lấy từ `storage/qdrant.py`, mô hình qua protocol `Embedder` của `retrieval/embedder.py`. |
 | `loader.py` | Nạp 7 bảng kho tri thức vào PostgreSQL (`make load-db`): documents/articles/clauses từ raw JSON, ba bảng dẫn xuất từ đầu ra của `knowledge`. Id Điều/Khoản đặt giống `chunk_id`. |
