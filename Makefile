@@ -1,4 +1,4 @@
-.PHONY: setup lint format test test-all up down gateway-check discover crawl delta process knowledge migrate migration index load-db stats testset-check testset-split eval-retrieval reindex
+.PHONY: setup lint format test test-all up down gateway-check discover crawl delta process knowledge migrate migration index load-db stats testset-check testset-split eval-retrieval ask api reindex
 
 PY ?= .venv/bin/python
 PIP ?= .venv/bin/pip
@@ -69,6 +69,12 @@ testset-split:    ## Phase 3: assign dev/test split (stratified by group, fixed 
 
 eval-retrieval:   ## Phase 3: Recall@k / MRR / nDCG on the dev split: make eval-retrieval CONFIG=hybrid SPLIT=dev
 	$(PY) -m lawrag.eval.retrieval_eval --config $(or $(CONFIG),hybrid) --split $(or $(SPLIT),dev)
+
+ask:              ## Phase 4: ask one question from the CLI: make ask Q="..." (needs LLM, Qdrant, PostgreSQL)
+	$(PY) -m lawrag.api.cli "$(Q)"
+
+api:              ## Phase 5: run the FastAPI backend on :8080 (starts even when the LLM is down)
+	.venv/bin/uvicorn lawrag.api.main:app --host 0.0.0.0 --port 8080
 
 reindex:          ## Phase 2: rebuild everything from data/raw: process, knowledge, index --recreate, load-db
 	$(PY) -m lawrag.processing.pipeline

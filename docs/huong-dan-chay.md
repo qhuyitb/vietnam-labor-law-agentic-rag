@@ -376,6 +376,38 @@ make migration M="add bang moi"
 
 ---
 
+## 4a. Hỏi thử Agent và chạy API (GĐ 4–5)
+
+Cần đủ ba thứ: `.env` có `LLM_BASE_URL` / `LLM_MODEL` / `LLM_API_KEY` / `LLM_PROVIDER_KIND` trỏ
+vào provider (dev) hoặc vLLM (demo), Qdrant đã `make index`, PostgreSQL đã `make migrate` +
+`make load-db`, và nhóm phụ thuộc `models`.
+
+```bash
+make ask Q="Người lao động làm thêm giờ ngày lễ được trả ít nhất bao nhiêu?"
+```
+
+In từng bước (hiểu câu hỏi → truy xuất → lọc hiệu lực → chấm → soạn → kiểm trích dẫn → tự kiểm)
+rồi `[answered] <ms> ms, <n> lượt tool` và câu trả lời có mục "Căn cứ". Nếu Agent hỏi lại thì in
+câu hỏi kèm lệnh `--resume <thread_id>`. Mỗi câu ghi một dòng vào bảng `query_logs`; câu
+`no_basis` thêm một dòng `escalations`. Checkpoint lưu ở `data/checkpoints.sqlite`.
+
+Chạy backend:
+
+```bash
+make api          # http://localhost:8080/docs
+curl -s localhost:8080/health
+curl -s localhost:8080/status | jq
+curl -s localhost:8080/invoke -H 'content-type: application/json' \
+  -d '{"question": "Trợ cấp thôi việc tính thế nào?"}' | jq '.outcome, .citations[].citation'
+```
+
+`make api` khởi động được cả khi LLM / Qdrant tắt: `/health` báo `llm_ready: false`, `/invoke`
+trả 503 kèm lỗi, `/status` và `/escalations` vẫn chạy (chỉ cần PostgreSQL). Khi chạy đánh giá
+đặt `HITL_ENABLED=false`; cấu hình ablation dùng `SELF_CRITIQUE_ENABLED=false`,
+`MAX_ITERATIONS=1`, hoặc `python -m lawrag.api.cli --baseline`.
+
+---
+
 ## 5. Cấu hình `.env`
 
 Ba biến quyết định LLM chạy ở đâu; code không đổi giữa các môi trường.
