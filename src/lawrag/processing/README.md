@@ -16,7 +16,8 @@
 | `definitions.py` | Trích bảng thuật ngữ từ điều "Giải thích từ ngữ". |
 | `abbreviations.py` | Bảng khai triển từ viết tắt lao động, dùng khi chuẩn hóa truy vấn. |
 | `knowledge.py` | Lệnh dựng ba bảng tra cứu trên (`make knowledge`). |
-| `indexer.py` | Đọc `chunks.jsonl`, embedding BGE-M3 dense + sparse theo lô, upsert vào Qdrant (`make reindex`). Hình dạng collection lấy từ `storage/qdrant.py`, mô hình qua protocol `Embedder` của `retrieval/embedder.py`. |
+| `indexer.py` | Đọc `chunks.jsonl`, embedding BGE-M3 dense + sparse theo lô, upsert vào Qdrant (`make index`). Hình dạng collection lấy từ `storage/qdrant.py`, mô hình qua protocol `Embedder` của `retrieval/embedder.py`. |
+| `loader.py` | Nạp 7 bảng kho tri thức vào PostgreSQL (`make load-db`): documents/articles/clauses từ raw JSON, ba bảng dẫn xuất từ đầu ra của `knowledge`. Id Điều/Khoản đặt giống `chunk_id`. |
 
 ## Parser đi hai đường
 
@@ -95,7 +96,9 @@ luật Lao động 2019).
 ```bash
 make process     # làm sạch, tách cấu trúc, chunk -> chunks.jsonl
 make knowledge   # quan hệ, hiệu lực cấp Điều, thuật ngữ -> 3 bảng + danh sách mâu thuẫn
-make reindex     # embedding chunks.jsonl bằng BGE-M3 -> collection Qdrant
+make index       # embedding chunks.jsonl bằng BGE-M3 -> collection Qdrant
+make load-db     # 7 bảng kho tri thức -> PostgreSQL (cần make migrate trước)
+make reindex     # cả chuỗi từ data/raw: process -> knowledge -> index --recreate -> load-db
 ```
 
 Dạng đầy đủ và các cờ:
@@ -110,12 +113,22 @@ Dạng đầy đủ và các cờ:
 .venv/bin/python -m lawrag.processing.indexer --limit 50       # chạy thử vài chunk
 .venv/bin/python -m lawrag.processing.indexer --recreate       # xóa collection cũ rồi nạp lại từ đầu
 .venv/bin/python -m lawrag.processing.indexer --batch-size 8   # máy ít RAM
+
+.venv/bin/python -m lawrag.processing.loader                               # nạp cả kho
+.venv/bin/python -m lawrag.processing.loader --doc-ids 139264              # chỉ một văn bản
+.venv/bin/python -m lawrag.processing.loader --dsn sqlite:///tmp.sqlite    # thử trên SQLite
 ```
 
-`reindex` cần nhóm phụ thuộc `models` (`pip install -e ".[models]"`, kéo theo torch) và Qdrant
+`index` cần nhóm phụ thuộc `models` (`pip install -e ".[models]"`, kéo theo torch) và Qdrant
 đang chạy ở `QDRANT_URL`. Lần đầu tải BGE-M3 (~2,2 GB) về cache Hugging Face. Với
 `QDRANT_URL=":memory:"` lệnh vẫn chạy nhưng chỉ mục mất khi tiến trình kết thúc, chỉ dùng để
 thử.
+
+`load-db` cần bảng đã tạo bằng `make migrate` (loader không tự tạo bảng, schema do Alembic
+quản) và ba file của `make knowledge`. Nạp lại là xóa văn bản cũ theo `doc_id` rồi ghi mới;
+`--doc-ids` chỉ thay phần thuộc các văn bản đó và **không** đụng bảng `doc_relations`, vì quan hệ
+là của cả kho. Ba bảng vận hành (`sessions`, `query_logs`, `escalations`) không bao giờ bị
+loader chạm tới.
 
 ## Đầu ra
 
@@ -128,11 +141,12 @@ thử.
 | `data/processed/article_status.jsonl` | sự kiện hiệu lực cấp Điều, nguồn của node `filter_validity` |
 | `data/processed/definitions.jsonl` | bảng thuật ngữ, nguồn của tool `lookup_definition` |
 | `data/processed/validity_conflicts.txt` | văn bản có dữ liệu hiệu lực mâu thuẫn, chờ người duyệt |
-| collection Qdrant `QDRANT_COLLECTION` | mỗi chunk một point: vector `dense` + `sparse`, payload là Chunk làm phẳng (`make reindex`) |
+| collection Qdrant `QDRANT_COLLECTION` | mỗi chunk một point: vector `dense` + `sparse`, payload là Chunk làm phẳng (`make index`) |
+| PostgreSQL `POSTGRES_DSN` | 7 bảng kho tri thức: `snapshots`, `documents`, `articles`, `clauses`, `doc_relations`, `article_status`, `definitions` (`make load-db`) |
 
-Lệnh ghi đè toàn bộ đầu ra mỗi lần chạy. Riêng `reindex` là upsert: chunk cùng `chunk_id` được
+Lệnh ghi đè toàn bộ đầu ra mỗi lần chạy. Riêng `index` là upsert: chunk cùng `chunk_id` được
 ghi đè, chunk đã bị bỏ khỏi `chunks.jsonl` **vẫn còn** trong collection cho tới khi chạy
-`--recreate`.
+`--recreate` (`make reindex` luôn dùng `--recreate`).
 
 ## Test
 

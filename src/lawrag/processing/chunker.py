@@ -122,7 +122,7 @@ def context_string(doc_title: str, article: ParsedArticle) -> str:
     )
 
 
-def _article_key(article: ParsedArticle) -> str:
+def article_key(article: ParsedArticle) -> str:
     return article.number or f"idx{article.order_index}"
 
 
@@ -147,7 +147,7 @@ def chunk_document(
     chunks: list[Chunk] = []
 
     for article in parsed.articles:
-        key = _article_key(article)
+        key = article_key(article)
         article_id = f"{parsed.doc_id}:{key}"
         ctx = context_string(base.doc_title, article)
         status = article_validity(index, article.number)

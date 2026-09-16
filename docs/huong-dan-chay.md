@@ -257,7 +257,7 @@ toàn bộ chỉ sáu tháng sau khi có hiệu lực.
 ```bash
 .venv/bin/pip install -e ".[models]"   # một lần, kéo theo torch và FlagEmbedding
 make up                                # Qdrant phải đang chạy (mục 4)
-make reindex
+make index
 ```
 
 Đọc `data/processed/chunks.jsonl`, embedding từng lô bằng BGE-M3 (CPU, mặc định 32 chunk một
@@ -280,6 +280,46 @@ Hai số cuối phải bằng nhau và bằng `wc -l data/processed/chunks.jsonl
 giao diện Qdrant tại `http://localhost:6333/dashboard`, collection phải có hai vector `dense`
 (1024 chiều) và `sparse`. Thời gian trên CPU: ghi lại số đo thật vào
 `docs/notes/retrieval-results.md` khi chạy lần đầu.
+
+### 3.3. Nạp kho tri thức vào PostgreSQL
+
+```bash
+make migrate     # một lần, tạo 10 bảng (mục 4)
+make load-db
+```
+
+Không cần mô hình, chạy vài giây. Đọc `data/raw` và ba file của `make knowledge`, ghi 7 bảng kho
+tri thức; ba bảng vận hành (`sessions`, `query_logs`, `escalations`) không bị đụng. Nạp lại
+nhiều lần là ghi đè theo `doc_id`, không sinh bản trùng. Mong đợi in ra số dòng từng bảng:
+
+```
+documents: <số văn bản>
+articles: <số Điều>
+clauses: <số Khoản>
+doc_relations: <số cạnh>
+article_status: <số sự kiện hiệu lực>
+definitions: <số thuật ngữ>
+```
+
+`documents` phải bằng số file trong `data/raw/docs/`, `definitions` bằng
+`wc -l data/processed/definitions.jsonl`. Kiểm tra nhanh bằng psql:
+
+```bash
+docker compose -f docker/docker-compose.yml exec postgres \
+  psql -U lawrag -c "SELECT doc_num, eff_status_code, validity_conflict FROM documents ORDER BY doc_num;"
+```
+
+Muốn thử lệnh mà không có PostgreSQL: `--dsn sqlite:///tmp.sqlite` sau khi tạo bảng bằng
+`ALEMBIC_URL=sqlite:///tmp.sqlite .venv/bin/alembic upgrade head`.
+
+### 3.4. Chạy lại toàn bộ từ `data/raw`
+
+```bash
+make reindex     # = process -> knowledge -> index --recreate -> load-db
+```
+
+Dùng khi đổi logic parser/chunker hoặc sau `make crawl` lần nữa. Cần cả Qdrant lẫn PostgreSQL
+đang chạy. Không crawl lại, không đụng `data/raw`.
 
 ---
 
@@ -350,9 +390,10 @@ make migration M="..."         # autogenerate trên SQLite, không cần Postgre
 
 Bốn thứ **không** chạy được nếu thiếu mạng: `gateway-check`, `discover`, `crawl`, và `delta` ở
 chế độ mặc định. Riêng `delta --old <manifest cũ>` so hai file manifest nên vẫn chạy offline.
-Ba thứ không chạy được nếu thiếu Docker: `make up`, `make migrate` và `make reindex` (cần
-Qdrant; đặt `QDRANT_URL=":memory:"` thì chạy được nhưng chỉ mục mất khi tiến trình kết thúc,
-chỉ để thử lệnh).
+Bốn thứ không chạy được nếu thiếu Docker: `make up`, `make migrate`, `make index` (cần Qdrant;
+đặt `QDRANT_URL=":memory:"` thì chạy được nhưng chỉ mục mất khi tiến trình kết thúc, chỉ để thử
+lệnh) và `make load-db` (cần PostgreSQL; thử được trên SQLite bằng `--dsn`, xem mục 3.3).
+`make reindex` gộp cả hai nên cũng cần Docker.
 
 ---
 

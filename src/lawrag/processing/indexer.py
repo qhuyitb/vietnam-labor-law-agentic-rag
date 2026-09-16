@@ -11,7 +11,7 @@ dạng collection thì sửa một chỗ, cả hai bên cùng theo.
 Chạy lại là upsert chứ không sinh bản trùng, vì `point_id` sinh tất định từ `chunk_id`. Đổi cách
 chunk thì chạy `make process` rồi chạy lại lệnh này, không phải crawl lại.
 
-    make reindex
+    make index
     .venv/bin/python -m lawrag.processing.indexer [--batch-size 32] [--limit N] [--recreate]
 """
 
