@@ -22,7 +22,9 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from langchain_core.callbacks import UsageMetadataCallbackHandler
 from langgraph.checkpoint.base import BaseCheckpointSaver
+from langgraph.checkpoint.serde.jsonplus import JsonPlusSerializer
 from langgraph.types import Command
 from sqlalchemy.orm import Session
 
@@ -56,13 +58,26 @@ NODE_LABELS: dict[str, str] = {
 }
 
 
+# Các kiểu pydantic nằm trong State; checkpointer phải được phép deserialize chúng.
+ALLOWED_MSGPACK_MODULES = [
+    ("lawrag.tools.base", "Passage"),
+    ("lawrag.agent.state", "ToolCallRecord"),
+    ("lawrag.agent.state", "Citation"),
+    ("lawrag.agent.state", "Critique"),
+]
+
+
+def checkpoint_serde() -> JsonPlusSerializer:
+    return JsonPlusSerializer(allowed_msgpack_modules=ALLOWED_MSGPACK_MODULES)
+
+
 def open_checkpointer(path: Path) -> BaseCheckpointSaver:
     """SqliteSaver trên file; `check_same_thread=False` vì FastAPI chạy handler ở thread pool."""
     from langgraph.checkpoint.sqlite import SqliteSaver
 
     path.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(str(path), check_same_thread=False)
-    return SqliteSaver(conn)
+    return SqliteSaver(conn, serde=checkpoint_serde())
 
 
 @dataclass
@@ -140,8 +155,13 @@ class AgentService:
         os.environ.setdefault("LANGFUSE_HOST", s.langfuse_host)
         return [CallbackHandler(public_key=s.langfuse_public_key)]
 
-    def _config(self, thread_id: str) -> dict[str, Any]:
-        return {"configurable": {"thread_id": thread_id}, "callbacks": self._callbacks()}
+    def _config(self, thread_id: str) -> tuple[dict[str, Any], UsageCounter]:
+        """Config cho một lượt chạy: thread của checkpointer, Langfuse (nếu có), bộ đếm token."""
+        usage = UsageCounter()
+        return {
+            "configurable": {"thread_id": thread_id},
+            "callbacks": [*self._callbacks(), usage],
+        }, usage
 
     # ---- chạy ----------------------------------------------------------------
 
@@ -150,16 +170,16 @@ class AgentService:
     ) -> AnswerResponse:
         thread_id = thread_id or uuid.uuid4().hex
         started = time.perf_counter()
-        state = self.graph().invoke(
-            initial_state(question, chat_history), config=self._config(thread_id)
-        )
-        return self._finish(state, thread_id, question, started)
+        config, usage = self._config(thread_id)
+        state = self.graph().invoke(initial_state(question, chat_history), config=config)
+        return self._finish(state, thread_id, question, started, usage)
 
     def resume(self, thread_id: str, answer: str) -> AnswerResponse:
         started = time.perf_counter()
-        state = self.graph().invoke(Command(resume=answer), config=self._config(thread_id))
+        config, usage = self._config(thread_id)
+        state = self.graph().invoke(Command(resume=answer), config=config)
         question = state.get("question", "")
-        return self._finish(state, thread_id, question, started)
+        return self._finish(state, thread_id, question, started, usage)
 
     def stream(
         self, question: str, *, thread_id: str | None = None, chat_history: list | None = None
@@ -168,7 +188,7 @@ class AgentService:
         thread_id = thread_id or uuid.uuid4().hex
         started = time.perf_counter()
         graph = self.graph()
-        config = self._config(thread_id)
+        config, usage = self._config(thread_id)
         yield {"event": "start", "data": {"thread_id": thread_id}}
         for update in graph.stream(
             initial_state(question, chat_history), config=config, stream_mode="updates"
@@ -185,26 +205,43 @@ class AgentService:
                     },
                 }
         state = graph.get_state(config).values
-        response = self._finish(state, thread_id, question, started)
+        response = self._finish(state, thread_id, question, started, usage)
         yield {"event": "answer", "data": response.model_dump(mode="json")}
 
     # ---- ghi vận hành ------------------------------------------------------------
 
     def _finish(
-        self, state: State, thread_id: str, question: str, started: float
+        self,
+        state: State,
+        thread_id: str,
+        question: str,
+        started: float,
+        usage: UsageCounter | None = None,
     ) -> AnswerResponse:
         latency_ms = int((time.perf_counter() - started) * 1000)
         interrupt_q = _interrupt_question(state, self.graph(), thread_id)
         response = _to_response(state, thread_id, latency_ms, interrupt_q)
+        tokens = usage.totals() if usage else {}
+        response.llm_calls = tokens.get("llm_calls", 0)
+        response.prompt_tokens = tokens.get("prompt_tokens", 0)
+        response.completion_tokens = tokens.get("completion_tokens", 0)
         if interrupt_q is None:
-            response.query_log_id = self._record_query(state, question, latency_ms, thread_id)
+            response.query_log_id = self._record_query(
+                state, question, latency_ms, thread_id, tokens
+            )
         return response
 
     def _record_query(
-        self, state: State, question: str, latency_ms: int, thread_id: str
+        self,
+        state: State,
+        question: str,
+        latency_ms: int,
+        thread_id: str,
+        tokens: dict[str, int] | None = None,
     ) -> int | None:
         if self.session_factory is None:
             return None
+        tokens = tokens or {}
         with self.session_factory() as session:
             row = QueryLog(
                 question=question,
@@ -213,6 +250,9 @@ class AgentService:
                 outcome=state.get("outcome") or "no_basis",
                 iterations=state.get("iteration", 0),
                 tool_calls=state.get("tool_call_count", 0),
+                llm_calls=tokens.get("llm_calls", 0),
+                prompt_tokens=tokens.get("prompt_tokens", 0),
+                completion_tokens=tokens.get("completion_tokens", 0),
                 latency_ms=latency_ms,
                 citation_count=len(state.get("citations", [])),
                 trace_id=thread_id,
@@ -247,6 +287,29 @@ class AgentService:
 
 
 # ---- tiện ích ------------------------------------------------------------------
+
+
+class UsageCounter(UsageMetadataCallbackHandler):
+    """Đếm số lượt LLM và token của một lần chạy; mô hình không báo usage thì token bằng 0."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.llm_calls = 0
+
+    def on_llm_end(self, response: Any, **kwargs: Any) -> None:  # noqa: ANN401 - chữ ký callback
+        self.llm_calls += 1
+        super().on_llm_end(response, **kwargs)
+
+    def totals(self) -> dict[str, int]:
+        prompt = completion = 0
+        for meta in self.usage_metadata.values():
+            prompt += int(meta.get("input_tokens", 0) or 0)
+            completion += int(meta.get("output_tokens", 0) or 0)
+        return {
+            "llm_calls": self.llm_calls,
+            "prompt_tokens": prompt,
+            "completion_tokens": completion,
+        }
 
 
 def _step_summary(node: str, payload: Any) -> dict[str, Any]:

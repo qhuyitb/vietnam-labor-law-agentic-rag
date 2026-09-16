@@ -14,7 +14,7 @@ from tests.tools.conftest import (  # noqa: F401 - fixture theo tên
 )
 
 from lawrag.api.main import create_app
-from lawrag.api.service import AgentService
+from lawrag.api.service import AgentService, checkpoint_serde
 from lawrag.config import Settings
 
 
@@ -26,7 +26,7 @@ def make_service(make_deps, db_session_factory):  # noqa: F811
         return AgentService(
             settings=settings,
             deps=deps,
-            checkpointer=InMemorySaver(),
+            checkpointer=InMemorySaver(serde=checkpoint_serde()),
             session_factory=db_session_factory,
         )
 

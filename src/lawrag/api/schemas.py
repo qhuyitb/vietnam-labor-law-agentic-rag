@@ -66,6 +66,9 @@ class AnswerResponse(BaseModel):
     iterations: int = 0
     tool_calls: int = 0
     latency_ms: int = 0
+    llm_calls: int = 0
+    prompt_tokens: int = 0
+    completion_tokens: int = 0
     query_log_id: int | None = None
 
 

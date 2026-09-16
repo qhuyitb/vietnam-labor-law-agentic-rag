@@ -11,6 +11,7 @@ from lawrag.agent.nodes.generate import Answer, CitationDraft
 from lawrag.agent.nodes.grade import Grade
 from lawrag.agent.nodes.intake import IntakeResult
 from lawrag.agent.state import Critique
+from lawrag.api.service import checkpoint_serde
 from lawrag.config import Settings
 
 Q = "Người lao động làm thêm giờ ngày thường được trả bao nhiêu?"
@@ -89,7 +90,7 @@ def test_hitl_dung_o_interrupt_va_chay_tiep_sau_khi_nguoi_dung_tra_loi(make_deps
         ],
         settings=Settings(hitl_enabled=True),
     )
-    graph = build_graph(deps, checkpointer=InMemorySaver())
+    graph = build_graph(deps, checkpointer=InMemorySaver(serde=checkpoint_serde()))
     config = {"configurable": {"thread_id": "t1"}}
     from lawrag.agent.state import initial_state
 

@@ -46,6 +46,15 @@ class FakeLLM(BaseChatModel):
             message = AIMessage(content=item.model_dump_json())
         else:
             message = AIMessage(content=str(item))
+        if message.usage_metadata is None:
+            # Token giả để test đếm được: 10 vào, 5 ra mỗi lượt
+            # Bộ đếm token của LangChain chỉ ghi khi có cả usage_metadata lẫn model_name
+            message = message.model_copy(
+                update={
+                    "usage_metadata": {"input_tokens": 10, "output_tokens": 5, "total_tokens": 15},
+                    "response_metadata": {"model_name": "fake"},
+                }
+            )
         return ChatResult(generations=[ChatGeneration(message=message)])
 
     def bind_tools(self, tools, **kwargs):  # noqa: ANN001 - chữ ký của BaseChatModel

@@ -32,8 +32,8 @@ Ba điều giữ nguyên từ thiết kế:
   `/resume` trả 503 kèm thông báo lỗi dựng Agent; `/escalations`, `/status` chỉ cần PostgreSQL.
 - Checkpointer `SqliteSaver` cho dev và demo (một kết nối `check_same_thread=False`); nâng cấp
   là thay `open_checkpointer` bằng `PostgresSaver`.
-- Mọi câu hỏi hoàn tất ghi một dòng `query_logs` (`trace_id` = `thread_id`); lượt dừng ở
-  interrupt chưa ghi, ghi khi resume xong.
+- Mọi câu hỏi hoàn tất ghi một dòng `query_logs` (`trace_id` = `thread_id`, kèm số lượt LLM và
+  token vào/ra đếm bằng `UsageCounter`); lượt dừng ở interrupt chưa ghi, ghi khi resume xong.
 
 ## Cách chạy
 

@@ -14,7 +14,7 @@ from lawrag.agent.nodes.grade import Grade
 from lawrag.agent.nodes.intake import IntakeResult
 from lawrag.agent.state import Critique
 from lawrag.api.main import create_app
-from lawrag.api.service import AgentService
+from lawrag.api.service import AgentService, checkpoint_serde
 from lawrag.config import Settings
 from lawrag.storage.models import Escalation, QueryLog
 
@@ -53,6 +53,10 @@ def test_invoke_tra_loi_va_ghi_query_log(make_client) -> None:
             and log.citation_count == 1
             and log.trace_id == body["thread_id"]
         )
+        # Structured output đi qua with_structured_output của LLM giả (không qua callback), chỉ
+        # lượt ReAct (bind_tools → invoke) mới được đếm: 2 lượt, mỗi lượt 10 token vào 5 ra
+        assert log.llm_calls == body["llm_calls"] == 2
+        assert log.prompt_tokens == 20 and log.completion_tokens == 10
 
 
 def test_invoke_no_basis_ghi_leo_thang_noi_voi_query_log(make_client) -> None:
@@ -135,7 +139,7 @@ def test_503_khi_khong_dung_duoc_agent(db_session_factory) -> None:
     service = AgentService(
         settings=Settings(),
         session_factory=db_session_factory,
-        checkpointer=InMemorySaver(),
+        checkpointer=InMemorySaver(serde=checkpoint_serde()),
         build_deps=boom,
     )
     with TestClient(create_app(service)) as client:

@@ -38,16 +38,21 @@ Hai module nằm ở tầng gốc vì mọi package đều dùng:
 vbpl.vn gateway
       │  vbpl/client.py
       ▼
-data/raw/{docs,history,diagrams}/*.json      ← vbpl/discover.py, vbpl/crawler.py
-      │  processing/pipeline.py
+data/raw/{docs,history,diagrams}/*.json      ← vbpl/discover.py, vbpl/crawler.py, vbpl/delta.py
+      │  processing/pipeline.py, processing/knowledge.py
       ▼
-data/processed/chunks.jsonl                  ← processing/{cleaner,parser,chunker}.py
-      │  processing/indexer.py (chưa có)
-      ▼
-Qdrant (vector) + PostgreSQL (metadata)      ← storage/models.py
-      │  retrieval/
-      ▼
-tools/  →  agent/  →  api/  →  ui/
+data/processed/chunks.jsonl + 3 bảng tra cứu ← processing/{cleaner,parser,chunker,relations,validity,definitions}.py
+      │  processing/indexer.py           processing/loader.py
+      ▼                                  ▼
+Qdrant (vector, storage/qdrant.py)       PostgreSQL (10 bảng, storage/models.py)
+      │  retrieval/ (dense + sparse + RRF + rerank)        │  tools/ tra cứu
+      ▼                                                    ▼
+tools/ (8 tool)  →  agent/ (11 node, LangGraph)  →  api/ (FastAPI)  →  ui/ (Streamlit)
+                                                           │
+                                                   eval/ (bộ kiểm thử, Recall@k, ablation, judge)
 ```
+
+Mọi bước trong hình đều là lệnh `make` (xem `Makefile`) và có test offline; phần cần LLM,
+Qdrant hay PostgreSQL thật chạy được với bản giả trong `tests/`.
 
 Cách chạy từng bước: [docs/huong-dan-chay.md](../../docs/huong-dan-chay.md).
