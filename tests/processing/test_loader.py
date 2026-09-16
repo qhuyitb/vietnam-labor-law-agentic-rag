@@ -75,6 +75,7 @@ def test_nap_du_bay_bang(corpus, db_url) -> None:
 
         bllđ = s.get(Document, "139264")
         assert bllđ.eff_status_code == "HHL1P" and bllđ.eff_status_name
+        assert bllđ.fields is None and bllđ.public_date is None  # kho mẫu không có trường thêm
         assert bllđ.validity_conflict is False
 
         bhxh = s.get(Document, "175027")

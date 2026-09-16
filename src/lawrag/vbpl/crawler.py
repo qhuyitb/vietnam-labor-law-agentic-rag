@@ -62,6 +62,15 @@ def manifest_row(
         "effStatusEffect": effect,
         "isConsolidatedDocument": doc.get("isConsolidatedDocument"),
         "hasContent": doc.get("hasContent"),
+        # Bốn trường metadata thêm, không tốn request (related-work-data.md mục 4)
+        "documentFields": [
+            f.get("name") for f in doc.get("documentFields") or [] if isinstance(f, dict)
+        ],
+        "documentMajors": [
+            m.get("name") for m in doc.get("documentMajors") or [] if isinstance(m, dict)
+        ],
+        "publicDate": doc.get("publicDate"),
+        "applicationNote": doc.get("applicationNote"),
         "content_chars": len(html),
         "prov_article_count": count_prov_articles(html),
         "references_len": len(doc.get("references") or []),

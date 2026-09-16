@@ -57,6 +57,10 @@ class ChunkMetadata(BaseModel):
     generated_summary: str | None = None
 
     domain: str = "labor"
+    # Lĩnh vực và ngành do nguồn gán (documentFields / documentMajors), nhiều giá trị nối bằng "; ".
+    # Lấy thêm từ payload không tốn request, dùng làm bộ lọc khi mở rộng ngoài lao động.
+    fields: str | None = None
+    majors: str | None = None
     snapshot_date: date | None = None
     source_url: str | None = None
 

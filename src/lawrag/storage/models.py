@@ -85,6 +85,13 @@ class Document(Base):
 
     is_consolidated: Mapped[bool] = mapped_column(Boolean, default=False)
     content_chars: Mapped[int] = mapped_column(Integer, default=0)
+
+    # Bốn trường lấy thêm từ payload gateway: lĩnh vực và ngành (nối bằng "; "), ngày đăng công
+    # báo, ghi chú phạm vi áp dụng. Người ký và chức danh không có trong payload /doc/{id}.
+    fields: Mapped[str | None] = mapped_column(String(400))
+    majors: Mapped[str | None] = mapped_column(String(400))
+    public_date: Mapped[date | None] = mapped_column(Date)
+    application_note: Mapped[str | None] = mapped_column(Text)
     source_url: Mapped[str | None] = mapped_column(Text)
     domain: Mapped[str] = mapped_column(String(40), default="labor", index=True)
 

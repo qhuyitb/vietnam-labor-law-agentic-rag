@@ -45,6 +45,14 @@ def _as_date(value: Any) -> date | None:
         return None
 
 
+def names_of(items: Any) -> str | None:
+    """`documentFields` / `documentMajors` là danh sách {name, ...}; nối tên bằng "; ", rỗng thì None."""
+    if not isinstance(items, list):
+        return None
+    names = [str(i.get("name")).strip() for i in items if isinstance(i, dict) and i.get("name")]
+    return "; ".join(dict.fromkeys(names)) or None
+
+
 def build_metadata(doc: JsonDict, snapshot_date: str | date | None = None) -> ChunkMetadata:
     """Dựng phần metadata dùng chung cho mọi chunk của một văn bản."""
     status = doc.get("effStatus") or {}
@@ -66,6 +74,8 @@ def build_metadata(doc: JsonDict, snapshot_date: str | date | None = None) -> Ch
         eff_to=_as_date(doc.get("effTo")),
         eff_status_code=code,
         eff_effect=effect,
+        fields=names_of(doc.get("documentFields")),
+        majors=names_of(doc.get("documentMajors")),
         snapshot_date=_as_date(snapshot_date),
         source_url=VBPL_URL.format(doc_id=doc_id),
     )

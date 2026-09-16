@@ -87,3 +87,17 @@ def test_article_without_number_falls_back_to_a_positional_id():
     doc = raw_doc(documentContent={"content": '<p class="prov-article">Điều</p>'})
     chunks = chunk_document(parse_document(doc), doc)
     assert chunks[0].chunk_id == "139264:idx0" and chunks[0].metadata.article_number is None
+
+
+def test_metadata_lay_them_linh_vuc_va_nganh_tu_payload() -> None:
+    from lawrag.processing.chunker import build_metadata, names_of
+
+    doc = {
+        "id": "1",
+        "title": "Văn bản",
+        "documentFields": [{"name": "Lao động"}, {"name": "Bảo hiểm"}, {"name": "Lao động"}],
+        "documentMajors": [],
+    }
+    meta = build_metadata(doc)
+    assert meta.fields == "Lao động; Bảo hiểm" and meta.majors is None
+    assert names_of(None) is None and names_of([{"code": "x"}]) is None

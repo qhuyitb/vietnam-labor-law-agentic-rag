@@ -31,7 +31,7 @@ Kho tri thức, dựng lại được từ `data/raw`:
 | Bảng | Nội dung |
 |---|---|
 | `snapshots` | mỗi lần thu thập một dòng, để kho nói được "dữ liệu tính đến ngày nào" |
-| `documents` | một văn bản một dòng |
+| `documents` | một văn bản một dòng, kèm 4 trường lấy thêm từ payload: `fields` (lĩnh vực), `majors` (ngành), `public_date` (ngày công báo), `application_note` |
 | `articles` | một Điều một dòng, kèm Phần/Chương/Mục và chuỗi ngữ cảnh |
 | `clauses` | một Khoản một dòng, trỏ về Điều cha |
 | `doc_relations` | cạnh quan hệ, đã chuẩn hóa chiều (văn bản tác động luôn là `source`) |
