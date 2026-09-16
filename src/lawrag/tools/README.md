@@ -1,18 +1,41 @@
 # `tools` — 8 tool của Agent
 
-**Trạng thái: đang cài đặt** (GĐ 4 trong `TODO.md`). Có `base.py` và `calculate.py`; 7 tool
-còn lại chưa có.
+**Trạng thái: đủ 8 tool, test offline** (GĐ 4 trong `TODO.md`). Chưa chạy với BGE-M3, Qdrant
+và PostgreSQL thật.
 
 ## Các module
 
-| Module | Việc | Trạng thái |
-|---|---|---|
-| `base.py` | `ToolContext` (retriever, phiên PostgreSQL, gateway, cấu hình — tiêm từ ngoài để test không cần Docker) và `Passage`, hợp đồng đầu ra chung của mọi tool. | có |
-| `calculate.py` | Bộ đánh giá biểu thức số học bằng AST với danh sách trắng, không `eval`; kết quả kèm các bước và `doc_id` điều luật chứa công thức. | có |
-| `search_legal.py`, `keyword_search.py` | Hai tool tìm kiếm trên `Retriever`. | chưa |
-| `get_document.py`, `get_document_status.py`, `get_related_documents.py`, `lookup_definition.py` | Bốn tool tra cứu trên PostgreSQL. | chưa |
-| `check_source.py` | Hỏi vbpl.vn xem văn bản có tồn tại không. | chưa |
-| `registry.py` | Bọc 8 tool thành `StructuredTool` cho vòng ReAct. | chưa |
+| Module | Việc |
+|---|---|
+| `base.py` | `ToolContext` (retriever, phiên PostgreSQL, gateway, cấu hình — tiêm từ ngoài để test không cần Docker) và `Passage`, hợp đồng đầu ra chung của mọi tool. |
+| `documents.py` | Dùng chung cho bốn tool tra cứu: `resolve_document` phân giải `ref` (id, số hiệu đầy đủ, số hiệu thiếu ký hiệu, tên bỏ dấu; nhiều khớp thì trả ứng viên), dựng `Passage` từ dòng `articles` / `clauses`, `citation_for` cùng định dạng với `Chunk.citation`. |
+| `search_legal.py` | Hybrid + rerank + lọc (`validity`, `doc_types`, `doc_nums`); nối dạng đầy đủ của từ viết tắt vào truy vấn trước khi tìm. |
+| `keyword_search.py` | Chỉ nhánh sparse, số hiệu trong câu thành lọc cứng, số Điều đẩy lên đầu. |
+| `get_document.py` | Nguyên văn Điều / Khoản; không nêu Điều thì trả mục lục; `include_parent`, `include_neighbors`; không thấy thì gợi ý `check_source`. |
+| `get_document_status.py` | Hiệu lực hai cấp, sự kiện `article_status`, văn bản sửa đổi / thay thế / bãi bỏ / đình chỉ (chiều vào mã 10 / 12 / 1 / 5+11); trả nguyên cờ `validity_conflict`. |
+| `get_related_documents.py` | Quan hệ theo nhóm mã (`guidance` 9, `amendment` 10, `replacement` 12, `repeal` 1, `suspension` 5+11, `consolidation` 7, `citation` 3/4/8/14), chiều `in` / `out` / `both`; đánh dấu văn bản chưa nạp (`in_corpus=False`). |
+| `lookup_definition.py` | Khớp `term_normalized` đúng rồi mới chứa chuỗi; giới hạn theo `doc_id`; định nghĩa còn hiệu lực lên trước. |
+| `check_source.py` | Kho có thì không gọi mạng; không thì hỏi `POST /doc/all` theo từ khóa, trả `exists_not_loaded` kèm link, `not_found`, hoặc `unavailable`. Không tải, không nạp. |
+| `calculate.py` | Bộ đánh giá biểu thức số học bằng AST với danh sách trắng, không `eval`; kết quả kèm các bước và `doc_id` điều luật chứa công thức. |
+| `registry.py` | `SPECS` (tên, mô tả cho LLM, schema, hàm chạy), `run_tool(ctx, name, args)` là đường gọi chung, `build_tools(ctx)` bọc 8 tool thành `StructuredTool`. |
+
+## Cách dùng
+
+```python
+from lawrag.tools.base import ToolContext
+from lawrag.tools.registry import build_tools, run_tool
+
+ctx = ToolContext(settings, retriever=Retriever.from_settings(settings),
+                  session_factory=sessionmaker(create_engine(settings.postgres_dsn)),
+                  gateway=GatewayClient(settings))
+result = run_tool(ctx, "get_document", {"ref": "45/2019/QH14", "article_number": "98"})
+llm_with_tools = llm.bind_tools(build_tools(ctx))   # cho vòng ReAct
+```
+
+Tool chỉ đọc: Qdrant qua `Retriever`, PostgreSQL qua `session_factory` (bảng nạp bằng
+`make load-db`), vbpl.vn qua `gateway` chỉ trong `check_source`. Mọi lỗi nghiệp vụ (không thấy
+văn bản, biểu thức sai) trả trong `message` / `error` của kết quả để Agent đọc và sửa lời gọi;
+chỉ thiếu cấu hình (`ToolUnavailableError`) mới ném ra ngoài.
 
 Tool là thứ Agent **tự quyết định** gọi hay không. Khác với node, là bước bắt buộc của graph.
 Mọi bước bảo đảm độ tin cậy phải là node, không được cài thành tool: nếu để LLM tự chọn thì chính
@@ -57,5 +80,7 @@ thái hiệu lực, để node `verify_citations` phía sau đối chiếu đư�
 ```
 
 `calculate` có test cho ba tình huống lao động (Điều 98, 46, 114) và một danh sách biểu thức phải
-bị chặn (`__import__`, thuộc tính, chỉ số, lambda, chuỗi, số mũ lớn). Các tool còn lại sẽ chạy
-với retriever giả của `tests/retrieval/fakes.py` và SQLite nạp bằng `processing/loader.py`.
+bị chặn (`__import__`, thuộc tính, chỉ số, lambda, chuỗi, số mũ lớn). Bảy tool còn lại chạy trên
+`tests/tools/conftest.py`: retriever giả của `tests/retrieval/fakes.py` trên Qdrant in-memory,
+SQLite nạp bằng `processing/loader.py` từ kho mẫu của `tests/processing/test_knowledge.py`, và
+gateway giả chỉ có `list_documents`.
