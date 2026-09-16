@@ -35,9 +35,16 @@ class Settings(BaseSettings):
     reranker_model: str = "BAAI/bge-reranker-v2-m3"
     embedding_device: Literal["cpu", "cuda"] = "cpu"
 
-    # Nơi lưu trữ
+    # Nơi lưu trữ. QDRANT_URL=":memory:" chạy Qdrant trong tiến trình, cho máy không có Docker.
     qdrant_url: str = "http://localhost:6333"
     qdrant_collection: str = "labor_law"
+
+    # Truy xuất. Ba số này chỉ được tinh chỉnh trên tập dev (TODO GĐ 3).
+    retrieval_top_k: int = Field(default=20, ge=1, description="mỗi nhánh lấy bao nhiêu trước RRF")
+    rrf_k: int = Field(default=60, ge=1)
+    rerank_keep: int = Field(
+        default=8, ge=1, le=20, description="giữ lại bao nhiêu chunk sau rerank"
+    )
     postgres_dsn: str = "postgresql://lawrag:lawrag@localhost:5432/lawrag"
 
     # Giám sát

@@ -8,6 +8,19 @@ Mới nhất ở trên.
 
 ## 2026-09-15
 
+### GĐ 3 — Tầng truy xuất (code + test với mô hình giả, chưa chạy model thật)
+
+| Việc | Trạng thái | Sản phẩm |
+|---|---|---|
+| Hình dạng collection Qdrant: hai named vector, payload là Chunk làm phẳng, id UUID5 | Xong | `src/lawrag/storage/qdrant.py` |
+| Kiểu kết quả `Hit`, protocol `Embedder` và `Reranker`, bọc BGE-M3 và cross-encoder (import lười) | Xong | `retrieval/hit.py`, `embedder.py`, `rerank.py` |
+| Lọc metadata hai dạng (vị từ Python và Filter Qdrant), quy tắc hiệu lực hai cấp | Xong | `retrieval/filters.py` |
+| Dense, sparse có đọc số hiệu và số Điều, RRF, facade `Retriever` | Xong | `retrieval/semantic.py`, `keyword.py`, `hybrid.py`, `retriever.py` |
+| Ba tham số tinh chỉnh trong config | Xong | `config.py`: `retrieval_top_k`, `rrf_k`, `rerank_keep` |
+| Test trên Qdrant in-memory với embedder và reranker giả | Xong, 34 test | `tests/retrieval/`, `tests/storage/test_qdrant.py` |
+| Chạy với BGE-M3 và reranker thật, đo Recall@k | Chưa (cần kho dữ liệu và nhóm `models`) | |
+| `eval/retrieval_eval.py` | Chưa (chờ schema bộ kiểm thử) | |
+
 ### GĐ 5 — CI
 
 | Việc | Trạng thái | Sản phẩm |

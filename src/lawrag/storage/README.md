@@ -6,6 +6,7 @@
 |---|---|
 | `raw.py` | Bố cục thư mục `data/raw` và các hàm đọc ghi json/jsonl. |
 | `models.py` | 10 bảng PostgreSQL (SQLAlchemy 2.0). `Base.metadata` là nguồn cho Alembic. |
+| `qdrant.py` | Hình dạng collection Qdrant: hai named vector `dense` và `sparse`, payload là Chunk làm phẳng, id point là UUID5 của `chunk_id`. Dùng chung cho indexer và retrieval. |
 
 ## Bố cục `data/raw` (`raw.py`)
 
@@ -45,6 +46,19 @@ Vận hành, không dựng lại được:
 | `query_logs` | mỗi câu hỏi một dòng: `outcome`, số vòng lặp, số lượt tool, token, độ trễ |
 | `escalations` | hàng đợi leo thang: câu hỏi không trả lời được, kèm ngữ cảnh và lý do |
 
+## Collection Qdrant (`qdrant.py`)
+
+Một collection `labor_law` giữ đồng thời vector dense (1024 chiều, cosine) và sparse (IDF) của
+BGE-M3, để hybrid search chạy trong cùng một truy vấn. Payload là toàn bộ `Chunk` làm phẳng: các
+trường của `Chunk` và của `ChunkMetadata` cùng một mức, ngày tháng thành chuỗi ISO, giá trị `None`
+giữ nguyên để điều kiện `is_null` của Qdrant bắt được. `payload_to_chunk()` dựng lại đúng `Chunk`
+đã nạp, không cần đọc lại `chunks.jsonl`.
+
+Id point là UUID5 sinh từ `chunk_id`, nên nạp lại là upsert. `ensure_collection()` chỉ tạo khi
+chưa có; `recreate=True` mới xóa, dành cho `make reindex`. Bản in-memory (`:memory:`) không có
+payload index, qdrant-client chỉ cảnh báo, nên `ensure_collection` bỏ qua bước đó khi client là
+local.
+
 ## Hai quy ước trong schema
 
 1. **Khóa chính là id từ nguồn**, không dùng id tự tăng. Nạp lại nhiều lần là ghi đè, không sinh
@@ -73,5 +87,5 @@ Alembic lấy URL theo thứ tự: biến `ALEMBIC_URL` (dùng khi autogenerate 
 .venv/bin/pytest tests/storage -q
 ```
 
-Chạy trên SQLite trong bộ nhớ nên không cần PostgreSQL. Nhưng migration thì vẫn phải chạy thử
+Bảng chạy trên SQLite trong bộ nhớ, collection chạy trên Qdrant in-memory, nên không cần PostgreSQL hay Docker. Nhưng migration thì vẫn phải chạy thử
 một lần trên PostgreSQL thật, vì SQLite bỏ qua một số ràng buộc.
