@@ -86,3 +86,43 @@ def test_intake_cau_xa_giao(make_deps) -> None:
     )
     out = intake(initial_state("chào bạn"), deps)
     assert route_after_intake(out) == "chitchat"
+
+
+def test_parse_as_of_nam_thang_ngay_va_chuoi_hong() -> None:
+    from datetime import date
+
+    from lawrag.agent.nodes.intake import parse_as_of
+
+    d, note = parse_as_of("2018")
+    assert d == date(2018, 1, 1) and "01/01/2018" in note
+    d, note = parse_as_of("2020-03")
+    assert d == date(2020, 3, 1) and "01/03/2020" in note
+    assert parse_as_of("2019-06-15") == (date(2019, 6, 15), None)
+    assert parse_as_of("năm ngoái") == (None, None)
+    assert parse_as_of("2019-13-01") == (None, None)
+    assert parse_as_of(None) == (None, None)
+
+
+def test_intake_ghi_as_of_va_bat_needs_history(make_deps) -> None:
+    from datetime import date
+
+    deps = make_deps(
+        [
+            IntakeResult(
+                standalone_question="Năm 2018 người lao động nghỉ hằng năm bao nhiêu ngày?",
+                route_label="legal",
+                as_of="2018",
+            )
+        ]
+    )
+    out = intake(initial_state("năm 2018 nghỉ phép mấy ngày"), deps)
+    assert out["as_of"] == date(2018, 1, 1) and out["needs_history"] is True
+    assert out["warnings"] and "01/01/2018" in out["warnings"][0]
+
+
+def test_intake_bo_as_of_khi_khong_phai_cau_hoi_phap_ly(make_deps) -> None:
+    deps = make_deps(
+        [IntakeResult(standalone_question="chào", route_label="chitchat", as_of="2018")]
+    )
+    out = intake(initial_state("chào"), deps)
+    assert out["as_of"] is None and out["warnings"] == []

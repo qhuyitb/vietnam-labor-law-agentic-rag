@@ -40,6 +40,9 @@ PAYLOAD_INDEXES: dict[str, models.PayloadSchemaType] = {
     "doc_num": models.PayloadSchemaType.KEYWORD,
     "article_number": models.PayloadSchemaType.KEYWORD,
     "level": models.PayloadSchemaType.KEYWORD,
+    # Lọc theo thời điểm áp dụng (RetrievalFilters.as_of)
+    "eff_from": models.PayloadSchemaType.DATETIME,
+    "eff_to": models.PayloadSchemaType.DATETIME,
 }
 
 _METADATA_FIELDS = frozenset(ChunkMetadata.model_fields)

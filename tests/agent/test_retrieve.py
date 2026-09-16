@@ -129,3 +129,21 @@ def test_khong_lay_lai_passage_da_co(make_deps) -> None:
     second = agent_retrieve(state, deps)
     assert second["retrieved"] == []
     assert "Đã có sẵn" in deps.llm.calls[2][-1].content
+
+
+def test_cau_hoi_co_thoi_diem_tu_dien_as_of_vao_tool_tim_kiem(make_deps) -> None:
+    from datetime import date
+
+    deps = make_deps(
+        [
+            call("search_legal", {"query": "nghỉ hằng năm"}, "c1"),
+            call("calculate", {"expression": "1+1"}, "c2"),
+            AIMessage(content="ĐỦ"),
+        ]
+    )
+    state = ready(initial_state("x"))
+    state["as_of"] = date(2018, 1, 1)
+    out = agent_retrieve(state, deps)
+    assert out["tool_trace"][0].args["as_of"] == "2018-01-01"
+    assert "as_of" not in out["tool_trace"][1].args  # tool không tìm kiếm thì không đụng
+    assert "ngày 2018-01-01" in deps.llm.calls[0][-1].content

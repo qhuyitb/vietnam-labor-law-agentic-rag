@@ -127,6 +127,8 @@ def passage_from_article(doc: Document, article: Article) -> Passage:
         article_eff_effect=article.eff_effect,
         repealed_by_doc_id=article.repealed_by_doc_id,
         validity_conflict=doc.validity_conflict,
+        eff_from=doc.eff_from,
+        eff_to=doc.eff_to,
         source_url=doc.source_url,
     )
 
@@ -148,6 +150,8 @@ def passage_from_clause(doc: Document, article: Article, clause: Clause) -> Pass
         article_eff_effect=clause.eff_effect or article.eff_effect,
         repealed_by_doc_id=article.repealed_by_doc_id,
         validity_conflict=doc.validity_conflict,
+        eff_from=doc.eff_from,
+        eff_to=doc.eff_to,
         source_url=doc.source_url,
     )
 

@@ -10,6 +10,7 @@ from __future__ import annotations
 import math
 import re
 import zlib
+from datetime import date
 
 from qdrant_client import QdrantClient
 
@@ -77,6 +78,8 @@ def make_chunk(
     article_eff_effect: str | None = None,
     domain: str = "labor",
     position: int = 0,
+    eff_from: date | None = None,
+    eff_to: date | None = None,
 ) -> Chunk:
     chunk_id = f"{doc_id}:{article}" + (f":{clause}" if clause else "")
     return Chunk(
@@ -97,6 +100,8 @@ def make_chunk(
             article_number=article,
             clause_number=clause,
             domain=domain,
+            eff_from=eff_from,
+            eff_to=eff_to,
         ),
     )
 

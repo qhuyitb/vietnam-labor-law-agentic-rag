@@ -32,6 +32,8 @@ from lawrag.tools.registry import build_tools, run_tool
 from lawrag.tools.search_legal import SearchResult
 
 MAX_TEXT_IN_OBSERVATION = 800
+# Tool tìm kiếm nhận as_of; câu hỏi có thời điểm thì node tự điền nếu LLM quên
+AS_OF_TOOLS = frozenset({"search_legal", "keyword_search"})
 
 
 def cache_key(name: str, args: dict[str, Any]) -> str:
@@ -99,10 +101,15 @@ def agent_retrieve(state: State, deps: AgentDeps) -> State:
         return State(truncated=True, warnings=["hết ngân sách gọi tool cho câu hỏi này"])
 
     known = [p.citation for p in state.get("retrieved", [])]
+    as_of = state.get("as_of")
+    hint = state.get("retrieval_hint")
+    if as_of is not None:
+        note = f"Câu hỏi hỏi quy định tại ngày {as_of.isoformat()}; tool tìm kiếm tự lọc theo ngày này."
+        hint = f"{hint} {note}" if hint else note
     messages: list = prompt.build_messages(
         state["standalone_question"],
         state.get("sub_questions", []),
-        hint=state.get("retrieval_hint"),
+        hint=hint,
         known_context=known,
     )
     llm = deps.llm.bind_tools(build_tools(deps.tools, exclude=deps.disabled_tools))
@@ -124,6 +131,8 @@ def agent_retrieve(state: State, deps: AgentDeps) -> State:
 
         first, *extra = tool_calls
         name, args = first["name"], dict(first.get("args") or {})
+        if as_of is not None and name in AS_OF_TOOLS and not args.get("as_of"):
+            args["as_of"] = as_of.isoformat()
         key = cache_key(name, args)
         if key in cache:
             messages.append(ToolMessage(content=cache[key], tool_call_id=first["id"]))

@@ -15,9 +15,9 @@ Self-RAG và CRAG, thay vì phó mặc toàn bộ quyết định cho LLM.
 | `state.py` | `State` (TypedDict): đầu vào, kết quả intake, `retrieved` / `context`, `tool_trace` / `tool_cache` / `tool_call_count` (reducer cộng dồn), mức chấm, bản nháp, `Citation`, `Critique`, `outcome`. |
 | `deps.py` | `AgentDeps`: LLM, `ToolContext`, reranker, cấu hình, hàm ghi leo thang, ngưỡng bỏ qua chấm; `from_settings` dựng với mô hình thật. |
 | `graph.py` | `build_graph` lắp 11 node, `build_baseline_graph` (cấu hình so sánh số 3), `run_question`. Nhận `checkpointer` để dùng HITL. |
-| `nodes/intake.py` | Node 1–3 gộp: contextualize + route + plan trong một lượt LLM, `IntakeResult`; bốn nhãn `legal` / `out_of_scope` / `ambiguous` / `chitchat`. |
+| `nodes/intake.py` | Node 1–3 gộp: contextualize + route + plan trong một lượt LLM, `IntakeResult`; bốn nhãn `legal` / `out_of_scope` / `ambiguous` / `chitchat`; trích thời điểm áp dụng `as_of` (`parse_as_of`). |
 | `nodes/retrieve.py` | Node 4 `agent_retrieve`: ReAct với `bind_tools`, ngân sách mỗi lần chạy và tổng, cache lời gọi trùng, một tool mỗi lượt. |
-| `nodes/validity.py` | Node 5 `filter_validity` (tất định): hiệu lực hai cấp, loại điều chết, tự lấy quy định thay thế, thứ bậc văn bản + cảnh báo xung đột. |
+| `nodes/validity.py` | Node 5 `filter_validity` (tất định): hiệu lực hai cấp, loại điều chết, tự lấy quy định thay thế, thứ bậc văn bản + cảnh báo xung đột; có `as_of` thì lọc theo khoảng ngày hiệu lực và không tìm quy định thay thế. |
 | `nodes/rerank.py` | Node 6 `rerank` (tất định): khử trùng, cross-encoder, giữ `rerank_keep`. |
 | `nodes/grade.py` | Node 7 `grade_context`: bỏ qua LLM khi điểm rerank ≥ ngưỡng, không thì `Grade(level, missing_kind, reason)`. |
 | `nodes/expand.py` | Node 8 `expand_or_rewrite`: tham chiếu chéo → gợi ý văn bản liên quan; diễn đạt → LLM viết lại; không dùng được → bỏ ngữ cảnh. |

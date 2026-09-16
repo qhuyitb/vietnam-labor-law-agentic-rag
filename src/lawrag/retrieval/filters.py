@@ -14,10 +14,19 @@ Quy tắc hiệu lực mặc định, là lý do `processing/` phải gắn hi�
 - Văn bản hết hiệu lực toàn bộ, chưa có hiệu lực, hoặc mã lạ (không suy ra được `eff_effect`)
   đều bị loại khi lọc mặc định. Câu hỏi nhóm 3 về hiệu lực theo thời điểm thì dùng
   `validity="all"` rồi để node `filter_validity` phân xử.
+
+Lọc theo thời điểm (`as_of`): câu hỏi "năm 2018 thì quy định thế nào" cần văn bản **có hiệu lực
+vào ngày đó**, không phải văn bản còn hiệu lực hôm nay. Khi đặt `as_of`, quy tắc hiệu lực hiện
+hành bị bỏ qua và thay bằng khoảng ngày cấp văn bản: `eff_from` rỗng hoặc ≤ `as_of`, và `eff_to`
+rỗng hoặc > `as_of`. Chỉ lọc được ở cấp văn bản: kho không có ngày sửa đổi cho từng Điều, nên
+Điều đã bị bãi bỏ sau thời điểm hỏi vẫn được giữ và `filter_validity` gắn cảnh báo. Không lọc
+theo ngày thì RAG lấy nhầm bản hiện hành cho câu hỏi về quá khứ gần như mọi lần (xem
+`docs/notes/related-work-web-2026-09.md` mục 2).
 """
 
 from __future__ import annotations
 
+from datetime import date
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict
@@ -40,6 +49,7 @@ class RetrievalFilters(BaseModel):
     doc_nums: list[str] | None = None
     domain: str | None = "labor"
     level: ChunkLevel | None = None
+    as_of: date | None = None
 
 
 def effective_status(meta: ChunkMetadata) -> str | None:
@@ -52,11 +62,23 @@ def is_live(meta: ChunkMetadata) -> bool:
     return effective_status(meta) in LIVE_EFFECTS
 
 
+def valid_on(eff_from: date | None, eff_to: date | None, as_of: date) -> bool:
+    """Văn bản có hiệu lực vào ngày `as_of` theo khoảng ngày cấp văn bản; ngày rỗng coi là mở."""
+    if eff_from is not None and eff_from > as_of:
+        return False
+    if eff_to is not None and eff_to <= as_of:
+        return False
+    return True
+
+
 def matches(
     meta: ChunkMetadata, filters: RetrievalFilters, level: ChunkLevel | None = None
 ) -> bool:
     """Vị từ thuần. `level` truyền riêng vì nó là trường của Chunk chứ không phải ChunkMetadata."""
-    if filters.validity == "in_force" and not is_live(meta):
+    if filters.as_of is not None:
+        if not valid_on(meta.eff_from, meta.eff_to, filters.as_of):
+            return False
+    elif filters.validity == "in_force" and not is_live(meta):
         return False
     if filters.doc_types and meta.doc_type not in filters.doc_types:
         return False
@@ -90,10 +112,31 @@ def _live_condition() -> models.Filter:
     )
 
 
+def _as_of_conditions(as_of: date) -> list[models.Filter]:
+    """Dịch valid_on() sang Qdrant; ngày lưu trong payload là chuỗi ISO nên dùng DatetimeRange."""
+    day = as_of.isoformat()
+    return [
+        models.Filter(
+            should=[
+                models.IsNullCondition(is_null=models.PayloadField(key="eff_from")),
+                models.FieldCondition(key="eff_from", range=models.DatetimeRange(lte=day)),
+            ]
+        ),
+        models.Filter(
+            should=[
+                models.IsNullCondition(is_null=models.PayloadField(key="eff_to")),
+                models.FieldCondition(key="eff_to", range=models.DatetimeRange(gt=day)),
+            ]
+        ),
+    ]
+
+
 def to_qdrant(filters: RetrievalFilters) -> models.Filter | None:
     """Dịch bộ lọc sang Filter của Qdrant. Trả None khi không có điều kiện nào."""
     must: list[models.Condition] = []
-    if filters.validity == "in_force":
+    if filters.as_of is not None:
+        must.extend(_as_of_conditions(filters.as_of))
+    elif filters.validity == "in_force":
         must.append(_live_condition())
     if filters.doc_types:
         must.append(_match_any("doc_type", filters.doc_types))

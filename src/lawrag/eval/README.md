@@ -13,7 +13,7 @@ chưa chạy trên kho thật hay judge thật.
 | `testset.py` | Schema câu hỏi (`Question`, `ExpectedRef`), đọc/ghi `questions.jsonl`, chia dev/test phân tầng theo nhóm (`make testset-check`, `make testset-split`). |
 | `retrieval_eval.py` | Recall@k, MRR, nDCG@k của tầng truy xuất, ba cấu hình `semantic` / `sparse` / `hybrid` (`make eval-retrieval`). |
 | `run_agent.py` | Chạy Agent trên một split theo một trong bảy cấu hình ablation, ghi `docs/results/run-<config>-<split>.jsonl` (`make run-agent`). Tự tắt HITL. |
-| `citation_eval.py` | Độ đo tất định trên file run: precision/recall trích dẫn, phân bố 4 outcome, đúng outcome, đúng route, từ chối đúng (nhóm 4), kết quả số (nhóm 5), độ trễ p50/p95, số lượt tool (`make eval-citation`). |
+| `citation_eval.py` | Độ đo tất định trên file run: precision/recall trích dẫn, phân bố 4 outcome, đúng outcome, đúng route, từ chối đúng (nhóm 4), kết quả số (nhóm 5), provenance@5 cho câu có `as_of`, độ trễ p50/p95, số lượt tool (`make eval-citation`). |
 | `answer_eval.py` | LLM-as-judge Qwen3-32B: faithfulness, answer_relevancy, answer_correctness, thang 1–5 quy về 0–1 (`make eval-answer`). |
 | `draft_questions.py` | Sinh câu hỏi nháp nhóm 1–2 theo khía cạnh bằng LLM, nhóm 2 ghép đoạn hướng dẫn qua quan hệ mã 9; lọc câu có tham chiếu nội bộ và câu mà đoạn nguồn không nằm trong top 40; ghi `questions.draft.jsonl` với `annotator=llm-draft` để người duyệt (`make draft-questions`). |
 
@@ -35,8 +35,11 @@ Một dòng mẫu:
 {"id": "g1-001", "group": 1, "question": "Người lao động làm thêm giờ ban ngày được trả ít nhất bao nhiêu phần trăm?",
  "expected_refs": [{"doc_id": "139264", "article_number": "98", "clause_number": "1"}],
  "expected_answer": "Ít nhất 150% đơn giá tiền lương vào ngày thường.", "expected_outcome": "answered",
+ "as_of": null,
  "snapshot_date": "2026-09-14", "annotator": "H", "split": "dev"}
 ```
+
+Câu nhóm 3 hỏi về một thời điểm thì ghi `as_of` (ngày áp dụng, `YYYY-MM-DD`) và `expected_refs` là điều/khoản có hiệu lực vào ngày đó; `retrieval_eval` tìm với bộ lọc theo ngày và `citation_eval` tính provenance@5.
 
 Ràng buộc schema kiểm tự động: nhóm 4 không được `expected_outcome=answered`; câu trả lời
 được phải có ít nhất một `expected_ref`; nhóm 5 phải có `expected_value`; `id` không trùng.

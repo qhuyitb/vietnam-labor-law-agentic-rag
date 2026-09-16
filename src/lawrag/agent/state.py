@@ -15,6 +15,7 @@ leo thang và phân tích lỗi đọc lại được chuỗi tool.
 
 from __future__ import annotations
 
+from datetime import date
 from typing import Annotated, Any, Literal, TypedDict
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -93,6 +94,7 @@ class State(TypedDict, total=False):
     sub_questions: list[str]
     clarify_question: str | None
     needs_history: bool
+    as_of: date | None
 
     # Truy xuất
     retrieved: Annotated[list[Passage], _extend]
@@ -130,6 +132,7 @@ def initial_state(question: str, chat_history: list[ChatTurn] | None = None) -> 
         question=question,
         chat_history=chat_history or [],
         clarification=None,
+        as_of=None,
         retrieved=[],
         context=[],
         tool_trace=[],

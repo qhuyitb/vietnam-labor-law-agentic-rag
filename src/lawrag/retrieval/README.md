@@ -12,7 +12,7 @@ bge-reranker-v2-m3 thật, chưa đo Recall@k, vì cần kho dữ liệu (GĐ 2)
 |---|---|
 | `hit.py` | `Hit`: chunk + điểm + nguồn điểm (`dense` / `sparse` / `hybrid` / `rerank`) + hạng. Điểm rerank để riêng ở `rerank_score` cho node `grade_context`. |
 | `embedder.py` | Protocol `Embedder` (dense + sparse) và `BGEM3Embedder` bọc FlagEmbedding, import lười. |
-| `filters.py` | `RetrievalFilters` và hai dạng của cùng một bộ lọc: vị từ thuần `matches()` và `to_qdrant()`. |
+| `filters.py` | `RetrievalFilters` và hai dạng của cùng một bộ lọc: vị từ thuần `matches()` và `to_qdrant()`. Có `as_of` thì thay quy tắc hiệu lực hiện hành bằng khoảng ngày `eff_from ≤ as_of < eff_to` cấp văn bản (`valid_on`). |
 | `semantic.py` | Tìm dense trên Qdrant. |
 | `keyword.py` | Tìm sparse trên Qdrant, cộng đọc số hiệu và số Điều trong câu hỏi: số hiệu thành lọc cứng, số Điều thành ưu tiên. |
 | `hybrid.py` | Reciprocal Rank Fusion, khử trùng lặp theo `chunk_id`. |

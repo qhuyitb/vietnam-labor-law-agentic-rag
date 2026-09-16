@@ -13,6 +13,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import date
 from typing import TYPE_CHECKING
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -75,6 +76,8 @@ class Passage(BaseModel):
     )
     repealed_by_doc_id: str | None = None
     validity_conflict: bool = False
+    eff_from: date | None = Field(default=None, description="ngày văn bản bắt đầu có hiệu lực")
+    eff_to: date | None = Field(default=None, description="ngày văn bản hết hiệu lực, nếu có")
     source_url: str | None = None
     score: float | None = None
 
@@ -101,6 +104,8 @@ class Passage(BaseModel):
             article_eff_effect=meta.article_eff_effect,
             repealed_by_doc_id=meta.repealed_by_doc_id,
             validity_conflict=meta.validity_conflict,
+            eff_from=meta.eff_from,
+            eff_to=meta.eff_to,
             source_url=meta.source_url,
             score=score,
         )

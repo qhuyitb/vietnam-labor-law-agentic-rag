@@ -7,7 +7,8 @@ ablation.
 
 Quy tắc khớp: một chunk trúng một `ExpectedRef` khi cùng `doc_id` và cùng số Điều; nếu ref ghi số
 Khoản thì chunk Khoản phải đúng Khoản đó, còn chunk cả Điều vẫn tính trúng vì nó chứa Khoản. Nhóm 4
-(không có căn cứ) không có ref nên được bỏ qua ở đây, nhóm đó đo bằng `citation_eval.py`.
+(không có căn cứ) không có ref nên được bỏ qua ở đây, nhóm đó đo bằng `citation_eval.py`. Câu có
+`as_of` (nhóm 3) được tìm với bộ lọc theo ngày đó, đúng như Agent làm lúc chạy.
 
     .venv/bin/python -m lawrag.eval.retrieval_eval --split dev --config hybrid
 """
@@ -26,13 +27,14 @@ from pathlib import Path
 
 from lawrag.config import get_settings
 from lawrag.eval.testset import GROUP_NAMES, ExpectedRef, Question, load_questions
+from lawrag.retrieval.filters import RetrievalFilters
 from lawrag.retrieval.hit import Hit
 from lawrag.schemas import Chunk
 
 DEFAULT_KS = (1, 3, 5, 10)
 CONFIGS = ("semantic", "sparse", "hybrid")
 
-SearchFn = Callable[[str], list[Hit]]
+SearchFn = Callable[..., list[Hit]]
 
 
 def chunk_matches(chunk: Chunk, ref: ExpectedRef) -> bool:
@@ -156,7 +158,11 @@ def evaluate(
         if not q.expected_refs:
             skipped += 1
             continue
-        chunks = [h.chunk for h in search(q.question)][:max_k]
+        if q.as_of is not None:
+            hits = search(q.question, filters=RetrievalFilters(validity="all", as_of=q.as_of))
+        else:
+            hits = search(q.question)
+        chunks = [h.chunk for h in hits][:max_k]
         results.append(
             QuestionResult(
                 id=q.id,

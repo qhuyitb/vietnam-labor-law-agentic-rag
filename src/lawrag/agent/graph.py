@@ -181,15 +181,17 @@ def baseline_retrieve(state: State, deps: AgentDeps) -> State:
     """
     question = state.get("standalone_question") or state["question"]
     validity = "all" if state.get("needs_history") else "in_force"
+    as_of = state.get("as_of")
     top_k = min(deps.settings.retrieval_top_k, 20)
     mode = deps.baseline_mode
     if mode == "hybrid":
         passages = search_legal(
-            deps.tools, SearchLegalInput(query=question, validity=validity, top_k=top_k)
+            deps.tools,
+            SearchLegalInput(query=question, validity=validity, as_of=as_of, top_k=top_k),
         ).passages
     else:
         retriever = deps.tools.require_retriever()
-        filters = RetrievalFilters(validity=validity, domain=deps.settings.domain)
+        filters = RetrievalFilters(validity=validity, domain=deps.settings.domain, as_of=as_of)
         search = retriever.semantic_only if mode == "semantic" else retriever.sparse_only
         passages = [Passage.from_hit(h) for h in search(question, filters=filters)[:top_k]]
     return State(

@@ -56,6 +56,7 @@ def generate(state: State, deps: AgentDeps) -> State:
             warnings=state.get("warnings", []),
             calculations=_calculations(state),
             hint=state.get("generation_hint"),
+            as_of=state.get("as_of"),
         ),
     )
 

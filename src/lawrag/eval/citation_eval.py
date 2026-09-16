@@ -9,6 +9,9 @@ bằng chứng chính của đề cương mục 3.5:
 - **Bốn loại kết quả** theo nhóm câu hỏi, và tỷ lệ đúng `expected_outcome`.
 - **Từ chối đúng** (nhóm 4): outcome là refused hoặc no_basis.
 - **Kết quả số** (nhóm 5): câu trả lời chứa một con số sai khác ≤ 0,5% so với `expected_value`.
+- **Provenance@5** (câu có `as_of`, nhóm 3): trong 5 đoạn ngữ cảnh đầu có đoạn khớp điều/khoản
+  đúng của thời điểm hỏi không. Độ đo "lấy đúng phiên bản theo thời điểm" của FiscalQA Pro
+  (`docs/notes/related-work-web-2026-09.md` mục 2); chấm tất định, không dùng judge.
 - **Độ chính xác route**: `route_label` so với nhãn suy từ nhóm và `expected_outcome`
   (nhóm 4 refused → out_of_scope, còn lại → legal); TODO GĐ 1 bổ sung độ đo này cho node route.
 - **Vận hành**: độ trễ p50 / p95, số lượt tool, số vòng trung bình.
@@ -99,6 +102,8 @@ class GroupStats:
     refs_found: int = 0
     numeric_total: int = 0
     numeric_correct: int = 0
+    temporal_total: int = 0
+    temporal_hit: int = 0
     latencies: list[int] = field(default_factory=list)
     tool_calls: list[int] = field(default_factory=list)
     iterations: list[int] = field(default_factory=list)
@@ -119,6 +124,7 @@ class GroupStats:
                 self.outcomes.get("refused", 0) + self.outcomes.get("no_basis", 0), self.n
             ),
             "numeric_accuracy": ratio(self.numeric_correct, self.numeric_total),
+            "provenance_at_5": ratio(self.temporal_hit, self.temporal_total),
             "latency_p50_ms": _percentile(self.latencies, 50),
             "latency_p95_ms": _percentile(self.latencies, 95),
             "tool_calls_mean": round(statistics.mean(self.tool_calls), 2)
@@ -163,6 +169,10 @@ def score_row(row: RunRow, q: Question, stats: GroupStats) -> None:
         stats.refs_found += sum(
             1 for r in q.expected_refs if any(citation_matches(cid, r) for cid in cited_ids)
         )
+    if q.as_of is not None and q.expected_refs:
+        stats.temporal_total += 1
+        top5 = [c.get("chunk_id", "") for c in row.context[:5]]
+        stats.temporal_hit += any(citation_matches(cid, r) for cid in top5 for r in q.expected_refs)
     if q.group == 5 and q.expected_value is not None:
         stats.numeric_total += 1
         stats.numeric_correct += bool(number_correct(row.answer, q.expected_value))
@@ -202,6 +212,7 @@ def render_markdown(
         ("citation_recall", "cit. R"),
         ("refusal_rate", "từ chối"),
         ("numeric_accuracy", "số đúng"),
+        ("provenance_at_5", "đúng thời điểm@5"),
         ("latency_p50_ms", "p50 ms"),
         ("latency_p95_ms", "p95 ms"),
         ("tool_calls_mean", "tool TB"),

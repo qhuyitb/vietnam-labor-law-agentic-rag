@@ -63,6 +63,9 @@ class Question(BaseModel):
     expected_answer: str | None = None
     expected_value: float | None = Field(default=None, description="kết quả số, chỉ nhóm 5")
     expected_outcome: Outcome = "answered"
+    as_of: date | None = Field(
+        default=None, description="thời điểm áp dụng câu hỏi nêu (nhóm 3); dùng đo provenance@5"
+    )
     snapshot_date: date | None = None
     annotator: str | None = None
     split: Split | None = None

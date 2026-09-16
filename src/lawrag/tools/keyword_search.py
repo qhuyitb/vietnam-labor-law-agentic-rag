@@ -6,6 +6,7 @@ thành bộ lọc cứng, số Điều được đẩy lên đầu (xem `retriev
 
 from __future__ import annotations
 
+from datetime import date
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -20,12 +21,13 @@ class KeywordSearchInput(BaseModel):
 
     query: str = Field(min_length=2, description="từ khóa, số hiệu hoặc số Điều cần khớp chính xác")
     validity: Literal["in_force", "all"] = "in_force"
+    as_of: date | None = Field(default=None, description="ngày áp dụng YYYY-MM-DD, nếu có")
     top_k: int = Field(default=8, ge=1, le=20)
 
 
 def keyword_search(ctx: ToolContext, inp: KeywordSearchInput) -> SearchResult:
     retriever = ctx.require_retriever()
-    filters = RetrievalFilters(validity=inp.validity, domain=ctx.settings.domain)
+    filters = RetrievalFilters(validity=inp.validity, domain=ctx.settings.domain, as_of=inp.as_of)
     hits = retriever.sparse_only(inp.query, filters=filters)[: inp.top_k]
     passages = [Passage.from_hit(h) for h in hits]
     message = None if passages else "không có đoạn nào chứa từ khóa này; thử search_legal"

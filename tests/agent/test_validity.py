@@ -95,3 +95,34 @@ def test_canh_bao_mau_thuan_va_thu_bac_van_ban(make_deps) -> None:
 def test_dinh_chi_thi_giu_kem_canh_bao(make_deps) -> None:
     out = run(make_deps([]), [passage(eff_effect="suspended")])
     assert len(out["context"]) == 1 and any("ngưng hiệu lực" in w for w in out["warnings"])
+
+
+def test_as_of_giu_van_ban_hieu_luc_vao_ngay_do_va_canh_bao(make_deps) -> None:
+    from datetime import date
+
+    old = passage(
+        chunk_id="old:114",
+        doc_id="old",
+        article_number="114",
+        eff_effect="expired_total",
+        eff_from=date(2013, 5, 1),
+        eff_to=date(2021, 1, 1),
+    )
+    new = passage(chunk_id="new:113", doc_id="new", article_number="113", eff_from=date(2021, 1, 1))
+    repealed = passage(
+        chunk_id="old:60",
+        doc_id="old",
+        article_number="60",
+        article_eff_effect="expired_total",
+        eff_from=date(2013, 5, 1),
+        eff_to=date(2021, 1, 1),
+        repealed_by_doc_id="new",
+    )
+    deps = make_deps([])
+    out = run(deps, [old, new, repealed], as_of=date(2018, 6, 1))
+    assert [p.chunk_id for p in out["context"]] == ["old:114", "old:60"]
+    text = " | ".join(out["warnings"])
+    assert "Bỏ Điều 113" in text and "chưa có hiệu lực vào ngày 01/06/2018" in text
+    assert "nay đã hết hiệu lực" in text and "không có ngày cụ thể" in text
+    # Không đi tìm quy định thay thế khi hỏi về quá khứ
+    assert all(not p.chunk_id.startswith("152668") for p in out["context"])

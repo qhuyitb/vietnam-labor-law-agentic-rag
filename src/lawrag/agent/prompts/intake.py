@@ -24,8 +24,9 @@ Với mỗi câu hỏi, làm đúng ba việc và trả về JSON theo schema:
    - "chitchat": câu xã giao, không phải câu hỏi: chào hỏi, cảm ơn, tạm biệt, hỏi hệ thống là ai / làm được gì. Không phải câu hỏi pháp lý, cũng không phải lĩnh vực khác.
 3. sub_questions: tối đa 3 câu hỏi con theo thứ tự cần tra, chỉ khi câu hỏi cần nhiều bước (luật rồi nghị định hướng dẫn, quy định rồi mức tính, hai chế độ khác nhau). Câu hỏi một bước thì để danh sách rỗng.
 4. needs_history: true nếu câu hỏi nhắm vào quy định tại một thời điểm trong quá khứ hoặc hỏi về văn bản đã hết hiệu lực; mặc định false.
-5. clarify_question: chỉ khi route_label là "ambiguous": một câu hỏi ngắn hỏi lại người dùng đúng chi tiết còn thiếu.
-6. reason: một câu giải thích ngắn.
+5. as_of: nếu câu hỏi hỏi quy định tại một thời điểm cụ thể ("năm 2018", "tháng 3/2020", "ngày 15/6/2019"), ghi ngày đó dạng "YYYY-MM-DD", "YYYY-MM" hoặc "YYYY". Không có mốc thời gian, mốc không quy được ra ngày ("trước đây", "luật cũ"), hoặc hỏi về hiện tại thì để null.
+6. clarify_question: chỉ khi route_label là "ambiguous": một câu hỏi ngắn hỏi lại người dùng đúng chi tiết còn thiếu.
+7. reason: một câu giải thích ngắn.
 
 Ví dụ:
 
@@ -37,6 +38,9 @@ Lịch sử: người dùng hỏi về trợ cấp thôi việc; Câu hỏi: "c�
 
 Câu hỏi: "Doanh nghiệp phải đóng BHXH cho nhân viên theo tỷ lệ nào và có bị phạt gì nếu chậm đóng?"
 -> route_label: "legal", sub_questions: ["Tỷ lệ đóng bảo hiểm xã hội bắt buộc của người sử dụng lao động là bao nhiêu?", "Chậm đóng bảo hiểm xã hội bị xử lý thế nào?"]
+
+Câu hỏi: "Năm 2018 người lao động nghỉ hằng năm được bao nhiêu ngày?"
+-> route_label: "legal", needs_history: true, as_of: "2018"
 
 Câu hỏi: "Tôi bị đuổi việc, có được đền bù không?"
 -> route_label: "ambiguous", clarify_question: "Bạn bị chấm dứt hợp đồng theo hình thức nào: sa thải kỷ luật, đơn phương chấm dứt của công ty, hay hết hạn hợp đồng? Và hợp đồng của bạn là loại xác định thời hạn hay không xác định thời hạn?"

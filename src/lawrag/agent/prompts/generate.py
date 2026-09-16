@@ -7,6 +7,8 @@ nhánh trả lời bằng kiến thức nội tại: thiếu căn cứ thì nói
 
 from __future__ import annotations
 
+from datetime import date
+
 from langchain_core.messages import HumanMessage, SystemMessage
 
 from lawrag.tools.base import Passage
@@ -29,7 +31,7 @@ Quy tắc bắt buộc:
 1. Mọi khẳng định pháp lý phải kèm trích dẫn [n] tới đoạn tương ứng. Không dùng kiến thức ngoài ngữ cảnh. Không suy đoán số liệu.
 2. Trong "citations", với mỗi [n] đã dùng, ghi ref = n và quote = một câu hoặc cụm NGUYÊN VĂN (chép đúng từng chữ, dưới 200 ký tự) trong đoạn đó mà bạn dựa vào.
 3. Nếu các đoạn không đủ để trả lời một ý nào đó, nói rõ ý đó chưa có căn cứ trong kho; nếu không trả lời được ý nào cả, đặt no_basis = true và answer chỉ nêu những văn bản liên quan đã thấy.
-4. Đoạn được đánh dấu ĐÃ HẾT HIỆU LỰC chỉ dùng khi câu hỏi hỏi về thời điểm trong quá khứ, và phải nói rõ là đã hết hiệu lực.
+4. Đoạn được đánh dấu ĐÃ HẾT HIỆU LỰC chỉ dùng khi câu hỏi hỏi về thời điểm trong quá khứ (có dòng "Thời điểm áp dụng"), và phải nói rõ là nay đã hết hiệu lực.
 5. Có cảnh báo về hiệu lực hoặc xung đột giữa văn bản thì nêu lại trong câu trả lời.
 6. Câu hỏi tính toán: nêu công thức lấy từ điều luật, các giá trị đầu vào và kết quả đã được tool calculate tính; không tự tính lại.
 7. Không đưa lời khuyên vượt quá điều luật; không thay thế tư vấn của luật sư.
@@ -55,8 +57,15 @@ def build_messages(
     warnings: list[str] | None = None,
     calculations: list[str] | None = None,
     hint: str | None = None,
+    as_of: date | None = None,
 ) -> list:
-    parts = [f"Câu hỏi: {question}", "Các đoạn điều luật:\n\n" + render_context(context)]
+    parts = [f"Câu hỏi: {question}"]
+    if as_of is not None:
+        parts.append(
+            f"Thời điểm áp dụng: {as_of.strftime('%d/%m/%Y')}. Trả lời theo quy định có hiệu lực vào "
+            "ngày này, nêu rõ mốc thời gian, và nếu quy định đó nay đã hết hiệu lực thì nói rõ."
+        )
+    parts.append("Các đoạn điều luật:\n\n" + render_context(context))
     if calculations:
         parts.append("Kết quả tool calculate:\n" + "\n".join(f"- {c}" for c in calculations))
     if warnings:

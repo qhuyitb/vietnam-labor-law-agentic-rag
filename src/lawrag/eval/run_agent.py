@@ -131,7 +131,7 @@ def make_runner(deps: AgentDeps, config: RunConfig) -> Callable[[str], State]:
 
 def to_row(question: Question, config: RunConfig, state: State, latency_ms: int) -> RunRow:
     context = [
-        {"citation": p.citation, "text": p.text[:MAX_CONTEXT_CHARS]}
+        {"chunk_id": p.chunk_id, "citation": p.citation, "text": p.text[:MAX_CONTEXT_CHARS]}
         for p in state.get("context", [])
     ]
     return RunRow(

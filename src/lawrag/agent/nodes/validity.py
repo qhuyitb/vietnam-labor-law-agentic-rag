@@ -13,13 +13,19 @@ này sẽ bị bỏ qua. Ba việc:
    ghi cảnh báo để `generate` trình bày đúng.
 
 Cờ `validity_conflict` của nguồn (ca Luật BHXH 41/2024) được đẩy thành cảnh báo, không tự phân xử.
+
+Có thời điểm áp dụng (`as_of`) thì bước 1 và 2 đổi: giữ văn bản có hiệu lực vào ngày đó theo khoảng
+`eff_from`/`eff_to`, loại văn bản chưa có hoặc đã hết hiệu lực vào ngày đó, không tìm quy định thay
+thế (người hỏi muốn quy định cũ). Đoạn nay đã hết hiệu lực vẫn giữ và gắn cảnh báo để câu trả lời
+nói rõ là quy định tại thời điểm hỏi. Điều có hiệu lực riêng bị bãi bỏ mà không rõ ngày thì giữ kèm
+cảnh báo, vì kho không lưu ngày sửa đổi cấp Điều.
 """
 
 from __future__ import annotations
 
 from lawrag.agent.deps import AgentDeps
 from lawrag.agent.state import State
-from lawrag.retrieval.filters import LIVE_EFFECTS, RetrievalFilters
+from lawrag.retrieval.filters import LIVE_EFFECTS, RetrievalFilters, valid_on
 from lawrag.tools.base import Passage
 
 # Thứ bậc văn bản quy phạm pháp luật (Luật Ban hành VBQPPL 2015, Điều 4), số nhỏ là cao hơn.
@@ -77,7 +83,43 @@ def _replacements(deps: AgentDeps, dead: Passage, seen: set[str]) -> list[Passag
     return out
 
 
+def _filter_as_of(state: State) -> State:
+    """Nhánh có thời điểm áp dụng: lọc theo khoảng ngày cấp văn bản, không tìm quy định thay thế."""
+    as_of = state["as_of"]
+    day = as_of.strftime("%d/%m/%Y")
+    seen: set[str] = set()
+    kept: list[Passage] = []
+    warnings: list[str] = []
+    for p in state.get("retrieved", []):
+        if p.chunk_id in seen:
+            continue
+        seen.add(p.chunk_id)
+        if not valid_on(p.eff_from, p.eff_to, as_of):
+            label = "chưa có hiệu lực" if p.eff_from and p.eff_from > as_of else "đã hết hiệu lực"
+            warnings.append(f"Bỏ {p.citation}: {label} vào ngày {day}")
+            continue
+        if p.validity_conflict:
+            warnings.append(
+                f"Dữ liệu hiệu lực của {p.doc_title} {p.doc_num or ''} trên nguồn mâu thuẫn; "
+                "trạng thái hiệu lực nêu ra cần được người dùng kiểm lại."
+            )
+        if p.eff_effect in DEAD_EFFECTS:
+            warnings.append(
+                f"{p.citation} là quy định có hiệu lực vào ngày {day}, nay đã hết hiệu lực."
+            )
+        if p.article_eff_effect in DEAD_EFFECTS:
+            warnings.append(
+                f"{p.citation} nay đã bị sửa đổi hoặc bãi bỏ nhưng kho không có ngày cụ thể; "
+                f"cần kiểm lại nội dung áp dụng vào ngày {day}."
+            )
+        kept.append(p)
+    kept.sort(key=lambda p: legal_rank(p.doc_type))
+    return State(context=kept, warnings=warnings)
+
+
 def filter_validity(state: State, deps: AgentDeps) -> State:
+    if state.get("as_of") is not None:
+        return _filter_as_of(state)
     needs_history = state.get("needs_history", False)
     seen: set[str] = set()
     kept: list[Passage] = []

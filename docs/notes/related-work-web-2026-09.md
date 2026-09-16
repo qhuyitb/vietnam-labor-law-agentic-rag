@@ -36,7 +36,7 @@ phải ghi deviation và người dùng quyết.
 (không giữ nguyên văn cũ của Điều đã bị sửa). Nhóm 3 của bộ kiểm thử ("hiệu lực, thời điểm áp
 dụng") đo đúng chỗ này.
 
-**Nên thêm (rẻ):** trường `as_of` (ngày áp dụng) do intake trích từ câu hỏi; `RetrievalFilters`
+**Đã làm 16/09** (deviations #15, TODO GĐ 4 và GĐ 6): trường `as_of` (ngày áp dụng) do intake trích từ câu hỏi; `RetrievalFilters`
 lọc `eff_from ≤ as_of < eff_to` ở cấp văn bản; `citation_eval` thêm độ đo provenance cho nhóm 3.
 **Không làm được đầy đủ** nếu không có nguyên văn các phiên bản cũ của Điều — ghi vào hạn chế,
 hoặc lấy thêm văn bản hợp nhất (VBHN) các mốc khác nhau.

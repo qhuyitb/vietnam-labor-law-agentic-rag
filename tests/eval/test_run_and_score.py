@@ -256,3 +256,80 @@ def test_judge_gia_cham_ba_do_do_va_gop(make_deps) -> None:
         and report["4"]["faithfulness"] is None
         and report["all"]["n"] == 2
     )
+
+
+def test_provenance_at_5_cho_cau_co_thoi_diem() -> None:
+    from datetime import date
+
+    questions = [
+        Question(
+            id="t1",
+            group=3,
+            question="Năm 2018 nghỉ hằng năm bao nhiêu ngày?",
+            expected_refs=[ExpectedRef(doc_id="old", article_number="114")],
+            as_of=date(2018, 1, 1),
+        ),
+        Question(
+            id="t2",
+            group=3,
+            question="Năm 2019 nghỉ hằng năm bao nhiêu ngày?",
+            expected_refs=[ExpectedRef(doc_id="old", article_number="114")],
+            as_of=date(2019, 1, 1),
+        ),
+    ]
+    ctx_hit = [{"chunk_id": f"x:{i}", "citation": "", "text": ""} for i in range(4)]
+    ctx_hit.append({"chunk_id": "old:114", "citation": "", "text": ""})
+    ctx_miss = [{"chunk_id": f"x:{i}", "citation": "", "text": ""} for i in range(5)]
+    ctx_miss.append({"chunk_id": "old:114", "citation": "", "text": ""})  # hạng 6, ngoài top-5
+    rows = [
+        RunRow(
+            id="t1",
+            group=3,
+            config="agentic",
+            question="",
+            expected_outcome="answered",
+            outcome="answered",
+            answer="12 ngày",
+            context=ctx_hit,
+        ),
+        RunRow(
+            id="t2",
+            group=3,
+            config="agentic",
+            question="",
+            expected_outcome="answered",
+            outcome="answered",
+            answer="12 ngày",
+            context=ctx_miss,
+        ),
+    ]
+    report = evaluate(rows, questions)
+    assert report["3"]["provenance_at_5"] == 0.5
+    assert report["all"]["provenance_at_5"] == 0.5
+    assert "đúng thời điểm@5" in render_markdown(report, "agentic")
+
+
+def test_retrieval_eval_truyen_bo_loc_ngay_cho_cau_co_as_of() -> None:
+    from datetime import date
+
+    from lawrag.eval.retrieval_eval import evaluate as retrieval_evaluate
+
+    seen: list = []
+
+    def search(query, filters=None):
+        seen.append(filters)
+        return []
+
+    qs = [
+        Question(id="a", group=1, question="Làm thêm giờ trả bao nhiêu?", expected_refs=[REF98]),
+        Question(
+            id="b",
+            group=3,
+            question="Năm 2018 làm thêm giờ trả bao nhiêu?",
+            expected_refs=[REF98],
+            as_of=date(2018, 1, 1),
+        ),
+    ]
+    retrieval_evaluate(search, qs)
+    assert seen[0] is None
+    assert seen[1].as_of == date(2018, 1, 1) and seen[1].validity == "all"

@@ -89,3 +89,67 @@ def test_filter_applies_inside_vector_search_not_after(store):
         with_payload=True,
     )
     assert [payload_to_chunk(p.payload).chunk_id for p in res.points] == ["152668:5"]
+
+
+# --- lọc theo thời điểm áp dụng (as_of) ---------------------------------------------------
+
+from datetime import date  # noqa: E402
+
+from lawrag.retrieval.filters import valid_on  # noqa: E402
+
+
+@pytest.fixture
+def dated_store():
+    """Luật cũ hết hiệu lực 01/01/2021, luật mới có hiệu lực từ ngày đó, và một văn bản không có ngày."""
+    client = QdrantClient(":memory:")
+    chunks = [
+        make_chunk(
+            "old",
+            "114",
+            "Nghỉ hằng năm 12 ngày theo luật cũ",
+            doc_num="10/2012/QH13",
+            eff_effect="expired_total",
+            eff_from=date(2013, 5, 1),
+            eff_to=date(2021, 1, 1),
+        ),
+        make_chunk(
+            "new",
+            "113",
+            "Nghỉ hằng năm 12 ngày theo luật mới",
+            doc_num="45/2019/QH14",
+            eff_effect="in_force",
+            eff_from=date(2021, 1, 1),
+        ),
+        make_chunk("undated", "1", "Văn bản không ghi ngày hiệu lực", eff_effect="in_force"),
+    ]
+    seed(client, COLLECTION, chunks, FakeEmbedder())
+    return client, chunks
+
+
+@pytest.mark.parametrize(
+    ("as_of", "expected"),
+    [
+        (date(2018, 6, 1), {"old:114", "undated:1"}),
+        (date(2020, 12, 31), {"old:114", "undated:1"}),
+        (date(2021, 1, 1), {"new:113", "undated:1"}),  # ngày hết hiệu lực không còn áp dụng
+        (date(2012, 1, 1), {"undated:1"}),  # trước khi luật cũ có hiệu lực
+    ],
+)
+def test_as_of_giu_van_ban_co_hieu_luc_vao_ngay_do(dated_store, as_of, expected):
+    client, chunks = dated_store
+    filters = RetrievalFilters(as_of=as_of)
+    assert python_ids(chunks, filters) == expected
+    assert qdrant_ids(client, filters) == expected
+
+
+def test_as_of_bo_qua_quy_tac_hieu_luc_hien_hanh(dated_store):
+    """Không có as_of thì luật cũ bị loại vì đã hết hiệu lực; có as_of thì theo ngày."""
+    client, chunks = dated_store
+    assert "old:114" not in qdrant_ids(client, RetrievalFilters())
+    assert "old:114" in qdrant_ids(client, RetrievalFilters(as_of=date(2019, 1, 1)))
+
+
+def test_valid_on_khoang_ngay_mo():
+    assert valid_on(None, None, date(2000, 1, 1))
+    assert valid_on(date(2021, 1, 1), None, date(2021, 1, 1))
+    assert not valid_on(None, date(2021, 1, 1), date(2021, 1, 1))

@@ -7,6 +7,7 @@ xã hội") bằng `processing/abbreviations.py`, vì embedding và sparse đề
 
 from __future__ import annotations
 
+from datetime import date
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -31,6 +32,11 @@ class SearchLegalInput(BaseModel):
     doc_nums: list[str] | None = Field(
         default=None, description="giới hạn trong các số hiệu, ví dụ ['45/2019/QH14']"
     )
+    as_of: date | None = Field(
+        default=None,
+        description="ngày áp dụng (YYYY-MM-DD) khi câu hỏi hỏi quy định tại một thời điểm; đặt thì "
+        "chỉ lấy văn bản có hiệu lực vào ngày đó, bỏ qua validity",
+    )
     top_k: int = Field(default=8, ge=1, le=20, description="số đoạn trả về")
 
 
@@ -51,6 +57,7 @@ def search_legal(ctx: ToolContext, inp: SearchLegalInput) -> SearchResult:
         doc_types=inp.doc_types,
         doc_nums=inp.doc_nums,
         domain=ctx.settings.domain,
+        as_of=inp.as_of,
     )
     hits = retriever.search(expanded, filters=filters)[: inp.top_k]
     passages = [Passage.from_hit(h) for h in hits]
