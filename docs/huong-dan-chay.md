@@ -252,6 +252,35 @@ File mâu thuẫn **không phải lỗi hệ thống**, nó là danh sách chờ
 hiệu, mã hiệu lực và lý do. Ca đã biết: Luật Bảo hiểm xã hội 41/2024 bị nguồn ghi hết hiệu lực
 toàn bộ chỉ sáu tháng sau khi có hiệu lực.
 
+### 3.2. Đánh chỉ mục vào Qdrant
+
+```bash
+.venv/bin/pip install -e ".[models]"   # một lần, kéo theo torch và FlagEmbedding
+make up                                # Qdrant phải đang chạy (mục 4)
+make reindex
+```
+
+Đọc `data/processed/chunks.jsonl`, embedding từng lô bằng BGE-M3 (CPU, mặc định 32 chunk một
+lô) rồi upsert vào collection `QDRANT_COLLECTION`. Lần đầu tải trọng số BGE-M3 (~2,2 GB) về cache
+Hugging Face, những lần sau không tải lại. Chạy lại là upsert theo `chunk_id`, không sinh bản
+trùng; muốn xóa sạch rồi nạp lại thì thêm `--recreate`. Chạy thử trước bằng
+`.venv/bin/python -m lawrag.processing.indexer --limit 50`.
+
+Mong đợi in ra:
+
+```text
+collection 'labor_law': vừa tạo
+  đã nạp 500 chunk
+  ...
+chunk đã nạp: <N> <- data/processed/chunks.jsonl
+point trong collection 'labor_law': <N>
+```
+
+Hai số cuối phải bằng nhau và bằng số dòng trong `data/processed/chunks.jsonl`. Kiểm tra thêm bằng
+giao diện Qdrant tại `http://localhost:6333/dashboard`, collection phải có hai vector `dense`
+(1024 chiều) và `sparse`. Thời gian trên CPU: ghi lại số đo thật vào
+`docs/notes/retrieval-results.md` khi chạy lần đầu.
+
 ---
 
 ## 4. Cơ sở dữ liệu và dịch vụ nền
@@ -321,7 +350,9 @@ make migration M="..."         # autogenerate trên SQLite, không cần Postgre
 
 Bốn thứ **không** chạy được nếu thiếu mạng: `gateway-check`, `discover`, `crawl`, và `delta` ở
 chế độ mặc định. Riêng `delta --old <manifest cũ>` so hai file manifest nên vẫn chạy offline.
-Một thứ không chạy được nếu thiếu Docker: `make up` và `make migrate`.
+Ba thứ không chạy được nếu thiếu Docker: `make up`, `make migrate` và `make reindex` (cần
+Qdrant; đặt `QDRANT_URL=":memory:"` thì chạy được nhưng chỉ mục mất khi tiến trình kết thúc,
+chỉ để thử lệnh).
 
 ---
 
