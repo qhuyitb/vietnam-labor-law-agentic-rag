@@ -16,7 +16,7 @@
 | `definitions.py` | Trích bảng thuật ngữ từ điều "Giải thích từ ngữ". |
 | `abbreviations.py` | Bảng khai triển từ viết tắt lao động, dùng khi chuẩn hóa truy vấn. |
 | `knowledge.py` | Lệnh dựng ba bảng tra cứu trên (`make knowledge`). |
-| `indexer.py` | Đọc `chunks.jsonl`, embedding BGE-M3 dense + sparse theo lô, upsert vào Qdrant (`make reindex`). Hình dạng collection lấy từ `storage/qdrant.py`, mô hình qua protocol `Embedder` của `retrieval/embedder.py`. |
+| `indexer.py` | Đọc `chunks.jsonl`, embedding BGE-M3 dense + sparse theo lô, upsert vào Qdrant (`make index`). Hình dạng collection lấy từ `storage/qdrant.py`, mô hình qua protocol `Embedder` của `retrieval/embedder.py`. |
 
 ## Parser đi hai đường
 
@@ -95,7 +95,7 @@ luật Lao động 2019).
 ```bash
 make process     # làm sạch, tách cấu trúc, chunk -> chunks.jsonl
 make knowledge   # quan hệ, hiệu lực cấp Điều, thuật ngữ -> 3 bảng + danh sách mâu thuẫn
-make reindex     # embedding chunks.jsonl bằng BGE-M3 -> collection Qdrant
+make index       # embedding chunks.jsonl bằng BGE-M3 -> collection Qdrant
 ```
 
 Dạng đầy đủ và các cờ:
@@ -112,7 +112,7 @@ Dạng đầy đủ và các cờ:
 .venv/bin/python -m lawrag.processing.indexer --batch-size 8   # máy ít RAM
 ```
 
-`reindex` cần nhóm phụ thuộc `models` (`pip install -e ".[models]"`, kéo theo torch) và Qdrant
+`index` cần nhóm phụ thuộc `models` (`pip install -e ".[models]"`, kéo theo torch) và Qdrant
 đang chạy ở `QDRANT_URL`. Lần đầu tải BGE-M3 (~2,2 GB) về cache Hugging Face. Với
 `QDRANT_URL=":memory:"` lệnh vẫn chạy nhưng chỉ mục mất khi tiến trình kết thúc, chỉ dùng để
 thử.
@@ -128,9 +128,9 @@ thử.
 | `data/processed/article_status.jsonl` | sự kiện hiệu lực cấp Điều, nguồn của node `filter_validity` |
 | `data/processed/definitions.jsonl` | bảng thuật ngữ, nguồn của tool `lookup_definition` |
 | `data/processed/validity_conflicts.txt` | văn bản có dữ liệu hiệu lực mâu thuẫn, chờ người duyệt |
-| collection Qdrant `QDRANT_COLLECTION` | mỗi chunk một point: vector `dense` + `sparse`, payload là Chunk làm phẳng (`make reindex`) |
+| collection Qdrant `QDRANT_COLLECTION` | mỗi chunk một point: vector `dense` + `sparse`, payload là Chunk làm phẳng (`make index`) |
 
-Lệnh ghi đè toàn bộ đầu ra mỗi lần chạy. Riêng `reindex` là upsert: chunk cùng `chunk_id` được
+Lệnh ghi đè toàn bộ đầu ra mỗi lần chạy. Riêng `index` là upsert: chunk cùng `chunk_id` được
 ghi đè, chunk đã bị bỏ khỏi `chunks.jsonl` **vẫn còn** trong collection cho tới khi chạy
 `--recreate`.
 

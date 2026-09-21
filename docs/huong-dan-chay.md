@@ -15,7 +15,7 @@ Tổng quan từng package nằm ở README.md trong chính package đó, xem `s
 | Thu thập dữ liệu (`discover`, `crawl`) | có | không | không |
 | Xử lý dữ liệu (`process`) | không | không | không |
 | Cơ sở dữ liệu và migration | không | có | không |
-| Đánh chỉ mục (`reindex`) | có (tải mô hình lần đầu) | có (Qdrant) | không (CPU chạy được) |
+| Đánh chỉ mục (`index`) | có (tải mô hình lần đầu) | có (Qdrant) | không (CPU chạy được) |
 | Chạy Agent, đánh giá, demo | có | có | có (hoặc API provider) |
 
 Python 3.12 trở lên. Máy công ty không có `uv` và `docker` thì vẫn làm được toàn bộ phần xử lý
@@ -257,7 +257,7 @@ toàn bộ chỉ sáu tháng sau khi có hiệu lực.
 ```bash
 .venv/bin/pip install -e ".[models]"   # một lần, kéo theo torch và FlagEmbedding
 make up                                # Qdrant phải đang chạy (mục 4)
-make reindex
+make index
 ```
 
 Đọc `data/processed/chunks.jsonl`, embedding từng lô bằng BGE-M3 (CPU, mặc định 32 chunk một
@@ -350,7 +350,7 @@ make migration M="..."         # autogenerate trên SQLite, không cần Postgre
 
 Bốn thứ **không** chạy được nếu thiếu mạng: `gateway-check`, `discover`, `crawl`, và `delta` ở
 chế độ mặc định. Riêng `delta --old <manifest cũ>` so hai file manifest nên vẫn chạy offline.
-Ba thứ không chạy được nếu thiếu Docker: `make up`, `make migrate` và `make reindex` (cần
+Ba thứ không chạy được nếu thiếu Docker: `make up`, `make migrate` và `make index` (cần
 Qdrant; đặt `QDRANT_URL=":memory:"` thì chạy được nhưng chỉ mục mất khi tiến trình kết thúc,
 chỉ để thử lệnh).
 

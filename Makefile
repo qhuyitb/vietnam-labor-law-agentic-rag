@@ -1,4 +1,4 @@
-.PHONY: setup lint format test test-all up down gateway-check discover crawl delta process knowledge migrate migration reindex
+.PHONY: setup lint format test test-all up down gateway-check discover crawl delta process knowledge migrate migration index reindex
 
 PY ?= .venv/bin/python
 PIP ?= .venv/bin/pip
@@ -52,5 +52,10 @@ migration:        ## Autogenerate a migration offline against SQLite: make migra
 	ALEMBIC_URL=sqlite:///.tmp-schema.sqlite .venv/bin/alembic revision --autogenerate -m "$(M)"
 	rm -f .tmp-schema.sqlite
 
-reindex:          ## Phase 2: embed data/processed/chunks.jsonl with BGE-M3 and upsert into Qdrant
+index:            ## Phase 2: embed data/processed/chunks.jsonl with BGE-M3 and upsert into Qdrant
 	$(PY) -m lawrag.processing.indexer
+
+reindex:          ## Phase 2: rebuild everything from data/raw (process, knowledge, index --recreate)
+	$(PY) -m lawrag.processing.pipeline
+	$(PY) -m lawrag.processing.knowledge
+	$(PY) -m lawrag.processing.indexer --recreate

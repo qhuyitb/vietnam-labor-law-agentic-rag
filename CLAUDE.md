@@ -111,7 +111,7 @@ src/lawrag/
     parser.py        tách Phần/Chương/Mục/Điều/Khoản/Điểm, có đường dự phòng regex
     chunker.py       chunk 1 Điều, tách xuống Khoản khi dài, gắn chuỗi ngữ cảnh
     pipeline.py      lệnh chạy cả ba bước: data/raw -> data/processed/chunks.jsonl
-    indexer.py       (chưa có) embedding + nạp Qdrant
+    indexer.py       embedding + nạp Qdrant
 
   storage/           LƯU TRỮ — hình dạng dữ liệu nằm ở đâu
     raw.py           bố cục thư mục data/raw, đọc ghi json/jsonl

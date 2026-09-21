@@ -38,6 +38,7 @@ make gateway-check   # once, at home: confirms the gateway facts in docs/notes/v
 make discover        # seeds in data/testset/document_list.csv -> data/raw/discovered.jsonl + edges.jsonl
 make crawl           # -> data/raw/docs/{id}.json, data/raw/history/{id}.json, manifest.jsonl
 make process         # clean + parse + chunk -> data/processed/chunks.jsonl, parser_issues.txt
+make index           # embed chunks with BGE-M3 and upsert dense + sparse vectors into Qdrant
 ```
 
 All four are resumable; nothing under `data/raw/` is ever deleted by a script.

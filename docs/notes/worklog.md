@@ -6,6 +6,18 @@ Mới nhất ở trên.
 
 ---
 
+## 2026-09-18
+
+### GĐ 2 — Đánh chỉ mục vào Qdrant
+
+| Việc | Trạng thái | Sản phẩm |
+|---|---|---|
+| Embedding BGE-M3 dense + sparse theo lô, upsert vào Qdrant, `--limit` / `--recreate` | Xong (chưa chạy model thật) | `src/lawrag/processing/indexer.py`, target `make index` |
+| Test trên Qdrant in-memory với embedder giả | Xong, 7 test | `tests/processing/test_indexer.py` |
+| Cách chạy và cách kiểm tra kết quả | Xong | `docs/huong-dan-chay.md` 3.2, `src/lawrag/processing/README.md` |
+
+---
+
 ## 2026-09-15
 
 ### GĐ 3 — Tầng truy xuất (code + test với mô hình giả, chưa chạy model thật)
