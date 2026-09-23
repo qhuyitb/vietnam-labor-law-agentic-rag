@@ -201,17 +201,28 @@ lập mốc, lần delta sau mới so được.
 make process
 ```
 
-Không gọi mạng. Đọc `data/raw/docs/*.json`, làm sạch HTML, tách Điều và Khoản, rồi chunk.
+Không gọi mạng. Đọc `data/raw/docs/*.json`, lọc phạm vi kho, làm sạch HTML, tách Điều, Khoản và
+phụ lục, rồi chunk. Luật lọc ở `src/lawrag/processing/README.md` mục "Phạm vi kho".
 
 Sinh ra:
 
 | File | Nội dung |
 |---|---|
 | `data/processed/chunks.jsonl` | mỗi chunk một dòng, dùng cho bước đánh chỉ mục |
+| `data/processed/scope.jsonl` | mỗi văn bản trong raw một dòng: giữ hay loại, lý do |
 | `data/processed/parser_report.jsonl` | mỗi văn bản một dòng: số Điều, số Khoản, có dùng parser dự phòng không |
 | `data/processed/parser_issues.txt` | chỉ những văn bản có cảnh báo, dạng dễ đọc |
 
-Tùy chọn: `--doc-ids 139264`, `--limit 20`, `--max-article-chars 3000`.
+Tùy chọn: `--doc-ids 139264`, `--limit 20`, `--max-article-chars 3000`, `--max-depth 2`,
+`--all-docs` (bỏ lọc phạm vi). Muốn loại tay thêm văn bản thì ghi id vào
+`data/testset/excluded_ids.txt`, mỗi dòng một id.
+
+Mong đợi trên snapshot 23/09/2026:
+
+```text
+văn bản xử lý: 86/598 (loại: too_deep 372, parent_not_guidance 88, local 37, parent_out 12, law_as_guidance 3)
+chunk sinh ra: 4632 -> data/processed/chunks.jsonl, trong đó phụ lục: 117
+```
 
 Lệnh này ghi đè toàn bộ đầu ra mỗi lần chạy, vì nó là hàm thuần từ `data/raw`. Đổi logic parse
 thì chạy lại, **không phải crawl lại**.
@@ -221,6 +232,7 @@ Kiểm tra:
 ```bash
 wc -l data/processed/chunks.jsonl
 cat data/processed/parser_issues.txt       # văn bản nào số Điều nhảy cóc, Điều nào không có số
+grep '"keep": false' data/processed/scope.jsonl | head   # văn bản bị loại và lý do
 ```
 
 Sau đó mở tay 5 văn bản mẫu (1 luật, 2 nghị định, 2 thông tư) đối chiếu với trang gốc trên
@@ -276,10 +288,31 @@ chunk đã nạp: <N> <- data/processed/chunks.jsonl
 point trong collection 'labor_law': <N>
 ```
 
-Hai số cuối phải bằng nhau và bằng số dòng trong `data/processed/chunks.jsonl`. Kiểm tra thêm bằng
+Hai số cuối phải bằng nhau và bằng số dòng trong `data/processed/chunks.jsonl`. Nếu collection
+còn point của lần nạp trước (ví dụ kho chưa lọc) thì số point lớn hơn: chạy lại với `--recreate`.
+Dừng giữa chừng thì chạy lại với `--resume`, chunk đã có trong collection được bỏ qua. Kiểm tra thêm bằng
 giao diện Qdrant tại `http://localhost:6333/dashboard`, collection phải có hai vector `dense`
 (1024 chiều) và `sparse`. Thời gian trên CPU: ghi lại số đo thật vào
 `docs/notes/retrieval-results.md` khi chạy lần đầu.
+
+**Chạy trên GPU thuê** (deviation #13). Embedding câu hỏi lúc chạy Agent và reranker vẫn ở CPU,
+chỉ bước nạp kho này lên GPU. BGE-M3 cần 2–3 GB VRAM, card rẻ nhất có sẵn là đủ. Qdrant vẫn ở máy
+cá nhân, pod ghi vào qua SSH tunnel ngược, nên không phải chép chỉ mục về:
+
+```bash
+# Máy cá nhân: pod RunPod phải bật "SSH over exposed TCP" (proxy ssh.runpod.io không cho tunnel)
+scp -P <cổng> data/processed/chunks.jsonl root@<ip pod>:/root/chunks.jsonl
+ssh -R 6333:localhost:6333 -p <cổng> root@<ip pod>
+
+# Trên pod, trong phiên ssh vừa mở
+git clone <repo> && cd vietnam-labor-law-agentic-rag && git checkout <branch>
+python -m venv .venv && .venv/bin/pip install -e ".[models]"
+EMBEDDING_DEVICE=cuda QDRANT_URL=http://localhost:6333 \
+  .venv/bin/python -m lawrag.processing.indexer --chunks /root/chunks.jsonl --recreate --batch-size 64
+```
+
+Xong thì terminate pod ngay (không stop). Ghi thời gian chạy và loại card vào
+`docs/notes/retrieval-results.md`.
 
 ---
 

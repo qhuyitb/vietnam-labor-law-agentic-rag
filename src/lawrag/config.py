@@ -63,6 +63,8 @@ class Settings(BaseSettings):
     snapshot_date: str = "2026-01-01"
     domain: str = "labor"
     data_dir: Path = Path("data")
+    # Lọc phạm vi kho lúc đọc (processing/scope.py, deviation #14)
+    scope_max_depth: int = Field(default=2, ge=0)
 
     # Gateway của vbpl.vn (xem docs/notes/vbpl-survey.md)
     gateway_base_url: str = "https://vbpl-bientap-gateway.moj.gov.vn/api"
@@ -77,6 +79,10 @@ class Settings(BaseSettings):
     @property
     def document_list_path(self) -> Path:
         return self.data_dir / "testset" / "document_list.csv"
+
+    @property
+    def excluded_ids_path(self) -> Path:
+        return self.data_dir / "testset" / "excluded_ids.txt"
 
 
 @lru_cache

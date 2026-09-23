@@ -11,8 +11,15 @@ dạng collection thì sửa một chỗ, cả hai bên cùng theo.
 Chạy lại là upsert chứ không sinh bản trùng, vì `point_id` sinh tất định từ `chunk_id`. Đổi cách
 chunk thì chạy `make process` rồi chạy lại lệnh này, không phải crawl lại.
 
+Hai điều để chạy nhanh và dừng được giữa chừng:
+- Chunk được sắp theo độ dài trước khi chia lô. Mô hình đệm (padding) mọi chuỗi trong lô tới chuỗi
+  dài nhất, nên một chunk dài lọt vào lô chunk ngắn làm cả lô chậm theo. Vector không đổi, chỉ
+  thứ tự nạp đổi; số "đã nạp" in ra vì thế tăng nhanh lúc đầu và chậm dần về cuối.
+- `--resume` bỏ qua chunk đã có trong collection (tra theo `point_id`), để chạy lại sau khi dừng
+  không phải embedding lại từ đầu. Không dùng chung với `--recreate`.
+
     make index
-    .venv/bin/python -m lawrag.processing.indexer [--batch-size 32] [--limit N] [--recreate]
+    .venv/bin/python -m lawrag.processing.indexer [--batch-size 32] [--limit N] [--recreate | --resume]
 """
 
 from __future__ import annotations
@@ -32,7 +39,7 @@ from lawrag.config import get_settings
 # là chiều bị cấm.
 from lawrag.retrieval.embedder import Embedder
 from lawrag.schemas import Chunk
-from lawrag.storage.qdrant import ensure_collection, make_client, make_point
+from lawrag.storage.qdrant import ensure_collection, make_client, make_point, point_id
 
 DEFAULT_BATCH_SIZE = 32
 PROGRESS_EVERY = 500
@@ -60,19 +67,32 @@ def index_chunks(
     *,
     batch_size: int = DEFAULT_BATCH_SIZE,
     recreate: bool = False,
+    resume: bool = False,
+    sort_by_length: bool = True,
     progress_every: int = PROGRESS_EVERY,
 ) -> int:
-    """Embedding theo lô rồi upsert. Trả về số chunk đã nạp.
+    """Embedding theo lô rồi upsert. Trả về số chunk đã nạp trong lượt này.
 
     Nhận client và embedder từ ngoài để test chạy được trên Qdrant in-memory với mô hình giả,
     không cần Docker và không tải trọng số.
     """
+    if resume and recreate:
+        raise ValueError("--resume và --recreate loại trừ nhau")
     created = ensure_collection(client, collection, recreate=recreate)
     print(f"collection {collection!r}: {'vừa tạo' if created else 'đã có, nạp thêm là upsert'}")
 
-    done = 0
+    ordered = sorted(chunks, key=lambda c: len(c.embedding_text)) if sort_by_length else chunks
+    done = skipped = 0
     next_report = progress_every
-    for batch in batched(chunks, batch_size):
+    for batch in batched(ordered, batch_size):
+        if resume and not created:
+            ids = [point_id(c.chunk_id) for c in batch]
+            found = client.retrieve(collection, ids=ids, with_payload=False, with_vectors=False)
+            existing = {str(point.id) for point in found}
+            batch = tuple(c for c, pid in zip(batch, ids, strict=True) if pid not in existing)
+            skipped += len(ids) - len(batch)
+            if not batch:
+                continue
         embeddings = embedder.embed_documents([c.embedding_text for c in batch])
         points = [
             make_point(chunk, emb.dense, emb.sparse_indices, emb.sparse_values)
@@ -83,6 +103,8 @@ def index_chunks(
         if done >= next_report:
             print(f"  đã nạp {done} chunk")
             next_report += progress_every
+    if skipped:
+        print(f"bỏ qua {skipped} chunk đã có trong collection (--resume)")
     return done
 
 
@@ -104,8 +126,12 @@ def main(argv: list[str] | None = None) -> int:
         help="số chunk mỗi lượt embedding; giảm xuống nếu máy thiếu RAM",
     )
     parser.add_argument("--limit", type=int, default=0, help="chỉ nạp N chunk đầu, để chạy thử")
-    parser.add_argument(
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument(
         "--recreate", action="store_true", help="xóa collection cũ rồi tạo lại từ đầu"
+    )
+    mode.add_argument(
+        "--resume", action="store_true", help="bỏ qua chunk đã có trong collection, nạp tiếp"
     )
     args = parser.parse_args(argv)
 
@@ -128,6 +154,7 @@ def main(argv: list[str] | None = None) -> int:
         iter_chunks(args.chunks, args.limit),
         batch_size=args.batch_size,
         recreate=args.recreate,
+        resume=args.resume,
     )
 
     info = client.get_collection(settings.qdrant_collection)

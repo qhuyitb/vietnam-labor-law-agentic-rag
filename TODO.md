@@ -51,6 +51,8 @@ Ký hiệu: `(GPU)` = cần bật GPU thuê; `(tùy chọn)` = bỏ được n�
 - [ ] Chạy thật `make crawl` (thử `--limit 20` trước), kiểm tra manifest: số văn bản rỗng nội dung, số không có `prov-article`
 - [x] Bảng mã `referenceType` và `effStatus` đóng băng trong `src/lawrag/vbpl/vocab.py`; gặp mã lạ thì raise
 - [ ] Danh sách gom được → người duyệt tay, ghi loại trừ vào `data/testset/excluded_ids.txt` (loại trừ áp dụng lúc đọc, không xóa raw)
+- [x] Luật lọc phạm vi kho lúc đọc (deviation #14) → `src/lawrag/processing/scope.py`, áp ở `make process` và `make knowledge`, quyết định ghi `data/processed/scope.jsonl`; 86/598 văn bản
+- [ ] Đưa luật lọc phạm vi vào `vbpl/discover.py` để lần crawl sau không tải văn bản ngoài phạm vi
 - [ ] (tùy chọn) Bổ sung seed từ 12 shard sitemap trung ương theo từ khóa slug và từ `POST /doc/all` keyword để đo recall
 - [ ] Lấy thêm 6 trường metadata nguồn đang có mà mình chưa lưu: người ký, chức danh, ngành, lĩnh vực, phạm vi áp dụng, ngày đăng công báo (không tốn request, xem `docs/notes/related-work-data.md` mục 4)
 - [ ] Đối chiếu tay 5 văn bản mẫu với congbao.chinhphu.vn để xác nhận toàn văn khớp, ghi kết quả vào báo cáo
@@ -62,6 +64,9 @@ Ký hiệu: `(GPU)` = cần bật GPU thuê; `(tùy chọn)` = bỏ được n�
 - [x] `processing/cleaner.py`: chuẩn hóa Unicode NFC, khoảng trắng, loại đoạn trùng liền kề, bỏ bảng/style/script; giữ nguyên id và class `prov-*`
 - [x] `processing/parser.py`: tách Phần/Chương/Mục/Điều/Khoản/Điểm theo class `prov-*` và id UUID; đường dự phòng regex cho HTML cũ, đánh dấu `from_fallback_parser`
 - [x] Kiểm tra tự động số Điều liên tục và Điều không có số → `data/processed/parser_report.jsonl` và `parser_issues.txt` (lệnh `make process`)
+- [x] Parser nhận biết Phụ lục, khối chữ ký (Nơi nhận) và văn bản "ban hành kèm theo" để không dính vào Điều cuối (deviation #15) → `parser.py` (`ParsedAppendix`), `chunker.py` (chunk `level="appendix"`, `chunk_id` không trùng)
+- [ ] Tách Điều của văn bản ban hành kèm theo (Quy chế, Quy định) thành chunk riêng; hiện gộp thành một phụ lục và ghi cảnh báo
+- [ ] Tách chunk Khoản của luật sửa đổi trích nguyên chương trong ngoặc kép theo "Điều N." bên trong (Luật 35/2018, 26k ký tự)
 - [ ] Kiểm tra thủ công 5 văn bản mẫu (1 luật, 2 nghị định, 2 thông tư) sau khi chạy `make process` trên dữ liệu thật, ghi lỗi vào `docs/notes/parser-issues.md`
 - [x] Test pytest cho parser với fixture HTML kiểu mới và kiểu cũ → `tests/processing/fixtures/`, `test_parser.py`
 - [ ] Bổ sung fixture từ HTML thật sau khi crawl (1 luật, 2 nghị định, 2 thông tư) để thay fixture tự dựng
@@ -81,6 +86,8 @@ Ký hiệu: `(GPU)` = cần bật GPU thuê; `(tùy chọn)` = bỏ được n�
 
 ### Đánh chỉ mục
 - [x] `processing/indexer.py`: embedding BGE-M3 dense + sparse → Qdrant một collection, payload = Chunk làm phẳng theo `storage/qdrant.py` (code + 7 test trên Qdrant in-memory với embedder giả; chưa chạy với BGE-M3 thật)
+- [x] Indexer: sắp chunk theo độ dài trước khi chia batch, thêm `--resume` bỏ qua chunk_id đã có trong Qdrant → `processing/indexer.py`
+- [ ] (GPU) Chạy `make index` trên GPU thuê theo buổi (deviation #13), embedding câu hỏi và reranker vẫn chạy CPU
 - [ ] Nạp metadata, quan hệ, định nghĩa, trạng thái vào PostgreSQL
 - [ ] Script `make reindex` chạy lại toàn bộ pipeline từ `data/raw`
 - [ ] Thống kê kho: số văn bản, số Điều, số chunk, phân bố độ dài → `docs/notes/corpus-stats.md`

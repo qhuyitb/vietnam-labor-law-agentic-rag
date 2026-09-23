@@ -9,6 +9,9 @@ số Điều liên tục, in báo cáo văn bản nào lỗi" của đề cươn
                                          dự phòng không, danh sách cảnh báo
     data/processed/parser_issues.txt     chỉ những văn bản có cảnh báo, dạng dễ đọc để soi tay
 
+Văn bản ngoài phạm vi kho (văn bản địa phương, trôi sang lĩnh vực khác, xem processing/scope.py)
+bị bỏ qua, quyết định cho từng văn bản ghi ở data/processed/scope.jsonl. `--all-docs` tắt bộ lọc.
+
 Chạy lại luôn ghi đè toàn bộ đầu ra, vì đây là hàm thuần từ data/raw: đổi logic parse thì chạy
 lại là xong, không phải crawl lại.
 
@@ -22,12 +25,14 @@ from __future__ import annotations
 
 import argparse
 import sys
+from collections import Counter
 from pathlib import Path
 
 from lawrag.config import get_settings
 from lawrag.processing.chunker import MAX_ARTICLE_CHARS, chunk_document
 from lawrag.processing.parser import parse_document
 from lawrag.processing.relations import build_relations
+from lawrag.processing.scope import scope_for_store
 from lawrag.processing.validity import build_validity
 from lawrag.storage.raw import RawStore
 
@@ -42,6 +47,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--doc-ids", nargs="*", help="chỉ xử lý các id này")
     parser.add_argument("--limit", type=int, default=0)
     parser.add_argument("--max-article-chars", type=int, default=MAX_ARTICLE_CHARS)
+    parser.add_argument("--max-depth", type=int, default=settings.scope_max_depth)
+    parser.add_argument(
+        "--all-docs", action="store_true", help="bỏ bộ lọc phạm vi, xử lý mọi văn bản trong raw"
+    )
     args = parser.parse_args(argv)
 
     store = RawStore(args.raw_dir)
@@ -54,18 +63,27 @@ def main(argv: list[str] | None = None) -> int:
     if not paths:
         raise SystemExit(f"không có file nào trong {store.docs}; chạy crawler trước")
 
+    args.out_dir.mkdir(parents=True, exist_ok=True)
+    total_raw = len(paths)
+    if not args.all_docs:
+        scope = scope_for_store(
+            store, paths, max_depth=args.max_depth, excluded_path=settings.excluded_ids_path
+        )
+        RawStore.write_jsonl(args.out_dir / "scope.jsonl", [d.as_row() for d in scope.values()])
+        paths = [p for p in paths if p.stem not in scope or scope[p.stem].keep]
+        out_reasons = Counter(d.reason for d in scope.values() if not d.keep)
+
     # Hiệu lực cấp Điều cần lịch sử của chính văn bản và các cạnh quan hệ. Thiếu file nào thì
     # bỏ qua phần đó chứ không dừng: chunk vẫn dựng được, chỉ là không có hiệu lực cấp Điều.
     relations = build_relations(store.read_jsonl(store.edges))
     if not relations:
         print(f"chú ý: {store.edges} trống, chunk sẽ không có hiệu lực cấp Điều")
 
-    args.out_dir.mkdir(parents=True, exist_ok=True)
     chunks_path = args.out_dir / "chunks.jsonl"
     report_path = args.out_dir / "parser_report.jsonl"
     issues_path = args.out_dir / "parser_issues.txt"
 
-    total_chunks = fallback_docs = docs_with_warnings = 0
+    total_chunks = fallback_docs = docs_with_warnings = appendix_chunks = 0
     docs_with_conflict = dated_chunks = 0
     reports: list[dict] = []
     issue_lines: list[str] = []
@@ -87,6 +105,7 @@ def main(argv: list[str] | None = None) -> int:
                 out.write(chunk.model_dump_json() + "\n")
 
             total_chunks += len(chunks)
+            appendix_chunks += sum(1 for c in chunks if c.level == "appendix")
             fallback_docs += int(parsed.used_fallback)
             docs_with_conflict += int(validity.has_conflict)
             dated_chunks += sum(1 for c in chunks if c.metadata.article_eff_effect)
@@ -96,6 +115,7 @@ def main(argv: list[str] | None = None) -> int:
                     "doc_num": doc.get("docNum"),
                     "articles": len(parsed.articles),
                     "clauses": sum(len(a.clauses) for a in parsed.articles),
+                    "appendices": len(parsed.appendices),
                     "chunks": len(chunks),
                     "used_fallback": parsed.used_fallback,
                     "validity_conflict": validity.has_conflict,
@@ -116,8 +136,12 @@ def main(argv: list[str] | None = None) -> int:
     RawStore.write_jsonl(report_path, reports)
     issues_path.write_text("\n".join(issue_lines) + ("\n" if issue_lines else ""), encoding="utf-8")
 
-    print(f"văn bản xử lý: {len(paths)}")
-    print(f"chunk sinh ra: {total_chunks} -> {chunks_path}")
+    if args.all_docs:
+        print(f"văn bản xử lý: {len(paths)} (không lọc phạm vi)")
+    else:
+        reasons = ", ".join(f"{k} {v}" for k, v in out_reasons.most_common())
+        print(f"văn bản xử lý: {len(paths)}/{total_raw} (loại: {reasons or 'không'})")
+    print(f"chunk sinh ra: {total_chunks} -> {chunks_path}, trong đó phụ lục: {appendix_chunks}")
     print(f"dùng parser dự phòng (HTML cũ): {fallback_docs}")
     print(f"văn bản có cảnh báo: {docs_with_warnings} -> {issues_path}")
     print(f"văn bản có mâu thuẫn hiệu lực: {docs_with_conflict}")

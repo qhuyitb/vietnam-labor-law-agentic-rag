@@ -10,13 +10,35 @@
 | `cleaner.py` | Chuẩn hóa Unicode NFC, gộp khoảng trắng, bỏ đoạn trùng liền kề, bỏ bảng/style/script. Giữ nguyên `id` và `class` của thẻ. |
 | `parser.py` | Tách Phần / Chương / Mục / Điều / Khoản / Điểm. Hai đường đi, chọn tự động. |
 | `chunker.py` | Chunking phân cấp parent-child, gắn chuỗi ngữ cảnh, metadata và hiệu lực cấp Điều. |
-| `pipeline.py` | Lệnh chạy cả ba bước trên cho toàn bộ kho (`make process`). |
+| `scope.py` | Luật lọc phạm vi kho lúc đọc: loại văn bản địa phương và văn bản trôi sang lĩnh vực khác theo đường đi trong `discovered.jsonl`. Raw giữ nguyên. |
+| `pipeline.py` | Lệnh chạy cả ba bước trên cho các văn bản trong phạm vi (`make process`). |
 | `relations.py` | Chuẩn hóa cạnh quan hệ văn bản, gắn nhãn từ bảng mã, tra được hai chiều. |
 | `validity.py` | Suy hiệu lực cấp Điều và phát hiện mâu thuẫn trong dữ liệu hiệu lực của nguồn. |
 | `definitions.py` | Trích bảng thuật ngữ từ điều "Giải thích từ ngữ". |
 | `abbreviations.py` | Bảng khai triển từ viết tắt lao động, dùng khi chuẩn hóa truy vấn. |
 | `knowledge.py` | Lệnh dựng ba bảng tra cứu trên (`make knowledge`). |
-| `indexer.py` | Đọc `chunks.jsonl`, embedding BGE-M3 dense + sparse theo lô, upsert vào Qdrant (`make index`). Hình dạng collection lấy từ `storage/qdrant.py`, mô hình qua protocol `Embedder` của `retrieval/embedder.py`. |
+| `indexer.py` | Đọc `chunks.jsonl`, sắp theo độ dài, embedding BGE-M3 dense + sparse theo lô, upsert vào Qdrant (`make index`); `--resume` nạp tiếp sau khi dừng. Hình dạng collection lấy từ `storage/qdrant.py`, mô hình qua protocol `Embedder` của `retrieval/embedder.py`. |
+
+## Phạm vi kho
+
+`discover` đi theo quan hệ văn bản tới 3 bậc, và càng xa càng trôi khỏi lĩnh vực lao động: 598
+văn bản gom được, trong đó có nghị định về trái phiếu, Luật Đất đai, 37 văn bản của HĐND/UBND
+(deviation #14). Trường lĩnh vực của gateway để "Chưa phân loại" ở 366/598 văn bản nên không lọc
+theo lĩnh vực được. `scope.py` lọc theo **đường đi**, luật đầu tiên khớp là lý do loại:
+
+| Lý do | Luật |
+|---|---|
+| `excluded_manual` | id có trong `data/testset/excluded_ids.txt` (người duyệt tay, mỗi dòng một id, `#` là chú thích) |
+| `local` | cơ quan ban hành là HĐND hoặc UBND |
+| `too_deep` | depth lớn hơn `SCOPE_MAX_DEPTH` (mặc định 2) |
+| `law_as_guidance` | Luật/Bộ luật mà nguồn ghi là "hướng dẫn thi hành" luật khác (mã 9), nhiễu của nguồn |
+| `parent_not_guidance` | chỉ đi tiếp từ luật gốc và văn bản hướng dẫn; con của luật sửa đổi, bãi bỏ, bị thay thế thì loại |
+| `parent_out` | văn bản cha đã bị loại |
+
+Văn bản cũ đã bị bãi bỏ hoặc thay thế vẫn giữ, vì `filter_validity` cần chúng. Trên snapshot
+23/09/2026: giữ 86/598 văn bản. Quyết định cho từng văn bản ghi ở `data/processed/scope.jsonl`.
+`make knowledge` dùng cùng bộ lọc cho hiệu lực cấp Điều và thuật ngữ; `relations.jsonl` giữ cả
+đồ thị.
 
 ## Parser đi hai đường
 
@@ -34,6 +56,20 @@ Hai điều parser **không** làm, vì làm là sai:
   giữ thứ tự xuất hiện làm khóa và ghi cảnh báo, thay vì tự điền số.
 - Không tự sửa khi số Điều nhảy cóc. `check_article_numbers()` chỉ báo cáo, người quyết định.
 
+**Phần đuôi văn bản** (deviation #15). Sau Điều cuối còn khối chữ ký, phụ lục và đôi khi cả văn
+bản ban hành kèm theo, đều không gắn class. Không nhận biết thì chúng dính vào Điều cuối (từng có
+chunk 62 nghìn ký tự). Parser tách ra như sau:
+
+| Gặp đoạn | Xử lý |
+|---|---|
+| `Nơi nhận:`, `KT. BỘ TRƯỞNG`, `TM. CHÍNH PHỦ`, `TL.`, `TUQ.`, `Q.` | khối chữ ký, bỏ tới khi gặp phụ lục |
+| `Phụ lục`, `PHỤ LỤC II`, `Phụ lục số 02` (đoạn ngắn, phần sau nhãn trống, viết hoa hoặc mở ngoặc) | mở một `ParsedAppendix` mới |
+| `QUY CHẾ` / `QUY ĐỊNH` / ... viết hoa, vài đoạn sau là `(Kèm theo ...)` | văn bản kèm theo, cũng là một `ParsedAppendix`; có "Điều N." bên trong thì ghi cảnh báo |
+| khối gắn class `prov-*` | tin theo nguồn, quay về phần thân văn bản |
+
+Khi đã ở phần đuôi, đường regex không nhận "Điều N." nữa, vì mẫu biểu trong phụ lục hay chứa
+"Điều 1." của một quyết định mẫu.
+
 Một cái bẫy đã gặp và đã chặn: câu bắt đầu bằng chữ "Phần" (ví dụ "Phần tiếp theo của khoản hai")
 từng bị nhận nhầm là tiêu đề Phần. Nay tiêu đề bắt buộc phải có ký hiệu thứ tự đi kèm
 ("Chương I", "Mục 1", "Phần thứ nhất").
@@ -48,6 +84,15 @@ Ngưỡng tính bằng **ký tự** (mặc định 3000) chứ không bằng tok
 mô hình embedding mà bước này phải chạy được khi chưa tải mô hình. 3000 ký tự tiếng Việt rơi vào
 khoảng 1000 token, còn rất xa giới hạn 8192 của BGE-M3; ngưỡng này để tránh chunk quá loãng chứ
 không phải để tránh tràn.
+
+Phụ lục thành chunk `level="appendix"`, `metadata.appendix_label` là nhãn ("Phụ lục I", "Văn bản
+kèm theo"), không có số Điều, id dạng `<doc_id>:pl<n>`. Phụ lục dài hơn ngưỡng thì cắt theo ranh
+giới đoạn, các phần có id `<doc_id>:pl<n>:<i>` và cùng `parent_id`. Phụ lục có thể chỉ là mẫu
+biểu nên retrieval lọc được theo `level`. Bảng trong phụ lục thì `cleaner.py` đã bỏ từ trước.
+
+`chunk_id` phải duy nhất vì Qdrant lấy nó làm id điểm, trùng là ghi đè im lặng. Luật sửa đổi trích
+lại nhiều Điều, mỗi Điều có khoản 1, 2, nên số Khoản lặp; gặp số đã dùng thì khóa thêm hậu tố
+`@<thứ tự>` (trước khi sửa, 251 id bị trùng, mất khoảng 860 chunk).
 
 Mỗi chunk mang chuỗi ngữ cảnh `Tên văn bản > Chương > Mục > Điều N. Tên điều`. Chuỗi này chỉ được
 nối vào trước nội dung khi embedding (`Chunk.embedding_text`), **không** trộn vào trường `text`.
@@ -105,12 +150,18 @@ Dạng đầy đủ và các cờ:
 .venv/bin/python -m lawrag.processing.pipeline --doc-ids 139264 175027
 .venv/bin/python -m lawrag.processing.pipeline --limit 20
 .venv/bin/python -m lawrag.processing.pipeline --max-article-chars 4000
+.venv/bin/python -m lawrag.processing.pipeline --max-depth 3      # nới luật lọc độ sâu
+.venv/bin/python -m lawrag.processing.pipeline --all-docs         # bỏ lọc phạm vi
 
 .venv/bin/python -m lawrag.processing.indexer                  # upsert, chạy lại không sinh bản trùng
 .venv/bin/python -m lawrag.processing.indexer --limit 50       # chạy thử vài chunk
 .venv/bin/python -m lawrag.processing.indexer --recreate       # xóa collection cũ rồi nạp lại từ đầu
 .venv/bin/python -m lawrag.processing.indexer --batch-size 8   # máy ít RAM
+.venv/bin/python -m lawrag.processing.indexer --resume         # nạp tiếp sau khi dừng giữa chừng
 ```
+
+Embedding toàn kho trên CPU chậm (đo được ~30 chunk/phút với kho chưa lọc). Kho lớn thì chạy
+`index` trên GPU thuê theo buổi (deviation #13), cách làm ở `docs/huong-dan-chay.md` mục 3.2.
 
 `index` cần nhóm phụ thuộc `models` (`pip install -e ".[models]"`, kéo theo torch) và Qdrant
 đang chạy ở `QDRANT_URL`. Lần đầu tải BGE-M3 (~2,2 GB) về cache Hugging Face. Với
@@ -121,8 +172,9 @@ thử.
 
 | File | Nội dung |
 |---|---|
-| `data/processed/chunks.jsonl` | mỗi chunk một dòng, theo schema `lawrag.schemas.Chunk`, đã gắn hiệu lực cấp Điều |
-| `data/processed/parser_report.jsonl` | mỗi văn bản một dòng: số Điều, số Khoản, số chunk, có dùng parser dự phòng không, có mâu thuẫn hiệu lực không, số chunk có hiệu lực riêng, danh sách cảnh báo |
+| `data/processed/chunks.jsonl` | mỗi chunk một dòng, theo schema `lawrag.schemas.Chunk`, đã gắn hiệu lực cấp Điều; gồm cả chunk phụ lục |
+| `data/processed/scope.jsonl` | mỗi văn bản trong raw một dòng: `keep`, `reason`, `depth` |
+| `data/processed/parser_report.jsonl` | mỗi văn bản một dòng: số Điều, số Khoản, số phụ lục, số chunk, có dùng parser dự phòng không, có mâu thuẫn hiệu lực không, số chunk có hiệu lực riêng, danh sách cảnh báo |
 | `data/processed/parser_issues.txt` | chỉ những văn bản có cảnh báo: `id, số hiệu, class|fallback, cảnh báo` |
 | `data/processed/relations.jsonl` | cạnh quan hệ đã chuẩn hóa, nguồn của tool `get_related_documents` |
 | `data/processed/article_status.jsonl` | sự kiện hiệu lực cấp Điều, nguồn của node `filter_validity` |

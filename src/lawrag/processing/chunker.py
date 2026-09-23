@@ -8,6 +8,13 @@ Mỗi chunk mang theo chuỗi ngữ cảnh "Tên văn bản > Chương > Mục >
 được nối vào trước nội dung khi embedding (thuộc tính `embedding_text` của Chunk), nhưng không
 trộn vào trường `text`, vì `text` là nguyên văn dùng để hiển thị và để verify_citations đối chiếu.
 
+Phụ lục (parser tách ra khỏi Điều cuối) thành chunk `level="appendix"` có `appendix_label`, không
+gắn số Điều. Phụ lục dài thì cắt theo ranh giới đoạn thành nhiều chunk cùng `parent_id`.
+
+`chunk_id` phải duy nhất trong một văn bản, vì Qdrant lấy nó làm id điểm: trùng là ghi đè im
+lặng. Số Điều và số Khoản có thể lặp (luật sửa đổi trích lại nhiều Điều, mỗi Điều có khoản 1, 2),
+nên gặp số đã dùng thì khóa được thêm hậu tố `@<thứ tự>`.
+
 Ngưỡng tách tính bằng ký tự chứ không bằng token: đếm token cần tokenizer của mô hình embedding,
 mà bước chunking phải chạy được khi chưa tải mô hình. Với tiếng Việt, một token của BGE-M3 rơi
 vào khoảng 3 ký tự, nên ngưỡng mặc định 3000 ký tự tương đương khoảng 1000 token, còn rất xa giới
@@ -19,7 +26,7 @@ from __future__ import annotations
 from datetime import date, datetime
 from typing import Any
 
-from lawrag.processing.parser import ParsedArticle, ParsedDocument
+from lawrag.processing.parser import ParsedAppendix, ParsedArticle, ParsedDocument
 from lawrag.processing.validity import ArticleStatusRow, ValidityReport
 from lawrag.schemas import Chunk, ChunkMetadata
 from lawrag.vbpl.vocab import UnknownCodeError, eff_status
@@ -122,8 +129,68 @@ def context_string(doc_title: str, article: ParsedArticle) -> str:
     )
 
 
-def _article_key(article: ParsedArticle) -> str:
-    return article.number or f"idx{article.order_index}"
+def _unique_key(number: str | None, order_index: int, used: set[str]) -> str:
+    """Khóa theo số hiệu; số trống hoặc đã dùng thì thêm thứ tự để không trùng chunk_id."""
+    key = number or f"idx{order_index}"
+    if key in used:
+        key = f"{key}@{order_index}"
+    used.add(key)
+    return key
+
+
+def split_paragraphs(text: str, max_chars: int) -> list[str]:
+    """Cắt text theo ranh giới đoạn, mỗi phần không quá max_chars (trừ một đoạn đơn đã dài hơn)."""
+    parts: list[str] = []
+    current: list[str] = []
+    size = 0
+    for line in text.split("\n"):
+        if current and size + len(line) + 1 > max_chars:
+            parts.append("\n".join(current))
+            current, size = [], 0
+        current.append(line)
+        size += len(line) + 1
+    if current:
+        parts.append("\n".join(current))
+    return parts
+
+
+def _appendix_chunks(
+    doc_id: str,
+    appendix: ParsedAppendix,
+    base: ChunkMetadata,
+    position: int,
+    max_chars: int,
+) -> list[Chunk]:
+    appendix_id = f"{doc_id}:pl{appendix.order_index + 1}"
+    heading = f"{appendix.label}. {appendix.title}" if appendix.title else appendix.label
+    ctx = " > ".join(p for p in (base.doc_title, heading) if p)
+    meta = base.model_copy(update={"appendix_label": appendix.label})
+    pieces = split_paragraphs(appendix.text, max_chars)
+    if len(pieces) == 1:
+        return [
+            Chunk(
+                chunk_id=appendix_id,
+                doc_id=doc_id,
+                level="appendix",
+                position=position,
+                text=pieces[0],
+                context_string=ctx,
+                metadata=meta,
+            )
+        ]
+    return [
+        Chunk(
+            chunk_id=f"{appendix_id}:{i}",
+            doc_id=doc_id,
+            parent_id=appendix_id,
+            level="appendix",
+            position=position,
+            text=piece,
+            context_string=ctx,
+            metadata=meta,
+        )
+        for i, piece in enumerate(pieces, start=1)
+    ]
 
 
 def chunk_document(
@@ -145,9 +212,10 @@ def chunk_document(
         base = base.model_copy(update={"validity_conflict": validity.has_conflict})
     index = validity_index(validity)
     chunks: list[Chunk] = []
+    used_articles: set[str] = set()
 
     for article in parsed.articles:
-        key = _article_key(article)
+        key = _unique_key(article.number, article.order_index, used_articles)
         article_id = f"{parsed.doc_id}:{key}"
         ctx = context_string(base.doc_title, article)
         status = article_validity(index, article.number)
@@ -179,8 +247,9 @@ def chunk_document(
             continue
 
         # Điều dài: tách xuống Khoản, mỗi Khoản một chunk, vẫn trỏ về Điều cha
+        used_clauses: set[str] = set()
         for clause in article.clauses:
-            clause_key = clause.number or f"idx{clause.order_index}"
+            clause_key = _unique_key(clause.number, clause.order_index, used_clauses)
             clause_status = article_validity(index, article.number, clause.number)
             chunks.append(
                 Chunk(
@@ -202,4 +271,16 @@ def chunk_document(
                     ),
                 )
             )
+
+    # Phụ lục đứng sau mọi Điều, hiệu lực theo cấp văn bản
+    for appendix in parsed.appendices:
+        chunks.extend(
+            _appendix_chunks(
+                parsed.doc_id,
+                appendix,
+                base,
+                len(parsed.articles) + appendix.order_index,
+                max_article_chars,
+            )
+        )
     return chunks
