@@ -80,7 +80,7 @@ Ký hiệu: `(GPU)` = cần bật GPU thuê; `(tùy chọn)` = bỏ được n�
 - [x] Lệnh chạy bước xử lý offline: `make process` (raw → chunks.jsonl + báo cáo parser) → `src/lawrag/processing/pipeline.py`
 
 ### Đánh chỉ mục
-- [ ] `processing/indexer.py`: embedding BGE-M3 dense + sparse → Qdrant một collection, payload = metadata (GPU hoặc CPU)
+- [x] `processing/indexer.py`: embedding BGE-M3 dense + sparse → Qdrant một collection, payload = Chunk làm phẳng theo `storage/qdrant.py` (code + 7 test trên Qdrant in-memory với embedder giả; chưa chạy với BGE-M3 thật)
 - [ ] Nạp metadata, quan hệ, định nghĩa, trạng thái vào PostgreSQL
 - [ ] Script `make reindex` chạy lại toàn bộ pipeline từ `data/raw`
 - [ ] Thống kê kho: số văn bản, số Điều, số chunk, phân bố độ dài → `docs/notes/corpus-stats.md`
