@@ -150,7 +150,7 @@ hybrid search trong cùng một truy vấn thay vì phải thêm Elasticsearch.
 | Payload index | `doc_id`, `eff_effect`, `article_eff_effect`, `doc_type`, `domain`, `doc_num`, `article_number`, `level` | Lọc nhanh, bắt buộc khi kho lớn dần; ba trường sau cho tool `get_document` và khớp số hiệu, số Điều |
 
 Hình dạng này đã cài trong `src/lawrag/storage/qdrant.py` (`ensure_collection`, `make_point`,
-`payload_to_chunk`). `processing/indexer.py` (chưa có) chỉ việc gọi vào đó, không tự định nghĩa
+`payload_to_chunk`). `processing/indexer.py` chỉ việc gọi vào đó, không tự định nghĩa
 lại. Bản in-memory không hỗ trợ payload index, `ensure_collection` tự bỏ qua bước đó.
 
 ### 4.3. Thử nhanh không cần Docker
@@ -171,7 +171,7 @@ curl -s http://localhost:6333/collections/labor_law/snapshots | jq
 ```
 
 Bản chụp nằm trong volume `qdrant_data`. Với đồ án thì không cần sao lưu Qdrant: kho dựng lại
-được từ `data/raw` bằng `make process` và `make reindex`.
+được từ `data/raw` bằng `make reindex`.
 
 ---
 
@@ -242,7 +242,7 @@ make migrate                                # 10 bảng
 .venv/bin/pip install -e ".[models]"        # mô hình embedding và reranker
 make gateway-check && make discover && make crawl
 make process && make knowledge
-make reindex                                # khi indexer.py đã có
+make index
 ```
 
 ---
@@ -255,6 +255,6 @@ make reindex                                # khi indexer.py đã có
 | `port is already allocated` | Cổng 5432 hoặc 3000 đã có dịch vụ khác | Dừng dịch vụ kia, hoặc đổi cổng trái trong compose |
 | Langfuse khởi động rồi thoát | Chưa tạo database `langfuse` | Chạy lệnh `CREATE DATABASE` ở mục 3.1 rồi `make up` lại |
 | `make migrate` báo không kết nối được | PostgreSQL chưa `healthy`, hoặc `POSTGRES_DSN` sai host | Chờ vài giây; trong `.env` phải là `localhost` khi chạy từ máy, `postgres` khi chạy trong container |
-| Qdrant trả 404 cho collection | Chưa đánh chỉ mục | Chạy `make reindex` |
+| Qdrant trả 404 cho collection | Chưa đánh chỉ mục | Chạy `make index` |
 | Tải mô hình bị treo | Mạng tới Hugging Face chậm | Đặt `HF_ENDPOINT=https://hf-mirror.com` rồi thử lại |
 | Máy hết RAM khi embedding | Nạp cả hai mô hình cùng lúc | Chạy embedding trước, rerank sau; hoặc giảm batch |
