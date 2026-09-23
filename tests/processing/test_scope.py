@@ -2,7 +2,13 @@
 
 from __future__ import annotations
 
-from lawrag.processing.scope import decide_scope, is_local, load_excluded_ids, scope_for_store
+from lawrag.processing.scope import (
+    decide_scope,
+    is_local,
+    load_excluded_ids,
+    load_listed_ids,
+    scope_for_store,
+)
 from lawrag.storage.raw import RawStore
 
 
@@ -101,3 +107,40 @@ def test_scope_for_store_reads_raw_and_discovered(tmp_path):
     got = scope_for_store(store, paths)
     assert set(got) == {"nd11", "tt_tinh"}
     assert got["nd11"].keep and got["tt_tinh"].reason == "local"
+
+
+def test_listed_and_labor_titled_documents_win_over_path_rules():
+    docs = {
+        **DOCS,
+        "nd145": {**doc("145/2020/NĐ-CP"), "title": "Nghị định hướng dẫn Bộ luật Lao động"},
+        "nd_luong": {**doc("74/2024/NĐ-CP"), "title": "Quy định mức lương tối thiểu"},
+        "luat_dat": {**doc("31/2024/QH15", "Quốc hội", "Luật"), "title": "Luật Đất đai"},
+    }
+    routes = [
+        *ROUTES,
+        route("nd145", 3, 10, "deep"),
+        route("nd_luong", 3, 1, "deep"),
+        route("luat_dat", 3, 12, "deep"),
+    ]
+    got = decide_scope(docs, routes, listed_ids={"nd145"})
+    assert got["nd145"].keep and got["nd145"].rule == "listed"
+    assert got["nd_luong"].keep and got["nd_luong"].rule == "labor_title"
+    assert not got["luat_dat"].keep and got["luat_dat"].rule == "too_deep"
+    # Văn bản giữ theo đường đi thì rule là "path" và không có lý do loại
+    assert got["blld"].rule == "path" and got["blld"].reason is None
+
+
+def test_local_documents_are_dropped_even_with_a_labor_title():
+    docs = {
+        "qd": {**doc("10/2024/QĐ-UBND", "UBND Tỉnh Quảng Ninh"), "title": "Hòa giải viên lao động"}
+    }
+    assert decide_scope(docs, []).get("qd").rule == "local"
+
+
+def test_listed_ids_come_from_document_list_csv(tmp_path):
+    path = tmp_path / "document_list.csv"
+    path.write_text(
+        "doc_id,doc_num,role\n139264,45/2019/QH14,seed\n152668,145/2020/NĐ-CP,guidance\n"
+    )
+    assert load_listed_ids(path) == {"139264", "152668"}
+    assert load_listed_ids(tmp_path / "missing.csv") == set()

@@ -220,8 +220,8 @@ Tùy chọn: `--doc-ids 139264`, `--limit 20`, `--max-article-chars 3000`, `--ma
 Mong đợi trên snapshot 23/09/2026:
 
 ```text
-văn bản xử lý: 86/598 (loại: too_deep 372, parent_not_guidance 88, local 37, parent_out 12, law_as_guidance 3)
-chunk sinh ra: 4632 -> data/processed/chunks.jsonl, trong đó phụ lục: 117
+văn bản xử lý: 127/598 (loại: too_deep 333, parent_not_guidance 87, local 37, parent_out 11, law_as_guidance 3)
+chunk sinh ra: 6417 -> data/processed/chunks.jsonl, trong đó phụ lục: 158
 ```
 
 Lệnh này ghi đè toàn bộ đầu ra mỗi lần chạy, vì nó là hàm thuần từ `data/raw`. Đổi logic parse
@@ -233,6 +233,7 @@ Kiểm tra:
 wc -l data/processed/chunks.jsonl
 cat data/processed/parser_issues.txt       # văn bản nào số Điều nhảy cóc, Điều nào không có số
 grep '"keep": false' data/processed/scope.jsonl | head   # văn bản bị loại và lý do
+grep -c '"rule": "labor_title"' data/processed/scope.jsonl   # giữ nhờ tiêu đề lao động
 ```
 
 Sau đó mở tay 5 văn bản mẫu (1 luật, 2 nghị định, 2 thông tư) đối chiếu với trang gốc trên
@@ -333,7 +334,7 @@ Mong đợi in ra:
 
 ```text
 snapshots: <số ngày snapshot>
-documents: <số văn bản trong phạm vi, 86 trên snapshot 23/09/2026>
+documents: <số văn bản trong phạm vi, 127 trên snapshot 23/09/2026>
 articles: <số Điều>
 clauses: <số Khoản>
 doc_relations: <bằng số dòng relations.jsonl>

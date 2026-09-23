@@ -439,6 +439,7 @@ def main(argv: list[str] | None = None) -> int:
             sorted(store.docs.glob("*.json")),
             max_depth=args.max_depth,
             excluded_path=settings.excluded_ids_path,
+            listed_path=settings.document_list_path,
         )
 
     engine = make_engine(args.dsn)

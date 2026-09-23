@@ -25,19 +25,28 @@
 `discover` đi theo quan hệ văn bản tới 3 bậc, và càng xa càng trôi khỏi lĩnh vực lao động: 598
 văn bản gom được, trong đó có nghị định về trái phiếu, Luật Đất đai, 37 văn bản của HĐND/UBND
 (deviation #14). Trường lĩnh vực của gateway để "Chưa phân loại" ở 366/598 văn bản nên không lọc
-theo lĩnh vực được. `scope.py` lọc theo **đường đi**, luật đầu tiên khớp là lý do loại:
+theo lĩnh vực được. Độ sâu trong `discovered.jsonl` cũng không phải mức liên quan mà là thứ tự
+BFS tình cờ tìm thấy: danh sách "văn bản hướng dẫn" của Bộ luật Lao động trên vbpl thiếu cả
+Nghị định 145/2020, nên nghị định này chỉ được tìm thấy qua đường vòng 3 bậc. `scope.py` vì thế
+xét hai luật **giữ lại** trước, rồi mới lọc theo **đường đi**; luật đầu tiên khớp là quyết định:
 
-| Lý do | Luật |
-|---|---|
-| `excluded_manual` | id có trong `data/testset/excluded_ids.txt` (người duyệt tay, mỗi dòng một id, `#` là chú thích) |
-| `local` | cơ quan ban hành là HĐND hoặc UBND |
-| `too_deep` | depth lớn hơn `SCOPE_MAX_DEPTH` (mặc định 2) |
-| `law_as_guidance` | Luật/Bộ luật mà nguồn ghi là "hướng dẫn thi hành" luật khác (mã 9), nhiễu của nguồn |
-| `parent_not_guidance` | chỉ đi tiếp từ luật gốc và văn bản hướng dẫn; con của luật sửa đổi, bãi bỏ, bị thay thế thì loại |
-| `parent_out` | văn bản cha đã bị loại |
+| `rule` | Quyết định | Luật |
+|---|---|---|
+| `excluded_manual` | loại | id có trong `data/testset/excluded_ids.txt` (người duyệt tay, mỗi dòng một id, `#` là chú thích) |
+| `local` | loại | cơ quan ban hành là HĐND hoặc UBND |
+| `listed` | giữ | có trong `data/testset/document_list.csv`, bất kể vai trò |
+| `labor_title` | giữ | tiêu đề có từ khóa lĩnh vực (`LABOR_TITLE_RE`: lao động, tiền lương, bảo hiểm xã hội, việc làm, công đoàn, an toàn vệ sinh lao động, hưu trí...) |
+| `too_deep` | loại | depth lớn hơn `SCOPE_MAX_DEPTH` (mặc định 2) |
+| `law_as_guidance` | loại | Luật/Bộ luật mà nguồn ghi là "hướng dẫn thi hành" luật khác (mã 9), nhiễu của nguồn |
+| `parent_not_guidance` | loại | chỉ đi tiếp từ luật gốc và văn bản hướng dẫn; con của luật sửa đổi, bãi bỏ, bị thay thế thì loại |
+| `parent_out` | loại | văn bản cha đã bị loại |
+| `path` | giữ | không luật nào ở trên khớp |
 
-Văn bản cũ đã bị bãi bỏ hoặc thay thế vẫn giữ, vì `filter_validity` cần chúng. Trên snapshot
-23/09/2026: giữ 86/598 văn bản. Quyết định cho từng văn bản ghi ở `data/processed/scope.jsonl`.
+Văn bản cũ đã bị bãi bỏ hoặc thay thế vẫn giữ, vì `filter_validity` cần chúng. Từ khóa cố ý không
+có "giáo dục nghề nghiệp", "dạy nghề": 7 văn bản nhóm này đang bị loại, muốn giữ thì thêm id vào
+`document_list.csv`. Trên snapshot 23/09/2026: giữ 127/598 văn bản (`listed` 8, `labor_title` 93,
+`path` 26). Quyết định cho từng văn bản ghi ở `data/processed/scope.jsonl`; **soát cả danh sách bị
+loại**, không chỉ danh sách được giữ, vì lần đầu đã loại nhầm 48 văn bản lao động do tin vào độ sâu.
 `make knowledge` dùng cùng bộ lọc cho hiệu lực cấp Điều và thuật ngữ; `relations.jsonl` giữ cả
 đồ thị.
 

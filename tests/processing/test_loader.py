@@ -271,7 +271,7 @@ def test_duplicate_article_number_is_kept_with_the_same_key_as_the_chunk(tmp_pat
 
 def test_out_of_scope_documents_are_not_loaded(tmp_path):
     store = seed(tmp_path)
-    scope = {"175027": ScopeDecision(doc_id="175027", keep=False, reason="local")}
+    scope = {"175027": ScopeDecision(doc_id="175027", keep=False, rule="local")}
     rows = build_rows(store, snapshot_date=None, scope=scope)
     loaded = {d["doc_id"] for d in rows.documents}
     assert "175027" not in loaded and "139264" in loaded

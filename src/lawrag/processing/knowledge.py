@@ -66,7 +66,11 @@ def main(argv: list[str] | None = None) -> int:
         raise SystemExit(f"không có file nào trong {store.docs}; chạy crawler trước")
     if not args.all_docs:
         scope = scope_for_store(
-            store, paths, max_depth=args.max_depth, excluded_path=settings.excluded_ids_path
+            store,
+            paths,
+            max_depth=args.max_depth,
+            excluded_path=settings.excluded_ids_path,
+            listed_path=settings.document_list_path,
         )
         paths = [p for p in paths if p.stem not in scope or scope[p.stem].keep]
 

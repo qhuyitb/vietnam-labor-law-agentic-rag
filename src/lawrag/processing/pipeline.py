@@ -67,7 +67,11 @@ def main(argv: list[str] | None = None) -> int:
     total_raw = len(paths)
     if not args.all_docs:
         scope = scope_for_store(
-            store, paths, max_depth=args.max_depth, excluded_path=settings.excluded_ids_path
+            store,
+            paths,
+            max_depth=args.max_depth,
+            excluded_path=settings.excluded_ids_path,
+            listed_path=settings.document_list_path,
         )
         RawStore.write_jsonl(args.out_dir / "scope.jsonl", [d.as_row() for d in scope.values()])
         paths = [p for p in paths if p.stem not in scope or scope[p.stem].keep]
