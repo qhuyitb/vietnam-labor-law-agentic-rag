@@ -1,4 +1,4 @@
-.PHONY: setup lint format test test-all up down gateway-check discover crawl delta process knowledge migrate migration index reindex
+.PHONY: setup lint format test test-all up down gateway-check discover crawl delta process knowledge migrate migration index load-db reindex
 
 PY ?= .venv/bin/python
 PIP ?= .venv/bin/pip
@@ -55,7 +55,11 @@ migration:        ## Autogenerate a migration offline against SQLite: make migra
 index:            ## Phase 2: embed data/processed/chunks.jsonl with BGE-M3 and upsert into Qdrant
 	$(PY) -m lawrag.processing.indexer
 
-reindex:          ## Phase 2: rebuild everything from data/raw (process, knowledge, index --recreate)
+load-db:          ## Phase 2: load documents, articles, relations, validity, definitions into PostgreSQL
+	$(PY) -m lawrag.processing.loader
+
+reindex:          ## Phase 2: rebuild everything from data/raw (process, knowledge, index --recreate, load-db)
 	$(PY) -m lawrag.processing.pipeline
 	$(PY) -m lawrag.processing.knowledge
 	$(PY) -m lawrag.processing.indexer --recreate
+	$(PY) -m lawrag.processing.loader

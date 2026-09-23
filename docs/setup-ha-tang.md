@@ -254,8 +254,7 @@ make migrate                                # 10 bảng
 # tạo project trên cloud.langfuse.com, chép khóa vào .env (mục 5)
 .venv/bin/pip install -e ".[models]"        # mô hình embedding và reranker
 make gateway-check && make discover && make crawl
-make process && make knowledge
-make index
+make reindex                                # process, knowledge, index --recreate, load-db
 ```
 
 ---

@@ -114,10 +114,12 @@ src/lawrag/
     chunker.py       chunk 1 Điều, tách xuống Khoản khi dài, gắn chuỗi ngữ cảnh
     pipeline.py      lệnh chạy cả ba bước: data/raw -> data/processed/chunks.jsonl
     indexer.py       embedding + nạp Qdrant
+    loader.py        nạp văn bản, Điều, quan hệ, hiệu lực, thuật ngữ vào PostgreSQL
 
   storage/           LƯU TRỮ — hình dạng dữ liệu nằm ở đâu
     raw.py           bố cục thư mục data/raw, đọc ghi json/jsonl
     models.py        10 bảng PostgreSQL (SQLAlchemy), Base cho Alembic
+    db.py            DSN -> engine (driver psycopg 3), dùng chung cho loader và Alembic
 
   retrieval/         semantic, keyword, hybrid (RRF), lọc metadata, rerank
   tools/             8 tool của Agent

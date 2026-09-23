@@ -39,6 +39,7 @@ make discover        # seeds in data/testset/document_list.csv -> data/raw/disco
 make crawl           # -> data/raw/docs/{id}.json, data/raw/history/{id}.json, manifest.jsonl
 make process         # clean + parse + chunk -> data/processed/chunks.jsonl, parser_issues.txt
 make index           # embed chunks with BGE-M3 and upsert dense + sparse vectors into Qdrant
+make load-db         # documents, articles, relations, validity, definitions -> PostgreSQL
 ```
 
 All four are resumable; nothing under `data/raw/` is ever deleted by a script.

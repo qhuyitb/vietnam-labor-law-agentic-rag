@@ -129,8 +129,12 @@ def context_string(doc_title: str, article: ParsedArticle) -> str:
     )
 
 
-def _unique_key(number: str | None, order_index: int, used: set[str]) -> str:
-    """Khóa theo số hiệu; số trống hoặc đã dùng thì thêm thứ tự để không trùng chunk_id."""
+def unique_key(number: str | None, order_index: int, used: set[str]) -> str:
+    """Khóa theo số hiệu; số trống hoặc đã dùng thì thêm thứ tự để không trùng chunk_id.
+
+    loader.py gọi đúng hàm này, theo cùng thứ tự, để article_id và clause_id trong PostgreSQL
+    trùng chunk_id trong Qdrant.
+    """
     key = number or f"idx{order_index}"
     if key in used:
         key = f"{key}@{order_index}"
@@ -215,7 +219,7 @@ def chunk_document(
     used_articles: set[str] = set()
 
     for article in parsed.articles:
-        key = _unique_key(article.number, article.order_index, used_articles)
+        key = unique_key(article.number, article.order_index, used_articles)
         article_id = f"{parsed.doc_id}:{key}"
         ctx = context_string(base.doc_title, article)
         status = article_validity(index, article.number)
@@ -249,7 +253,7 @@ def chunk_document(
         # Điều dài: tách xuống Khoản, mỗi Khoản một chunk, vẫn trỏ về Điều cha
         used_clauses: set[str] = set()
         for clause in article.clauses:
-            clause_key = _unique_key(clause.number, clause.order_index, used_clauses)
+            clause_key = unique_key(clause.number, clause.order_index, used_clauses)
             clause_status = article_validity(index, article.number, clause.number)
             chunks.append(
                 Chunk(

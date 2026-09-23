@@ -6,6 +6,7 @@
 |---|---|
 | `raw.py` | Bố cục thư mục `data/raw` và các hàm đọc ghi json/jsonl. |
 | `models.py` | 10 bảng PostgreSQL (SQLAlchemy 2.0). `Base.metadata` là nguồn cho Alembic. |
+| `db.py` | Biến `POSTGRES_DSN` thành engine SQLAlchemy; đổi `postgresql://` sang driver psycopg 3 (dự án không cài psycopg2). Loader và Alembic cùng dùng. |
 | `qdrant.py` | Hình dạng collection Qdrant: hai named vector `dense` và `sparse`, payload là Chunk làm phẳng, id point là UUID5 của `chunk_id`. Dùng chung cho indexer và retrieval. |
 
 ## Bố cục `data/raw` (`raw.py`)
@@ -62,7 +63,9 @@ local.
 ## Hai quy ước trong schema
 
 1. **Khóa chính là id từ nguồn**, không dùng id tự tăng. Nạp lại nhiều lần là ghi đè, không sinh
-   bản trùng.
+   bản trùng. `documents.doc_id` là id gateway; `articles.article_id` là `{doc_id}:{số Điều}` và
+   `clauses.clause_id` là `{article_id}:{số Khoản}`, trùng `chunk_id` trong Qdrant để join thẳng
+   (uuid của thẻ `prov-*` không dùng được vì văn bản cũ đi đường regex không có uuid).
 2. **Hiệu lực lưu cả mã gốc lẫn nghĩa quy chuẩn** (`eff_status_code` và `eff_effect`), vì mã có
    hậu tố như `HHL1P3` chưa rõ nghĩa chữ số cuối, không được tự suy diễn. Cột `validity_conflict`
    đánh dấu văn bản mà nguồn ghi mâu thuẫn, đã gặp thật với Luật Bảo hiểm xã hội 41/2024.

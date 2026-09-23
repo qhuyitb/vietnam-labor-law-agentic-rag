@@ -42,9 +42,9 @@ data/raw/{docs,history,diagrams}/*.json      ← vbpl/discover.py, vbpl/crawler.
       │  processing/pipeline.py
       ▼
 data/processed/chunks.jsonl                  ← processing/{cleaner,parser,chunker}.py
-      │  processing/indexer.py (chưa có)
+      │  processing/indexer.py, processing/loader.py
       ▼
-Qdrant (vector) + PostgreSQL (metadata)      ← storage/models.py
+Qdrant (vector) + PostgreSQL (metadata)      ← storage/qdrant.py, storage/models.py
       │  retrieval/
       ▼
 tools/  →  agent/  →  api/  →  ui/

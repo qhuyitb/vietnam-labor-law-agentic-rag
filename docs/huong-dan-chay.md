@@ -15,7 +15,7 @@ Tổng quan từng package nằm ở README.md trong chính package đó, xem `s
 | Thu thập dữ liệu (`discover`, `crawl`) | có | không | không |
 | Xử lý dữ liệu (`process`) | không | không | không |
 | Cơ sở dữ liệu và migration | không | có | không |
-| Đánh chỉ mục (`index`) | có (tải mô hình lần đầu) | có (Qdrant) | không (CPU chạy được) |
+| Đánh chỉ mục (`index`, `load-db`, `reindex`) | có (tải mô hình lần đầu) | có (Qdrant) | không (CPU chạy được) |
 | Chạy Agent, đánh giá, demo | có | có | có (hoặc API provider) |
 
 Python 3.12 trở lên. Máy công ty không có `uv` và `docker` thì vẫn làm được toàn bộ phần xử lý
@@ -314,6 +314,73 @@ EMBEDDING_DEVICE=cuda QDRANT_URL=http://localhost:6333 \
 Xong thì terminate pod ngay (không stop). Ghi thời gian chạy và loại card vào
 `docs/notes/retrieval-results.md`.
 
+### 3.3. Nạp kho tri thức vào PostgreSQL
+
+```bash
+make up && make migrate                # PostgreSQL phải đang chạy và đã có 10 bảng (mục 4)
+make load-db
+```
+
+Không cần mô hình, chạy vài giây. Đọc `data/raw`, dựng lại bằng đúng các hàm của `make process`
+và `make knowledge`, rồi thay toàn
+bộ sáu bảng `documents`, `articles`, `clauses`, `doc_relations`, `article_status`, `definitions`
+trong một transaction; bảng `snapshots` chỉ thêm hoặc cập nhật. Ba bảng vận hành (`sessions`,
+`query_logs`, `escalations`) không bị đụng tới. Chỉ nạp văn bản trong phạm vi kho, cùng bộ lọc
+với `make process` (`--all-docs` để tắt). `article_id` có dạng `{doc_id}:{số Điều}`, trùng
+`chunk_id` trong Qdrant, nên từ kết quả truy xuất tra thẳng sang bảng được.
+
+Mong đợi in ra:
+
+```text
+snapshots: <số ngày snapshot>
+documents: <số văn bản trong phạm vi, 86 trên snapshot 23/09/2026>
+articles: <số Điều>
+clauses: <số Khoản>
+doc_relations: <bằng số dòng relations.jsonl>
+article_status: <bằng số dòng article_status.jsonl>
+definitions: <bằng số dòng definitions.jsonl>
+văn bản có mâu thuẫn hiệu lực: <bằng số văn bản trong validity_conflicts.txt>
+```
+
+Số Điều hoặc số Khoản lặp (luật sửa đổi trích lại nhiều Điều) không bị bỏ: khóa được thêm hậu tố
+`@<thứ tự>` giống hệt `chunk_id`. Chưa `make migrate` thì lệnh dừng và nhắc chạy.
+Kiểm tra bằng psql:
+
+```bash
+docker compose -f docker/docker-compose.yml exec postgres \
+  psql -U lawrag -c "SELECT doc_num, eff_status_code, validity_conflict FROM documents ORDER BY doc_num;"
+```
+
+Thử lệnh không cần PostgreSQL: tạo bảng trên SQLite rồi trỏ `--dsn` vào đó.
+
+```bash
+ALEMBIC_URL=sqlite:///tmp.sqlite .venv/bin/alembic upgrade head
+.venv/bin/python -m lawrag.processing.loader --dsn sqlite:///tmp.sqlite
+```
+
+Sau một lần `make crawl` chỉ đổi vài văn bản (xem `make delta`), nạp lại riêng chúng:
+
+```bash
+.venv/bin/python -m lawrag.processing.loader --doc-ids 139264 175027
+```
+
+Lệnh in thêm `nạp một phần: <n> văn bản, doc_relations giữ nguyên`; id nào không còn file trong
+`data/raw/docs` thì bị xóa khỏi bảng và được liệt kê. Các số in ra vẫn là số dòng của cả kho.
+Cạnh quan hệ (`edges.jsonl`) đổi thì phải chạy `make load-db` không cờ.
+
+Một giá trị dài hơn cột (ví dụ số hiệu quá 120 ký tự) làm lệnh dừng và chỉ ra đúng bảng, cột,
+văn bản; không có gì được ghi.
+
+### 3.4. Chạy lại toàn bộ từ `data/raw`
+
+```bash
+make reindex     # = process -> knowledge -> index --recreate -> load-db
+```
+
+Dùng khi đổi logic parser/chunker hoặc sau một lần `make crawl` mới. Cần cả Qdrant lẫn PostgreSQL
+đang chạy. Không crawl lại, không đụng `data/raw`. Kiểm tra: số point trong Qdrant bằng số dòng
+`chunks.jsonl`, và các số của `load-db` khớp như mục 3.3.
+
 ---
 
 ## 4. Cơ sở dữ liệu và dịch vụ nền
@@ -381,9 +448,10 @@ make migration M="..."         # autogenerate trên SQLite, không cần Postgre
 
 Bốn thứ **không** chạy được nếu thiếu mạng: `gateway-check`, `discover`, `crawl`, và `delta` ở
 chế độ mặc định. Riêng `delta --old <manifest cũ>` so hai file manifest nên vẫn chạy offline.
-Ba thứ không chạy được nếu thiếu Docker: `make up`, `make migrate` và `make index` (cần
+Bốn thứ không chạy được nếu thiếu Docker: `make up`, `make migrate`, `make index` (cần
 Qdrant; đặt `QDRANT_URL=":memory:"` thì chạy được nhưng chỉ mục mất khi tiến trình kết thúc,
-chỉ để thử lệnh).
+chỉ để thử lệnh) và `make load-db` (cần PostgreSQL; thử được trên SQLite bằng `--dsn`, xem mục
+3.3). `make reindex` gộp cả hai nên cũng cần Docker.
 
 ---
 

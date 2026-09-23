@@ -19,7 +19,18 @@ Mới nhất ở trên.
 | Parser tách phụ lục, khối chữ ký, văn bản kèm theo; chunk phụ lục có cờ; sửa `chunk_id` trùng | Xong, 7 test | `src/lawrag/processing/parser.py`, `chunker.py`, `schemas.py`; 4.632 chunk, 117 phụ lục, 0 id trùng (deviation #15) |
 | Indexer sắp theo độ dài, `--resume` | Xong, 3 test | `src/lawrag/processing/indexer.py`, `tests/processing/test_indexer.py` |
 | Hướng dẫn chạy `make index` trên GPU thuê | Xong | `docs/huong-dan-chay.md` mục 3.2 |
+| Gộp `main` (loader PostgreSQL): loader dùng chung `unique_key` với chunker và cùng bộ lọc phạm vi | Xong, 2 test | `src/lawrag/processing/loader.py`, `tests/processing/test_loader.py`; trên dữ liệu thật 86 văn bản, 2.856 Điều, 9.821 Khoản, khóa khớp `chunk_id` |
 | Chạy lại `make process`, `make knowledge`, `make index` trên kho đã lọc | Chưa | người dùng chạy |
+
+### GĐ 2 — Nạp kho tri thức vào PostgreSQL
+
+| Việc | Trạng thái | Sản phẩm |
+|---|---|---|
+| Nạp metadata, quan hệ, định nghĩa, trạng thái vào PostgreSQL | Xong (chưa chạy trên PostgreSQL thật) | `src/lawrag/processing/loader.py`, target `make load-db`, cờ `--doc-ids` nạp một phần |
+| Engine dùng driver psycopg 3 cho loader và Alembic | Xong | `src/lawrag/storage/db.py`, `alembic/env.py` |
+| Script `make reindex` chạy lại toàn bộ từ `data/raw` | Xong | `Makefile` (process → knowledge → index --recreate → load-db) |
+| Test trên SQLite có bật khóa ngoại | Xong, 11 + 5 test | `tests/processing/test_loader.py`, `tests/storage/test_db.py` |
+| Cách chạy và cách kiểm tra kết quả | Xong | `docs/huong-dan-chay.md` 3.3, 3.4; `src/lawrag/processing/README.md` |
 
 ---
 

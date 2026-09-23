@@ -6,8 +6,8 @@ không cần GPU. Test nào cần thứ khác thì mang marker, xem mục "Marke
 | Thư mục | Test cho | Cách giả lập |
 |---|---|---|
 | `tests/vbpl/` | client gateway, bảng mã, discover, crawler | `fakes.py` giả lập gateway, trả payload dựng sẵn và ném đúng loại lỗi như gateway thật |
-| `tests/processing/` | cleaner, parser, chunker, pipeline, indexer | `fixtures/modern_law.html` (kiểu mới có class `prov-*`) và `fixtures/legacy_doc.html` (kiểu cũ); Qdrant in-memory và embedder giả cho indexer |
-| `tests/storage/` | 10 bảng, ràng buộc unique, cascade | SQLite trong bộ nhớ |
+| `tests/processing/` | cleaner, parser, chunker, pipeline, indexer, loader | `fixtures/modern_law.html` (kiểu mới có class `prov-*`) và `fixtures/legacy_doc.html` (kiểu cũ); Qdrant in-memory và embedder giả cho indexer; SQLite file có bật khóa ngoại cho loader |
+| `tests/storage/` | 10 bảng, ràng buộc unique, cascade, chuẩn hóa DSN | SQLite trong bộ nhớ |
 | `tests/test_schemas.py` | `Chunk`, `ChunkMetadata` | không cần gì |
 | `tests/test_config.py` | nạp cấu hình | `monkeypatch` biến môi trường |
 
