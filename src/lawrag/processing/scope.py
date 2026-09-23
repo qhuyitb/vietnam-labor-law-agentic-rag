@@ -18,7 +18,7 @@ Các luật, xét theo thứ tự, luật đầu tiên khớp là quyết địn
 2. `local`               loại: cơ quan ban hành là HĐND hoặc UBND, đề cương chỉ lấy văn bản trung ương.
 3. `listed`              giữ: có trong data/testset/document_list.csv, bất kể vai trò. Danh sách này
                          do người chọn nên đáng tin hơn đồ thị quan hệ của vbpl.
-4. `labor_title`         giữ: tiêu đề có từ khóa của lĩnh vực (`LABOR_TITLE_RE`), ở bất kỳ bậc nào.
+4. `labor_title`         giữ: tiêu đề có từ khóa của lĩnh vực (`lawrag.domain.LABOR_TITLE_RE`, dùng chung với discover), ở bất kỳ bậc nào.
 5. `too_deep`            loại: depth trong discovered.jsonl lớn hơn `max_depth`.
 4. `law_as_guidance`     Luật/Bộ luật mà nguồn ghi là "hướng dẫn thi hành" (mã 9) một luật khác.
                          Luật không hướng dẫn luật; đây là nhiễu của nguồn, ví dụ Bộ luật Tố tụng
@@ -35,19 +35,21 @@ Trường `rule` của `ScopeDecision` ghi luật đã quyết, cả khi giữ, 
 Văn bản cũ đã bị bãi bỏ hoặc thay thế (mã 1, 12) vẫn được giữ, vì filter_validity và tool
 get_document_status cần chúng để trả lời "quy định cũ là gì, bị thay bởi văn bản nào".
 
-Văn bản có trong data/raw mà không có trong discovered.jsonl (nạp tay) thì giữ, vì không biết
-đường đi của nó.
+Văn bản có trong data/raw mà không có trong discovered.jsonl bị loại (`not_discovered`) trừ khi
+luật 3 hoặc 4 giữ nó. Raw không bao giờ bị xóa, nên sau khi `discover` đổi chiến lược thì văn bản
+của lần gom cũ vẫn còn trên đĩa; không có luật này chúng sẽ lọt lại vào kho. Văn bản nạp tay thì
+thêm vào document_list.csv. Chưa có discovered.jsonl (chưa chạy discover) thì luật này không áp.
 """
 
 from __future__ import annotations
 
 import csv
-import re
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from lawrag.domain import is_labor_title, is_local_text
 from lawrag.storage.raw import RawStore
 
 JsonDict = dict[str, Any]
@@ -55,21 +57,6 @@ JsonDict = dict[str, Any]
 GUIDANCE_CODE = 9
 LAW_TYPES = frozenset({"Luật", "Bộ luật"})
 DEFAULT_MAX_DEPTH = 2
-
-# "HĐND Tỉnh Hà Tĩnh", "UBND Thành phố Hà Nội", "CT UBND Tỉnh Đồng Tháp", "Hội đồng nhân dân tỉnh".
-# Không khớp "Uỷ ban Thường vụ Quốc hội" hay "Viện kiểm sát nhân dân tối cao" (cơ quan trung ương).
-LOCAL_AGENCY_RE = re.compile(
-    r"\b(HĐND|UBND|Hội đồng nhân dân|(Ủy|Uỷ) ban nhân dân)\b", re.IGNORECASE
-)
-LOCAL_DOC_NUM_RE = re.compile(r"-(HĐND|UBND)\b")
-# Từ khóa lĩnh vực trong tiêu đề. Cố ý không có "giáo dục nghề nghiệp", "dạy nghề": nhóm này nằm
-# ở ranh giới, người dùng quyết định qua document_list.csv hoặc excluded_ids.txt.
-LABOR_TITLE_RE = re.compile(
-    r"lao động|tiền lương|mức lương|lương hưu|lương tối thiểu|bảo hiểm xã hội|bảo hiểm thất nghiệp"
-    r"|việc làm|công đoàn|an toàn, vệ sinh lao động|tai nạn lao động|bệnh nghề nghiệp|hưu trí"
-    r"|đình công|thanh tra lao động",
-    re.IGNORECASE,
-)
 
 
 @dataclass(frozen=True)
@@ -97,9 +84,7 @@ class ScopeDecision:
 
 def is_local(doc: Mapping[str, Any]) -> bool:
     """Văn bản do HĐND hoặc UBND ban hành, xét theo cơ quan rồi theo đuôi số hiệu."""
-    agency = str(doc.get("agencyName") or "")
-    doc_num = str(doc.get("docNum") or "")
-    return bool(LOCAL_AGENCY_RE.search(agency) or LOCAL_DOC_NUM_RE.search(doc_num))
+    return is_local_text(str(doc.get("agencyName") or ""), str(doc.get("docNum") or ""))
 
 
 def is_law(doc: Mapping[str, Any]) -> bool:
@@ -111,7 +96,7 @@ def is_law(doc: Mapping[str, Any]) -> bool:
 
 def has_labor_title(doc: Mapping[str, Any]) -> bool:
     """Tiêu đề có từ khóa của lĩnh vực lao động."""
-    return bool(LABOR_TITLE_RE.search(str(doc.get("title") or "")))
+    return is_labor_title(str(doc.get("title") or ""))
 
 
 def load_listed_ids(path: Path) -> set[str]:
@@ -141,8 +126,11 @@ def decide_scope(
     max_depth: int = DEFAULT_MAX_DEPTH,
     excluded_ids: set[str] | None = None,
     listed_ids: set[str] | None = None,
+    require_route: bool = True,
 ) -> dict[str, ScopeDecision]:
     """Quyết định giữ hay loại cho từng văn bản trong `docs` (id → payload /doc).
+
+    `require_route=False` khi không có discovered.jsonl: văn bản thiếu đường đi thì giữ.
 
     `discovered` là các dòng của discovered.jsonl (id, depth, via_code, from_id).
     """
@@ -165,8 +153,10 @@ def decide_scope(
             return "excluded_manual"
         if is_local(docs.get(doc_id) or {}):
             return "local"
-        if keep_rule(doc_id) or route is None:
+        if keep_rule(doc_id):
             return None
+        if route is None:
+            return "not_discovered" if require_route else None
         if route.get("depth") is not None and int(route["depth"]) > max_depth:
             return "too_deep"
         if route.get("via_code") == GUIDANCE_CODE and is_law(docs.get(doc_id) or {}):
@@ -220,5 +210,6 @@ def scope_for_store(
         max_depth=max_depth,
         excluded_ids=excluded,
         listed_ids=listed,
+        require_route=store.discovered.exists(),
     )
     return {path.stem: decisions[path.stem] for path in paths if path.stem in decisions}

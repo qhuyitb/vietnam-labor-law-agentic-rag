@@ -94,8 +94,9 @@ hay không.
 make discover
 ```
 
-Đi từ các luật gốc trong `data/testset/document_list.csv` (dòng có `role` là `seed` hoặc
-`seed-old`), lần theo quan hệ văn bản cho tới khi hội tụ.
+Đi từ mọi văn bản trong `data/testset/document_list.csv`, lần theo quan hệ văn bản và chỉ tải
+hàng xóm có tiêu đề lao động (trung ương) hoặc có trong danh sách, lặp tới khi không còn văn bản
+lao động nào được nhắc tới mà chưa tải. Chiến lược ở `src/lawrag/vbpl/README.md`.
 
 **Phải chạy cho hết trong một lượt.** `discovered.jsonl` và `edges.jsonl` chỉ được ghi ở cuối,
 sau khi đã đi hết hàng đợi. Bấm Ctrl-C giữa chừng thì hai file đó không có, không resume được,
@@ -114,11 +115,20 @@ Sinh ra:
 Tùy chọn hay dùng:
 
 ```bash
-.venv/bin/python -m lawrag.vbpl.discover --max-depth 2 --max-docs 500
+.venv/bin/python -m lawrag.vbpl.discover --max-depth 8 --max-docs 3000
 ```
 
-`--max-docs` là **cầu dao an toàn**, không phải giới hạn phạm vi. Nếu chạm nó thì kết quả bị cắt
-cụt mà không báo lỗi, nên luôn đặt cao hơn hẳn số văn bản đang có.
+`--max-docs` là **cầu dao an toàn**, không phải giới hạn phạm vi. Chạm nó thì log có dòng
+`circuit breaker`; khi đó tăng lên rồi chạy lại (diagram đã cache nên rẻ).
+
+Dòng quan trọng nhất ở cuối log:
+
+```text
+relevant documents referenced but not discovered: 0
+```
+
+Phải bằng **0**: mọi văn bản lao động mà kho nhắc tới đều đã được gom. Khác 0 nghĩa là
+`--max-depth` đang chặn, tăng lên rồi chạy lại.
 
 Kiểm tra:
 
@@ -129,6 +139,7 @@ import json,collections
 rows=[json.loads(l) for l in open('data/raw/discovered.jsonl')]
 print('theo depth:', collections.Counter(r['depth'] for r in rows))
 print('theo mã quan hệ:', collections.Counter(r['via_code'] for r in rows))
+print('mở rộng / lá:', collections.Counter(r.get('expand') for r in rows))
 "
 ```
 

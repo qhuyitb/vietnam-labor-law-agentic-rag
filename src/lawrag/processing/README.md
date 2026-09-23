@@ -35,7 +35,8 @@ xét hai luật **giữ lại** trước, rồi mới lọc theo **đường đi
 | `excluded_manual` | loại | id có trong `data/testset/excluded_ids.txt` (người duyệt tay, mỗi dòng một id, `#` là chú thích) |
 | `local` | loại | cơ quan ban hành là HĐND hoặc UBND |
 | `listed` | giữ | có trong `data/testset/document_list.csv`, bất kể vai trò |
-| `labor_title` | giữ | tiêu đề có từ khóa lĩnh vực (`LABOR_TITLE_RE`: lao động, tiền lương, bảo hiểm xã hội, việc làm, công đoàn, an toàn vệ sinh lao động, hưu trí...) |
+| `labor_title` | giữ | tiêu đề có từ khóa lĩnh vực (`lawrag.domain`, dùng chung với `discover`: lao động, tiền lương, bảo hiểm xã hội, việc làm, công đoàn, an toàn vệ sinh lao động, hưu trí, kỹ năng nghề...; tên "Bộ Lao động - Thương binh và Xã hội" không tính) |
+| `not_discovered` | loại | có trong raw nhưng không còn trong `discovered.jsonl` (văn bản của lần gom cũ); không áp khi chưa có `discovered.jsonl` |
 | `too_deep` | loại | depth lớn hơn `SCOPE_MAX_DEPTH` (mặc định 2) |
 | `law_as_guidance` | loại | Luật/Bộ luật mà nguồn ghi là "hướng dẫn thi hành" luật khác (mã 9), nhiễu của nguồn |
 | `parent_not_guidance` | loại | chỉ đi tiếp từ luật gốc và văn bản hướng dẫn; con của luật sửa đổi, bãi bỏ, bị thay thế thì loại |

@@ -77,9 +77,15 @@ def test_manual_exclusion_wins_and_is_inherited():
     assert got["nd11"] == "parent_out"
 
 
-def test_document_without_route_is_kept():
-    decisions = decide_scope({"x": doc("1/2020/NĐ-CP")}, [])
-    assert decisions["x"].keep is True
+def test_document_without_route_is_dropped_unless_a_keep_rule_applies():
+    docs = {
+        "old": {**doc("95/2015/QH13", "Quốc hội", "Luật"), "title": "Bộ luật Hàng hải"},
+        "labor": {**doc("1/2020/NĐ-CP"), "title": "Nghị định về tiền lương"},
+        "listed": doc("2/2020/NĐ-CP"),
+    }
+    got = decide_scope(docs, [], listed_ids={"listed"})
+    assert got["old"].reason == "not_discovered"
+    assert got["labor"].rule == "labor_title" and got["listed"].rule == "listed"
 
 
 def test_local_agency_does_not_catch_central_bodies():

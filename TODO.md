@@ -53,7 +53,9 @@ Ký hiệu: `(GPU)` = cần bật GPU thuê; `(tùy chọn)` = bỏ được n�
 - [ ] Danh sách gom được → người duyệt tay, ghi loại trừ vào `data/testset/excluded_ids.txt` (loại trừ áp dụng lúc đọc, không xóa raw)
 - [x] Luật lọc phạm vi kho lúc đọc (deviation #14) → `src/lawrag/processing/scope.py`, áp ở `make process` và `make knowledge`, quyết định ghi `data/processed/scope.jsonl`; 127/598 văn bản (giữ theo `document_list.csv` và tiêu đề lao động trước, rồi mới lọc theo đường đi)
 - [ ] Người duyệt 7 văn bản giáo dục nghề nghiệp đang bị lọc (Luật GDNN 74/2014, 124/2025, NĐ 143/2016, 49/2018...): giữ thì thêm vào `document_list.csv`
-- [ ] Đưa luật lọc phạm vi vào `vbpl/discover.py` để lần crawl sau không tải văn bản ngoài phạm vi
+- [x] `vbpl/discover.py` mở rộng theo mức liên quan tới điểm bất động (deviation #16): mọi mã quan hệ trừ 7, chỉ tải hàng xóm lao động trung ương hoặc có trong `document_list.csv`, văn bản sửa đổi hiệu lực làm lá; định nghĩa lĩnh vực dùng chung ở `src/lawrag/domain.py`
+- [ ] Chạy lại `make discover && make crawl` theo chiến lược mới, ghi số văn bản và dòng `referenced but not discovered: 0` vào worklog
+- [ ] Đối chiếu độc lập độ phủ: tìm theo từ khóa qua `POST /doc/all` (lao động, bảo hiểm xã hội, tiền lương...), so với kho
 - [ ] (tùy chọn) Bổ sung seed từ 12 shard sitemap trung ương theo từ khóa slug và từ `POST /doc/all` keyword để đo recall
 - [ ] Lấy thêm 6 trường metadata nguồn đang có mà mình chưa lưu: người ký, chức danh, ngành, lĩnh vực, phạm vi áp dụng, ngày đăng công báo (không tốn request, xem `docs/notes/related-work-data.md` mục 4)
 - [ ] Đối chiếu tay 5 văn bản mẫu với congbao.chinhphu.vn để xác nhận toàn văn khớp, ghi kết quả vào báo cáo
