@@ -25,9 +25,14 @@ MINISTRY_NAME_RE = re.compile(
     r"(Bộ|Sở|Phòng)?\s*Lao động\s*[-–]\s*Thương binh và Xã hội", re.IGNORECASE
 )
 
-# "HĐND Tỉnh Hà Tĩnh", "CT UBND Tỉnh Đồng Tháp", "Hội đồng nhân dân tỉnh", số hiệu "05/2024/NQ-HĐND".
+# "HĐND Tỉnh Hà Tĩnh", "CT UBND Tỉnh Đồng Tháp", "Hội đồng nhân dân tỉnh", "05/2024/NQ-HĐND", "308/QĐ-UB".
 # Không khớp "Uỷ ban Thường vụ Quốc hội" hay "Viện kiểm sát nhân dân tối cao" (cơ quan trung ương).
-LOCAL_RE = re.compile(r"\b(HĐND|UBND|Hội đồng nhân dân|(Ủy|Uỷ) ban nhân dân)\b", re.IGNORECASE)
+LOCAL_RE = re.compile(
+    r"\b(HĐND|UBND|Hội đồng nhân dân|(Ủy|Uỷ) ban nhân dân)\b"
+    # ký hiệu đời cũ của UBND: "308/QĐ-UB", "05/1998/CT-UB"
+    r"|/[A-ZĐ]+-UB\b",
+    re.IGNORECASE,
+)
 
 
 def is_labor_title(title: str | None) -> bool:

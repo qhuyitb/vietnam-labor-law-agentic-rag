@@ -22,4 +22,9 @@ def test_local_text():
     assert is_local_text("HĐND Tỉnh Hà Tĩnh")
     assert is_local_text("", "05/2024/NQ-HĐND")
     assert is_local_text("Nghị quyết số 09/2022/NQ-HĐND về lệ phí giấy phép lao động")
+    assert is_local_text(
+        "Quyết định số 308/QĐ-UB Về việc thành lập Hội đồng trọng tài lao động tỉnh"
+    )
+    assert is_local_text("Chỉ thị số 05/1998/CT-UB Về ký thỏa ước lao động tập thể")
     assert not is_local_text("Uỷ ban Thường vụ Quốc hội", "Viện kiểm sát nhân dân tối cao")
+    assert not is_local_text("Nghị quyết số 89/2025/UBTVQH15 về mức chi bảo hiểm xã hội")
