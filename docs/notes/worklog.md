@@ -6,6 +6,20 @@ Mới nhất ở trên.
 
 ---
 
+## 2026-09-23
+
+### GĐ 2 — Nạp kho tri thức vào PostgreSQL
+
+| Việc | Trạng thái | Sản phẩm |
+|---|---|---|
+| Nạp metadata, quan hệ, định nghĩa, trạng thái vào PostgreSQL | Xong (chưa chạy trên PostgreSQL thật) | `src/lawrag/processing/loader.py`, target `make load-db`, cờ `--doc-ids` nạp một phần |
+| Engine dùng driver psycopg 3 cho loader và Alembic | Xong | `src/lawrag/storage/db.py`, `alembic/env.py` |
+| Script `make reindex` chạy lại toàn bộ từ `data/raw` | Xong | `Makefile` (process → knowledge → index --recreate → load-db) |
+| Test trên SQLite có bật khóa ngoại | Xong, 11 + 5 test | `tests/processing/test_loader.py`, `tests/storage/test_db.py` |
+| Cách chạy và cách kiểm tra kết quả | Xong | `docs/huong-dan-chay.md` 3.3, 3.4; `src/lawrag/processing/README.md` |
+
+---
+
 ## 2026-09-18
 
 ### GĐ 2 — Đánh chỉ mục vào Qdrant

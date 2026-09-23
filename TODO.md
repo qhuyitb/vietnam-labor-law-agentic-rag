@@ -81,8 +81,8 @@ Ký hiệu: `(GPU)` = cần bật GPU thuê; `(tùy chọn)` = bỏ được n�
 
 ### Đánh chỉ mục
 - [x] `processing/indexer.py`: embedding BGE-M3 dense + sparse → Qdrant một collection, payload = Chunk làm phẳng theo `storage/qdrant.py` (code + 7 test trên Qdrant in-memory với embedder giả; chưa chạy với BGE-M3 thật)
-- [ ] Nạp metadata, quan hệ, định nghĩa, trạng thái vào PostgreSQL
-- [ ] Script `make reindex` chạy lại toàn bộ pipeline từ `data/raw`
+- [x] Nạp metadata, quan hệ, định nghĩa, trạng thái vào PostgreSQL → `processing/loader.py`, `make load-db` (6 bảng kho tri thức + `snapshots`, test trên SQLite; chưa chạy trên PostgreSQL thật)
+- [x] Script `make reindex` chạy lại toàn bộ pipeline từ `data/raw` (process → knowledge → index --recreate → load-db); `make index` chỉ chạy bước embedding
 - [ ] Thống kê kho: số văn bản, số Điều, số chunk, phân bố độ dài → `docs/notes/corpus-stats.md`
 
 ### Bộ kiểm thử (đợt 1)
