@@ -213,20 +213,32 @@ hiệu chỉnh ba mức ngân sách trong `.env` (`MAX_TOOL_CALLS_PER_RUN`, `MAX
 
 ## 6. Tải mô hình embedding và reranker
 
-Hai mô hình tải một lần rồi nằm trong cache của Hugging Face, không liên quan Docker.
+Hai mô hình chạy cục bộ trên CPU, không gọi API ngoài. Trọng số tải một lần rồi nằm trong cache
+của Hugging Face, không liên quan Docker. Tải bằng đúng lớp mà code dùng:
+
+| Mô hình | Lớp trong code | Module |
+|---|---|---|
+| `BAAI/bge-m3` | `FlagEmbedding.BGEM3FlagModel` | `retrieval/embedder.py` |
+| `BAAI/bge-reranker-v2-m3` | `sentence_transformers.CrossEncoder` | `retrieval/rerank.py` |
 
 ```bash
 .venv/bin/pip install -e ".[models]"     # kéo theo torch, khoảng 2-3 GB
 
 .venv/bin/python - <<'PY'
-from sentence_transformers import SentenceTransformer, CrossEncoder
-SentenceTransformer("BAAI/bge-m3")                 # ~2,2 GB
-CrossEncoder("BAAI/bge-reranker-v2-m3")            # ~2,3 GB
+from FlagEmbedding import BGEM3FlagModel
+from sentence_transformers import CrossEncoder
+BGEM3FlagModel("BAAI/bge-m3", use_fp16=False, device="cpu")          # ~2,2 GB
+CrossEncoder("BAAI/bge-reranker-v2-m3", device="cpu")               # ~2,3 GB
 print("đã tải xong")
 PY
 ```
 
-Mặc định cache ở `~/.cache/huggingface`. Muốn đổi chỗ thì đặt `HF_HOME`.
+Không tải BGE-M3 bằng `SentenceTransformer("BAAI/bge-m3")`: cách đó chỉ lấy phần dense, thiếu
+`sparse_linear.pt` và `colbert_linear.pt` mà vector sparse cần. Lỡ tải kiểu đó thì cũng không hỏng,
+lần đầu `make index` sẽ tự tải nốt file còn thiếu vào cùng cache.
+
+Mặc định cache ở `~/.cache/huggingface`. Muốn đổi chỗ thì đặt `HF_HOME`. Tải bị treo thì đặt
+`HF_ENDPOINT=https://hf-mirror.com` rồi chạy lại, file đã có sẽ được bỏ qua.
 
 Trên CPU, embedding kho vài trăm văn bản mất khoảng vài chục phút; rerank 50 chunk cho một câu hỏi
 mất vài giây. Chấp nhận được cho đồ án. Có GPU thì đặt `EMBEDDING_DEVICE=cuda` trong `.env`.
