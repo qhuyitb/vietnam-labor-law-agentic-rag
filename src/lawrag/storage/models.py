@@ -17,8 +17,9 @@ Vận hành (dữ liệu sinh ra lúc chạy, không dựng lại được):
     escalations     hàng đợi leo thang: câu hỏi không trả lời được, kèm ngữ cảnh và lý do
 
 Hai quy ước xuyên suốt:
-- Khóa chính của documents/articles/clauses là id chuỗi lấy thẳng từ nguồn (id gateway, uuid của
-  thẻ prov-*), không dùng id tự tăng, để nạp lại nhiều lần vẫn là upsert chứ không sinh bản trùng.
+- Khóa chính của documents/articles/clauses là id chuỗi dựng từ nguồn, không dùng id tự tăng, để
+  nạp lại nhiều lần không sinh bản trùng: doc_id là id gateway, article_id là `{doc_id}:{số Điều}`,
+  clause_id là `{article_id}:{số Khoản}`, trùng chunk_id trong Qdrant (processing/loader.py).
 - Mọi trạng thái hiệu lực lưu cả mã gốc (eff_status_code) lẫn nghĩa đã quy chuẩn (eff_effect),
   vì mã có hậu tố như HHL1P3 chưa rõ nghĩa chữ số cuối, không được tự suy diễn.
 """

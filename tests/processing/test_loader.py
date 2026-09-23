@@ -1,0 +1,285 @@
+"""Test lệnh nạp kho tri thức vào PostgreSQL, chạy trên SQLite file nên không cần Docker."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+from sqlalchemy import Engine, create_engine, event, select
+from sqlalchemy.orm import Session
+
+from lawrag.processing.chunker import chunk_document
+from lawrag.processing.loader import build_rows, check_lengths, load, load_corpus, main
+from lawrag.processing.parser import parse_document
+from lawrag.storage.models import (
+    Article,
+    ArticleStatus,
+    Base,
+    Clause,
+    Definition,
+    DocRelation,
+    Document,
+    QueryLog,
+    Snapshot,
+)
+from lawrag.storage.raw import RawStore
+
+LABOR_CODE_HTML = (
+    '<p class="prov-chapter">Chương I. NHỮNG QUY ĐỊNH CHUNG</p>'
+    '<p class="prov-article">Điều 3. Giải thích từ ngữ</p>'
+    '<p class="prov-clause">1. Người lao động là người làm việc cho người sử dụng lao động.</p>'
+    '<p class="prov-chapter">Chương III. HỢP ĐỒNG LAO ĐỘNG</p>'
+    '<p class="prov-article">Điều 35. Quyền đơn phương chấm dứt hợp đồng lao động</p>'
+    '<p class="prov-clause">1. Người lao động có quyền đơn phương chấm dứt hợp đồng.</p>'
+    '<p class="prov-clause">2. Người lao động không cần báo trước trong các trường hợp sau.</p>'
+)
+
+
+def seed(tmp_path: Path) -> RawStore:
+    store = RawStore(tmp_path / "raw")
+    store.ensure()
+    store.write_json(
+        store.docs / "139264.json",
+        {
+            "id": "139264",
+            "docNum": "45/2019/QH14",
+            "title": "Bộ luật Lao động",
+            "docType": {"name": "Bộ luật"},
+            "docGroup": "VBQPPL",
+            "agencyName": "Quốc hội",
+            "effStatus": {"code": "HHL1P"},
+            "issueDate": "2019-11-20T00:00:00",
+            "effFrom": "2021-01-01T00:00:00",
+            "isConsolidatedDocument": False,
+            "documentContent": {"content": LABOR_CODE_HTML},
+        },
+    )
+    store.write_json(
+        store.history / "139264.json",
+        {
+            "id": "139264",
+            "history": [
+                {
+                    "content": "HHL1P3",
+                    "createdBy": "Job",
+                    "createdDate": "2022-01-01T00:00:00",
+                    "expiryProvisions": "Khoản 2, Điều 35",
+                }
+            ],
+        },
+    )
+    # Luật BHXH 41/2024 bị nguồn ghi hết hiệu lực toàn bộ: ca mâu thuẫn thật đã gặp
+    store.write_json(
+        store.docs / "175027.json",
+        {
+            "id": "175027",
+            "docNum": "41/2024/QH15",
+            "title": "Luật Bảo hiểm xã hội",
+            "docType": {"name": "Luật"},
+            "effStatus": {"code": "HHL"},
+            "effFrom": "2025-07-01T00:00:00",
+            "effTo": "2026-01-01T00:00:00",
+            "documentContent": {"content": "<p>không có điều nào</p>"},
+        },
+    )
+    store.write_jsonl(
+        store.edges,
+        [
+            {"source": "152668", "target": "139264", "code": 9, "seen_on": "139264"},
+            {"source": "179262", "target": "139264", "code": 10, "seen_on": "139264"},
+            {"source": "179273", "target": "175027", "code": 12, "seen_on": "175027"},
+        ],
+    )
+    store.write_jsonl(
+        store.discovered,
+        [
+            {"id": "139264", "origin": "seed", "via_code": None, "from_id": None},
+            {"id": "175027", "origin": "relation", "via_code": 12, "from_id": "179273"},
+        ],
+    )
+    store.write_jsonl(store.manifest, [{"id": "139264", "snapshot_date": "2026-09-14"}])
+    return store
+
+
+@pytest.fixture
+def db(tmp_path) -> tuple[str, Engine]:
+    """SQLite file có bật khóa ngoại, để bắt lỗi thứ tự xóa/chèn giống PostgreSQL."""
+    dsn = f"sqlite:///{tmp_path / 'kb.sqlite'}"
+    engine = create_engine(dsn)
+
+    @event.listens_for(engine, "connect")
+    def _fk_on(conn, _record):
+        conn.execute("PRAGMA foreign_keys=ON")
+
+    Base.metadata.create_all(engine)
+    return dsn, engine
+
+
+def run(store: RawStore, dsn: str) -> int:
+    return main(["--raw-dir", str(store.root), "--dsn", dsn, "--today", "2026-09-14"])
+
+
+def test_loads_all_knowledge_tables(tmp_path, db, capsys):
+    dsn, engine = db
+    store = seed(tmp_path)
+    assert run(store, dsn) == 0
+
+    with Session(engine) as s:
+        docs = {d.doc_id: d for d in s.scalars(select(Document))}
+        assert set(docs) == {"139264", "175027"}
+        blld = docs["139264"]
+        assert blld.doc_num == "45/2019/QH14"
+        assert blld.doc_type == "Bộ luật"
+        assert blld.doc_group == "VBQPPL"
+        assert blld.eff_effect == "expired_partial"
+        assert blld.origin == "seed"
+        assert blld.snapshot_date.isoformat() == "2026-09-14"
+        assert docs["175027"].origin_via_code == 12
+        assert docs["175027"].validity_conflict is True
+        assert docs["175027"].validity_conflict_note
+
+        assert {a.article_id for a in s.scalars(select(Article))} == {"139264:3", "139264:35"}
+        art35 = s.get(Article, "139264:35")
+        assert art35.chapter_title and "Chương III" in art35.chapter_title
+        assert art35.context_string.startswith("Bộ luật Lao động > ")
+
+        clauses = {c.clause_id: c for c in s.scalars(select(Clause))}
+        assert clauses["139264:35:2"].eff_effect == "expired_partial"
+        assert clauses["139264:35:1"].eff_effect is None  # bãi bỏ khoản 2 không chạm khoản 1
+
+        # Sự kiện suy từ cạnh sửa đổi không biết Điều nào nên article_id để trống
+        statuses = s.scalars(select(ArticleStatus)).all()
+        assert [x.article_id for x in statuses if x.article_id] == ["139264:35"]
+        assert any(x.source != "history" and x.article_id is None for x in statuses)
+
+        assert s.scalars(select(DocRelation)).all()
+        definition = s.scalars(select(Definition)).one()
+        assert definition.article_id == "139264:3"
+
+        # snapshot của manifest cho 139264, của config cho văn bản không có dòng manifest
+        assert {x.snapshot_date.isoformat() for x in s.scalars(select(Snapshot))} >= {"2026-09-14"}
+
+    out = capsys.readouterr().out
+    assert "documents: 2" in out
+    assert "văn bản có mâu thuẫn hiệu lực: 1" in out
+
+
+def test_article_and_clause_ids_match_qdrant_chunk_ids(tmp_path):
+    store = seed(tmp_path)
+    rows = build_rows(store, snapshot_date=None)
+    doc = store.read_json(store.docs / "139264.json")
+    chunks = chunk_document(parse_document(doc), doc, max_article_chars=10)
+
+    db_ids = {r["article_id"] for r in rows.articles} | {r["clause_id"] for r in rows.clauses}
+    for chunk in chunks:
+        assert chunk.chunk_id in db_ids
+        if chunk.parent_id:
+            assert chunk.parent_id in db_ids
+
+
+def test_rerun_replaces_content_and_keeps_operational_tables(tmp_path, db):
+    dsn, engine = db
+    store = seed(tmp_path)
+    assert run(store, dsn) == 0
+    with Session(engine) as s, s.begin():
+        s.add(QueryLog(question="Nghỉ việc có cần báo trước?", outcome="answered"))
+
+    (store.docs / "175027.json").unlink()  # văn bản bị loại khỏi kho
+    assert run(store, dsn) == 0
+    assert run(store, dsn) == 0  # chạy lại lần nữa không sinh bản trùng
+
+    with Session(engine) as s:
+        assert [d.doc_id for d in s.scalars(select(Document))] == ["139264"]
+        assert len(s.scalars(select(Article)).all()) == 2
+        assert len(s.scalars(select(Definition)).all()) == 1
+        assert len(s.scalars(select(QueryLog)).all()) == 1
+
+
+def test_doc_ids_replaces_only_those_documents(tmp_path, db, capsys):
+    dsn, engine = db
+    store = seed(tmp_path)
+    assert run(store, dsn) == 0
+
+    # Sửa tiêu đề Điều 35 của BLLĐ trong raw, rồi chỉ nạp lại văn bản này
+    doc = store.read_json(store.docs / "139264.json")
+    doc["documentContent"]["content"] = doc["documentContent"]["content"].replace(
+        "Quyền đơn phương", "Quyền đơn phương (đã sửa)"
+    )
+    store.write_json(store.docs / "139264.json", doc)
+    args = ["--raw-dir", str(store.root), "--dsn", dsn, "--today", "2026-09-14"]
+    assert main([*args, "--doc-ids", "139264"]) == 0
+
+    with Session(engine) as s:
+        assert "(đã sửa)" in s.get(Article, "139264:35").title
+        assert s.get(Document, "175027") is not None  # văn bản ngoài phạm vi giữ nguyên
+        assert len(s.scalars(select(DocRelation)).all()) == 3  # quan hệ không bị xóa
+        assert len(s.scalars(select(Article)).all()) == 2
+        counts = {
+            x.snapshot_date.isoformat(): x.document_count for x in s.scalars(select(Snapshot))
+        }
+        assert sum(counts.values()) == 2  # đếm cả kho, không chỉ lượt nạp một phần
+    assert "nạp một phần: 1 văn bản" in capsys.readouterr().out
+
+
+def test_doc_ids_removes_document_gone_from_raw(tmp_path, db, capsys):
+    dsn, engine = db
+    store = seed(tmp_path)
+    assert run(store, dsn) == 0
+    (store.docs / "139264.json").unlink()
+    args = ["--raw-dir", str(store.root), "--dsn", dsn, "--today", "2026-09-14"]
+    assert main([*args, "--doc-ids", "139264"]) == 0
+
+    with Session(engine) as s:
+        assert [d.doc_id for d in s.scalars(select(Document))] == ["175027"]
+        assert s.scalars(select(Article)).all() == []
+        assert s.scalars(select(Definition)).all() == []
+    assert "139264: không có trong" in capsys.readouterr().out
+
+
+def test_load_order_respects_foreign_keys(tmp_path, db):
+    # Engine của fixture bật PRAGMA foreign_keys, main() thì không, nên gọi load() trực tiếp
+    _, engine = db
+    rows = build_rows(seed(tmp_path), snapshot_date=None)
+    for _ in range(2):
+        with Session(engine) as s, s.begin():
+            load(s, rows)
+    with Session(engine) as s:
+        assert len(s.scalars(select(Clause)).all()) == len(rows.clauses)
+
+
+def test_duplicate_article_number_is_skipped_and_reported(tmp_path):
+    store = seed(tmp_path)
+    doc = store.read_json(store.docs / "139264.json")
+    doc["documentContent"]["content"] += (
+        '<p class="prov-article">Điều 35. Điều bị lặp số</p><p>Nội dung lặp.</p>'
+    )
+    store.write_json(store.docs / "139264.json", doc)
+
+    rows = build_rows(store, snapshot_date=None)
+    assert [r["article_id"] for r in rows.articles].count("139264:35") == 1
+    assert any("Điều 35" in line for line in rows.skipped)
+
+
+def test_value_longer_than_column_fails_loudly():
+    with pytest.raises(ValueError, match="documents.doc_num"):
+        check_lengths(Document, [{"doc_id": "1", "doc_num": "x" * 121}])
+
+
+def test_load_corpus_is_callable_from_code(tmp_path, db):
+    # Test của tools dựng cơ sở dữ liệu mẫu bằng đường này, không qua CLI
+    _, engine = db
+    rows = load_corpus(engine, seed(tmp_path), snapshot_date="2026-09-14")
+    with Session(engine) as s:
+        assert len(s.scalars(select(Document)).all()) == len(rows.documents) == 2
+
+
+def test_missing_tables_asks_for_migrate(tmp_path):
+    store = seed(tmp_path)
+    with pytest.raises(SystemExit, match="make migrate"):
+        main(["--raw-dir", str(store.root), "--dsn", f"sqlite:///{tmp_path / 'empty.sqlite'}"])
+
+
+def test_missing_raw_docs_stops(tmp_path, db):
+    dsn, _ = db
+    with pytest.raises(SystemExit):
+        main(["--raw-dir", str(tmp_path / "empty"), "--dsn", dsn])

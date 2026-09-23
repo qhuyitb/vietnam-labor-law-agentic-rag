@@ -241,8 +241,7 @@ make migrate                                # 10 bảng
 # mở localhost:3000, tạo project, chép khóa vào .env
 .venv/bin/pip install -e ".[models]"        # mô hình embedding và reranker
 make gateway-check && make discover && make crawl
-make process && make knowledge
-make index
+make reindex                                # process, knowledge, index --recreate, load-db
 ```
 
 ---
