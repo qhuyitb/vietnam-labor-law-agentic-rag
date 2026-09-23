@@ -34,8 +34,10 @@ việc kế tiếp.
   và pod template cố định; script `gpu-up` / `gpu-down` qua API; tạo pod mới mỗi lần, terminate
   khi xong, không stop/start. Danh sách card dự phòng 4090 → 3090 → A5000 → L4.
   Judge Qwen3-32B cần card 48GB (L40S/A6000).
-- **Hạ tầng ứng dụng:** Qdrant, PostgreSQL, FastAPI, Streamlit, Langfuse chạy Docker Compose
+- **Hạ tầng ứng dụng:** Qdrant, PostgreSQL, FastAPI, Streamlit chạy Docker Compose
   trên máy cá nhân hoặc VPS; embedding và reranker chạy CPU. GPU box chỉ chạy vLLM.
+  Langfuse dùng Langfuse Cloud gói Hobby ở mọi khâu (deviation #12); số liệu báo cáo lấy từ
+  `query_logs` và `docs/results`, không lấy từ trace trên Cloud (chỉ giữ 30 ngày).
 - **Embedding:** BGE-M3 (dense + sparse) → Qdrant, một collection cho hybrid search.
   **Reranker:** bge-reranker-v2-m3. Fine-tune embedding là tùy chọn, chỉ làm nếu Recall@k thấp.
 - **Kiến trúc Agent:** Single Agent, lõi ReAct, đặt trong LangGraph StateGraph gồm 11 node:
@@ -87,7 +89,7 @@ việc kế tiếp.
 ## Công nghệ
 
 Python 3.12+, LangGraph + LangChain, FastAPI, Streamlit, Qdrant, PostgreSQL, vLLM,
-Langfuse (self-host), RAGAS, Docker Compose, GitHub Actions. pyvi/underthesea cho tách từ.
+Langfuse Cloud, RAGAS, Docker Compose, GitHub Actions. pyvi/underthesea cho tách từ.
 Thu thập dữ liệu: `requests` gọi gateway JSON (Playwright chỉ khi cần cây điều khoản).
 
 ## Cấu trúc repo
@@ -146,7 +148,7 @@ make lint       # ruff check + format check
 make format     # ruff format + fix
 make test       # pytest, chỉ test offline (đúng tập CI chạy)
 make test-all   # cả test mang marker models / integration / llm, xem tests/README.md
-make up / down  # docker compose: Qdrant, PostgreSQL, Langfuse (chưa chạy thử trên máy này, không có docker)
+make up / down  # docker compose: Qdrant, PostgreSQL (chưa chạy thử trên máy này, không có docker)
 ```
 
 Máy này không có `uv` và `docker`. Dùng `.venv/bin/python`, `.venv/bin/pytest`, `.venv/bin/ruff`.

@@ -285,22 +285,20 @@ giao diện Qdrant tại `http://localhost:6333/dashboard`, collection phải c�
 
 ## 4. Cơ sở dữ liệu và dịch vụ nền
 
-Cần Docker. Bản đầy đủ gồm cài Docker, tạo khóa Langfuse, hình dạng collection Qdrant, sao lưu và sự cố hay gặp nằm ở
-[docs/setup-ha-tang.md](setup-ha-tang.md); dưới đây chỉ là bốn lệnh tối thiểu.
+Cần Docker. Bản đầy đủ gồm cài Docker, tạo khóa Langfuse Cloud, hình dạng collection Qdrant, sao lưu và sự cố hay gặp nằm ở
+[docs/setup-ha-tang.md](setup-ha-tang.md); dưới đây chỉ là ba lệnh tối thiểu.
 
 ```bash
-make up                                     # Qdrant, PostgreSQL, Langfuse
-docker compose -f docker/docker-compose.yml exec postgres \
-  psql -U lawrag -c "CREATE DATABASE langfuse;"     # chỉ lần đầu
+make up                                     # Qdrant, PostgreSQL
 make migrate                                # tạo 10 bảng
 make down                                   # dừng khi xong
 ```
 
-| Dịch vụ | Cổng | Dùng làm gì |
+| Dịch vụ | Chạy ở đâu | Dùng làm gì |
 |---|---|---|
-| Qdrant | 6333 | vector dense + sparse, hybrid search |
-| PostgreSQL | 5432 | metadata, quan hệ văn bản, phiên, log, hàng đợi leo thang |
-| Langfuse | 3000 | trace từng bước của Agent, token, độ trễ |
+| Qdrant | Docker, cổng 6333 | vector dense + sparse, hybrid search |
+| PostgreSQL | Docker, cổng 5432 | metadata, quan hệ văn bản, phiên, log, hàng đợi leo thang |
+| Langfuse | Langfuse Cloud, khóa trong `.env` | trace từng bước của Agent, token, độ trễ |
 
 Sửa schema thì sinh migration mới, làm được offline vì Alembic chạy autogenerate trên SQLite:
 

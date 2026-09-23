@@ -45,10 +45,11 @@ class Settings(BaseSettings):
     rerank_keep: int = Field(
         default=8, ge=1, le=20, description="giữ lại bao nhiêu chunk sau rerank"
     )
-    postgres_dsn: str = "postgresql://lawrag:lawrag@localhost:5432/lawrag"
+    # "+psycopg" chọn driver psycopg 3 (đã có trong dependencies); thiếu nó SQLAlchemy đi tìm psycopg2.
+    postgres_dsn: str = "postgresql+psycopg://lawrag:lawrag@localhost:5432/lawrag"
 
     # Giám sát
-    langfuse_host: str = "http://localhost:3000"
+    langfuse_host: str = "https://cloud.langfuse.com"
     langfuse_public_key: str = ""
     langfuse_secret_key: str = ""
 

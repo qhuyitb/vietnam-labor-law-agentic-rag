@@ -77,7 +77,7 @@ asyncio_mode = "auto"
 # Test mang một trong ba marker này không chạy trong CI và `make test`; chạy bằng `make test-all`.
 markers = [
     "models: cần tải mô hình embedding hoặc reranker (nhóm phụ thuộc `models`)",
-    "integration: cần Qdrant, PostgreSQL hoặc Langfuse thật (Docker)",
+    "integration: cần Qdrant, PostgreSQL thật (Docker) hoặc Langfuse Cloud",
     "llm: cần endpoint LLM (provider hoặc vLLM)",
 ]
 

@@ -29,7 +29,7 @@ Ký hiệu: `(GPU)` = cần bật GPU thuê; `(tùy chọn)` = bỏ được n�
 ### Khởi tạo repo
 - [x] Tạo cấu trúc thư mục theo CLAUDE.md, `pyproject.toml` (venv + pip, máy không có uv), `ruff`, `pytest`, `.gitignore` (data/raw, data/processed, .env)
 - [x] `src/lawrag/config.py` bằng pydantic-settings, `.env.example` đầy đủ biến
-- [ ] Dựng hạ tầng theo `docs/setup-ha-tang.md`: cài Docker, `make up`, tạo database `langfuse`, tạo project và khóa Langfuse, tải mô hình embedding và reranker
+- [ ] Dựng hạ tầng theo `docs/setup-ha-tang.md`: cài Docker, `make up`, tạo project và khóa trên Langfuse Cloud, mời thành viên, tải mô hình embedding và reranker
 - [x] Thiết kế schema PostgreSQL 10 bảng (snapshots, documents, articles, clauses, doc_relations, article_status, definitions, sessions, query_logs, escalations) → `src/lawrag/storage/models.py`, migration đầu tiên trong `alembic/versions/`
 - [ ] Chạy `make migrate` lên PostgreSQL thật (cần docker) để xác nhận migration chạy được trên Postgres, không chỉ SQLite
 - [x] Thiết kế schema JSONL cho chunk: chunk_id, doc_id, parent_id, level, position, context_string, text, metadata → `src/lawrag/schemas.py` (tách `text` nguyên văn khỏi `embedding_text` có ngữ cảnh)

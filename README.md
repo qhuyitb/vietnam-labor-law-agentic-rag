@@ -11,7 +11,7 @@ Thesis outline: `docs/De_cuong_so_bo_v2.docx`. Work plan: `TODO.md`. Conventions
 | Cần gì | Đọc file nào |
 |---|---|
 | Cài đặt và chạy từng bước | [docs/huong-dan-chay.md](docs/huong-dan-chay.md) |
-| Dựng Docker, PostgreSQL, Qdrant, Langfuse | [docs/setup-ha-tang.md](docs/setup-ha-tang.md) |
+| Dựng Docker, PostgreSQL, Qdrant; khóa Langfuse Cloud | [docs/setup-ha-tang.md](docs/setup-ha-tang.md) |
 | Fine-tune mô hình embedding (tùy chọn) | [docs/fine-tune-embedding.md](docs/fine-tune-embedding.md) |
 | Bản đồ mã nguồn và ranh giới giữa các package | [src/lawrag/README.md](src/lawrag/README.md) |
 | Tổng quan một package cụ thể | `README.md` trong chính package đó |
