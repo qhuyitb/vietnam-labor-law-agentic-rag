@@ -9,7 +9,7 @@ Ký hiệu: `(GPU)` = cần bật GPU thuê; `(tùy chọn)` = bỏ được n�
 
 ## GĐ 0. Đề cương và tài liệu (làm ngay)
 
-- [ ] Xuất lại Hình 2 từ `Hinh2_kien_truc_v2.drawio` (đã thêm tool calculate và check_source) và thay ảnh trong docx
+- [x] Xuất lại Hình 2 từ `Hinh2_kien_truc_v2.drawio` (đã thêm tool calculate và check_source) và thay ảnh trong docx (2026-09-24, draw.io CLI; nới ô Legal Tools bị tràn chữ)
 - [ ] Điền tên phụ trách vào bảng phân công (mục 6) cho cả 6 giai đoạn
 - [ ] Kiểm tra lại giá thuê 4090 community cloud và network volume trên RunPod, sửa số ở mục 4.5 nếu lệch
 - [ ] Nộp đề cương, ghi lại phản hồi của giảng viên vào `docs/feedback.md`
