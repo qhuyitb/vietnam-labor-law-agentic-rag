@@ -1,4 +1,4 @@
-.PHONY: setup lint format test test-all up down gateway-check discover crawl delta process knowledge migrate migration index load-db reindex
+.PHONY: setup lint format test test-all up down gateway-check discover crawl coverage delta process knowledge migrate migration index load-db reindex
 
 PY ?= .venv/bin/python
 PIP ?= .venv/bin/pip
@@ -35,6 +35,9 @@ discover:         ## Phase 2: walk relations from the seed laws -> data/raw/disc
 
 crawl:            ## Phase 2: fetch /doc and /history for every discovered id -> data/raw/docs, history
 	$(PY) -m lawrag.vbpl.crawler
+
+coverage:         ## Phase 2: page the whole vbpl catalog, list labor documents discover missed -> data/raw/coverage_gap.jsonl
+	$(PY) -m lawrag.vbpl.coverage $(ARGS)
 
 delta:            ## Phase 2: report what changed upstream since the last crawl; downloads nothing
 	$(PY) -m lawrag.vbpl.delta

@@ -56,6 +56,8 @@ class FakeClient:
         self.histories = histories or {}
         self.calls: list[tuple[str, str]] = []
         self.flaky: set[str] = set()
+        # Danh mục cho POST /doc/all, gán trực tiếp trong test
+        self.catalog: list[JsonDict] = []
 
     def get_document(self, doc_id: str) -> JsonDict:
         self.calls.append(("doc", doc_id))
@@ -73,8 +75,21 @@ class FakeClient:
             return self.histories[doc_id]
         return history_payload(doc_id)
 
+    def list_documents(self, *, page_size: int = 100, page_number: int = 1, **_: Any) -> JsonDict:
+        """POST /doc/all giả: phân trang trên `self.catalog`."""
+        self.calls.append(("list", str(page_number)))
+        start = (page_number - 1) * page_size
+        return {
+            "total": len(self.catalog),
+            "pageNumber": page_number,
+            "pageSize": page_size,
+            "items": self.catalog[start : start + page_size],
+        }
+
     def get_diagram(self, doc_id: str) -> JsonDict:
         self.calls.append(("diagram", doc_id))
+        if doc_id in self.flaky:
+            raise GatewayError("HTTP 500")
         if doc_id not in self.diagrams:
             raise DocumentNotFoundError("HTTP 400")
         return self.diagrams[doc_id]
