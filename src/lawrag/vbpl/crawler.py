@@ -18,6 +18,8 @@ Cách chạy:
 from __future__ import annotations
 
 import argparse
+import html as html_lib
+import re
 import sys
 import time
 from pathlib import Path
@@ -36,6 +38,18 @@ from lawrag.vbpl.fingerprint import content_hash, history_hash, history_rows, me
 from lawrag.vbpl.vocab import UnknownCodeError, eff_status
 
 JsonDict = dict[str, Any]
+
+
+_TAG_RE = re.compile(r"<[^>]+>")
+
+
+def text_chars(html: str) -> int:
+    """Số ký tự chữ thật trong HTML, bỏ thẻ và khoảng trắng.
+
+    Văn bản chưa có toàn văn vẫn trả về một khung HTML rỗng 83 ký tự, nên `content_chars` (độ dài
+    HTML) không dùng để phát hiện văn bản rỗng được.
+    """
+    return len("".join(html_lib.unescape(_TAG_RE.sub(" ", html)).split()))
 
 
 def manifest_row(
@@ -63,6 +77,7 @@ def manifest_row(
         "isConsolidatedDocument": doc.get("isConsolidatedDocument"),
         "hasContent": doc.get("hasContent"),
         "content_chars": len(html),
+        "text_chars": text_chars(html),
         "prov_article_count": count_prov_articles(html),
         "references_len": len(doc.get("references") or []),
         # Ba vân tay để make delta phân biệt đổi thật với đổi vặt, xem vbpl/fingerprint.py.
@@ -115,7 +130,7 @@ def crawl(
         row = manifest_row(doc_id, doc, snapshot_date, history)
         store.append_jsonl(store.manifest, row)
         stats["fetched"] += 1
-        if row["content_chars"] == 0:
+        if row["text_chars"] == 0:
             stats["empty_body"] += 1
         if stats["fetched"] % 50 == 0:
             log(f"  {stats['fetched']} fetched | gone {stats['gone']} | failed {stats['failed']}")

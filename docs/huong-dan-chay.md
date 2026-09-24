@@ -56,11 +56,18 @@ Chạy theo thứ tự dưới đây. Không lệnh nào xóa dữ liệu trong 
 
 ```bash
 make gateway-check                                   # một lần, đã chạy 2026-09-15
-make discover                                        # phải chạy hết một lượt
+make coverage                                        # tải danh mục toàn bộ nguồn (~15–20 phút)
+SNAPSHOT_DATE=<ngày> make discover                   # phải chạy hết một lượt, "not discovered: 0"
 .venv/bin/python -m lawrag.vbpl.crawler --limit 20   # thử 20 văn bản
-make crawl                                           # rồi tải hết, dừng giữa chừng vẫn resume được
+SNAPSHOT_DATE=<ngày> make crawl                      # rồi tải hết, dừng giữa chừng vẫn resume được
+make coverage ARGS=--offline                         # kiểm độ phủ: "not discovered: 0"
 make delta                                           # về sau, khi muốn biết nguồn đã đổi gì
 ```
+
+`SNAPSHOT_DATE` là ngày tải, ghi vào manifest và metadata chunk; không đặt thì lấy giá trị mặc định
+trong `config.py`. Snapshot 2026-09-24: discover 2.318 văn bản, độ phủ 0/1.914, crawl lỗi 8 văn bản
+do gateway trả HTTP 500 cố định (lỗi phía nguồn, chạy lại vẫn vậy; danh sách ở
+`docs/thu-thap-du-lieu-review.md` mục 7).
 
 `crawl` resume được: file `docs/{id}.json` đã có chính là điểm đánh dấu, lần chạy sau chỉ tải
 phần còn thiếu. `discover` thì **không**, xem mục 2.2.
@@ -91,10 +98,15 @@ hay không.
 ### 2.2. Gom danh sách văn bản
 
 ```bash
+make coverage     # lần đầu: tải danh mục toàn bộ nguồn (mục 2.4), discover dùng làm điểm xuất phát
 make discover
 ```
 
-Đi từ mọi văn bản trong `data/testset/document_list.csv`, lần theo quan hệ văn bản và chỉ tải
+Log có dòng `catalog seeds: N`: số văn bản quy phạm pháp luật trung ương có tiêu đề lao động trong
+danh mục, cũng là điểm xuất phát (deviation #18). Chưa có `data/raw/catalog/` thì in `none` và
+discover chỉ đi theo quan hệ.
+
+Đi từ mọi văn bản trong `data/testset/document_list.csv` và trong danh mục, lần theo quan hệ văn bản và chỉ tải
 hàng xóm có tiêu đề lao động (trung ương) hoặc có trong danh sách, lặp tới khi không còn văn bản
 lao động nào được nhắc tới mà chưa tải. Chiến lược ở `src/lawrag/vbpl/README.md`.
 
@@ -115,7 +127,8 @@ Sinh ra:
 Tùy chọn hay dùng:
 
 ```bash
-.venv/bin/python -m lawrag.vbpl.discover --max-depth 8 --max-docs 3000
+.venv/bin/python -m lawrag.vbpl.discover --max-depth 8 --max-docs 5000
+.venv/bin/python -m lawrag.vbpl.discover --no-catalog    # chỉ đi theo quan hệ, không dùng danh mục
 ```
 
 `--max-docs` là **cầu dao an toàn**, không phải giới hạn phạm vi. Chạm nó thì log có dòng
@@ -128,7 +141,9 @@ relevant documents referenced but not discovered: 0
 ```
 
 Phải bằng **0**: mọi văn bản lao động mà kho nhắc tới đều đã được gom. Khác 0 nghĩa là
-`--max-depth` đang chặn, tăng lên rồi chạy lại.
+`--max-depth` đang chặn, tăng lên rồi chạy lại. In `unknown` (kèm `diagram failed: N` hoặc
+`circuit breaker`, lệnh trả mã lỗi nên `make` báo Error) nghĩa là chưa kiểm được: chạy lại
+`make discover`, diagram đã cache không tải lại.
 
 Kiểm tra:
 
@@ -140,6 +155,7 @@ rows=[json.loads(l) for l in open('data/raw/discovered.jsonl')]
 print('theo depth:', collections.Counter(r['depth'] for r in rows))
 print('theo mã quan hệ:', collections.Counter(r['via_code'] for r in rows))
 print('mở rộng / lá:', collections.Counter(r.get('expand') for r in rows))
+print('lý do lấy:', collections.Counter(r.get('relevance') for r in rows))
 "
 ```
 
@@ -176,7 +192,39 @@ print(collections.Counter(r['effStatusCode'] for r in rows))
 Văn bản rỗng nội dung là chuyện bình thường với Công văn và Văn bản hợp nhất, nhưng một Luật hay
 Nghị định rỗng là dấu hiệu phải xem lại.
 
-### 2.4. Kiểm tra nguồn đã đổi gì (chạy lại định kỳ)
+### 2.4. Đối chiếu độ phủ với toàn bộ danh mục nguồn
+
+Discover đi theo quan hệ, nên văn bản lao động không có cạnh nào nối với kho sẽ bị sót mà dòng
+`not discovered: 0` không báo được. Lệnh này lật cả danh mục vbpl (khoảng 172 nghìn văn bản, 345
+trang, chừng 15–20 phút), lọc bằng đúng định nghĩa lĩnh vực của discover rồi so với
+`discovered.jsonl`. Chạy sau `make discover`, trước `make index`.
+
+```bash
+make coverage
+# dạng đầy đủ
+.venv/bin/python -m lawrag.vbpl.coverage             # tải trang còn thiếu rồi so
+.venv/bin/python -m lawrag.vbpl.coverage --offline   # chỉ so trên danh mục đã tải
+```
+
+Đầu ra: `data/raw/catalog/page-NNNN.json` (danh mục thô) và `data/raw/coverage_gap.jsonl`. Log in:
+
+```text
+catalog: 172xxx unique ids of 172xxx reported by the source
+labor candidates in catalog: <N>
+labor candidates not discovered: <K> (linked from corpus: <L>)
+```
+
+Chạy lần đầu **trước** `make discover` để tải danh mục; chạy lại `make coverage ARGS=--offline` sau
+`make discover` để kiểm: `labor candidates not discovered` phải là **0**.
+
+Kiểm tra:
+- Dòng `catalog` thiếu vài id so với `total` là do văn bản mới đăng trong lúc lật trang; chạy
+  `--refresh` nếu thiếu nhiều.
+- `K` càng nhỏ càng tốt. Đọc `coverage_gap.jsonl`: dòng có `linked_from` rỗng là văn bản không nối
+  với kho, lấy thì thêm id vào `data/testset/document_list.csv` rồi `make discover && make crawl`.
+  Dòng có `linked_from` là discover có thấy cạnh mà vẫn bỏ, báo lại để soi luật.
+
+### 2.5. Kiểm tra nguồn đã đổi gì (chạy lại định kỳ)
 
 ```bash
 make delta                                              # dò toàn bộ kho, cần mạng
@@ -228,11 +276,13 @@ Tùy chọn: `--doc-ids 139264`, `--limit 20`, `--max-article-chars 3000`, `--ma
 `--all-docs` (bỏ lọc phạm vi). Muốn loại tay thêm văn bản thì ghi id vào
 `data/testset/excluded_ids.txt`, mỗi dòng một id.
 
-Mong đợi trên snapshot 23/09/2026:
+Mong đợi trên snapshot 24/09/2026:
 
 ```text
-văn bản xử lý: 127/598 (loại: too_deep 333, parent_not_guidance 87, local 37, parent_out 11, law_as_guidance 3)
-chunk sinh ra: 6417 -> data/processed/chunks.jsonl, trong đó phụ lục: 158
+văn bản xử lý: 2156/2912 (loại: not_discovered 552, basis_review 99, local 86, not_normative 19)
+chunk sinh ra: 32694 -> data/processed/chunks.jsonl, trong đó phụ lục: 1133
+dùng parser dự phòng (HTML cũ): 1042
+văn bản có cảnh báo: 175 -> data/processed/parser_issues.txt
 ```
 
 Lệnh này ghi đè toàn bộ đầu ra mỗi lần chạy, vì nó là hàm thuần từ `data/raw`. Đổi logic parse
@@ -245,6 +295,8 @@ wc -l data/processed/chunks.jsonl
 cat data/processed/parser_issues.txt       # văn bản nào số Điều nhảy cóc, Điều nào không có số
 grep '"keep": false' data/processed/scope.jsonl | head   # văn bản bị loại và lý do
 grep -c '"rule": "labor_title"' data/processed/scope.jsonl   # giữ nhờ tiêu đề lao động
+grep -c '"rule": "relation"' data/processed/scope.jsonl      # giữ nhờ quan hệ hướng dẫn/căn cứ
+grep '"basis_review"' data/processed/scope.jsonl             # chờ người duyệt, giữ thì thêm vào document_list.csv
 ```
 
 Sau đó mở tay 5 văn bản mẫu (1 luật, 2 nghị định, 2 thông tư) đối chiếu với trang gốc trên
@@ -300,19 +352,28 @@ chunk đã nạp: <N> <- data/processed/chunks.jsonl
 point trong collection 'labor_law': <N>
 ```
 
-Hai số cuối phải bằng nhau và bằng số dòng trong `data/processed/chunks.jsonl`. Nếu collection
+Hai số cuối phải bằng nhau và bằng số dòng trong `data/processed/chunks.jsonl` (snapshot
+24/09/2026: 32.694). Nếu collection
 còn point của lần nạp trước (ví dụ kho chưa lọc) thì số point lớn hơn: chạy lại với `--recreate`.
 Dừng giữa chừng thì chạy lại với `--resume`, chunk đã có trong collection được bỏ qua. Kiểm tra thêm bằng
 giao diện Qdrant tại `http://localhost:6333/dashboard`, collection phải có hai vector `dense`
 (1024 chiều) và `sparse`. Thời gian trên CPU: ghi lại số đo thật vào
 `docs/notes/retrieval-results.md` khi chạy lần đầu.
 
-**Chạy trên GPU thuê** (deviation #13). Embedding câu hỏi lúc chạy Agent và reranker vẫn ở CPU,
-chỉ bước nạp kho này lên GPU. BGE-M3 cần 2–3 GB VRAM, card rẻ nhất có sẵn là đủ. Qdrant vẫn ở máy
+**Chạy trên GPU thuê** (deviation #13). Với 32.694 chunk, CPU (~30 chunk/phút) mất khoảng 18 giờ,
+nên bước này bắt buộc lên GPU. Embedding câu hỏi lúc chạy Agent và reranker vẫn ở CPU, chỉ bước
+nạp kho này lên GPU. BGE-M3 cần 2–3 GB VRAM, card rẻ nhất có sẵn là đủ. Qdrant vẫn ở máy
 cá nhân, pod ghi vào qua SSH tunnel ngược, nên không phải chép chỉ mục về:
+
+Trước khi thuê pod: **commit và push** branch chứa đúng phiên bản code đã chạy `make process`. Pod
+`git clone` từ GitHub; `schemas.py` kiểm tra metadata chunk chặt (`extra="forbid"`), nên code trên
+pod cũ hơn file chunk (ví dụ thiếu trường `unit`) sẽ báo lỗi ngay chunk đầu. Kiểm tra nhanh:
+`git status` sạch và `git log origin/<branch> -1` trùng `git log -1`.
 
 ```bash
 # Máy cá nhân: pod RunPod phải bật "SSH over exposed TCP" (proxy ssh.runpod.io không cho tunnel)
+make up                                    # Qdrant ở máy cá nhân phải đang chạy
+wc -l data/processed/chunks.jsonl          # 32694; file ~88 MB
 scp -P <cổng> data/processed/chunks.jsonl root@<ip pod>:/root/chunks.jsonl
 ssh -R 6333:localhost:6333 -p <cổng> root@<ip pod>
 
@@ -321,7 +382,15 @@ git clone <repo> && cd vietnam-labor-law-agentic-rag && git checkout <branch>
 python -m venv .venv && .venv/bin/pip install -e ".[models]"
 EMBEDDING_DEVICE=cuda QDRANT_URL=http://localhost:6333 \
   .venv/bin/python -m lawrag.processing.indexer --chunks /root/chunks.jsonl --recreate --batch-size 64
+
+# Mất kết nối giữa chừng: ssh lại (vẫn -R 6333:...) rồi chạy tiếp, KHÔNG --recreate
+EMBEDDING_DEVICE=cuda QDRANT_URL=http://localhost:6333 \
+  .venv/bin/python -m lawrag.processing.indexer --chunks /root/chunks.jsonl --resume --batch-size 64
 ```
+
+Nên chạy lệnh index trong `tmux` trên pod để ssh rớt không giết tiến trình; nhưng tunnel ngược đi
+theo phiên ssh, nên ssh rớt thì tiến trình vẫn mất kết nối Qdrant và phải chạy lại với `--resume`.
+Kiểm tra xong ở máy cá nhân: số point trong collection bằng 32.694.
 
 Xong thì terminate pod ngay (không stop). Ghi thời gian chạy và loại card vào
 `docs/notes/retrieval-results.md`.

@@ -17,6 +17,7 @@ Dữ liệu thật nằm ở một gateway JSON công khai, không cần token. 
 | `vocab.py` | Bảng mã `referenceType` (13 mã) và `effStatus` đóng băng, đã kiểm chứng tay. Gặp mã lạ thì ném `UnknownCodeError`. | không |
 | `discover.py` | Đi từ luật gốc theo quan hệ văn bản, gom danh sách văn bản trong phạm vi. | có |
 | `crawler.py` | Tải raw JSON cho mọi id đã gom, resume được. | có |
+| `coverage.py` | Đối chiếu độ phủ độc lập: lật toàn bộ danh mục `POST /doc/all`, lọc bằng `lawrag.domain`, liệt kê văn bản lao động mà discover chưa gom. Không tải văn bản nào. | có |
 | `fingerprint.py` | Vân tay `content_hash` / `meta_hash` / `history_hash` của một payload, bỏ qua trường biến động như `viewCount`. | không |
 | `delta.py` | Báo cáo nguồn đã đổi gì kể từ lần crawl trước. Không tải gì, chỉ in lệnh cần chạy. | có |
 
@@ -35,17 +36,48 @@ Dữ liệu thật nằm ở một gateway JSON công khai, không cần token. 
 
 ## Chiến lược mở rộng trong `discover.py`
 
-Mở rộng theo **mức liên quan**, không theo loại quan hệ hay độ sâu (deviation #16). Diagram liệt kê
+Mở rộng theo **mức liên quan**, không theo loại quan hệ hay độ sâu (deviation #16).
+
+Điểm xuất phát gồm hai nguồn: mọi dòng của `data/testset/document_list.csv`, và (deviation #18)
+mọi văn bản quy phạm pháp luật trung ương có tiêu đề lao động trong danh mục toàn bộ của nguồn
+(`data/raw/catalog/`, do `make coverage` tải; `origin="catalog"`). Nguồn thứ hai bù cho các văn
+bản mà vbpl không ghi quan hệ nào nối tới kho. Chưa có danh mục thì chỉ dùng nguồn thứ nhất. Diagram liệt kê
 hàng xóm ở cả hai chiều **kèm tiêu đề**, nên quyết định tải hay không được đưa ra trước khi tải:
 
-| Hàng xóm | Quyết định |
+| Văn bản | Quyết định |
 |---|---|
-| Có trong `document_list.csv`, hoặc tiêu đề lao động và không phải văn bản địa phương (`lawrag.domain`) | tải và **mở rộng tiếp**, qua mọi mã quan hệ trừ mã 7 |
-| Không liên quan nhưng tác động lên hiệu lực của một văn bản liên quan (chiều vào mã 1/5/6/10/11/12) | tải làm **lá** (`expand=false`), không mở rộng từ nó |
+| Dòng `document_list.csv` có `role` seed, seed-old (luật gốc) | tải và **mở rộng tiếp** |
+| Dòng `document_list.csv` có `role` khác (guidance...) | tải, **không** mở rộng |
+| Hàng xóm có tiêu đề lao động và không phải văn bản địa phương (`title`, `lawrag.domain`); gốc lấy từ danh mục cũng tính là `title` | tải và **mở rộng tiếp**, qua mọi mã quan hệ trừ mã 7 |
+| Tiêu đề không có từ khóa, không phải luật hay văn bản địa phương, **hướng dẫn** (chiều vào mã 9) một văn bản lõi (`guidance`) | tải, **không** mở rộng |
+| Như trên nhưng lấy một **luật lao động** làm **căn cứ ban hành** (chiều vào mã 3) (`basis`) | tải, **không** mở rộng; `scope.py` chỉ tự giữ văn bản của Bộ LĐTBXH, còn lại chờ duyệt (`basis_review`) |
+| Không liên quan nhưng tác động lên hiệu lực của một văn bản liên quan (chiều vào mã 1/5/6/10/11/12) | tải làm **lá** (`leaf`, `expand=false`), không mở rộng từ nó |
 | Còn lại, mã 7 (hợp nhất, phần lớn không có text) | chỉ ghi cạnh |
 
+Nguyên tắc (tài liệu review của nhóm, 2026-09-24): **mở rộng theo vai trò, không theo trạng thái
+"có trong danh sách"**. "listed" không phải vai trò, chỉ nghĩa là văn bản đã có trong
+`document_list.csv`. Chỉ luật gốc (`role` seed, seed-old) và văn bản có tiêu đề lao động là đầu mối
+để đi tiếp; văn bản hướng dẫn, căn cứ, lá hiệu lực chỉ được thêm vào rồi dừng (ADD, STOP). Đo
+offline trên diagram đã cache: mở rộng từ văn bản hướng dẫn không thêm được văn bản lao động nào,
+chỉ kéo về 31 văn bản ngoài lĩnh vực tình cờ sửa đổi một văn bản hướng dẫn (mục lục ngân sách,
+kinh doanh đa cấp, quỹ từ thiện). Văn bản dừng vẫn được gọi diagram, nên cạnh hiệu lực của nó vẫn
+có trong `edges.jsonl`.
+
+Văn bản **lõi** (`discover.is_core`): có trong `document_list.csv`, là một luật có tiêu đề lao động,
+hoặc tiêu đề nhắc tên một luật lao động (`lawrag.domain.LABOR_LAW_NAME_RE`). Quan hệ mã 9 và mã 3
+chỉ xét trên văn bản lõi: NĐ 204/2004 "chế độ tiền lương đối với cán bộ, công chức" có tiêu đề
+chứa từ khóa nhưng kéo theo 89 văn bản hướng dẫn về lương công chức, thuế, dự toán xây dựng.
+Hai đường này bịt lỗ của cách chỉ xét tiêu đề: NĐ 135/2020 (tuổi nghỉ hưu), TT 11/2013 (công việc
+nhẹ cho người dưới 15 tuổi), TT 46/2016/TT-BYT (bệnh cần chữa trị dài ngày) không có từ khóa, và
+nguồn nối NĐ 135/2020 với Bộ luật Lao động bằng mã 3 chứ không phải mã 9. Chi tiết:
+`docs/notes/discover-audit.md`.
+
+Một văn bản có nhiều cạnh tới kho thì lấy **nhãn mạnh nhất** (`listed` > `title` > `guidance` > `basis` > `leaf`), không theo thứ tự gặp: TT 26/2016/TT-BYT vừa là căn cứ (mã 3) vừa là hướng dẫn (mã 9) của Luật ATVSLĐ, gặp mã 3 trước từng bị gắn `basis` và bị `scope.py` loại. Nâng nhãn chỉ làm văn bản thành đầu mối khi nhãn mới là `title`.
+
 Lặp tới điểm bất động. Cuối lần chạy in `relevant documents referenced but not discovered: N`;
-N = 0 nghĩa là mọi văn bản lao động được kho nhắc tới đều đã có trong danh sách.
+N = 0 nghĩa là mọi văn bản lao động được kho nhắc tới đều đã có trong danh sách. Khi cầu dao
+`--max-docs` bật hoặc có diagram tải lỗi tạm thời (mạng, 5xx), dòng này in `unknown`, lệnh in thêm
+`diagram failed: N` và trả mã lỗi 1: chạy lại `make discover` (diagram đã cache không tải lại).
 
 Vì sao bỏ cách cũ (mã 9 chỉ trên luật gốc, không đi mã 3/4, đi mã 10/12 ba bậc): lần chạy thật
 23/09/2026 cách cũ vừa sót vừa thừa. Sót 577 văn bản lao động mà kho có nhắc tới (NĐ 283/2026 xử
@@ -58,6 +90,7 @@ nghiệp...), trong khi 471/598 văn bản tải về là khác lĩnh vực, ké
 make gateway-check     # xác nhận gateway chưa đổi -> docs/notes/gateway-check.json
 make discover          # gom danh sách -> data/raw/discovered.jsonl, edges.jsonl
 make crawl             # tải toàn văn -> data/raw/docs, history, manifest.jsonl
+make coverage          # đối chiếu với toàn bộ danh mục nguồn -> data/raw/coverage_gap.jsonl
 make delta             # nguồn đã đổi gì từ lần crawl trước; không tải gì
 ```
 
@@ -65,10 +98,13 @@ Dạng đầy đủ và các cờ:
 
 ```bash
 .venv/bin/python -m lawrag.vbpl.client   check --doc-id 139264 --out docs/notes/gateway-check.json
-.venv/bin/python -m lawrag.vbpl.discover --max-depth 8 --max-docs 3000 --seeds data/testset/document_list.csv
+.venv/bin/python -m lawrag.vbpl.discover --max-depth 8 --max-docs 5000 --seeds data/testset/document_list.csv
+.venv/bin/python -m lawrag.vbpl.discover --no-catalog          # chỉ đi theo quan hệ
 .venv/bin/python -m lawrag.vbpl.crawler  --limit 20            # thử một lát cắt
 .venv/bin/python -m lawrag.vbpl.crawler  --ids 139264 175027   # chỉ vài văn bản
 .venv/bin/python -m lawrag.vbpl.crawler  --refresh             # tải đè
+.venv/bin/python -m lawrag.vbpl.coverage --offline             # so lại trên danh mục đã tải
+.venv/bin/python -m lawrag.vbpl.coverage --refresh             # tải lại toàn bộ danh mục
 .venv/bin/python -m lawrag.vbpl.delta    --limit 20            # dò thử 20 văn bản đầu
 .venv/bin/python -m lawrag.vbpl.delta    --out docs/notes/delta-2026-09-15.txt
 .venv/bin/python -m lawrag.vbpl.delta    --old data/raw/manifest.2026-08-01.jsonl   # offline
@@ -84,6 +120,14 @@ một dòng lịch sử, nên bỏ `/history` là bỏ sót đúng loại thay �
 ngược lại cũng có thật: Bộ luật Lao động 45/2019 từng bị ghi hết hiệu lực rồi được trả về còn hiệu
 lực ngày 2026-05-08, nên văn bản đã hết hiệu lực cũng không được coi là bất biến.
 
+`coverage` kiểm từ phía ngược với discover. Dòng `not discovered: 0` của discover chỉ nói mọi
+hàng xóm của kho đều đã được xét; văn bản lao động **không có cạnh nào** nối với kho thì discover
+không thấy. `coverage` lật cả danh mục nguồn (khoảng 172 nghìn văn bản, 500 mỗi trang, mỗi trang
+một file trong `data/raw/catalog/`, chạy lại được từ chỗ dừng), lọc bằng đúng hàm của discover rồi
+so. Không dùng `keyword` của `POST /doc/all`: nó tách từ và tìm cả trong toàn văn, "tuổi nghỉ hưu"
+ra 7.442 văn bản. Mỗi dòng `coverage_gap.jsonl` có `linked_from`: rỗng là lỗ của đồ thị nguồn
+(thêm id vào `document_list.csv` nếu cần), khác rỗng là có cạnh mà discover vẫn bỏ, phải soi luật.
+
 Delta không tự tải lại bao giờ. Nó in ra lệnh cần chạy để người làm tự quyết, vì tải lại kéo theo
 chạy lại parser, chunker và embedding.
 
@@ -92,12 +136,14 @@ chạy lại parser, chunker và embedding.
 | File | Do lệnh nào sinh | Nội dung |
 |---|---|---|
 | `data/raw/diagrams/{id}.json` | discover | quan hệ hai chiều, cache lại |
-| `data/raw/discovered.jsonl` | discover | mỗi văn bản một dòng: id, tiêu đề, depth, nguồn gốc, mã quan hệ, `expand` |
+| `data/raw/discovered.jsonl` | discover | mỗi văn bản một dòng: id, tiêu đề, depth, nguồn gốc, mã quan hệ, `relevance`, `expand` |
 | `data/raw/edges.jsonl` | discover | mọi cạnh gặp được, kể cả cạnh không mở rộng qua |
 | `data/raw/docs/{id}.json` | crawl | payload `/doc/{id}` nguyên vẹn |
 | `data/raw/history/{id}.json` | crawl | payload `/doc/{id}/history` nguyên vẹn |
 | `data/raw/manifest.jsonl` | crawl | tóm tắt metadata mỗi văn bản, kèm `snapshot_date` và ba vân tay `content_hash`, `meta_hash`, `history_hash` |
 | `data/raw/failed_ids.txt` | cả hai | id hỏng vĩnh viễn kèm lý do |
+| `data/raw/catalog/page-NNNN.json` | coverage | một trang danh mục `POST /doc/all` nguyên vẹn |
+| `data/raw/coverage_gap.jsonl` | coverage | văn bản lao động có trong nguồn mà discover chưa gom, kèm `linked_from` |
 
 Tất cả đều **chỉ ghi thêm hoặc ghi đè chính file đó**, không lệnh nào xóa dữ liệu trong `data/raw`.
 

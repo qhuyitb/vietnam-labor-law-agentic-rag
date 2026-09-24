@@ -18,6 +18,9 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 ChunkLevel = Literal["article", "clause", "appendix"]
+# Loại đơn vị mà chunk level "article" đại diện: Điều, hoặc với văn bản cũ không có Điều thì mục
+# La Mã ("Mục II") hay cả phần thân. Đơn vị con của mục La Mã gọi là "điểm", không phải "khoản".
+UnitKind = Literal["article", "section", "body"]
 
 
 class ChunkMetadata(BaseModel):
@@ -49,6 +52,7 @@ class ChunkMetadata(BaseModel):
     article_number: str | None = None
     article_title: str | None = None
     clause_number: str | None = None
+    unit: UnitKind = "article"
     # Nhãn phụ lục ("Phụ lục I", "Văn bản kèm theo") khi level là appendix. Phụ lục có thể là mẫu
     # biểu, không phải lúc nào cũng là căn cứ pháp lý, nên retrieval lọc được theo trường này.
     appendix_label: str | None = None
@@ -105,8 +109,8 @@ class Chunk(BaseModel):
         if meta.appendix_label:
             parts.append(meta.appendix_label)
         if meta.clause_number:
-            parts.append(f"Khoản {meta.clause_number}")
+            parts.append(f"{'Khoản' if meta.unit == 'article' else 'Điểm'} {meta.clause_number}")
         if meta.article_number:
-            parts.append(f"Điều {meta.article_number}")
+            parts.append(f"{'Mục' if meta.unit == 'section' else 'Điều'} {meta.article_number}")
         parts.append(meta.doc_title if not meta.doc_num else f"{meta.doc_title} {meta.doc_num}")
         return " ".join(parts)

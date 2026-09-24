@@ -194,3 +194,12 @@ rỗng nên phải tự parse; `/history` và `/diagram` đều có dữ liệu.
   hoặc bổ sung, không thay cho việc tự thu thập.
 - Báo Dân trí 23/4/2026: ra mắt CSDLQG về pháp luật phiên bản mới, "quản lý chi tiết đến từng
   điều, khoản, điểm".
+
+## 10. `POST /doc/all` không lọc được theo tiêu đề (kiểm 2026-09-24)
+
+- `keyword` bị tách thành từng từ (`tokens` trong kết quả) và tìm cả trong toàn văn: "tuổi nghỉ hưu"
+  và "nghỉ hưu tuổi" cùng ra 7.442 văn bản, "135/2020/NĐ-CP" ra 41 văn bản nhắc tới số hiệu đó.
+  Kết quả vẫn sắp theo `issueDate`, không theo độ liên quan. Không dùng được để đối chiếu độ phủ.
+- Không truyền `keyword` thì `total` = 172.455 (khác 49.521 của lần kiểm 2026-09-15, có thể do bộ
+  lọc mặc định đã đổi). `pageSize=500` chạy được, trang 99 vẫn trả đủ 500 item.
+- Vì vậy `vbpl/coverage.py` lật hết danh mục rồi lọc tiêu đề ở phía mình.

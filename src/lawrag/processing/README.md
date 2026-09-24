@@ -34,8 +34,11 @@ xét hai luật **giữ lại** trước, rồi mới lọc theo **đường đi
 |---|---|---|
 | `excluded_manual` | loại | id có trong `data/testset/excluded_ids.txt` (người duyệt tay, mỗi dòng một id, `#` là chú thích) |
 | `local` | loại | cơ quan ban hành là HĐND hoặc UBND |
+| `not_normative` | loại | nguồn không phân loại là văn bản quy phạm pháp luật (công văn, "văn bản khác", sắc lệnh cũ chưa phân loại, văn bản hợp nhất); đề cương 2.3. Không áp cho văn bản có trong `document_list.csv` |
 | `listed` | giữ | có trong `data/testset/document_list.csv`, bất kể vai trò |
-| `labor_title` | giữ | tiêu đề có từ khóa lĩnh vực (`lawrag.domain`, dùng chung với `discover`: lao động, tiền lương, bảo hiểm xã hội, việc làm, công đoàn, an toàn vệ sinh lao động, hưu trí, kỹ năng nghề...; tên "Bộ Lao động - Thương binh và Xã hội" không tính) |
+| `labor_title` | giữ | tiêu đề có từ khóa lĩnh vực (`lawrag.domain`, dùng chung với `discover`: lao động, tiền lương, bảo hiểm xã hội, việc làm, công đoàn, an toàn vệ sinh lao động, hưu trí, kỹ năng nghề...; tên "Bộ Lao động - Thương binh và Xã hội" và các cụm tình cờ "vị trí việc làm", "lao động công ích", "Huân chương/Anh hùng Lao động" không tính) |
+| `relation` | giữ | `discovered.jsonl` ghi `relevance=guidance` (hướng dẫn một văn bản lõi), hoặc `basis` (lấy luật lao động làm căn cứ) mà số hiệu có `LĐTBXH` |
+| `basis_review` | loại, chờ duyệt | `relevance=basis` do cơ quan khác ban hành: trộn văn bản lõi (TT 46/2016/TT-BYT, NĐ 43/2021) với nghị định chỉ liệt kê Bộ luật Lao động trong phần căn cứ; giữ văn bản nào thì thêm id vào `document_list.csv` |
 | `not_discovered` | loại | có trong raw nhưng không còn trong `discovered.jsonl` (văn bản của lần gom cũ); không áp khi chưa có `discovered.jsonl` |
 | `too_deep` | loại | depth lớn hơn `SCOPE_MAX_DEPTH` (mặc định 2) |
 | `law_as_guidance` | loại | Luật/Bộ luật mà nguồn ghi là "hướng dẫn thi hành" luật khác (mã 9), nhiễu của nguồn |
@@ -45,8 +48,9 @@ xét hai luật **giữ lại** trước, rồi mới lọc theo **đường đi
 
 Văn bản cũ đã bị bãi bỏ hoặc thay thế vẫn giữ, vì `filter_validity` cần chúng. Từ khóa cố ý không
 có "giáo dục nghề nghiệp", "dạy nghề": 7 văn bản nhóm này đang bị loại, muốn giữ thì thêm id vào
-`document_list.csv`. Trên snapshot 23/09/2026: giữ 127/598 văn bản (`listed` 8, `labor_title` 93,
-`path` 26). Quyết định cho từng văn bản ghi ở `data/processed/scope.jsonl`; **soát cả danh sách bị
+`document_list.csv`. Trên snapshot 24/09/2026 (discover có danh mục, deviation #18): giữ 2.156/2.912 văn bản
+(`labor_title` 1.903, `path` 139, `relation` 91, `listed` 23), 32.694 chunk. Snapshot 23/09/2026
+(chỉ đi theo quan hệ, 3 bậc): 127/598. Quyết định cho từng văn bản ghi ở `data/processed/scope.jsonl`; **soát cả danh sách bị
 loại**, không chỉ danh sách được giữ, vì lần đầu đã loại nhầm 48 văn bản lao động do tin vào độ sâu.
 `make knowledge` dùng cùng bộ lọc cho hiệu lực cấp Điều và thuật ngữ; `relations.jsonl` giữ cả
 đồ thị.
@@ -100,6 +104,19 @@ Phụ lục thành chunk `level="appendix"`, `metadata.appendix_label` là nhãn
 kèm theo"), không có số Điều, id dạng `<doc_id>:pl<n>`. Phụ lục dài hơn ngưỡng thì cắt theo ranh
 giới đoạn, các phần có id `<doc_id>:pl<n>:<i>` và cùng `parent_id`. Phụ lục có thể chỉ là mẫu
 biểu nên retrieval lọc được theo `level`. Bảng trong phụ lục thì `cleaner.py` đã bỏ từ trước.
+
+**Văn bản cũ không có Điều** (deviation #17): thông tư, thông tư liên tịch trước khoảng 2005 chia
+theo mục La Mã "I., II.". Parser coi mỗi mục La Mã là một đơn vị (`metadata.unit="section"`, số mục
+ở `article_number`, trích dẫn "Mục II", đơn vị con là "Điểm 1"). Không có mục La Mã thì cả phần
+thân là một đơn vị (`unit="body"`), đơn vị con là các mục "1.", "1-", "1/"; văn bản viết liền không
+đánh số (từ 300 ký tự) thì cả văn bản là một đơn vị. Văn bản có Điều thì `unit="article"`.
+
+**Cắt an toàn:** chunk Điều hoặc Khoản dài hơn `OVERSIZE_CHARS` (9000 ký tự, khoảng 3000 token), ví
+dụ khoản chứa danh mục biểu mẫu không có tiêu đề "Phụ lục", bị cắt theo ranh giới đoạn thành các
+mảnh 3000 ký tự, id `<chunk_id>~<i>`, `parent_id` trỏ về Điều hoặc Khoản gốc.
+
+Lỗi của nguồn mà parser chịu được và cách xử lý: `docs/notes/parser-issues.md` (P1–P7), test ở
+`tests/processing/test_parser_source_defects.py`.
 
 `chunk_id` phải duy nhất vì Qdrant lấy nó làm id điểm, trùng là ghi đè im lặng. Luật sửa đổi trích
 lại nhiều Điều, mỗi Điều có khoản 1, 2, nên số Khoản lặp; gặp số đã dùng thì khóa thêm hậu tố

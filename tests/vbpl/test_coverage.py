@@ -1,0 +1,78 @@
+"""Test đối chiếu độ phủ: lật danh mục giả, so với discovered.jsonl."""
+
+from __future__ import annotations
+
+from tests.vbpl.fakes import FakeClient
+
+from lawrag.storage.raw import RawStore
+from lawrag.vbpl.coverage import (
+    catalog_dir,
+    catalog_seeds,
+    coverage_gap,
+    fetch_catalog,
+    is_candidate,
+    read_catalog,
+)
+
+
+def item(
+    i: str,
+    title: str,
+    *,
+    agency: str = "Chính phủ",
+    doc_type: str = "Nghị định",
+    group: str = "VBQPPL",
+) -> dict:
+    return {
+        "id": i,
+        "docNum": f"{i}/2020/NĐ-CP",
+        "title": title,
+        "agencyName": agency,
+        "docType": {"name": doc_type, "parentCode": group},
+        "effStatus": {"code": "CHL"},
+        "issueDate": f"2020-01-{int(i) % 28 + 1:02d}T00:00:00",
+    }
+
+
+CATALOG = [
+    item("1", "Nghị định quy định chi tiết Bộ luật Lao động"),
+    item("2", "Nghị định quy định về tuổi nghỉ hưu"),
+    item("3", "Nghị định về quản lý khu công nghiệp"),
+    item("4", "Nghị quyết về hỗ trợ người lao động", agency="HĐND Tỉnh Hà Tĩnh"),
+    item("5", "Văn bản hợp nhất Bộ luật Lao động", doc_type="Văn bản hợp nhất", group="VBHN"),
+    item("6", "Thông tư hướng dẫn về tiền lương", doc_type="Thông tư"),
+    item("7", "Nghị định về vị trí việc làm và cơ cấu ngạch công chức"),
+    item("8", "Công văn về chế độ bảo hiểm xã hội", doc_type="Công văn", group=""),
+]
+
+
+def test_candidates_use_the_same_domain_definition_as_discover():
+    got = {c["id"] for c in CATALOG if is_candidate(c)}
+    # địa phương, hợp nhất, không phải văn bản quy phạm, ngoài lĩnh vực, cụm khớp tình cờ đều loại
+    assert got == {"1", "2", "6"}
+
+
+def test_fetch_catalog_pages_everything_and_resumes(tmp_path):
+    client = FakeClient({})
+    client.catalog = CATALOG
+    store = RawStore(tmp_path / "raw")
+    assert fetch_catalog(client, store, page_size=3, log=lambda *_: None) == 8
+    assert len(list(catalog_dir(store).glob("page-*.json"))) == 3
+    catalog, total = read_catalog(store)
+    assert set(catalog) == {c["id"] for c in CATALOG} and total == 8
+    assert [r["doc_id"] for r in catalog_seeds(store)] == ["1", "2", "6"]
+
+    # chạy lại: chỉ gọi trang 1 để lấy total, các trang đã có không tải lại
+    before = len(client.calls)
+    fetch_catalog(client, store, page_size=3, log=lambda *_: None)
+    assert len(client.calls) == before + 1
+
+
+def test_gap_lists_missing_candidates_with_their_links_into_the_corpus():
+    catalog = {c["id"]: c for c in CATALOG}
+    discovered = [{"id": "1"}]
+    edges = [{"source": "6", "target": "1", "code": 9}]
+    gap = {r["id"]: r for r in coverage_gap(catalog, discovered, edges)}
+    assert set(gap) == {"2", "6"}
+    assert gap["6"]["linked_from"] == ["1"]  # có cạnh mà vẫn thiếu: phải soi luật discover
+    assert gap["2"]["linked_from"] == []  # không có cạnh nào: lỗ của đồ thị nguồn
