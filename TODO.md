@@ -29,7 +29,7 @@ Ký hiệu: `(GPU)` = cần bật GPU thuê; `(tùy chọn)` = bỏ được n�
 ### Khởi tạo repo
 - [x] Tạo cấu trúc thư mục theo CLAUDE.md, `pyproject.toml` (venv + pip, máy không có uv), `ruff`, `pytest`, `.gitignore` (data/raw, data/processed, .env)
 - [x] `src/lawrag/config.py` bằng pydantic-settings, `.env.example` đầy đủ biến
-- [ ] Dựng hạ tầng theo `docs/setup-ha-tang.md`: cài Docker, `make up`, tạo database `langfuse`, tạo project và khóa Langfuse, tải mô hình embedding và reranker
+- [ ] Dựng hạ tầng theo `docs/setup-ha-tang.md`: cài Docker, `make up`, tạo project và khóa trên Langfuse Cloud, mời thành viên, tải mô hình embedding và reranker
 - [x] Thiết kế schema PostgreSQL 10 bảng (snapshots, documents, articles, clauses, doc_relations, article_status, definitions, sessions, query_logs, escalations) → `src/lawrag/storage/models.py`, migration đầu tiên trong `alembic/versions/`
 - [ ] Chạy `make migrate` lên PostgreSQL thật (cần docker) để xác nhận migration chạy được trên Postgres, không chỉ SQLite
 - [x] Thiết kế schema JSONL cho chunk: chunk_id, doc_id, parent_id, level, position, context_string, text, metadata → `src/lawrag/schemas.py` (tách `text` nguyên văn khỏi `embedding_text` có ngữ cảnh)
@@ -51,6 +51,11 @@ Ký hiệu: `(GPU)` = cần bật GPU thuê; `(tùy chọn)` = bỏ được n�
 - [ ] Chạy thật `make crawl` (thử `--limit 20` trước), kiểm tra manifest: số văn bản rỗng nội dung, số không có `prov-article`
 - [x] Bảng mã `referenceType` và `effStatus` đóng băng trong `src/lawrag/vbpl/vocab.py`; gặp mã lạ thì raise
 - [ ] Danh sách gom được → người duyệt tay, ghi loại trừ vào `data/testset/excluded_ids.txt` (loại trừ áp dụng lúc đọc, không xóa raw)
+- [x] Luật lọc phạm vi kho lúc đọc (deviation #14) → `src/lawrag/processing/scope.py`, áp ở `make process` và `make knowledge`, quyết định ghi `data/processed/scope.jsonl`; 127/598 văn bản (giữ theo `document_list.csv` và tiêu đề lao động trước, rồi mới lọc theo đường đi)
+- [ ] Người duyệt 7 văn bản giáo dục nghề nghiệp đang bị lọc (Luật GDNN 74/2014, 124/2025, NĐ 143/2016, 49/2018...): giữ thì thêm vào `document_list.csv`
+- [x] `vbpl/discover.py` mở rộng theo mức liên quan tới điểm bất động (deviation #16): mọi mã quan hệ trừ 7, chỉ tải hàng xóm lao động trung ương hoặc có trong `document_list.csv`, văn bản sửa đổi hiệu lực làm lá; định nghĩa lĩnh vực dùng chung ở `src/lawrag/domain.py`
+- [ ] Chạy lại `make discover && make crawl` theo chiến lược mới, ghi số văn bản và dòng `referenced but not discovered: 0` vào worklog
+- [ ] Đối chiếu độc lập độ phủ: tìm theo từ khóa qua `POST /doc/all` (lao động, bảo hiểm xã hội, tiền lương...), so với kho
 - [ ] (tùy chọn) Bổ sung seed từ 12 shard sitemap trung ương theo từ khóa slug và từ `POST /doc/all` keyword để đo recall
 - [ ] Lấy thêm 6 trường metadata nguồn đang có mà mình chưa lưu: người ký, chức danh, ngành, lĩnh vực, phạm vi áp dụng, ngày đăng công báo (không tốn request, xem `docs/notes/related-work-data.md` mục 4)
 - [ ] Đối chiếu tay 5 văn bản mẫu với congbao.chinhphu.vn để xác nhận toàn văn khớp, ghi kết quả vào báo cáo
@@ -62,6 +67,9 @@ Ký hiệu: `(GPU)` = cần bật GPU thuê; `(tùy chọn)` = bỏ được n�
 - [x] `processing/cleaner.py`: chuẩn hóa Unicode NFC, khoảng trắng, loại đoạn trùng liền kề, bỏ bảng/style/script; giữ nguyên id và class `prov-*`
 - [x] `processing/parser.py`: tách Phần/Chương/Mục/Điều/Khoản/Điểm theo class `prov-*` và id UUID; đường dự phòng regex cho HTML cũ, đánh dấu `from_fallback_parser`
 - [x] Kiểm tra tự động số Điều liên tục và Điều không có số → `data/processed/parser_report.jsonl` và `parser_issues.txt` (lệnh `make process`)
+- [x] Parser nhận biết Phụ lục, khối chữ ký (Nơi nhận) và văn bản "ban hành kèm theo" để không dính vào Điều cuối (deviation #15) → `parser.py` (`ParsedAppendix`), `chunker.py` (chunk `level="appendix"`, `chunk_id` không trùng)
+- [ ] Tách Điều của văn bản ban hành kèm theo (Quy chế, Quy định) thành chunk riêng; hiện gộp thành một phụ lục và ghi cảnh báo
+- [ ] Tách chunk Khoản của luật sửa đổi trích nguyên chương trong ngoặc kép theo "Điều N." bên trong (Luật 35/2018, 26k ký tự)
 - [ ] Kiểm tra thủ công 5 văn bản mẫu (1 luật, 2 nghị định, 2 thông tư) sau khi chạy `make process` trên dữ liệu thật, ghi lỗi vào `docs/notes/parser-issues.md`
 - [x] Test pytest cho parser với fixture HTML kiểu mới và kiểu cũ → `tests/processing/fixtures/`, `test_parser.py`
 - [ ] Bổ sung fixture từ HTML thật sau khi crawl (1 luật, 2 nghị định, 2 thông tư) để thay fixture tự dựng
@@ -81,6 +89,8 @@ Ký hiệu: `(GPU)` = cần bật GPU thuê; `(tùy chọn)` = bỏ được n�
 
 ### Đánh chỉ mục
 - [x] `processing/indexer.py`: embedding BGE-M3 dense + sparse → Qdrant một collection, payload = Chunk làm phẳng theo `storage/qdrant.py` (code + 7 test trên Qdrant in-memory với embedder giả; chưa chạy với BGE-M3 thật)
+- [x] Indexer: sắp chunk theo độ dài trước khi chia batch, thêm `--resume` bỏ qua chunk_id đã có trong Qdrant → `processing/indexer.py`
+- [ ] (GPU) Chạy `make index` trên GPU thuê theo buổi (deviation #13), embedding câu hỏi và reranker vẫn chạy CPU
 - [x] Nạp metadata, quan hệ, định nghĩa, trạng thái vào PostgreSQL → `processing/loader.py`, `make load-db` (6 bảng kho tri thức + `snapshots`, test trên SQLite; chưa chạy trên PostgreSQL thật)
 - [x] Script `make reindex` chạy lại toàn bộ pipeline từ `data/raw` (process → knowledge → index --recreate → load-db); `make index` chỉ chạy bước embedding
 - [ ] Thống kê kho: số văn bản, số Điều, số chunk, phân bố độ dài → `docs/notes/corpus-stats.md`

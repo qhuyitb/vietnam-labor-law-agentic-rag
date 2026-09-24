@@ -94,8 +94,9 @@ hay không.
 make discover
 ```
 
-Đi từ các luật gốc trong `data/testset/document_list.csv` (dòng có `role` là `seed` hoặc
-`seed-old`), lần theo quan hệ văn bản cho tới khi hội tụ.
+Đi từ mọi văn bản trong `data/testset/document_list.csv`, lần theo quan hệ văn bản và chỉ tải
+hàng xóm có tiêu đề lao động (trung ương) hoặc có trong danh sách, lặp tới khi không còn văn bản
+lao động nào được nhắc tới mà chưa tải. Chiến lược ở `src/lawrag/vbpl/README.md`.
 
 **Phải chạy cho hết trong một lượt.** `discovered.jsonl` và `edges.jsonl` chỉ được ghi ở cuối,
 sau khi đã đi hết hàng đợi. Bấm Ctrl-C giữa chừng thì hai file đó không có, không resume được,
@@ -114,11 +115,20 @@ Sinh ra:
 Tùy chọn hay dùng:
 
 ```bash
-.venv/bin/python -m lawrag.vbpl.discover --max-depth 2 --max-docs 500
+.venv/bin/python -m lawrag.vbpl.discover --max-depth 8 --max-docs 3000
 ```
 
-`--max-docs` là **cầu dao an toàn**, không phải giới hạn phạm vi. Nếu chạm nó thì kết quả bị cắt
-cụt mà không báo lỗi, nên luôn đặt cao hơn hẳn số văn bản đang có.
+`--max-docs` là **cầu dao an toàn**, không phải giới hạn phạm vi. Chạm nó thì log có dòng
+`circuit breaker`; khi đó tăng lên rồi chạy lại (diagram đã cache nên rẻ).
+
+Dòng quan trọng nhất ở cuối log:
+
+```text
+relevant documents referenced but not discovered: 0
+```
+
+Phải bằng **0**: mọi văn bản lao động mà kho nhắc tới đều đã được gom. Khác 0 nghĩa là
+`--max-depth` đang chặn, tăng lên rồi chạy lại.
 
 Kiểm tra:
 
@@ -129,6 +139,7 @@ import json,collections
 rows=[json.loads(l) for l in open('data/raw/discovered.jsonl')]
 print('theo depth:', collections.Counter(r['depth'] for r in rows))
 print('theo mã quan hệ:', collections.Counter(r['via_code'] for r in rows))
+print('mở rộng / lá:', collections.Counter(r.get('expand') for r in rows))
 "
 ```
 
@@ -201,17 +212,28 @@ lập mốc, lần delta sau mới so được.
 make process
 ```
 
-Không gọi mạng. Đọc `data/raw/docs/*.json`, làm sạch HTML, tách Điều và Khoản, rồi chunk.
+Không gọi mạng. Đọc `data/raw/docs/*.json`, lọc phạm vi kho, làm sạch HTML, tách Điều, Khoản và
+phụ lục, rồi chunk. Luật lọc ở `src/lawrag/processing/README.md` mục "Phạm vi kho".
 
 Sinh ra:
 
 | File | Nội dung |
 |---|---|
 | `data/processed/chunks.jsonl` | mỗi chunk một dòng, dùng cho bước đánh chỉ mục |
+| `data/processed/scope.jsonl` | mỗi văn bản trong raw một dòng: giữ hay loại, lý do |
 | `data/processed/parser_report.jsonl` | mỗi văn bản một dòng: số Điều, số Khoản, có dùng parser dự phòng không |
 | `data/processed/parser_issues.txt` | chỉ những văn bản có cảnh báo, dạng dễ đọc |
 
-Tùy chọn: `--doc-ids 139264`, `--limit 20`, `--max-article-chars 3000`.
+Tùy chọn: `--doc-ids 139264`, `--limit 20`, `--max-article-chars 3000`, `--max-depth 2`,
+`--all-docs` (bỏ lọc phạm vi). Muốn loại tay thêm văn bản thì ghi id vào
+`data/testset/excluded_ids.txt`, mỗi dòng một id.
+
+Mong đợi trên snapshot 23/09/2026:
+
+```text
+văn bản xử lý: 127/598 (loại: too_deep 333, parent_not_guidance 87, local 37, parent_out 11, law_as_guidance 3)
+chunk sinh ra: 6417 -> data/processed/chunks.jsonl, trong đó phụ lục: 158
+```
 
 Lệnh này ghi đè toàn bộ đầu ra mỗi lần chạy, vì nó là hàm thuần từ `data/raw`. Đổi logic parse
 thì chạy lại, **không phải crawl lại**.
@@ -221,6 +243,8 @@ Kiểm tra:
 ```bash
 wc -l data/processed/chunks.jsonl
 cat data/processed/parser_issues.txt       # văn bản nào số Điều nhảy cóc, Điều nào không có số
+grep '"keep": false' data/processed/scope.jsonl | head   # văn bản bị loại và lý do
+grep -c '"rule": "labor_title"' data/processed/scope.jsonl   # giữ nhờ tiêu đề lao động
 ```
 
 Sau đó mở tay 5 văn bản mẫu (1 luật, 2 nghị định, 2 thông tư) đối chiếu với trang gốc trên
@@ -276,10 +300,31 @@ chunk đã nạp: <N> <- data/processed/chunks.jsonl
 point trong collection 'labor_law': <N>
 ```
 
-Hai số cuối phải bằng nhau và bằng số dòng trong `data/processed/chunks.jsonl`. Kiểm tra thêm bằng
+Hai số cuối phải bằng nhau và bằng số dòng trong `data/processed/chunks.jsonl`. Nếu collection
+còn point của lần nạp trước (ví dụ kho chưa lọc) thì số point lớn hơn: chạy lại với `--recreate`.
+Dừng giữa chừng thì chạy lại với `--resume`, chunk đã có trong collection được bỏ qua. Kiểm tra thêm bằng
 giao diện Qdrant tại `http://localhost:6333/dashboard`, collection phải có hai vector `dense`
 (1024 chiều) và `sparse`. Thời gian trên CPU: ghi lại số đo thật vào
 `docs/notes/retrieval-results.md` khi chạy lần đầu.
+
+**Chạy trên GPU thuê** (deviation #13). Embedding câu hỏi lúc chạy Agent và reranker vẫn ở CPU,
+chỉ bước nạp kho này lên GPU. BGE-M3 cần 2–3 GB VRAM, card rẻ nhất có sẵn là đủ. Qdrant vẫn ở máy
+cá nhân, pod ghi vào qua SSH tunnel ngược, nên không phải chép chỉ mục về:
+
+```bash
+# Máy cá nhân: pod RunPod phải bật "SSH over exposed TCP" (proxy ssh.runpod.io không cho tunnel)
+scp -P <cổng> data/processed/chunks.jsonl root@<ip pod>:/root/chunks.jsonl
+ssh -R 6333:localhost:6333 -p <cổng> root@<ip pod>
+
+# Trên pod, trong phiên ssh vừa mở
+git clone <repo> && cd vietnam-labor-law-agentic-rag && git checkout <branch>
+python -m venv .venv && .venv/bin/pip install -e ".[models]"
+EMBEDDING_DEVICE=cuda QDRANT_URL=http://localhost:6333 \
+  .venv/bin/python -m lawrag.processing.indexer --chunks /root/chunks.jsonl --recreate --batch-size 64
+```
+
+Xong thì terminate pod ngay (không stop). Ghi thời gian chạy và loại card vào
+`docs/notes/retrieval-results.md`.
 
 ### 3.3. Nạp kho tri thức vào PostgreSQL
 
@@ -292,14 +337,15 @@ Không cần mô hình, chạy vài giây. Đọc `data/raw`, dựng lại bằn
 và `make knowledge`, rồi thay toàn
 bộ sáu bảng `documents`, `articles`, `clauses`, `doc_relations`, `article_status`, `definitions`
 trong một transaction; bảng `snapshots` chỉ thêm hoặc cập nhật. Ba bảng vận hành (`sessions`,
-`query_logs`, `escalations`) không bị đụng tới. `article_id` có dạng `{doc_id}:{số Điều}`, trùng
+`query_logs`, `escalations`) không bị đụng tới. Chỉ nạp văn bản trong phạm vi kho, cùng bộ lọc
+với `make process` (`--all-docs` để tắt). `article_id` có dạng `{doc_id}:{số Điều}`, trùng
 `chunk_id` trong Qdrant, nên từ kết quả truy xuất tra thẳng sang bảng được.
 
 Mong đợi in ra:
 
 ```text
 snapshots: <số ngày snapshot>
-documents: <số file trong data/raw/docs>
+documents: <số văn bản trong phạm vi, 127 trên snapshot 23/09/2026>
 articles: <số Điều>
 clauses: <số Khoản>
 doc_relations: <bằng số dòng relations.jsonl>
@@ -308,8 +354,8 @@ definitions: <bằng số dòng definitions.jsonl>
 văn bản có mâu thuẫn hiệu lực: <bằng số văn bản trong validity_conflicts.txt>
 ```
 
-`articles`/`clauses` thiếu so với parser chỉ khi một văn bản có số Điều hoặc số Khoản lặp; dòng
-bị bỏ được in ra ở cuối ("bỏ qua vì trùng khóa"). Chưa `make migrate` thì lệnh dừng và nhắc chạy.
+Số Điều hoặc số Khoản lặp (luật sửa đổi trích lại nhiều Điều) không bị bỏ: khóa được thêm hậu tố
+`@<thứ tự>` giống hệt `chunk_id`. Chưa `make migrate` thì lệnh dừng và nhắc chạy.
 Kiểm tra bằng psql:
 
 ```bash
@@ -351,22 +397,20 @@ Dùng khi đổi logic parser/chunker hoặc sau một lần `make crawl` mới.
 
 ## 4. Cơ sở dữ liệu và dịch vụ nền
 
-Cần Docker. Bản đầy đủ gồm cài Docker, tạo khóa Langfuse, hình dạng collection Qdrant, sao lưu và sự cố hay gặp nằm ở
-[docs/setup-ha-tang.md](setup-ha-tang.md); dưới đây chỉ là bốn lệnh tối thiểu.
+Cần Docker. Bản đầy đủ gồm cài Docker, tạo khóa Langfuse Cloud, hình dạng collection Qdrant, sao lưu và sự cố hay gặp nằm ở
+[docs/setup-ha-tang.md](setup-ha-tang.md); dưới đây chỉ là ba lệnh tối thiểu.
 
 ```bash
-make up                                     # Qdrant, PostgreSQL, Langfuse
-docker compose -f docker/docker-compose.yml exec postgres \
-  psql -U lawrag -c "CREATE DATABASE langfuse;"     # chỉ lần đầu
+make up                                     # Qdrant, PostgreSQL
 make migrate                                # tạo 10 bảng
 make down                                   # dừng khi xong
 ```
 
-| Dịch vụ | Cổng | Dùng làm gì |
+| Dịch vụ | Chạy ở đâu | Dùng làm gì |
 |---|---|---|
-| Qdrant | 6333 | vector dense + sparse, hybrid search |
-| PostgreSQL | 5432 | metadata, quan hệ văn bản, phiên, log, hàng đợi leo thang |
-| Langfuse | 3000 | trace từng bước của Agent, token, độ trễ |
+| Qdrant | Docker, cổng 6333 | vector dense + sparse, hybrid search |
+| PostgreSQL | Docker, cổng 5432 | metadata, quan hệ văn bản, phiên, log, hàng đợi leo thang |
+| Langfuse | Langfuse Cloud, khóa trong `.env` | trace từng bước của Agent, token, độ trễ |
 
 Sửa schema thì sinh migration mới, làm được offline vì Alembic chạy autogenerate trên SQLite:
 

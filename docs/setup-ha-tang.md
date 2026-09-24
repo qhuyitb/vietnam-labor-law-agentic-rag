@@ -1,15 +1,15 @@
-# Dựng hạ tầng: Docker, PostgreSQL, Qdrant, Langfuse
+# Dựng hạ tầng: Docker, PostgreSQL, Qdrant, Langfuse Cloud
 
-Ba dịch vụ nền chạy bằng Docker Compose trên máy cá nhân hoặc VPS. GPU **không** nằm trong nhóm
+Hai dịch vụ nền chạy bằng Docker Compose trên máy cá nhân hoặc VPS. GPU **không** nằm trong nhóm
 này: mô hình ngôn ngữ là một endpoint cấu hình qua `.env`, xem `docs/huong-dan-chay.md` mục 5.
+Langfuse cũng không nằm ở đây: trace gửi lên Langfuse Cloud, xem mục 5.
 
 | Dịch vụ | Ảnh | Cổng | Dùng làm gì |
 |---|---|---|---|
 | Qdrant | `qdrant/qdrant:v1.12.4` | 6333 (HTTP), 6334 (gRPC) | vector dense + sparse, hybrid search |
 | PostgreSQL | `postgres:16-alpine` | 5432 | metadata, quan hệ văn bản, phiên, log, hàng đợi leo thang |
-| Langfuse | `langfuse/langfuse:2` | 3000 | trace từng bước Agent, token, độ trễ |
 
-Tài nguyên tối thiểu: 4 GB RAM và 10 GB đĩa cho ba dịch vụ với kho cỡ vài trăm văn bản. Embedding
+Tài nguyên tối thiểu: 4 GB RAM và 10 GB đĩa cho hai dịch vụ với kho cỡ vài trăm văn bản. Embedding
 và reranker chạy CPU cần thêm khoảng 6 GB RAM khi nạp mô hình.
 
 ---
@@ -42,18 +42,18 @@ docker compose version           # phải là v2 trở lên
 
 ---
 
-## 2. Khởi động ba dịch vụ
+## 2. Khởi động hai dịch vụ
 
 ```bash
 make up                                     # tương đương docker compose -f docker/docker-compose.yml up -d
 docker compose -f docker/docker-compose.yml ps
 ```
 
-Ba container phải ở trạng thái `running`, riêng `postgres` phải `healthy`. Nếu chưa thì xem log:
+Hai container phải ở trạng thái `running`, riêng `postgres` phải `healthy`. Nếu chưa thì xem log:
 
 ```bash
 docker compose -f docker/docker-compose.yml logs --tail=50 postgres
-docker compose -f docker/docker-compose.yml logs --tail=50 langfuse
+docker compose -f docker/docker-compose.yml logs --tail=50 qdrant
 ```
 
 Dừng và giữ nguyên dữ liệu:
@@ -72,16 +72,9 @@ docker compose -f docker/docker-compose.yml down -v
 
 ## 3. PostgreSQL
 
-### 3.1. Tạo database cho Langfuse, chỉ lần đầu
+### 3.1. Tạo bảng bằng Alembic
 
-Compose dựng sẵn database `lawrag`. Langfuse cần database riêng:
-
-```bash
-docker compose -f docker/docker-compose.yml exec postgres \
-  psql -U lawrag -c "CREATE DATABASE langfuse;"
-```
-
-### 3.2. Tạo bảng bằng Alembic
+Compose dựng sẵn database `lawrag`, chỉ cần tạo bảng:
 
 ```bash
 make migrate                      # alembic upgrade head
@@ -101,7 +94,7 @@ Phải thấy: `snapshots`, `documents`, `articles`, `clauses`, `doc_relations`,
 và kiểm trên SQLite, mà SQLite bỏ qua một số ràng buộc. Nếu có lỗi kiểu kiểu dữ liệu hoặc ràng
 buộc, sửa `storage/models.py` rồi sinh migration mới bằng `make migration M="..."`.
 
-### 3.3. Vài lệnh hay dùng
+### 3.2. Vài lệnh hay dùng
 
 ```bash
 # vào psql
@@ -116,7 +109,7 @@ docker compose -f docker/docker-compose.yml exec postgres pg_dump -U lawrag lawr
 docker compose -f docker/docker-compose.yml exec -T postgres psql -U lawrag lawrag < backup.sql
 ```
 
-### 3.4. Quay lui migration
+### 3.3. Quay lui migration
 
 ```bash
 .venv/bin/alembic downgrade -1      # lui một bước
@@ -175,30 +168,39 @@ Bản chụp nằm trong volume `qdrant_data`. Với đồ án thì không cần
 
 ---
 
-## 5. Langfuse
+## 5. Langfuse Cloud
 
-### 5.1. Tạo tài khoản và lấy khóa
+Dùng Langfuse Cloud gói Hobby ở mọi khâu (dev, eval, demo), không self-host. Lý do và trạng thái
+quyết định: `docs/notes/deviations.md` dòng 12.
 
-1. Mở `http://localhost:3000`, đăng ký một tài khoản cục bộ. Đây là bản self-host, dữ liệu nằm
-   trong PostgreSQL của bạn, không gửi đi đâu.
-2. Tạo một Organization và một Project, đặt tên gì cũng được, ví dụ `lawrag`.
-3. Vào Settings của project, mục API Keys, tạo cặp khóa mới.
-4. Chép vào `.env`:
+### 5.1. Tạo project, mời thành viên, lấy khóa
+
+1. Một người đăng ký ở `https://cloud.langfuse.com` (chọn vùng EU), tạo Organization và Project,
+   ví dụ `lawrag`.
+2. Settings của Organization, mục Members: mời người còn lại với role **Admin** để họ tự tạo
+   được API key. Gói Hobby cho tối đa 2 thành viên.
+3. Settings của Project, mục API Keys: tạo cặp khóa. Secret key chỉ hiện một lần lúc tạo.
+   Mỗi người có thể dùng một cặp riêng để thu hồi độc lập; key gắn với project, không gắn với
+   người, nên muốn biết trace của ai thì gắn `user_id` hoặc `tags` lúc gửi.
+4. Chép vào `.env` của từng người:
 
 ```ini
-LANGFUSE_HOST=http://localhost:3000
+LANGFUSE_HOST=https://cloud.langfuse.com
 LANGFUSE_PUBLIC_KEY=pk-lf-...
 LANGFUSE_SECRET_KEY=sk-lf-...
 ```
 
-### 5.2. Đổi hai bí mật trước khi đưa lên VPS
+### 5.2. Giới hạn của gói Hobby
 
-`docker/docker-compose.yml` đang để `NEXTAUTH_SECRET` và `SALT` là giá trị mẫu. Chạy cục bộ thì
-không sao, nhưng trước khi deploy phải đổi:
+| Giới hạn | Giá trị | Hệ quả |
+|---|---|---|
+| Units (trace, observation, score) | ~50.000 mỗi tháng | Một câu hỏi tốn ~20–30 units, một lượt eval 200 câu ~5.000. Tháng chạy nhiều cấu hình ablation thì chia lượt sang hai tháng hoặc chỉ bật trace cho cấu hình chính |
+| Xem dữ liệu | 30 ngày gần nhất | Không dùng Langfuse làm nơi lưu số liệu báo cáo |
+| Thành viên | 2 | Đủ cho nhóm |
 
-```bash
-openssl rand -base64 32      # chạy hai lần, lấy hai giá trị khác nhau
-```
+Số liệu dùng trong báo cáo lấy từ bảng `query_logs` (PostgreSQL) và file kết quả trong
+`docs/results/`, không lấy từ trace trên Cloud. Con số giới hạn có thể đổi, xem lại ở
+`https://langfuse.com/pricing`.
 
 ### 5.3. Dùng để làm gì
 
@@ -211,20 +213,32 @@ hiệu chỉnh ba mức ngân sách trong `.env` (`MAX_TOOL_CALLS_PER_RUN`, `MAX
 
 ## 6. Tải mô hình embedding và reranker
 
-Hai mô hình tải một lần rồi nằm trong cache của Hugging Face, không liên quan Docker.
+Hai mô hình chạy cục bộ trên CPU, không gọi API ngoài. Trọng số tải một lần rồi nằm trong cache
+của Hugging Face, không liên quan Docker. Tải bằng đúng lớp mà code dùng:
+
+| Mô hình | Lớp trong code | Module |
+|---|---|---|
+| `BAAI/bge-m3` | `FlagEmbedding.BGEM3FlagModel` | `retrieval/embedder.py` |
+| `BAAI/bge-reranker-v2-m3` | `sentence_transformers.CrossEncoder` | `retrieval/rerank.py` |
 
 ```bash
 .venv/bin/pip install -e ".[models]"     # kéo theo torch, khoảng 2-3 GB
 
 .venv/bin/python - <<'PY'
-from sentence_transformers import SentenceTransformer, CrossEncoder
-SentenceTransformer("BAAI/bge-m3")                 # ~2,2 GB
-CrossEncoder("BAAI/bge-reranker-v2-m3")            # ~2,3 GB
+from FlagEmbedding import BGEM3FlagModel
+from sentence_transformers import CrossEncoder
+BGEM3FlagModel("BAAI/bge-m3", use_fp16=False, device="cpu")          # ~2,2 GB
+CrossEncoder("BAAI/bge-reranker-v2-m3", device="cpu")               # ~2,3 GB
 print("đã tải xong")
 PY
 ```
 
-Mặc định cache ở `~/.cache/huggingface`. Muốn đổi chỗ thì đặt `HF_HOME`.
+Không tải BGE-M3 bằng `SentenceTransformer("BAAI/bge-m3")`: cách đó chỉ lấy phần dense, thiếu
+`sparse_linear.pt` và `colbert_linear.pt` mà vector sparse cần. Lỡ tải kiểu đó thì cũng không hỏng,
+lần đầu `make index` sẽ tự tải nốt file còn thiếu vào cùng cache.
+
+Mặc định cache ở `~/.cache/huggingface`. Muốn đổi chỗ thì đặt `HF_HOME`. Tải bị treo thì đặt
+`HF_ENDPOINT=https://hf-mirror.com` rồi chạy lại, file đã có sẽ được bỏ qua.
 
 Trên CPU, embedding kho vài trăm văn bản mất khoảng vài chục phút; rerank 50 chunk cho một câu hỏi
 mất vài giây. Chấp nhận được cho đồ án. Có GPU thì đặt `EMBEDDING_DEVICE=cuda` trong `.env`.
@@ -235,10 +249,9 @@ mất vài giây. Chấp nhận được cho đồ án. Có GPU thì đặt `EMB
 
 ```bash
 make setup                                  # môi trường Python
-make up                                     # ba dịch vụ
-docker compose -f docker/docker-compose.yml exec postgres psql -U lawrag -c "CREATE DATABASE langfuse;"
+make up                                     # Qdrant, PostgreSQL
 make migrate                                # 10 bảng
-# mở localhost:3000, tạo project, chép khóa vào .env
+# tạo project trên cloud.langfuse.com, chép khóa vào .env (mục 5)
 .venv/bin/pip install -e ".[models]"        # mô hình embedding và reranker
 make gateway-check && make discover && make crawl
 make reindex                                # process, knowledge, index --recreate, load-db
@@ -251,9 +264,10 @@ make reindex                                # process, knowledge, index --recrea
 | Triệu chứng | Nguyên nhân | Cách xử lý |
 |---|---|---|
 | `permission denied ... docker.sock` | Chưa vào nhóm docker | `sudo usermod -aG docker $USER` rồi đăng nhập lại |
-| `port is already allocated` | Cổng 5432 hoặc 3000 đã có dịch vụ khác | Dừng dịch vụ kia, hoặc đổi cổng trái trong compose |
-| Langfuse khởi động rồi thoát | Chưa tạo database `langfuse` | Chạy lệnh `CREATE DATABASE` ở mục 3.1 rồi `make up` lại |
+| `port is already allocated` | Cổng 5432 hoặc 6333 đã có dịch vụ khác | Dừng dịch vụ kia, hoặc đổi cổng trái trong compose |
+| Không thấy trace trên Langfuse Cloud | Sai `LANGFUSE_HOST` (vùng EU/US), sai key, hoặc đã hết units trong tháng | Kiểm tra vùng của project khớp host, xem mục Usage trên Cloud |
 | `make migrate` báo không kết nối được | PostgreSQL chưa `healthy`, hoặc `POSTGRES_DSN` sai host | Chờ vài giây; trong `.env` phải là `localhost` khi chạy từ máy, `postgres` khi chạy trong container |
+| `make migrate` báo `No module named 'psycopg2'` | `POSTGRES_DSN` viết `postgresql://`, SQLAlchemy mặc định tìm psycopg2 | Đổi thành `postgresql+psycopg://...` để dùng psycopg 3 đã cài |
 | Qdrant trả 404 cho collection | Chưa đánh chỉ mục | Chạy `make index` |
 | Tải mô hình bị treo | Mạng tới Hugging Face chậm | Đặt `HF_ENDPOINT=https://hf-mirror.com` rồi thử lại |
 | Máy hết RAM khi embedding | Nạp cả hai mô hình cùng lúc | Chạy embedding trước, rerank sau; hoặc giảm batch |

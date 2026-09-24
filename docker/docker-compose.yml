@@ -27,20 +27,7 @@ services:
       timeout: 5s
       retries: 10
 
-  # Langfuse v2 only needs Postgres (v3 also needs ClickHouse, Redis, MinIO).
-  langfuse:
-    image: langfuse/langfuse:2
-    depends_on:
-      postgres:
-        condition: service_healthy
-    environment:
-      DATABASE_URL: postgresql://lawrag:lawrag@postgres:5432/langfuse
-      NEXTAUTH_URL: http://localhost:3000
-      NEXTAUTH_SECRET: change-me-nextauth-secret
-      SALT: change-me-salt
-      TELEMETRY_ENABLED: "false"
-    ports:
-      - "3000:3000"
+# Langfuse is not here either: traces go to Langfuse Cloud (LANGFUSE_HOST in .env).
 
 volumes:
   qdrant_data:

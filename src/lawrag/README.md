@@ -20,6 +20,7 @@ Hai module nằm ở tầng gốc vì mọi package đều dùng:
 | Module | Nội dung |
 |---|---|
 | `config.py` | Toàn bộ cấu hình lúc chạy (pydantic-settings). Mọi module đọc qua `get_settings()`, không đọc thẳng `os.environ`. |
+| `domain.py` | Định nghĩa lĩnh vực: từ khóa tiêu đề lao động, nhận biết văn bản địa phương. Dùng chung cho `vbpl/discover.py` (tải hàng xóm nào) và `processing/scope.py` (văn bản nào vào kho). |
 | `schemas.py` | `Chunk` và `ChunkMetadata` — hợp đồng dữ liệu giữa `processing/` và `retrieval/`. Đặt ở gốc để `retrieval/` không phải import ngược vào `processing/`. |
 
 ## Ba ranh giới phải giữ

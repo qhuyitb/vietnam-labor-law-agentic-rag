@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 from lawrag.processing.chunker import chunk_document
 from lawrag.processing.loader import build_rows, check_lengths, load, load_corpus, main
 from lawrag.processing.parser import parse_document
+from lawrag.processing.scope import ScopeDecision
 from lawrag.storage.models import (
     Article,
     ArticleStatus,
@@ -247,7 +248,7 @@ def test_load_order_respects_foreign_keys(tmp_path, db):
         assert len(s.scalars(select(Clause)).all()) == len(rows.clauses)
 
 
-def test_duplicate_article_number_is_skipped_and_reported(tmp_path):
+def test_duplicate_article_number_is_kept_with_the_same_key_as_the_chunk(tmp_path):
     store = seed(tmp_path)
     doc = store.read_json(store.docs / "139264.json")
     doc["documentContent"]["content"] += (
@@ -256,8 +257,25 @@ def test_duplicate_article_number_is_skipped_and_reported(tmp_path):
     store.write_json(store.docs / "139264.json", doc)
 
     rows = build_rows(store, snapshot_date=None)
-    assert [r["article_id"] for r in rows.articles].count("139264:35") == 1
-    assert any("Điều 35" in line for line in rows.skipped)
+    ids = [r["article_id"] for r in rows.articles]
+    assert ids.count("139264:35") == 1
+    dup = next(i for i in ids if i.startswith("139264:35@"))
+
+    # Khóa phải trùng chunk_id mà chunker sinh cho cùng Điều
+    parsed = parse_document(store.read_json(store.docs / "139264.json"))
+    chunk_ids = {
+        c.chunk_id for c in chunk_document(parsed, store.read_json(store.docs / "139264.json"))
+    }
+    assert dup in chunk_ids
+
+
+def test_out_of_scope_documents_are_not_loaded(tmp_path):
+    store = seed(tmp_path)
+    scope = {"175027": ScopeDecision(doc_id="175027", keep=False, rule="local")}
+    rows = build_rows(store, snapshot_date=None, scope=scope)
+    loaded = {d["doc_id"] for d in rows.documents}
+    assert "175027" not in loaded and "139264" in loaded
+    assert all(a["doc_id"] != "175027" for a in rows.articles)
 
 
 def test_value_longer_than_column_fails_loudly():

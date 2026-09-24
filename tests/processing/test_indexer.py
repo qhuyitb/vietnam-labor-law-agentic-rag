@@ -75,3 +75,40 @@ def test_lo_cuoi_khong_day_van_duoc_nap(client: QdrantClient) -> None:
     assert len(chunks) % 4 != 0
     index_chunks(client, COLLECTION, FakeEmbedder(), chunks, batch_size=4)
     assert client.get_collection(COLLECTION).points_count == len(chunks)
+
+
+class RecordingEmbedder(FakeEmbedder):
+    """Embedder giả ghi lại các lô nhận được, để kiểm tra thứ tự và số chunk được embedding."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.batches: list[list[str]] = []
+
+    def embed_documents(self, texts):
+        self.batches.append(list(texts))
+        return super().embed_documents(texts)
+
+
+def test_chunk_duoc_sap_theo_do_dai_truoc_khi_chia_lo(client: QdrantClient) -> None:
+    chunks = corpus()
+    embedder = RecordingEmbedder()
+    index_chunks(client, COLLECTION, embedder, chunks, batch_size=2)
+    seen = [len(text) for batch in embedder.batches for text in batch]
+    assert seen == sorted(seen)
+    assert client.get_collection(COLLECTION).points_count == len(chunks)
+
+
+def test_resume_chi_embedding_chunk_chua_co(client: QdrantClient) -> None:
+    chunks = corpus()
+    index_chunks(client, COLLECTION, FakeEmbedder(), chunks[:2])
+
+    embedder = RecordingEmbedder()
+    done = index_chunks(client, COLLECTION, embedder, chunks, batch_size=2, resume=True)
+    assert done == len(chunks) - 2
+    assert sum(len(b) for b in embedder.batches) == len(chunks) - 2
+    assert client.get_collection(COLLECTION).points_count == len(chunks)
+
+
+def test_resume_va_recreate_khong_di_cung_nhau(client: QdrantClient) -> None:
+    with pytest.raises(ValueError):
+        index_chunks(client, COLLECTION, FakeEmbedder(), corpus(), recreate=True, resume=True)

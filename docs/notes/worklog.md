@@ -8,6 +8,21 @@ Mới nhất ở trên.
 
 ## 2026-09-23
 
+### GĐ 1–2 — Chạy thật hạ tầng và kho dữ liệu, sửa lỗi phát hiện khi chạy
+
+| Việc | Trạng thái | Sản phẩm |
+|---|---|---|
+| Dựng hạ tầng: Docker, `make up`, `make migrate` (10 bảng trên PostgreSQL thật), Langfuse Cloud, tải BGE-M3 và reranker | Xong | `docs/setup-ha-tang.md` (mục 6 sửa lệnh tải BGE-M3 bằng `BGEM3FlagModel`) |
+| Chạy thật `make discover`, `make crawl`, `make process` | Xong | 598 văn bản (depth 0/1/2/3 = 6/47/158/387), 38.646 chunk trước khi lọc; `docs/notes/deviations.md` dòng 6 |
+| Chạy thật `make index` trên CPU | Dừng | ~30 chunk/phút, ước ~20 giờ; chuyển sang GPU thuê (deviation #13) |
+| Luật lọc phạm vi kho lúc đọc; soát lại thấy loại nhầm 48 văn bản lao động, thêm luật giữ theo `document_list.csv` và tiêu đề | Xong, 12 test | `src/lawrag/processing/scope.py`, `tests/processing/test_scope.py`; 127/598 văn bản (deviation #14) |
+| Parser tách phụ lục, khối chữ ký, văn bản kèm theo; chunk phụ lục có cờ; sửa `chunk_id` trùng | Xong, 7 test | `src/lawrag/processing/parser.py`, `chunker.py`, `schemas.py`; 6.417 chunk, 158 phụ lục, 0 id trùng (deviation #15) |
+| Indexer sắp theo độ dài, `--resume` | Xong, 3 test | `src/lawrag/processing/indexer.py`, `tests/processing/test_indexer.py` |
+| Hướng dẫn chạy `make index` trên GPU thuê | Xong | `docs/huong-dan-chay.md` mục 3.2 |
+| Đo độ phủ của discover bằng diagram: 577 văn bản lao động được kho nhắc tới mà chưa tải; đổi discover sang mở rộng theo mức liên quan tới điểm bất động | Xong (code + test), chưa chạy lại | `src/lawrag/vbpl/discover.py`, `src/lawrag/domain.py`, `tests/vbpl/test_discover.py`, `tests/test_domain.py` (deviation #16) |
+| Gộp `main` (loader PostgreSQL): loader dùng chung `unique_key` với chunker và cùng bộ lọc phạm vi | Xong, 2 test | `src/lawrag/processing/loader.py`, `tests/processing/test_loader.py`; trên dữ liệu thật 127 văn bản, 4.080 Điều, 12.933 Khoản, khóa khớp `chunk_id` |
+| Chạy lại `make process`, `make knowledge`, `make index` trên kho đã lọc | Chưa | người dùng chạy |
+
 ### GĐ 2 — Nạp kho tri thức vào PostgreSQL
 
 | Việc | Trạng thái | Sản phẩm |

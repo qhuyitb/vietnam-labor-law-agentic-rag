@@ -21,7 +21,7 @@ test:             ## Run offline tests, same selection as CI
 test-all:         ## Run every test, including ones marked models / integration / llm
 	.venv/bin/pytest
 
-up:               ## Start Qdrant, PostgreSQL, Langfuse
+up:               ## Start Qdrant, PostgreSQL
 	docker compose -f docker/docker-compose.yml up -d
 
 down:             ## Stop services

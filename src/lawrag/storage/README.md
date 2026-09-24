@@ -78,7 +78,7 @@ make migrate                  # alembic upgrade head, tạo 10 bảng
 make migration M="add bang x" # sinh migration mới, autogenerate offline trên SQLite
 ```
 
-Cài Docker, tạo database cho Langfuse, sao lưu và các lệnh psql hay dùng: xem
+Cài Docker, sao lưu và các lệnh psql hay dùng: xem
 [docs/setup-ha-tang.md](../../../docs/setup-ha-tang.md).
 
 Alembic lấy URL theo thứ tự: biến `ALEMBIC_URL` (dùng khi autogenerate offline), rồi
