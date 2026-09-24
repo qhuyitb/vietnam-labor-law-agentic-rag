@@ -28,7 +28,7 @@ Ba marker khai trong `pyproject.toml`, `--strict-markers` bật nên gõ sai tê
 | Marker | Dùng khi test cần | Có gì để chạy |
 |---|---|---|
 | `models` | tải BGE-M3 hoặc bge-reranker-v2-m3 | `.venv/bin/pip install -e ".[models]"` |
-| `integration` | Qdrant, PostgreSQL hoặc Langfuse thật | `make up` |
+| `integration` | Qdrant, PostgreSQL thật, hoặc Langfuse Cloud | `make up`; khóa Langfuse trong `.env` |
 | `llm` | endpoint LLM (provider hoặc vLLM) | `LLM_BASE_URL` trong `.env` |
 
 CI và `make test` bỏ qua cả ba. Test có marker vẫn phải tự bỏ qua sạch sẽ khi thiếu điều kiện

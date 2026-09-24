@@ -17,7 +17,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-ChunkLevel = Literal["article", "clause"]
+ChunkLevel = Literal["article", "clause", "appendix"]
 
 
 class ChunkMetadata(BaseModel):
@@ -49,6 +49,9 @@ class ChunkMetadata(BaseModel):
     article_number: str | None = None
     article_title: str | None = None
     clause_number: str | None = None
+    # Nhãn phụ lục ("Phụ lục I", "Văn bản kèm theo") khi level là appendix. Phụ lục có thể là mẫu
+    # biểu, không phải lúc nào cũng là căn cứ pháp lý, nên retrieval lọc được theo trường này.
+    appendix_label: str | None = None
 
     # Tiêu đề và tóm tắt do LLM sinh, CHỈ cho những Điều mà parser báo là không có tiêu đề.
     # Dùng khi embedding và khi hiển thị gợi ý; tuyệt đối không dùng làm nội dung trích dẫn
@@ -69,7 +72,8 @@ class Chunk(BaseModel):
     chunk_id: str
     doc_id: str
     parent_id: str | None = Field(
-        default=None, description="article_id của Điều cha khi level là clause"
+        default=None,
+        description="article_id của Điều cha khi level là clause; id phụ lục khi phụ lục bị tách",
     )
     level: ChunkLevel
     position: int = Field(default=0, description="thứ tự trong văn bản, để lấy các Điều lân cận")
@@ -98,6 +102,8 @@ class Chunk(BaseModel):
         """Trích dẫn ngắn gọn để hiển thị, ví dụ: Khoản 2 Điều 35 Bộ luật Lao động 45/2019/QH14."""
         meta = self.metadata
         parts: list[str] = []
+        if meta.appendix_label:
+            parts.append(meta.appendix_label)
         if meta.clause_number:
             parts.append(f"Khoản {meta.clause_number}")
         if meta.article_number:

@@ -1,24 +1,29 @@
-"""Gom danh sách văn bản lao động bằng cách đi theo quan hệ văn bản từ các luật gốc.
+"""Gom danh sách văn bản lao động bằng cách đi theo quan hệ văn bản, mở rộng theo mức liên quan.
 
-Chiến lược (docs/notes/vbpl-survey.md mục 8):
-- Seed lấy từ data/testset/document_list.csv, các dòng có role là seed hoặc seed-old.
-- Mỗi văn bản đều gọi /doc/{id}/diagram một lần, kết quả cache ở data/raw/diagrams/.
-- Quan hệ chiều vào (documentNamesBySource, nghĩa là "ai tác động lên tôi"):
-    * trên luật gốc: đi theo mã 9 (nghị định, thông tư hướng dẫn luật đó) và nhóm mã thay đổi
-      hiệu lực 1/5/6/10/11/12 (văn bản sửa đổi, thay thế, bãi bỏ nó);
-    * trên văn bản khác: chỉ đi theo nhóm mã thay đổi hiệu lực. Đi theo mã 9 chiều vào từ một
-      nghị định sẽ kéo về thông tư của mọi bộ ngành, phạm vi không còn hữu hạn.
-- Quan hệ chiều ra (documentNamesByType, "tôi tác động lên ai"): đi theo mã 1/10/12 với mọi văn
-  bản, để bản cũ bị một nghị định mới thay thế cũng nằm trong kho (cần cho nhóm câu hỏi hiệu lực).
-- Mã 3/4/8/14 (trích dẫn mở) và mã 7 (hợp nhất) vẫn được ghi thành cạnh nhưng không mở rộng qua.
+Chiến lược (deviation #16, thay cho bản đi theo loại quan hệ với độ sâu cố định):
+- Điểm xuất phát: mọi dòng của data/testset/document_list.csv (seed, seed-old, guidance...).
+- Mỗi văn bản gọi /doc/{id}/diagram một lần, cache ở data/raw/diagrams/. Diagram liệt kê mọi văn
+  bản liên quan ở cả hai chiều, **kèm tiêu đề**, nên quyết định tải hay không được đưa ra trước khi
+  tải, dựa trên tiêu đề hàng xóm (`lawrag.domain`).
+- Hàng xóm **liên quan** (tiêu đề lao động và không phải văn bản địa phương, hoặc có trong
+  document_list.csv) thì tải và mở rộng tiếp, qua **mọi mã quan hệ** trừ mã 7 (hợp nhất, phần lớn
+  không có text): hướng dẫn (9) ở mọi tầng, căn cứ ban hành (3), dẫn chiếu (4), sửa đổi, thay thế...
+- Hàng xóm không liên quan nhưng **tác động lên hiệu lực** của một văn bản liên quan (chiều vào mã
+  1/5/6/10/11/12, ví dụ Luật Doanh nghiệp 2020 sửa Bộ luật Lao động) thì tải làm lá để
+  filter_validity có căn cứ, nhưng **không mở rộng** từ nó. Bản cũ lần đầu mở rộng từ các lá này
+  nên kéo về cả Luật Hàng hải, Luật Chứng khoán.
+- Lặp tới điểm bất động: khi hàng đợi rỗng thì mọi văn bản liên quan được một văn bản đã mở rộng
+  nhắc tới đều đã có trong danh sách. Lệnh in số văn bản liên quan còn thiếu (phải bằng 0 nếu
+  không chạm cầu dao `--max-docs` hay `--max-depth`) làm bằng chứng.
+- Mọi cạnh gặp được đều ghi vào edges.jsonl, kể cả cạnh không mở rộng qua.
 - Gặp mã lạ thì dừng cả lần chạy (vocab.UnknownCodeError).
 
-Đầu ra: data/raw/discovered.jsonl (id, depth, nguồn gốc) và data/raw/edges.jsonl.
-Chạy lại sẽ dựng lại hai file đó từ seed; diagram đã cache được dùng lại, không xóa gì.
+Đầu ra: data/raw/discovered.jsonl (id, depth, nguồn gốc, `expand`) và data/raw/edges.jsonl.
+Chạy lại sẽ dựng lại hai file đó; diagram đã cache được dùng lại, không xóa gì.
 
 Cách chạy:
     python -m lawrag.vbpl.discover
-    python -m lawrag.vbpl.discover --max-depth 2 --max-docs 500
+    python -m lawrag.vbpl.discover --max-depth 6 --max-docs 3000
 """
 
 from __future__ import annotations
@@ -32,14 +37,16 @@ from pathlib import Path
 from typing import Any
 
 from lawrag.config import get_settings
+from lawrag.domain import is_labor_title, is_local_text
 from lawrag.storage.raw import RawStore
 from lawrag.vbpl.client import DocumentNotFoundError, GatewayClient, GatewayError
-from lawrag.vbpl.vocab import GUIDANCE_CODE, VALIDITY_CODES, reference_type
+from lawrag.vbpl.vocab import CONSOLIDATION_CODE, VALIDITY_CODES, reference_type
 
 JsonDict = dict[str, Any]
 
 SEED_ROLES = frozenset({"seed", "seed-old"})
-OUTBOUND_FOLLOW: frozenset[int] = frozenset({1, 10, 12})
+DEFAULT_MAX_DEPTH = 8
+DEFAULT_MAX_DOCS = 3000
 
 
 @dataclass
@@ -49,11 +56,20 @@ class Discovery:
 
 
 def load_seeds(csv_path: Path) -> list[JsonDict]:
+    """Mọi dòng có doc_id của document_list.csv; phải có ít nhất một luật gốc (seed/seed-old)."""
     with csv_path.open(encoding="utf-8", newline="") as fh:
-        rows = [r for r in csv.DictReader(fh) if r.get("role") in SEED_ROLES and r.get("doc_id")]
-    if not rows:
+        rows = [r for r in csv.DictReader(fh) if r.get("doc_id")]
+    if not any(r.get("role") in SEED_ROLES for r in rows):
         raise SystemExit(f"no seed rows (role in {sorted(SEED_ROLES)}) in {csv_path}")
     return rows
+
+
+def is_relevant(item: JsonDict, listed: set[str]) -> bool:
+    """Hàng xóm đáng tải và mở rộng: có trong document_list.csv, hoặc lao động trung ương."""
+    if str(item.get("id")) in listed:
+        return True
+    name = item.get("name") or item.get("title") or ""
+    return is_labor_title(name) and not is_local_text(name)
 
 
 def _entries(diagram: JsonDict, key: str) -> list[tuple[int, JsonDict]]:
@@ -68,7 +84,8 @@ def _entries(diagram: JsonDict, key: str) -> list[tuple[int, JsonDict]]:
 
 
 def _label(item: JsonDict) -> JsonDict:
-    return {k: item.get(k) for k in ("id", "title", "docNum", "docType", "effStatus") if k in item}
+    """Tiêu đề hàng xóm lấy từ diagram (`name`), để soát discovered.jsonl không cần mở raw."""
+    return {"title": item.get("name") or item.get("title")}
 
 
 def discover(
@@ -76,64 +93,91 @@ def discover(
     store: RawStore,
     seeds: list[JsonDict],
     *,
-    max_depth: int = 3,
-    max_docs: int = 2000,
+    max_depth: int = DEFAULT_MAX_DEPTH,
+    max_docs: int = DEFAULT_MAX_DOCS,
     log=print,
 ) -> Discovery:
     store.ensure()
     result = Discovery()
     queue: deque[tuple[str, int]] = deque()
+    listed = {str(r["doc_id"]).strip() for r in seeds}
 
     for row in seeds:
         doc_id = str(row["doc_id"]).strip()
         result.docs[doc_id] = {
             "id": doc_id,
             "depth": 0,
-            "origin": "seed",
+            "origin": "seed" if row.get("role") in SEED_ROLES else "listed",
             "via_code": None,
             "from_id": None,
             "title": row.get("title"),
             "docNum": row.get("doc_num"),
             "is_seed_law": row.get("role") in SEED_ROLES,
+            "expand": True,
         }
         queue.append((doc_id, 0))
 
-    seen_ids = set(result.docs)
+    stopped = False
     while queue:
         doc_id, depth = queue.popleft()
         if len(result.docs) >= max_docs:
             log(f"circuit breaker: {max_docs} documents reached, stopping expansion")
+            stopped = True
             break
         diagram = _diagram(client, store, doc_id, log)
         if diagram is None:
             continue
-        is_seed = result.docs[doc_id]["is_seed_law"]
-        inbound_follow = VALIDITY_CODES | ({GUIDANCE_CODE} if is_seed else set())
+        expand = result.docs[doc_id]["expand"]
 
-        for code, item in _entries(diagram, "documentNamesBySource"):
-            other = str(item["id"])
-            result.edges.append(
-                {"source": other, "target": doc_id, "code": code, "seen_on": doc_id, "dir": "in"}
-            )
-            if code in inbound_follow:
-                _enqueue(result, queue, seen_ids, other, depth, max_depth, code, doc_id, item)
+        for direction, key in (("in", "documentNamesBySource"), ("out", "documentNamesByType")):
+            for code, item in _entries(diagram, key):
+                other = str(item["id"])
+                source, target = (other, doc_id) if direction == "in" else (doc_id, other)
+                result.edges.append(
+                    {
+                        "source": source,
+                        "target": target,
+                        "code": code,
+                        "seen_on": doc_id,
+                        "dir": direction,
+                    }
+                )
+                if not expand or code == CONSOLIDATION_CODE or other in result.docs:
+                    continue
+                if is_relevant(item, listed):
+                    _enqueue(result, queue, other, depth, max_depth, code, doc_id, item, True)
+                elif direction == "in" and code in VALIDITY_CODES:
+                    # văn bản tác động lên hiệu lực của một văn bản lao động: tải làm lá
+                    _enqueue(result, queue, other, depth, max_depth, code, doc_id, item, False)
 
-        for code, item in _entries(diagram, "documentNamesByType"):
-            other = str(item["id"])
-            result.edges.append(
-                {"source": doc_id, "target": other, "code": code, "seen_on": doc_id, "dir": "out"}
-            )
-            if code in OUTBOUND_FOLLOW:
-                _enqueue(result, queue, seen_ids, other, depth, max_depth, code, doc_id, item)
-
+    missing = 0 if stopped else closure_gap(store, result, listed)
     log(f"discovered {len(result.docs)} documents, {len(result.edges)} edges")
+    log(f"relevant documents referenced but not discovered: {missing}")
     return result
 
 
-def _enqueue(result, queue, seen_ids, other, depth, max_depth, code, from_id, item) -> None:
-    if other in seen_ids or depth + 1 > max_depth:
+def closure_gap(store: RawStore, result: Discovery, listed: set[str]) -> int:
+    """Số văn bản liên quan được một văn bản đã mở rộng nhắc tới mà chưa có trong danh sách.
+
+    Bằng 0 là đã tới điểm bất động; khác 0 chỉ khi `--max-depth` chặn đường mở rộng.
+    """
+    gap: set[str] = set()
+    for doc_id, row in result.docs.items():
+        if not row["expand"]:
+            continue
+        diagram = store.read_json(store.diagrams / f"{doc_id}.json") or {}
+        for key in ("documentNamesBySource", "documentNamesByType"):
+            for code, item in _entries(diagram, key):
+                other = str(item["id"])
+                if code != CONSOLIDATION_CODE and other not in result.docs:
+                    if is_relevant(item, listed):
+                        gap.add(other)
+    return len(gap)
+
+
+def _enqueue(result, queue, other, depth, max_depth, code, from_id, item, expand) -> None:
+    if depth + 1 > max_depth:
         return
-    seen_ids.add(other)
     result.docs[other] = {
         "id": other,
         "depth": depth + 1,
@@ -141,6 +185,7 @@ def _enqueue(result, queue, seen_ids, other, depth, max_depth, code, from_id, it
         "via_code": code,
         "from_id": from_id,
         "is_seed_law": False,
+        "expand": expand,
         **_label(item),
     }
     queue.append((other, depth + 1))
@@ -177,9 +222,12 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--seeds", type=Path, default=settings.document_list_path)
     parser.add_argument("--raw-dir", type=Path, default=settings.raw_dir)
-    parser.add_argument("--max-depth", type=int, default=3)
+    parser.add_argument("--max-depth", type=int, default=DEFAULT_MAX_DEPTH)
     parser.add_argument(
-        "--max-docs", type=int, default=2000, help="cầu dao an toàn, không phải giới hạn phạm vi"
+        "--max-docs",
+        type=int,
+        default=DEFAULT_MAX_DOCS,
+        help="cầu dao an toàn, không phải giới hạn phạm vi",
     )
     args = parser.parse_args(argv)
 
@@ -196,6 +244,8 @@ def main(argv: list[str] | None = None) -> int:
     for row in result.docs.values():
         by_depth[row["depth"]] = by_depth.get(row["depth"], 0) + 1
     print("documents by depth: " + ", ".join(f"{d}={n}" for d, n in sorted(by_depth.items())))
+    leaves = sum(1 for row in result.docs.values() if not row["expand"])
+    print(f"relevant (expanded): {len(result.docs) - leaves}, validity leaves: {leaves}")
     print(f"wrote {store.discovered} and {store.edges}")
     return 0
 

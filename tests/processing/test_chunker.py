@@ -87,3 +87,48 @@ def test_article_without_number_falls_back_to_a_positional_id():
     doc = raw_doc(documentContent={"content": '<p class="prov-article">Điều</p>'})
     chunks = chunk_document(parse_document(doc), doc)
     assert chunks[0].chunk_id == "139264:idx0" and chunks[0].metadata.article_number is None
+
+
+LONG_APPENDIX = "\n".join(["dòng một"] * 40)
+
+
+def test_appendices_become_flagged_chunks_after_the_articles():
+    from lawrag.processing.parser import ParsedAppendix
+
+    parsed = parse_document(raw_doc())
+    parsed.appendices = [
+        ParsedAppendix(
+            label="Phụ lục I", title="DANH MỤC", text="Phụ lục I\nDANH MỤC\n1. A", order_index=0
+        ),
+        ParsedAppendix(label="Phụ lục II", title="", text=LONG_APPENDIX, order_index=1),
+    ]
+    chunks = chunk_document(parsed, raw_doc(), max_article_chars=100)
+    appendix = [c for c in chunks if c.level == "appendix"]
+
+    first = appendix[0]
+    assert first.chunk_id == "139264:pl1" and first.parent_id is None
+    assert first.metadata.appendix_label == "Phụ lục I"
+    assert first.metadata.article_number is None
+    assert first.context_string == "Bộ luật Lao động > Phụ lục I. DANH MỤC"
+    assert first.citation.startswith("Phụ lục I Bộ luật Lao động")
+    assert first.position > max(c.position for c in chunks if c.level != "appendix")
+
+    # Phụ lục dài bị cắt theo đoạn, các phần cùng trỏ về một id phụ lục
+    pieces = appendix[1:]
+    assert len(pieces) > 1 and all(len(p.text) <= 100 for p in pieces)
+    assert {p.parent_id for p in pieces} == {"139264:pl2"}
+    assert "\n".join(p.text for p in pieces) == LONG_APPENDIX
+
+
+def test_repeated_article_and_clause_numbers_get_unique_chunk_ids():
+    from lawrag.processing.parser import ParsedArticle, ParsedClause
+
+    parsed = parse_document(raw_doc())
+    clauses = [ParsedClause(number="1", text="1. " + "x" * 50, order_index=i) for i in range(3)]
+    parsed.articles = [
+        ParsedArticle(number="1", title="", text="y" * 200, order_index=0, clauses=clauses),
+        ParsedArticle(number="1", title="", text="Điều 1.", order_index=1),
+    ]
+    ids = [c.chunk_id for c in chunk_document(parsed, raw_doc(), max_article_chars=100)]
+    assert len(ids) == len(set(ids))
+    assert ids == ["139264:1:1", "139264:1:1@1", "139264:1:1@2", "139264:1@1"]

@@ -10,6 +10,9 @@ chunk để embedding thì sinh ba bảng tra cứu mà Agent sẽ dùng:
 | `definitions.jsonl` | tool `lookup_definition` |
 | `validity_conflicts.txt` | danh sách chờ người duyệt, không phải lỗi hệ thống |
 
+Hiệu lực cấp Điều và thuật ngữ chỉ lấy từ văn bản trong phạm vi kho (processing/scope.py), cùng
+bộ lọc với `pipeline.py`; `relations.jsonl` thì giữ cả đồ thị vì suy hiệu lực cần mọi cạnh.
+
 Về `validity_conflicts.txt`: nguồn là cơ quan nhà nước nên bước này **không tự sửa dữ liệu**, chỉ
 đánh dấu và liệt kê. Đã gặp thật hai ca: Luật Bảo hiểm xã hội 41/2024 bị ghi hết hiệu lực toàn bộ
 sau sáu tháng, và Bộ luật Lao động 2019 từng bị ghi hết hiệu lực rồi sửa lại.
@@ -30,6 +33,7 @@ from lawrag.config import get_settings
 from lawrag.processing.definitions import extract_definitions
 from lawrag.processing.parser import parse_document
 from lawrag.processing.relations import build_relations
+from lawrag.processing.scope import scope_for_store
 from lawrag.processing.validity import build_validity
 from lawrag.storage.raw import RawStore
 
@@ -47,6 +51,10 @@ def main(argv: list[str] | None = None) -> int:
         default=settings.snapshot_date,
         help="mốc thời gian để kiểm tra hiệu lực (mặc định là snapshot_date)",
     )
+    parser.add_argument("--max-depth", type=int, default=settings.scope_max_depth)
+    parser.add_argument(
+        "--all-docs", action="store_true", help="bỏ bộ lọc phạm vi, xử lý mọi văn bản trong raw"
+    )
     args = parser.parse_args(argv)
 
     store = RawStore(args.raw_dir)
@@ -56,6 +64,15 @@ def main(argv: list[str] | None = None) -> int:
         paths = [p for p in paths if p.stem in wanted]
     if not paths:
         raise SystemExit(f"không có file nào trong {store.docs}; chạy crawler trước")
+    if not args.all_docs:
+        scope = scope_for_store(
+            store,
+            paths,
+            max_depth=args.max_depth,
+            excluded_path=settings.excluded_ids_path,
+            listed_path=settings.document_list_path,
+        )
+        paths = [p for p in paths if p.stem not in scope or scope[p.stem].keep]
 
     try:
         today: date | None = datetime.fromisoformat(str(args.today)).date()

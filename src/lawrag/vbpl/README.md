@@ -35,15 +35,22 @@ Dữ liệu thật nằm ở một gateway JSON công khai, không cần token. 
 
 ## Chiến lược mở rộng trong `discover.py`
 
-Quan hệ có hai chiều và không phải chiều nào cũng an toàn để đi theo:
+Mở rộng theo **mức liên quan**, không theo loại quan hệ hay độ sâu (deviation #16). Diagram liệt kê
+hàng xóm ở cả hai chiều **kèm tiêu đề**, nên quyết định tải hay không được đưa ra trước khi tải:
 
-| Từ văn bản nào | Chiều vào (ai tác động lên tôi) | Chiều ra (tôi tác động lên ai) |
-|---|---|---|
-| Luật gốc (seed) | mã 9 (nghị định, thông tư hướng dẫn) và mã 1/5/6/10/11/12 | mã 1/10/12 |
-| Văn bản khác | chỉ mã 1/5/6/10/11/12 | mã 1/10/12 |
+| Hàng xóm | Quyết định |
+|---|---|
+| Có trong `document_list.csv`, hoặc tiêu đề lao động và không phải văn bản địa phương (`lawrag.domain`) | tải và **mở rộng tiếp**, qua mọi mã quan hệ trừ mã 7 |
+| Không liên quan nhưng tác động lên hiệu lực của một văn bản liên quan (chiều vào mã 1/5/6/10/11/12) | tải làm **lá** (`expand=false`), không mở rộng từ nó |
+| Còn lại, mã 7 (hợp nhất, phần lớn không có text) | chỉ ghi cạnh |
 
-Mã 3, 4, 8, 14 là trích dẫn mở: vẫn ghi thành cạnh nhưng **không** mở rộng qua, vì chiều vào của
-mã 3 ("căn cứ ban hành") có thể kéo về gần như toàn bộ cơ sở dữ liệu 172 nghìn văn bản.
+Lặp tới điểm bất động. Cuối lần chạy in `relevant documents referenced but not discovered: N`;
+N = 0 nghĩa là mọi văn bản lao động được kho nhắc tới đều đã có trong danh sách.
+
+Vì sao bỏ cách cũ (mã 9 chỉ trên luật gốc, không đi mã 3/4, đi mã 10/12 ba bậc): lần chạy thật
+23/09/2026 cách cũ vừa sót vừa thừa. Sót 577 văn bản lao động mà kho có nhắc tới (NĐ 283/2026 xử
+phạt hiện hành, Luật 69/2020 người lao động đi làm việc ở nước ngoài, NĐ 374/2025 bảo hiểm thất
+nghiệp...), trong khi 471/598 văn bản tải về là khác lĩnh vực, kéo vào qua các luật sửa nhiều luật.
 
 ## Cách chạy
 
@@ -58,7 +65,7 @@ Dạng đầy đủ và các cờ:
 
 ```bash
 .venv/bin/python -m lawrag.vbpl.client   check --doc-id 139264 --out docs/notes/gateway-check.json
-.venv/bin/python -m lawrag.vbpl.discover --max-depth 3 --max-docs 2000 --seeds data/testset/document_list.csv
+.venv/bin/python -m lawrag.vbpl.discover --max-depth 8 --max-docs 3000 --seeds data/testset/document_list.csv
 .venv/bin/python -m lawrag.vbpl.crawler  --limit 20            # thử một lát cắt
 .venv/bin/python -m lawrag.vbpl.crawler  --ids 139264 175027   # chỉ vài văn bản
 .venv/bin/python -m lawrag.vbpl.crawler  --refresh             # tải đè
@@ -85,7 +92,7 @@ chạy lại parser, chunker và embedding.
 | File | Do lệnh nào sinh | Nội dung |
 |---|---|---|
 | `data/raw/diagrams/{id}.json` | discover | quan hệ hai chiều, cache lại |
-| `data/raw/discovered.jsonl` | discover | mỗi văn bản một dòng: id, depth, nguồn gốc, mã quan hệ |
+| `data/raw/discovered.jsonl` | discover | mỗi văn bản một dòng: id, tiêu đề, depth, nguồn gốc, mã quan hệ, `expand` |
 | `data/raw/edges.jsonl` | discover | mọi cạnh gặp được, kể cả cạnh không mở rộng qua |
 | `data/raw/docs/{id}.json` | crawl | payload `/doc/{id}` nguyên vẹn |
 | `data/raw/history/{id}.json` | crawl | payload `/doc/{id}/history` nguyên vẹn |

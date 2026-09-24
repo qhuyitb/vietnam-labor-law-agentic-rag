@@ -12,6 +12,11 @@ Hai quy ước giữ khớp với Qdrant:
     articles.article_id  = `{doc_id}:{số Điều}`, trùng `chunk_id` cấp Điều và `parent_id` của chunk
                            cấp Khoản, nên từ kết quả truy xuất join thẳng sang bảng được
     clauses.clause_id    = `{article_id}:{số Khoản}`, trùng `chunk_id` cấp Khoản
+Số lặp (luật sửa đổi trích lại nhiều Điều, mỗi Điều có khoản 1, 2) được thêm hậu tố `@<thứ tự>`
+bằng đúng hàm `unique_key` của chunker, nên không dòng nào bị bỏ và khóa vẫn trùng `chunk_id`.
+
+Chỉ nạp văn bản trong phạm vi kho, cùng bộ lọc `processing/scope.py` với `make process`, để
+PostgreSQL và Qdrant chứa cùng một tập văn bản. `doc_relations` thì giữ cả đồ thị.
 
 Mỗi lần chạy thay toàn bộ sáu bảng nội dung trong một transaction (xóa rồi chèn lại): kho tri
 thức dựng lại được từ `data/raw` nên không cần upsert, và không sót dòng của văn bản đã bị loại.
@@ -31,6 +36,7 @@ from __future__ import annotations
 import argparse
 import sys
 from collections import Counter
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from pathlib import Path
@@ -42,15 +48,16 @@ from sqlalchemy.orm import Session
 from lawrag.config import get_settings
 from lawrag.processing.chunker import (
     VBPL_URL,
-    article_key,
     article_validity,
     build_metadata,
     context_string,
+    unique_key,
     validity_index,
 )
 from lawrag.processing.definitions import extract_definitions
 from lawrag.processing.parser import parse_document
 from lawrag.processing.relations import Relation, build_relations
+from lawrag.processing.scope import ScopeDecision, scope_for_store
 from lawrag.processing.validity import build_validity
 from lawrag.storage.db import make_engine
 from lawrag.storage.models import (
@@ -83,8 +90,6 @@ class KnowledgeRows:
     relations: list[JsonDict] = field(default_factory=list)
     statuses: list[JsonDict] = field(default_factory=list)
     definitions: list[JsonDict] = field(default_factory=list)
-    # Dòng bị bỏ vì trùng khóa (số Điều hoặc số Khoản lặp trong một văn bản), để in ra cho người soi
-    skipped: list[str] = field(default_factory=list)
 
     def by_table(self) -> list[tuple[type[Base], list[JsonDict]]]:
         """Thứ tự chèn: bảng cha trước bảng con."""
@@ -173,8 +178,11 @@ def build_rows(
     today: date | None = None,
     domain: str = "labor",
     doc_ids: set[str] | None = None,
+    scope: Mapping[str, ScopeDecision] | None = None,
 ) -> KnowledgeRows:
     """Dựng mọi dòng cần nạp từ data/raw. Hàm thuần: chỉ đọc file, không chạm cơ sở dữ liệu.
+
+    `scope` là kết quả `scope_for_store`; văn bản bị loại thì không dựng dòng. None là không lọc.
 
     `doc_ids` giới hạn văn bản được dựng. Quan hệ vẫn đọc từ toàn bộ `edges.jsonl` vì hiệu lực
     cấp Điều của một văn bản phụ thuộc cạnh từ văn bản khác, nhưng chỉ đem nạp khi chạy cả kho.
@@ -193,6 +201,8 @@ def build_rows(
     paths = sorted(store.docs.glob("*.json"))
     if doc_ids is not None:
         paths = [p for p in paths if p.stem in doc_ids]
+    if scope is not None:
+        paths = [p for p in paths if p.stem not in scope or scope[p.stem].keep]
     for path in paths:
         doc = store.read_json(path) or {}
         doc_id = str(doc.get("id") or path.stem)
@@ -216,13 +226,10 @@ def build_rows(
 
         parsed = parse_document(doc)
         doc_title = doc.get("title") or ""
-        seen_articles: set[str] = set()
+        used_articles: set[str] = set()
         for article in parsed.articles:
-            article_id = f"{doc_id}:{article_key(article)}"
-            if article_id in seen_articles:
-                rows.skipped.append(f"{doc_id}\tĐiều {article.number} lặp, giữ lần xuất hiện đầu")
-                continue
-            seen_articles.add(article_id)
+            key = unique_key(article.number, article.order_index, used_articles)
+            article_id = f"{doc_id}:{key}"
             status = article_validity(index, article.number)
             rows.articles.append(
                 {
@@ -241,13 +248,10 @@ def build_rows(
                     "from_fallback_parser": article.from_fallback_parser,
                 }
             )
-            seen_clauses: set[str] = set()
+            used_clauses: set[str] = set()
             for clause in article.clauses:
-                clause_id = f"{article_id}:{clause.number or f'idx{clause.order_index}'}"
-                if clause_id in seen_clauses:
-                    rows.skipped.append(f"{doc_id}\t{clause_id} lặp, giữ lần xuất hiện đầu")
-                    continue
-                seen_clauses.add(clause_id)
+                clause_key = unique_key(clause.number, clause.order_index, used_clauses)
+                clause_id = f"{article_id}:{clause_key}"
                 clause_status = article_validity(index, article.number, clause.number)
                 rows.clauses.append(
                     {
@@ -367,6 +371,7 @@ def load_corpus(
     today: date | None = None,
     domain: str = "labor",
     doc_ids: set[str] | None = None,
+    scope: Mapping[str, ScopeDecision] | None = None,
 ) -> KnowledgeRows:
     """Dựng từ data/raw rồi nạp vào `engine` trong một transaction; trả về các dòng đã nạp.
 
@@ -380,6 +385,7 @@ def load_corpus(
         today=today,
         domain=domain,
         doc_ids=doc_ids,
+        scope=scope,
     )
     with Session(engine) as session, session.begin():
         load(session, rows)
@@ -415,12 +421,26 @@ def main(argv: list[str] | None = None) -> int:
         nargs="+",
         help="chỉ thay dòng của các văn bản này; id không còn trong data/raw thì bị xóa khỏi bảng",
     )
+    parser.add_argument("--max-depth", type=int, default=settings.scope_max_depth)
+    parser.add_argument(
+        "--all-docs", action="store_true", help="bỏ bộ lọc phạm vi, nạp mọi văn bản trong raw"
+    )
     args = parser.parse_args(argv)
 
     store = RawStore(args.raw_dir)
     if not any(store.docs.glob("*.json")):
         raise SystemExit(f"không có file nào trong {store.docs}; chạy crawler trước")
     doc_ids = {str(i) for i in args.doc_ids} if args.doc_ids else None
+
+    scope = None
+    if not args.all_docs:
+        scope = scope_for_store(
+            store,
+            sorted(store.docs.glob("*.json")),
+            max_depth=args.max_depth,
+            excluded_path=settings.excluded_ids_path,
+            listed_path=settings.document_list_path,
+        )
 
     engine = make_engine(args.dsn)
     rows = load_corpus(
@@ -430,6 +450,7 @@ def main(argv: list[str] | None = None) -> int:
         today=_as_date(args.today),
         domain=settings.domain,
         doc_ids=doc_ids,
+        scope=scope,
     )
     with Session(engine) as session:
         counts = table_counts(session)
@@ -440,13 +461,9 @@ def main(argv: list[str] | None = None) -> int:
         loaded = {d["doc_id"] for d in rows.documents}
         print(f"nạp một phần: {len(loaded)} văn bản, doc_relations giữ nguyên")
         for missing in sorted(doc_ids - loaded):
-            print(f"  {missing}: không có trong {store.docs}, đã xóa khỏi bảng nếu có")
+            print(f"  {missing}: không có trong {store.docs} hoặc ngoài phạm vi, đã xóa khỏi bảng")
     conflicts = sum(1 for d in rows.documents if d["validity_conflict"])
     print(f"văn bản có mâu thuẫn hiệu lực: {conflicts}")
-    if rows.skipped:
-        print(f"bỏ qua vì trùng khóa: {len(rows.skipped)}")
-        for line in rows.skipped:
-            print(f"  {line}")
     return 0
 
 
