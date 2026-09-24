@@ -1,6 +1,6 @@
 <mxfile host="app.diagrams.net">
   <diagram id="hinh2" name="Hinh 2 - Kien truc Agentic RAG">
-    <mxGraphModel dx="7310" dy="3112" grid="0" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1654" pageHeight="2389" math="0" shadow="0">
+    <mxGraphModel dx="7310" dy="3112" grid="0" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1654" pageHeight="2750" math="0" shadow="0">
       <root>
         <mxCell id="0" />
         <mxCell id="1" parent="0" />
@@ -70,11 +70,11 @@
         <mxCell id="d3" parent="1" style="rhombus;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;" value="&lt;b&gt;iter &lt; max_iterations (3)?&lt;/b&gt;" vertex="1">
           <mxGeometry height="120" width="300" x="45" y="1600" as="geometry" />
         </mxCell>
-        <mxCell id="t_fallback" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;" value="&lt;b&gt;Fallback — không trả lời liều&lt;/b&gt;&lt;br&gt;Báo &quot;chưa đủ căn cứ&quot; + liệt kê&lt;br&gt;văn bản liên quan để người dùng&lt;br&gt;tự tra cứu" vertex="1">
-          <mxGeometry height="110" width="300" x="45" y="1790" as="geometry" />
+        <mxCell id="t_fallback" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;" value="&lt;b&gt;Fallback — không trả lời liều&lt;/b&gt;&lt;br&gt;(b) Văn bản chưa có trong kho (check_source)&lt;br&gt;→ nói rõ kho còn thiếu + liên kết vbpl.vn&lt;br&gt;(c) Còn lại → cảnh báo &quot;chưa đủ căn cứ&quot;&lt;br&gt;+ liệt kê văn bản liên quan" vertex="1">
+          <mxGeometry height="120" width="300" x="45" y="2100" as="geometry" />
         </mxCell>
         <mxCell id="bg_multihop" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFDE7;strokeColor=#F9A825;dashed=1;fontSize=11;align=left;spacingLeft=8;" value="&lt;b&gt;◆ Multi-hop retrieval&lt;/b&gt;&lt;br&gt;Hai đường: &lt;b&gt;tách câu hỏi con&lt;/b&gt; (node 3)&lt;br&gt;và &lt;b&gt;đi theo tham chiếu&lt;/b&gt; (node 8 +&lt;br&gt;get_related_documents):&lt;br&gt;Luật → Nghị định → Thông tư" vertex="1">
-          <mxGeometry height="110" width="300" x="45" y="1950" as="geometry" />
+          <mxGeometry height="110" width="300" x="45" y="2430" as="geometry" />
         </mxCell>
         <mxCell id="n11" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;" value="&lt;b&gt;9. generate&lt;/b&gt; (LLM)&lt;br&gt;Sinh câu trả lời + danh sách trích dẫn&lt;br&gt;dạng structured output&lt;br&gt;&lt;i&gt;Chỉ dùng thông tin trong ngữ cảnh&lt;/i&gt;" vertex="1">
           <mxGeometry height="100" width="280" x="460" y="1790" as="geometry" />
@@ -163,9 +163,9 @@
               <mxPoint x="15" y="1435" />
               <mxPoint x="15" y="705" />
             </Array>
-          </mxGeometry>
+          <mxPoint x="40" y="0" as="offset" /></mxGeometry>
         </mxCell>
-        <mxCell id="e18" edge="1" parent="1" source="d3" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;" target="t_fallback" value="Hết vòng / không có kết quả">
+        <mxCell id="e18" edge="1" parent="1" source="d3" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;" target="d_hitl" value="Hết vòng / không có kết quả">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
         <mxCell id="e19" edge="1" parent="1" source="n11" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;" target="n12">
@@ -207,7 +207,7 @@
             </Array>
           </mxGeometry>
         </mxCell>
-      </root>
+      <mxCell id="d_hitl" value="&lt;b&gt;Ngữ cảnh vẫn MƠ HỒ&lt;/b&gt;&lt;br&gt;và HITL bật?" style="rhombus;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;" vertex="1" parent="1"><mxGeometry x="45" y="1780" width="300" height="120" as="geometry" /></mxCell><mxCell id="n_interrupt" value="&lt;b&gt;interrupt()&lt;/b&gt; — HITL với người dùng&lt;br&gt;Tạm dừng graph, hỏi thêm chi tiết&lt;br&gt;(loại hợp đồng, thời điểm, vùng lương)&lt;br&gt;&lt;i&gt;Tắt khi chạy đánh giá (hitl_enabled=false)&lt;/i&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="1"><mxGeometry x="45" y="1950" width="300" height="100" as="geometry" /></mxCell><mxCell id="e_hitl_yes" value="Có" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;" edge="1" parent="1" source="d_hitl" target="n_interrupt"><mxGeometry relative="1" as="geometry" /></mxCell><mxCell id="e_resume" value="người dùng trả lời&lt;br&gt;→ truy xuất tiếp" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.75;entryDx=0;entryDy=0;dashed=1;" edge="1" parent="1" source="n_interrupt" target="n5"><mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="22" y="2000" /><mxPoint x="22" y="728" /></Array><mxPoint x="62" y="0" as="offset" /></mxGeometry></mxCell><mxCell id="e_hitl_no" value="Không" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=1;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="d_hitl" target="t_fallback"><mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="370" y="1840" /><mxPoint x="370" y="2160" /></Array></mxGeometry></mxCell><mxCell id="n_escalate" value="&lt;b&gt;Hàng đợi leo thang&lt;/b&gt; (PostgreSQL)&lt;br&gt;Lưu câu hỏi + ngữ cảnh đã truy xuất&lt;br&gt;+ chuỗi tool đã gọi + lý do&lt;br&gt;→ trang quản trị, phân tích lỗi, bổ sung kho" style="shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;size=12;fillColor=#f5f5f5;strokeColor=#666666;" vertex="1" parent="1"><mxGeometry x="45" y="2270" width="300" height="110" as="geometry" /></mxCell><mxCell id="e_escalate" value="ghi lại (b), (c)" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;" edge="1" parent="1" source="t_fallback" target="n_escalate"><mxGeometry relative="1" as="geometry" /></mxCell></root>
     </mxGraphModel>
   </diagram>
 </mxfile>
