@@ -150,3 +150,49 @@ def test_listed_ids_come_from_document_list_csv(tmp_path):
     )
     assert load_listed_ids(path) == {"139264", "152668"}
     assert load_listed_ids(tmp_path / "missing.csv") == set()
+
+
+def test_documents_related_by_guidance_or_basis_are_kept_at_any_depth():
+    docs = {
+        **DOCS,
+        "tt11": {**doc("11/2013/TT-BLĐTBXH"), "title": "Danh mục công việc nhẹ"},
+        "tt23": {**doc("23/1999/TT-BLĐTBXH"), "title": "Chế độ giảm giờ làm"},
+        "tt46": {**doc("46/2016/TT-BYT"), "title": "Danh mục bệnh cần chữa trị dài ngày"},
+        "leaf": {**doc("35/2022/NĐ-CP"), "title": "Quản lý khu công nghiệp"},
+    }
+    routes = [
+        *ROUTES,
+        {**route("tt11", 5, 9, "deep"), "relevance": "guidance"},
+        {**route("tt23", 5, 3, "deep"), "relevance": "basis"},
+        {**route("tt46", 1, 3, "blld"), "relevance": "basis"},
+        {**route("leaf", 5, 10, "deep"), "relevance": "leaf"},
+    ]
+    got = decide_scope(docs, routes)
+    assert got["tt11"].keep and got["tt11"].rule == "relation"
+    # căn cứ ban hành: tự giữ văn bản của Bộ LĐTBXH, còn lại chờ người duyệt
+    assert got["tt23"].keep and got["tt23"].rule == "relation"
+    assert not got["tt46"].keep and got["tt46"].reason == "basis_review"
+    assert decide_scope(docs, routes, listed_ids={"tt46"})["tt46"].keep
+    assert not got["leaf"].keep
+
+
+def test_non_normative_documents_are_dropped_unless_listed():
+    docs = {
+        **DOCS,
+        "cv": {
+            **doc("1564/BHXH-BT", "Bảo hiểm xã hội Việt Nam", "Công văn"),
+            "docType": {"name": "Công văn", "code": "LVBM-CV", "parentCode": None},
+            "title": "Công văn hướng dẫn thu bảo hiểm xã hội tự nguyện",
+        },
+        "vbhn": {
+            **doc("40/VBHN-BQP"),
+            "docGroup": "VBHN",
+            "title": "Văn bản hợp nhất về chế độ bảo hiểm xã hội",
+        },
+    }
+    routes = [*ROUTES, route("cv", 0), route("vbhn", 0)]
+    got = decide_scope(docs, routes)
+    assert got["cv"].reason == "not_normative" and got["vbhn"].reason == "not_normative"
+    assert decide_scope(docs, routes, listed_ids={"cv"})["cv"].keep
+    # payload không có phân loại (dữ liệu cũ, fixture) thì không loại theo luật này
+    assert got["nd152"].reason != "not_normative"

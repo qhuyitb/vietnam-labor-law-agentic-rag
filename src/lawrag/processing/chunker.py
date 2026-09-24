@@ -15,6 +15,12 @@ gắn số Điều. Phụ lục dài thì cắt theo ranh giới đoạn thành 
 lặng. Số Điều và số Khoản có thể lặp (luật sửa đổi trích lại nhiều Điều, mỗi Điều có khoản 1, 2),
 nên gặp số đã dùng thì khóa được thêm hậu tố `@<thứ tự>`.
 
+Cắt an toàn: Điều không tách được Khoản, hoặc Khoản chứa danh mục, biểu mẫu không có tiêu đề
+"Phụ lục", có thể dài hàng chục nghìn ký tự (TT 136/2020/TT-BQP một khoản 44 nghìn ký tự), vượt giới
+hạn 8192 token của BGE-M3 và bị cắt cụt khi embedding. Chunk dài hơn `OVERSIZE_CHARS` (khoảng 3000
+token) được cắt theo ranh giới đoạn thành các mảnh `MAX_ARTICLE_CHARS` ký tự, `chunk_id~1`, `~2`...,
+`parent_id` trỏ về Điều (hoặc Khoản) gốc, để khóa trong PostgreSQL vẫn tìm lại được toàn văn.
+
 Ngưỡng tách tính bằng ký tự chứ không bằng token: đếm token cần tokenizer của mô hình embedding,
 mà bước chunking phải chạy được khi chưa tải mô hình. Với tiếng Việt, một token của BGE-M3 rơi
 vào khoảng 3 ký tự, nên ngưỡng mặc định 3000 ký tự tương đương khoảng 1000 token, còn rất xa giới
@@ -34,6 +40,7 @@ from lawrag.vbpl.vocab import UnknownCodeError, eff_status
 JsonDict = dict[str, Any]
 
 MAX_ARTICLE_CHARS = 3000
+OVERSIZE_CHARS = 9000
 VBPL_URL = "https://vbpl.vn/van-ban/chi-tiet/x--{doc_id}"
 
 # Mức nặng của hiệu lực cấp Điều. Một Điều có thể dính nhiều sự kiện (bị sửa rồi bị bãi bỏ);
@@ -158,6 +165,23 @@ def split_paragraphs(text: str, max_chars: int) -> list[str]:
     return parts
 
 
+def _split_oversize(chunk: Chunk) -> list[Chunk]:
+    """Cắt chunk quá dài theo ranh giới đoạn; chunk vừa phải thì giữ nguyên."""
+    if len(chunk.text) <= OVERSIZE_CHARS:
+        return [chunk]
+    pieces = split_paragraphs(chunk.text, MAX_ARTICLE_CHARS)
+    return [
+        chunk.model_copy(
+            update={
+                "chunk_id": f"{chunk.chunk_id}~{i}",
+                "parent_id": chunk.parent_id or chunk.chunk_id,
+                "text": piece,
+            }
+        )
+        for i, piece in enumerate(pieces, start=1)
+    ]
+
+
 def _appendix_chunks(
     doc_id: str,
     appendix: ParsedAppendix,
@@ -230,6 +254,7 @@ def chunk_document(
                 "section_title": article.section_title,
                 "article_number": article.number,
                 "article_title": article.title or None,
+                "unit": article.unit,
                 "article_eff_effect": status.effect if status else None,
                 "repealed_by_doc_id": status.source_doc_id if status else None,
             }
@@ -275,6 +300,8 @@ def chunk_document(
                     ),
                 )
             )
+
+    chunks = [piece for chunk in chunks for piece in _split_oversize(chunk)]
 
     # Phụ lục đứng sau mọi Điều, hiệu lực theo cấp văn bản
     for appendix in parsed.appendices:
