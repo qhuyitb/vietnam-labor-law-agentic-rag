@@ -16,9 +16,23 @@ các luật loại theo đường đi.
 Các luật, xét theo thứ tự, luật đầu tiên khớp là quyết định:
 1. `excluded_manual`     loại: id nằm trong data/testset/excluded_ids.txt (người duyệt tay).
 2. `local`               loại: cơ quan ban hành là HĐND hoặc UBND, đề cương chỉ lấy văn bản trung ương.
+   `not_normative`       loại: nguồn không phân loại là văn bản quy phạm pháp luật (công văn,
+                         "văn bản khác", sắc lệnh cũ chưa phân loại, văn bản hợp nhất); đề cương
+                         mục 2.3 chỉ lấy văn bản quy phạm pháp luật. Xét sau `listed`: văn bản
+                         người duyệt đã thêm vào document_list.csv thì vẫn giữ.
 3. `listed`              giữ: có trong data/testset/document_list.csv, bất kể vai trò. Danh sách này
                          do người chọn nên đáng tin hơn đồ thị quan hệ của vbpl.
 4. `labor_title`         giữ: tiêu đề có từ khóa của lĩnh vực (`lawrag.domain.LABOR_TITLE_RE`, dùng chung với discover), ở bất kỳ bậc nào.
+   `relation`            giữ: discover ghi `relevance` là `guidance` (hướng dẫn một văn bản lõi),
+                         hoặc `basis` (lấy một luật lao động làm căn cứ) mà do Bộ Lao động -
+                         Thương binh và Xã hội ban hành, ở bất kỳ bậc nào. Bắt các văn bản lõi có
+                         tiêu đề không chứa từ khóa, ví dụ TT 11/2013/TT-BLĐTBXH "Danh mục công
+                         việc nhẹ được sử dụng người dưới 15 tuổi làm việc".
+   `basis_review`        loại, chờ người duyệt: `basis` do cơ quan khác ban hành. Nhóm này trộn văn
+                         bản lõi (TT 46/2016/TT-BYT danh mục bệnh cần chữa trị dài ngày, NĐ 43/2021
+                         CSDL bảo hiểm) với nghị định chỉ liệt kê Bộ luật Lao động trong phần căn
+                         cứ (thi hành án hình sự, tinh giản biên chế). Giữ văn bản nào thì thêm id
+                         vào data/testset/document_list.csv.
 5. `too_deep`            loại: depth trong discovered.jsonl lớn hơn `max_depth`.
 4. `law_as_guidance`     Luật/Bộ luật mà nguồn ghi là "hướng dẫn thi hành" (mã 9) một luật khác.
                          Luật không hướng dẫn luật; đây là nhiễu của nguồn, ví dụ Bộ luật Tố tụng
@@ -28,7 +42,7 @@ Các luật, xét theo thứ tự, luật đầu tiên khớp là quyết địn
                          đi ra từ nó thì không: luật sửa nhiều luật như Luật Thanh tra 2025 hay
                          Luật Doanh nghiệp 2020 dẫn sang Luật Nhà ở, Luật Đất đai, Luật Đê điều.
 Thêm một luật kế thừa: văn bản đi vào từ một văn bản đã bị loại thì cũng bị loại (`parent_out`),
-trừ khi chính nó được giữ bởi luật 3 hoặc 4.
+trừ khi chính nó được giữ bởi luật 3, 4 hoặc `relation`.
 
 Trường `rule` của `ScopeDecision` ghi luật đã quyết, cả khi giữ, để soát lại được danh sách.
 
@@ -36,14 +50,15 @@ Văn bản cũ đã bị bãi bỏ hoặc thay thế (mã 1, 12) vẫn được 
 get_document_status cần chúng để trả lời "quy định cũ là gì, bị thay bởi văn bản nào".
 
 Văn bản có trong data/raw mà không có trong discovered.jsonl bị loại (`not_discovered`) trừ khi
-luật 3 hoặc 4 giữ nó. Raw không bao giờ bị xóa, nên sau khi `discover` đổi chiến lược thì văn bản
-của lần gom cũ vẫn còn trên đĩa; không có luật này chúng sẽ lọt lại vào kho. Văn bản nạp tay thì
+luật 3, 4 hoặc `relation` giữ nó. Raw không bao giờ bị xóa, nên sau khi `discover` đổi chiến lược
+thì văn bản của lần gom cũ vẫn còn trên đĩa; không có luật này chúng sẽ lọt lại vào kho. Văn bản nạp tay thì
 thêm vào document_list.csv. Chưa có discovered.jsonl (chưa chạy discover) thì luật này không áp.
 """
 
 from __future__ import annotations
 
 import csv
+import re
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
@@ -57,13 +72,16 @@ JsonDict = dict[str, Any]
 GUIDANCE_CODE = 9
 LAW_TYPES = frozenset({"Luật", "Bộ luật"})
 DEFAULT_MAX_DEPTH = 2
+# Văn bản do Bộ LĐTBXH ban hành: "11/2013/TT-BLĐTBXH", "05/2006/QĐ-BLĐTBXH", "21/1999/TT-LĐTBXH"
+LABOR_MINISTRY_NUM_RE = re.compile(r"LĐ-?TBXH")
 
 
 @dataclass(frozen=True)
 class ScopeDecision:
     doc_id: str
     keep: bool
-    # Luật đã quyết: lý do loại khi keep=False, luật giữ lại (listed, labor_title, path) khi keep=True
+    # Luật đã quyết: lý do loại khi keep=False, luật giữ lại (listed, labor_title, relation, path)
+    # khi keep=True
     rule: str | None = None
     depth: int | None = None
 
@@ -92,6 +110,20 @@ def is_law(doc: Mapping[str, Any]) -> bool:
     doc_type = doc.get("docType")
     name = doc_type.get("name") if isinstance(doc_type, Mapping) else doc_type
     return name in LAW_TYPES or "/QH" in str(doc.get("docNum") or "")
+
+
+NORMATIVE_GROUP = "VBQPPL"
+
+
+def is_normative(doc: Mapping[str, Any]) -> bool | None:
+    """Văn bản quy phạm pháp luật theo phân loại của nguồn; None khi payload không có phân loại."""
+    doc_type = doc.get("docType")
+    classified = isinstance(doc_type, Mapping) and "parentCode" in doc_type
+    if doc.get("docGroup") is None and not classified:
+        return None
+    # Payload thật luôn có khóa parentCode; văn bản chưa phân loại (công văn, sắc lệnh cũ) để None
+    group = doc.get("docGroup") or (doc_type.get("parentCode") if classified else None)
+    return group == NORMATIVE_GROUP
 
 
 def has_labor_title(doc: Mapping[str, Any]) -> bool:
@@ -141,10 +173,16 @@ def decide_scope(
 
     def keep_rule(doc_id: str) -> str | None:
         """Luật giữ lại thắng mọi luật đường đi; None là chưa quyết."""
+        doc = docs.get(doc_id) or {}
         if doc_id in listed_ids:
             return "listed"
-        if has_labor_title(docs.get(doc_id) or {}):
+        if has_labor_title(doc):
             return "labor_title"
+        why = (routes.get(doc_id) or {}).get("relevance")
+        if why == "guidance":
+            return "relation"
+        if why == "basis" and LABOR_MINISTRY_NUM_RE.search(str(doc.get("docNum") or "")):
+            return "relation"
         return None
 
     def own_reason(doc_id: str) -> str | None:
@@ -153,8 +191,12 @@ def decide_scope(
             return "excluded_manual"
         if is_local(docs.get(doc_id) or {}):
             return "local"
+        if doc_id not in listed_ids and is_normative(docs.get(doc_id) or {}) is False:
+            return "not_normative"
         if keep_rule(doc_id):
             return None
+        if route is not None and route.get("relevance") == "basis":
+            return "basis_review"
         if route is None:
             return "not_discovered" if require_route else None
         if route.get("depth") is not None and int(route["depth"]) > max_depth:
