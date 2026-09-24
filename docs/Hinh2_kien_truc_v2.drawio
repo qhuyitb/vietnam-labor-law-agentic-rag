@@ -152,7 +152,7 @@
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
         <mxCell id="e15" edge="1" parent="1" source="d2" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;" target="d3" value="MƠ HỒ → bổ sung ngữ cảnh&#10;KHÔNG DÙNG ĐƯỢC → loại bỏ,&#10;đổi chiến lược truy xuất">
-          <mxGeometry relative="1" as="geometry" />
+          <mxGeometry relative="1" as="geometry"><mxPoint x="0" y="-42" as="offset" /></mxGeometry>
         </mxCell>
         <mxCell id="e16" edge="1" parent="1" source="d3" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;" target="n10" value="Còn vòng">
           <mxGeometry relative="1" as="geometry" />
