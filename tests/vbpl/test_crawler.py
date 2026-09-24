@@ -35,7 +35,11 @@ def test_crawl_writes_files_manifest_and_is_resumable(tmp_path):
 
 def test_crawl_counts_transient_failures_and_empty_bodies(tmp_path):
     empty = doc_payload("3")
-    empty["documentContent"] = {"content": ""}
+    # khung HTML rỗng mà gateway trả cho văn bản chưa có toàn văn
+    empty["documentContent"] = {
+        "content": '<!DOCTYPE html>\n<html>\n<head>\n<meta charset="UTF-8">\n</head>\n'
+        "<body>\n</body>\n</html>"
+    }
     client = FakeClient({"3": empty, "4": doc_payload("4")})
     client.flaky.add("4")
     store = RawStore(tmp_path / "raw")
