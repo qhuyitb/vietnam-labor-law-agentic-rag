@@ -25,6 +25,19 @@ biết thì chúng dính hết vào Điều cuối, có Điều phình tới 60 
 Mẫu biểu trong phụ lục hay chứa "Điều 1." của một quyết định mẫu, nên khi đã ở trong phần đuôi
 thì đường regex không nhận "Điều N." nữa. Khối gắn class `prov-*` thì vẫn tin theo nguồn: gặp là
 quay về phần thân văn bản.
+
+Lỗi của nguồn mà parser chịu được (docs/notes/parser-issues.md):
+- tiêu đề Điều gắn nhầm class `prov-clause`/`prov-content` (Luật BHXH 41/2024 Điều 6), gõ nhầm
+  "Điêu 38.", hoặc mất chữ đầu "ề 27." (NĐ 85/2026, chỉ nhận khi số liền sau Điều trước);
+- tiêu đề đặt trong thẻ `h1`–`h6` thay vì `p`/`div` (NĐ 33/2016);
+- Điều trích dẫn trong văn bản sửa đổi: sau câu "...như sau:" thì "Điều N." là nội dung được trích,
+  không phải Điều mới, trừ khi nó mang số liền sau Điều đang đọc (NĐ 88/2015 trích Điều 24b, 24c).
+
+Văn bản cũ không có "Điều" (thông tư, thông tư liên tịch trước khoảng 2005): chia theo mục La Mã
+"I., II." (`unit="section"`, số mục ghi vào `number`), mục "1., 2." bên trong là đơn vị con. Không
+có cả mục La Mã thì cả phần thân là một đơn vị (`unit="body"`) và các mục "1.", "1-", "1/" là đơn
+vị con. Phần trước mục đầu tiên (căn cứ, lời dẫn) bị bỏ như phần mở đầu của văn bản có Điều. Văn
+bản viết liền không đánh số thì lấy cả văn bản làm một đơn vị.
 """
 
 from __future__ import annotations
@@ -36,11 +49,32 @@ from typing import Any
 from bs4 import Tag
 
 from lawrag.processing.cleaner import block_text, clean_html, dedupe_adjacent
+from lawrag.schemas import UnitKind
 
 JsonDict = dict[str, Any]
 
-# "Điều 35. Quyền đơn phương..." / "Điều 35a Quyền..." / "Điều 35:"
-ARTICLE_RE = re.compile(r"^Điều\s+(\d+[a-zA-Z]?)\s*[.:\-–]?\s*(.*)$", re.DOTALL)
+# "Điều 35. Quyền đơn phương..." / "Điều 35a Quyền..." / "Điều 35:" / gõ nhầm "Điêu 38."
+ARTICLE_RE = re.compile(r"^Đi[ềê]u\s+(\d+[a-zA-Z]?)\s*[.:\-–]?\s*(.*)$", re.DOTALL)
+# Tiêu đề Điều gắn nhầm class: phải có dấu chấm sau số ("Điều 6. Chính sách..."), để khoản kiểu
+# "Điều 3 được sửa đổi như sau:" không bị nhận nhầm
+MISCLASSED_ARTICLE_RE = re.compile(r"^Đi[ềê]u\s+(\d+[a-zA-Z]?)\.\s+(\S.*)$", re.DOTALL)
+# Tiêu đề Điều bị nguồn cắt mất chữ đầu: "ề 27. Tài liệu giới thiệu..." (NĐ 85/2026)
+BROKEN_ARTICLE_RE = re.compile(r"^\S{0,3}\s*(\d+[a-zA-Z]?)\.\s+(\S.*)$", re.DOTALL)
+# Tiêu đề Điều gắn nhầm class chỉ được nhận khi ngắn như một tiêu đề
+MAX_ARTICLE_HEADING_CHARS = 300
+# Câu dẫn của văn bản sửa đổi: các đoạn sau nó là nội dung được trích nguyên văn, tới dấu đóng
+# ngoặc kép. Phải có động từ sửa đổi: "Mức trợ cấp được tính như sau:" là câu thường.
+QUOTE_INTRO_RE = re.compile(
+    r"(sửa đổi|bổ sung|thay thế|thay đổi).*(như sau|sau đây)\s*:\s*[“\"]?\s*$", re.IGNORECASE
+)
+QUOTE_CLOSE_RE = re.compile(r"[”\"]\s*[.;]?\s*$")
+# Mục La Mã của văn bản cũ không có Điều: "I. ĐỐI TƯỢNG ÁP DỤNG", "II- CHẾ ĐỘ", "III/ TỔ CHỨC"
+ROMAN_SECTION_RE = re.compile(r"^([IVXL]+)\s*[.\-–/:]\s*(.*)$", re.DOTALL)
+# Mục đánh số của văn bản cũ không có Điều: "1. ", "1- ", "1/ ", "1) "
+BODY_ITEM_RE = re.compile(r"^(\d+[a-zA-Z]?)\s*[.)/\-–]\s*(\S.*)$", re.DOTALL)
+MAX_SECTION_HEADING_CHARS = 250
+# Văn bản viết liền không đánh số chỉ thành một đơn vị khi có nội dung đáng kể
+MIN_BODY_CHARS = 300
 # "1. Nội dung khoản" / "1) Nội dung"
 CLAUSE_RE = re.compile(r"^(\d+[a-zA-Z]?)\s*[.)]\s*(.*)$", re.DOTALL)
 # Tiêu đề Phần/Chương/Mục phải có ký hiệu thứ tự đi kèm ("Chương I", "Mục 1", "Phần thứ nhất").
@@ -52,6 +86,11 @@ HEADING_RE = re.compile(r"^(Phần|Chương|Mục)\s+(thứ\s+\S+|[IVXLCDM]+|\d+
 APPENDIX_RE = re.compile(
     r"^(PHỤ LỤC|Phụ lục)(?:\s+(?:số\s*)?([IVXLCDM]+|\d+[a-zA-Z]?)\b)?\s*[:.\-–]?\s*(.*)$", re.DOTALL
 )
+# "Phụ lục I. Các biểu mẫu về..." (TT 21/2021): có số và dấu ngăn thì tên viết thường vẫn là tiêu
+# đề; câu thường như "Phụ lục I ban hành kèm theo..." không có dấu ngăn sau số
+NUMBERED_APPENDIX_RE = re.compile(
+    r"^(PHỤ LỤC|Phụ lục)\s+(?:số\s*)?([IVXLCDM]+|\d+[a-zA-Z]?)\s*[.:\-–]\s*\S"
+)
 MAX_TAIL_HEADING_CHARS = 200
 # Khối chữ ký: "Nơi nhận:", "KT. BỘ TRƯỞNG", "TM. CHÍNH PHỦ", "TL. ...", "TUQ. ...", "Q. ..."
 SIGNATURE_RE = re.compile(r"^(Nơi nhận\s*:|(KT|TM|TL|TUQ|Q)\.\s*[A-ZĐ])")
@@ -60,11 +99,15 @@ ATTACHED_TITLE_RE = re.compile(
     r"^(QUY CHẾ|QUY ĐỊNH|ĐIỀU LỆ|QUY TRÌNH|QUY CHUẨN|HƯỚNG DẪN|CHƯƠNG TRÌNH|KẾ HOẠCH|ĐỀ ÁN)\b"
 )
 ATTACHED_NOTE_RE = re.compile(r"^\(?\s*(Ban hành\s+)?kèm theo\b", re.IGNORECASE)
+# Chú thích "(Ban hành kèm theo ...)" dính cuối dòng tên: "VỀ QUẢN LÝ CHI TRẢ ... (Ban hành kèm theo
+# Quyết định số 488/QĐ-BHXH ...)" (HTML cũ xuống dòng bằng <br>)
+ATTACHED_NOTE_INLINE_RE = re.compile(r"\(\s*(Ban hành\s+)?kèm theo\b", re.IGNORECASE)
 ATTACHED_LOOKAHEAD = 4
 ATTACHED_LABEL = "Văn bản kèm theo"
 STRUCTURAL_CLASSES = frozenset(
     {"prov-part", "prov-chapter", "prov-section", "prov-article", "prov-clause", "prov-item"}
 )
+BLOCK_TAGS = ["p", "div", "li", "h1", "h2", "h3", "h4", "h5", "h6"]
 
 
 @dataclass
@@ -87,13 +130,25 @@ class ParsedArticle:
     section_title: str | None = None
     clauses: list[ParsedClause] = field(default_factory=list)
     from_fallback_parser: bool = False
+    unit: UnitKind = "article"
+
+    @property
+    def label(self) -> str:
+        """Tên đơn vị để trích dẫn: "Điều 5", "Mục II", hoặc rỗng khi cả phần thân là một đơn vị."""
+        if self.unit == "body":
+            return ""
+        word = "Mục" if self.unit == "section" else "Điều"
+        return f"{word} {self.number}" if self.number else word
 
     @property
     def context_string_parts(self) -> list[str]:
         """Các mảnh ngữ cảnh, chưa gắn tên văn bản (chunker sẽ gắn)."""
         parts = [p for p in (self.part_title, self.chapter_title, self.section_title) if p]
-        head = f"Điều {self.number}" if self.number else "Điều"
-        parts.append(f"{head}. {self.title}" if self.title else head)
+        head = self.label
+        if head:
+            parts.append(f"{head}. {self.title}" if self.title else head)
+        elif self.title:
+            parts.append(self.title)
         return parts
 
 
@@ -124,12 +179,23 @@ def parse_document(doc: JsonDict) -> ParsedDocument:
     html = content.get("content") if isinstance(content, dict) else ""
     soup = clean_html(html or "")
 
-    blocks = [t for t in soup.find_all(["p", "div", "li"]) if not t.find(["p", "div", "li"])]
-    parsed = (
-        _parse_by_class(doc_id, blocks)
-        if any("prov-article" in (t.get("class") or []) for t in blocks)
-        else _parse_by_regex(doc_id, blocks)
-    )
+    # Chỉ lấy khối lá; tiêu đề h1–h6 cũng là khối (NĐ 33/2016 để "Điều 8." trong <h2>)
+    blocks = [t for t in soup.find_all(BLOCK_TAGS) if not t.find(BLOCK_TAGS)]
+    if not any(block_text(t) for t in blocks):
+        # Văn bản cũ dàn trang cả toàn văn trong một bảng (26-LĐTT, 33-LĐ/TT, khoảng 11 nghìn
+        # ký tự): bỏ bảng là mất hết, nên đọc lại có giữ bảng
+        soup = clean_html(html or "", drop_tables=False)
+        blocks = [t for t in soup.find_all(BLOCK_TAGS) if not t.find(BLOCK_TAGS)]
+    if any("prov-article" in (t.get("class") or []) for t in blocks):
+        parsed = _parse_by_class(doc_id, blocks)
+    else:
+        parsed = _parse_by_regex(doc_id, blocks)
+        if not parsed.articles:
+            parsed = _parse_by_regex(doc_id, blocks, unit="section")
+        if not parsed.articles:
+            parsed = _parse_by_regex(doc_id, blocks, unit="body")
+        if not parsed.articles and sum(len(block_text(t)) for t in blocks) >= MIN_BODY_CHARS:
+            parsed = _parse_by_regex(doc_id, blocks, unit="body", open_at_start=True)
     parsed.warnings.extend(check_article_numbers(parsed))
     return parsed
 
@@ -148,7 +214,8 @@ def appendix_label(text: str) -> str | None:
         return None
     rest = m.group(3).strip()
     if rest and not (rest.startswith("(") or rest == rest.upper()):
-        return None
+        if not NUMBERED_APPENDIX_RE.match(text):
+            return None
     return f"Phụ lục {m.group(2)}" if m.group(2) else "Phụ lục"
 
 
@@ -159,7 +226,8 @@ def is_attached_start(texts: list[str], i: int) -> bool:
         return False
     if not ATTACHED_TITLE_RE.match(text):
         return False
-    return any(ATTACHED_NOTE_RE.match(t) for t in texts[i + 1 : i + 1 + ATTACHED_LOOKAHEAD])
+    following = texts[i + 1 : i + 1 + ATTACHED_LOOKAHEAD]
+    return any(ATTACHED_NOTE_RE.match(t) or ATTACHED_NOTE_INLINE_RE.search(t) for t in following)
 
 
 @dataclass
@@ -195,7 +263,7 @@ class _Tail:
         if self.current is not None:
             self.current.text += "\n" + text
             return True
-        if self.in_signature and ARTICLE_RE.match(text) and text.startswith("Điều"):
+        if self.in_signature and ARTICLE_RE.match(text):
             self.dropped_articles += 1
         return self.in_signature
 
@@ -204,11 +272,7 @@ class _Tail:
             appendix.text = appendix.text.strip()
             appendix.title = _appendix_title(appendix)
             if appendix.label == ATTACHED_LABEL:
-                inner = sum(
-                    1
-                    for line in appendix.text.split("\n")
-                    if line.startswith("Điều") and ARTICLE_RE.match(line)
-                )
+                inner = sum(1 for line in appendix.text.split("\n") if ARTICLE_RE.match(line))
                 if inner:
                     self.parsed.warnings.append(
                         f"văn bản kèm theo '{appendix.title[:60]}' có {inner} Điều, "
@@ -260,6 +324,7 @@ def _parse_by_class(doc_id: str, blocks: list[Tag]) -> ParsedDocument:
 
     texts = [block_text(tag) for tag in blocks]
     tail = _Tail(parsed)
+    orphans = 0
 
     for i, tag in enumerate(blocks):
         cls = _classes(tag)
@@ -289,8 +354,13 @@ def _parse_by_class(doc_id: str, blocks: list[Tag]) -> ParsedDocument:
             article = clause = None
             continue
 
+        heading = None
         if "prov-article" in cls:
-            number, title = _split_article_heading(text)
+            heading = _split_article_heading(text)
+        else:
+            heading = _misclassed_article(cls, text, parsed.articles)
+        if heading is not None:
+            number, title = heading
             article = ParsedArticle(
                 number=number,
                 title=title,
@@ -305,6 +375,22 @@ def _parse_by_class(doc_id: str, blocks: list[Tag]) -> ParsedDocument:
             clause = None
             pending_heading = None
             continue
+
+        if cls & {"prov-clause", "prov-item"} and article is None and parsed.articles:
+            # Khoản/điểm không thuộc Điều nào: nguồn thiếu tiêu đề Điều (NĐ 85/2026 Điều 32).
+            # Giữ vào một Điều không số, không đoán số; check_article_numbers sẽ báo ra.
+            orphans += 1
+            article = ParsedArticle(
+                number=None,
+                title="",
+                text="",
+                order_index=len(parsed.articles),
+                part_title=part,
+                chapter_title=chapter,
+                section_title=section,
+            )
+            parsed.articles.append(article)
+            pending_heading = None
 
         if "prov-clause" in cls and article is not None:
             number, body = _split_clause(text)
@@ -338,8 +424,40 @@ def _parse_by_class(doc_id: str, blocks: list[Tag]) -> ParsedDocument:
             article.text += "\n" + text
 
     tail.finish()
+    if orphans:
+        parsed.warnings.append(
+            f"{orphans} Điều không có tiêu đề trong nguồn, khoản được giữ trong Điều không số"
+        )
     _finalize(parsed)
     return parsed
+
+
+def _numeric(number: str | None) -> int | None:
+    digits = re.sub(r"\D", "", number or "")
+    return int(digits) if digits else None
+
+
+def _is_next(number: str, articles: list[ParsedArticle]) -> bool:
+    """Số `number` liền sau Điều có số gần nhất (Điều đầu tiên thì phải là 1)."""
+    previous = next((_numeric(a.number) for a in reversed(articles) if a.number), 0)
+    return _numeric(number) == previous + 1 and number.isdigit()
+
+
+def _misclassed_article(
+    cls: set[str], text: str, articles: list[ParsedArticle]
+) -> tuple[str, str] | None:
+    """Tiêu đề Điều mà nguồn gắn nhầm class; chỉ nhận khi số liền sau Điều trước."""
+    if len(text) > MAX_ARTICLE_HEADING_CHARS:
+        return None
+    if cls & {"prov-clause", "prov-content"}:
+        m = MISCLASSED_ARTICLE_RE.match(text)
+        if m and _is_next(m.group(1), articles):
+            return m.group(1), m.group(2).strip()
+    if "prov-content" in cls:
+        m = BROKEN_ARTICLE_RE.match(text)
+        if m and _is_next(m.group(1), articles):
+            return m.group(1), m.group(2).strip()
+    return None
 
 
 def _split_article_heading(text: str) -> tuple[str | None, str]:
@@ -360,13 +478,31 @@ def _split_clause(text: str) -> tuple[str | None, str]:
 # ---------------------------------------------------------------------------
 
 
-def _parse_by_regex(doc_id: str, blocks: list[Tag]) -> ParsedDocument:
+def _unit_heading(text: str, unit: UnitKind) -> tuple[str | None, str] | None:
+    """Đoạn mở một đơn vị mới trong đường regex: (số, tiêu đề), hoặc None."""
+    if unit == "article":
+        m = ARTICLE_RE.match(text)
+        return (m.group(1), m.group(2).strip()) if m else None
+    if unit == "section":
+        m = ROMAN_SECTION_RE.match(text)
+        if m and len(text) <= MAX_SECTION_HEADING_CHARS:
+            return m.group(1), m.group(2).strip()
+        return None
+    return None
+
+
+def _parse_by_regex(
+    doc_id: str, blocks: list[Tag], unit: UnitKind = "article", open_at_start: bool = False
+) -> ParsedDocument:
     parsed = ParsedDocument(doc_id=doc_id, used_fallback=True)
     texts = dedupe_adjacent([block_text(t) for t in blocks])
+    item_re = BODY_ITEM_RE if unit == "body" else CLAUSE_RE
     part = chapter = section = None
     article: ParsedArticle | None = None
     clause: ParsedClause | None = None
     tail = _Tail(parsed)
+    # Đang ở trong nội dung được trích của văn bản sửa đổi (sau câu "...như sau:")
+    quoting = False
 
     for i, text in enumerate(texts):
         if not text:
@@ -374,7 +510,7 @@ def _parse_by_regex(doc_id: str, blocks: list[Tag]) -> ParsedDocument:
         if parsed.articles and tail.feed(texts, i):
             continue
         heading = HEADING_RE.match(text)
-        if heading and not ARTICLE_RE.match(text):
+        if heading and not ARTICLE_RE.match(text) and not quoting:
             kind = heading.group(1).lower()
             if kind == "phần":
                 part, chapter, section = text, None, None
@@ -385,32 +521,52 @@ def _parse_by_regex(doc_id: str, blocks: list[Tag]) -> ParsedDocument:
             article = clause = None
             continue
 
-        if ARTICLE_RE.match(text) and text.startswith("Điều"):
-            number, title = _split_article_heading(text)
+        opened = _unit_heading(text, unit)
+        if opened is not None and quoting and unit == "article":
+            # Trong phần trích, chỉ Điều mang số liền sau mới là Điều mới của văn bản này
+            number = opened[0]
+            if not (number and _is_next(number, parsed.articles)):
+                opened = None
+        if opened is not None:
+            quoting = False
+        if opened is None and unit == "body" and article is None:
+            # Văn bản không có Điều lẫn mục La Mã: phần thân bắt đầu từ mục "1." đầu tiên, hoặc
+            # từ đầu văn bản nếu không có mục đánh số nào
+            if open_at_start or item_re.match(text):
+                opened = (None, "")
+        if opened is not None:
+            number, title = opened
             article = ParsedArticle(
                 number=number,
                 title=title,
-                text=text,
+                text=text if unit != "body" else "",
                 order_index=len(parsed.articles),
                 part_title=part,
                 chapter_title=chapter,
                 section_title=section,
                 from_fallback_parser=True,
+                unit=unit,
             )
             parsed.articles.append(article)
             clause = None
-            continue
+            if unit != "body":
+                continue
 
         if article is None:
             continue
 
-        m = CLAUSE_RE.match(text)
-        if m:
+        m = item_re.match(text)
+        if m and not quoting:
             clause = ParsedClause(number=m.group(1), text=text, order_index=len(article.clauses))
             article.clauses.append(clause)
         elif clause is not None:
             clause.text += "\n" + text
         article.text += "\n" + text
+
+        if QUOTE_INTRO_RE.search(text):
+            quoting = True
+        elif quoting and QUOTE_CLOSE_RE.search(text):
+            quoting = False
 
     tail.finish()
     _finalize(parsed)
@@ -436,13 +592,15 @@ def check_article_numbers(parsed: ParsedDocument) -> list[str]:
         warnings.append("không tách được Điều nào")
         return warnings
 
-    missing_number = [a.order_index for a in parsed.articles if not a.number]
+    articles = [a for a in parsed.articles if a.unit == "article"]
+    if not articles:
+        # Văn bản cũ chia theo mục La Mã hoặc chỉ có phần thân: không có số Điều để kiểm
+        return warnings
+    missing_number = [a.order_index for a in articles if not a.number]
     if missing_number:
         warnings.append(f"{len(missing_number)} Điều không có số (vị trí {missing_number[:5]})")
 
-    numeric = [
-        (a.order_index, int(re.sub(r"\D", "", a.number))) for a in parsed.articles if a.number
-    ]
+    numeric = [(a.order_index, _numeric(a.number)) for a in articles if _numeric(a.number)]
     previous = None
     for _, value in numeric:
         if previous is not None and value not in (previous, previous + 1):
