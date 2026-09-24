@@ -54,8 +54,17 @@ Ký hiệu: `(GPU)` = cần bật GPU thuê; `(tùy chọn)` = bỏ được n�
 - [x] Luật lọc phạm vi kho lúc đọc (deviation #14) → `src/lawrag/processing/scope.py`, áp ở `make process` và `make knowledge`, quyết định ghi `data/processed/scope.jsonl`; 127/598 văn bản (giữ theo `document_list.csv` và tiêu đề lao động trước, rồi mới lọc theo đường đi)
 - [ ] Người duyệt 7 văn bản giáo dục nghề nghiệp đang bị lọc (Luật GDNN 74/2014, 124/2025, NĐ 143/2016, 49/2018...): giữ thì thêm vào `document_list.csv`
 - [x] `vbpl/discover.py` mở rộng theo mức liên quan tới điểm bất động (deviation #16): mọi mã quan hệ trừ 7, chỉ tải hàng xóm lao động trung ương hoặc có trong `document_list.csv`, văn bản sửa đổi hiệu lực làm lá; định nghĩa lĩnh vực dùng chung ở `src/lawrag/domain.py`
-- [ ] Chạy lại `make discover && make crawl` theo chiến lược mới, ghi số văn bản và dòng `referenced but not discovered: 0` vào worklog
-- [ ] Đối chiếu độc lập độ phủ: tìm theo từ khóa qua `POST /doc/all` (lao động, bảo hiểm xã hội, tiền lương...), so với kho
+- [x] Chạy lại `make discover && make crawl` theo chiến lược mới, ghi số văn bản và dòng `referenced but not discovered: 0` vào worklog (1.784 văn bản; 4 văn bản gateway trả HTTP 500)
+- [x] Duyệt 113 văn bản `basis_review` (giữ 15, thêm vào `document_list.csv` ngày 2026-09-24) trong `data/processed/scope.jsonl` (lấy luật lao động làm căn cứ nhưng không do Bộ LĐTBXH ban hành, ví dụ TT 46/2016/TT-BYT, NĐ 43/2021): giữ thì thêm id vào `document_list.csv`
+- [x] Code đối chiếu độc lập độ phủ → `src/lawrag/vbpl/coverage.py`, `make coverage`: lật toàn bộ danh mục `POST /doc/all` (tìm theo `keyword` không dùng được, xem `docs/notes/vbpl-survey.md` mục 10), lọc bằng `lawrag.domain`, ra `data/raw/coverage_gap.jsonl`
+- [x] Chạy thật `make coverage`: 1.914 ứng viên, 544 văn bản không có quan hệ nối tới kho, 22 văn bản có cạnh (15 do lỗi Unicode NFD trong tên diagram, đã sửa ở `domain.py`)
+- [x] Discover lấy danh mục làm điểm xuất phát thứ hai (deviation #18), chỉ văn bản `VBQPPL`
+- [x] Chạy lại `make discover && make crawl`, kiểm `make coverage ARGS=--offline` ra 0, `make process && make knowledge` (2.380 văn bản gom, độ phủ 0; 8 văn bản gateway trả HTTP 500)
+- [x] Chạy lại `make process && make knowledge` sau khi thêm luật `not_normative` và đọc bảng khi toàn văn nằm trong bảng (2.190 văn bản, 34.044 chunk, 464 văn bản mâu thuẫn hiệu lực)
+- [x] Discover mở rộng theo vai trò (tài liệu review nhóm): chỉ seed, seed-old và văn bản có tiêu đề lao động mở rộng; văn bản hướng dẫn chỉ thêm
+- [x] Chạy lại `make discover && make process && make knowledge` theo quy tắc mở rộng mới, cập nhật số liệu vào `docs/thu-thap-du-lieu-review.md` (gom 2.318, kho 2.156 văn bản, 32.694 chunk)
+- [x] Sửa docx mục 3.1 (nguồn, thu thập, làm sạch, phân tích cấu trúc, chunking), 4.3 dòng thu thập, 4.4 rủi ro hiệu lực theo deviation #1, #2, #3, #5, #6, #15, #16, #17, #18; đã xuất PDF kiểm tra (12 trang)
+- [ ] Xuất lại PDF đề cương nộp/gửi giảng viên từ bản docx mới
 - [ ] (tùy chọn) Bổ sung seed từ 12 shard sitemap trung ương theo từ khóa slug và từ `POST /doc/all` keyword để đo recall
 - [ ] Lấy thêm 6 trường metadata nguồn đang có mà mình chưa lưu: người ký, chức danh, ngành, lĩnh vực, phạm vi áp dụng, ngày đăng công báo (không tốn request, xem `docs/notes/related-work-data.md` mục 4)
 - [ ] Đối chiếu tay 5 văn bản mẫu với congbao.chinhphu.vn để xác nhận toàn văn khớp, ghi kết quả vào báo cáo
@@ -70,6 +79,7 @@ Ký hiệu: `(GPU)` = cần bật GPU thuê; `(tùy chọn)` = bỏ được n�
 - [x] Parser nhận biết Phụ lục, khối chữ ký (Nơi nhận) và văn bản "ban hành kèm theo" để không dính vào Điều cuối (deviation #15) → `parser.py` (`ParsedAppendix`), `chunker.py` (chunk `level="appendix"`, `chunk_id` không trùng)
 - [ ] Tách Điều của văn bản ban hành kèm theo (Quy chế, Quy định) thành chunk riêng; hiện gộp thành một phụ lục và ghi cảnh báo
 - [ ] Tách chunk Khoản của luật sửa đổi trích nguyên chương trong ngoặc kép theo "Điều N." bên trong (Luật 35/2018, 26k ký tự)
+- [x] Sửa lỗi parser P1–P7 trong `docs/notes/parser-issues.md` (bỏ sót thẻ `h*`, Khoản bị bỏ khi chưa có Điều, Điều bị nguồn gắn nhầm class, "Điêu", Điều trích dẫn ở 88/2015, phụ lục dính khoản, văn bản cũ chia mục La Mã), mỗi lỗi một test từ HTML thật
 - [ ] Kiểm tra thủ công 5 văn bản mẫu (1 luật, 2 nghị định, 2 thông tư) sau khi chạy `make process` trên dữ liệu thật, ghi lỗi vào `docs/notes/parser-issues.md`
 - [x] Test pytest cho parser với fixture HTML kiểu mới và kiểu cũ → `tests/processing/fixtures/`, `test_parser.py`
 - [ ] Bổ sung fixture từ HTML thật sau khi crawl (1 luật, 2 nghị định, 2 thông tư) để thay fixture tự dựng

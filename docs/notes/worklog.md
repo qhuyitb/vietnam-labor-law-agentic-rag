@@ -6,6 +6,32 @@ Mới nhất ở trên.
 
 ---
 
+## 2026-09-24
+
+### GĐ 2 — Soát kho dữ liệu thật
+
+| Việc | Trạng thái | Sản phẩm |
+|---|---|---|
+| Soát raw (khớp id, `content_hash`, văn bản rỗng) và kết quả `make process` / `make knowledge` trên dữ liệu thật | Xong | `docs/notes/parser-issues.md` |
+| Sửa 7 lỗi parser P1–P7; văn bản không có Điều chunk theo mục La Mã / mục đánh số / cả văn bản (`unit`); cắt an toàn chunk > 9000 ký tự | Xong, 16 test; trên dữ liệu thật văn bản 0 chunk 376 → 20, cảnh báo 433 → 107, chunk dài nhất 126k → 16k ký tự | `src/lawrag/processing/parser.py`, `chunker.py`, `src/lawrag/schemas.py`, `tests/processing/test_parser_source_defects.py`, `docs/notes/parser-issues.md` (deviation #17) |
+| Soát logic discover (chọn nhầm, bỏ sót) trên diagram đã cache | Xong | `docs/notes/discover-audit.md` |
+| Sửa discover: quan hệ hướng dẫn/căn cứ từ văn bản lõi, nâng lá lên khi gặp lại, báo `unknown` khi diagram lỗi hoặc cầu dao bật; scope luật `relation` / `basis_review`; crawler đếm văn bản rỗng theo chữ thật | Xong, 7 test | `src/lawrag/vbpl/discover.py`, `src/lawrag/domain.py`, `src/lawrag/processing/scope.py`, `src/lawrag/vbpl/crawler.py`, branch `fix/discover-recall` |
+| Chạy lại `make discover && make crawl && make process && make knowledge` với logic mới | Xong | 1.784 văn bản gom được, `not discovered: 0`; 4 văn bản gateway trả HTTP 500 ổn định (22507, 2165, 21817, 23570); kho 1.487 văn bản, 23.791 chunk, 113 chờ duyệt `basis_review`; `docs/thu-thap-du-lieu-review.md` mục 7 |
+| Đối chiếu độ phủ độc lập: lật toàn bộ danh mục nguồn, so với discover | Xong, chạy thật: 172.456 văn bản, 1.914 ứng viên, 544 không nối tới kho | `src/lawrag/vbpl/coverage.py`, `tests/vbpl/test_coverage.py`, target `make coverage`, `docs/huong-dan-chay.md` 2.4, `docs/notes/vbpl-survey.md` mục 10 |
+| Chuẩn hóa NFC trong `domain.py` (15 văn bản bị sót vì tên diagram viết dấu tổ hợp); discover lấy danh mục làm điểm xuất phát, chỉ `VBQPPL` (deviation #18) | Xong, 3 test | `src/lawrag/domain.py`, `src/lawrag/vbpl/discover.py`, `coverage.py` |
+| Chạy lại discover, crawl, coverage, process với danh mục | Xong | 2.380 văn bản gom, `not discovered: 0`, độ phủ 0/1.914; 8 văn bản HTTP 500 cố định; `docs/thu-thap-du-lieu-review.md` mục 7 |
+| Luật `not_normative` trong `scope.py` (đề cương 2.3 chỉ lấy VBQPPL, loại 19 công văn, sắc lệnh chưa phân loại, văn bản hợp nhất); đọc lại có giữ bảng khi toàn văn nằm trong bảng (26-LĐTT, 33-LĐ/TT) | Xong, 3 test | `src/lawrag/processing/scope.py`, `parser.py`; kho 2.190 văn bản, 34.044 chunk |
+| Discover mở rộng theo vai trò (tài liệu review nhóm): chỉ seed, seed-old và `title` mở rộng; `guidance` (mã 9 và dòng CSV) chỉ thêm | Xong, 1 test mới; mô phỏng offline 2.380 → 2.323 văn bản gom, mất 31 văn bản ngoài lĩnh vực trong kho | `src/lawrag/vbpl/discover.py`, `README.md`, `docs/thu-thap-du-lieu-review.md` |
+| Sửa lỗi nhãn theo thứ tự gặp: văn bản vừa mã 3 vừa mã 9 bị gắn `basis` (38 văn bản `relation` rơi sang `basis_review`, gồm TT 26/2016/TT-BYT, NĐ 205/2004, TT 34/2013/TT-BYT); nay lấy nhãn mạnh nhất | Xong, 1 test; mô phỏng: gom 2.318, kho 2.156, chỉ mất 34 lá ngoài lĩnh vực | `src/lawrag/vbpl/discover.py` |
+| Sửa docx đề cương: 3.1 (nguồn qua API, hai đường gom, quy mô ~2.150 văn bản, làm sạch, phân tích cấu trúc, chunk văn bản không có Điều), 4.3 dòng thu thập, 4.4 rủi ro hiệu lực | Xong | `docs/De_cuong_so_bo_v2.docx` (6 đoạn + 1 ô bảng, định dạng run giữ nguyên, PDF 12 trang); deviation #1, #2, #3, #5, #6, #15–#18 → `sửa docx` |
+| Chạy lại `make discover`, `make process && make knowledge` theo quy tắc mở rộng mới | Xong | gom 2.318, độ phủ 0/1.914; kho 2.156 văn bản, 32.694 chunk, `basis_review` 99; `docs/thu-thap-du-lieu-review.md` mục 7 |
+| Duyệt 113 văn bản `basis_review`: giữ 15 (TT 46/2016/TT-BYT, NĐ 43/2021, TT 09/2023/TT-BYT, TT 09/2025/TT-BYT, NĐ 111/2022, NĐ 235/2026, 8 QCVN vệ sinh lao động của Bộ Y tế, TT 122/2020/TT-BCA), loại phần còn lại | Xong | `data/testset/document_list.csv` (23 dòng) |
+| Bỏ cụm khớp tình cờ trước khi dò từ khóa (vị trí việc làm, lao động công ích, huân chương; tên Bộ không gạch nối): 67 văn bản không còn khớp | Xong, 1 test | `src/lawrag/domain.py`, `tests/test_domain.py` |
+| Crawl theo discover lần 1 (1.532 văn bản): tải 1.411, lỗi mạng 4; `make process` giữ 1.392/2.009 văn bản, 18.537 chunk, 356 văn bản không ra chunk (P7), ~330 văn bản khu vực công/quân đội/người có công lọt vào nhờ từ khóa | Xong, chờ quyết định | `data/processed/`, `docs/notes/parser-issues.md` |
+| Chạy lại `make process`, `make knowledge` (`data/processed` hiện tại là bản cũ: 86 văn bản, 4.632 chunk) | Chưa | người dùng chạy |
+
+---
+
 ## 2026-09-23
 
 ### GĐ 1–2 — Chạy thật hạ tầng và kho dữ liệu, sửa lỗi phát hiện khi chạy
