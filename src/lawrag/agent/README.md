@@ -1,20 +1,22 @@
 # `agent` — điều phối bằng LangGraph
 
-**Trạng thái: chưa cài đặt.** Thuộc GĐ 4 trong `TODO.md` (tuần 7–10).
+**Trạng thái: mới có client LLM** (`llm.py`, `llm_check.py`, thuộc GĐ 1). Các node, state và graph
+thuộc GĐ 4 trong `TODO.md` (tuần 7–10), chưa cài đặt.
 
 Một Agent duy nhất, lõi ReAct đặt bên trong một `StateGraph`. Cách kết hợp này giữ được sự linh
 hoạt của ReAct khi chọn tool, đồng thời vẫn ràng buộc các bước kiểm soát bắt buộc theo hướng
 Self-RAG và CRAG, thay vì phó mặc toàn bộ quyết định cho LLM.
 
-## Sẽ gồm
+## Module
 
-| Module | Việc |
-|---|---|
-| `llm.py` | Client OpenAI-compatible, structured output theo pydantic schema, gói cách tắt thinking mode cho cả vLLM lẫn provider. |
-| `state.py` | `State` của graph. |
-| `nodes/` | 11 node, mỗi node một file. |
-| `prompts/` | Prompt để ngoài code, không viết inline trong node. |
-| `graph.py` | Lắp các node thành `StateGraph`, compile kèm checkpointer. |
+| Module | Trạng thái | Việc |
+|---|---|---|
+| `llm.py` | có | `chat_model` (Qwen3-14B) và `judge_model` (Qwen3-32B) dựng `ChatOpenAI` với temperature, seed, max_tokens, timeout cố định từ `config.py`; `thinking_body` gói cách tắt thinking cho vLLM (`chat_template_kwargs.enable_thinking`) và OpenRouter (`reasoning.enabled`) theo `LLM_PROVIDER_KIND`; `invoke_structured` lấy đối tượng pydantic qua `json_schema`, JSON hỏng thì gửi lại câu hỏng kèm lỗi để mô hình sửa rồi mới ném `StructuredOutputError`. |
+| `llm_check.py` | có | `make llm-check`: bốn phép thử (chat, thinking_off, structured, tool_call) lên endpoint trong `.env`, để chọn provider và thử lại trên vLLM tự host. |
+| `state.py` | chưa | `State` của graph. |
+| `nodes/` | chưa | 11 node, mỗi node một file. |
+| `prompts/` | chưa | Prompt để ngoài code, không viết inline trong node. |
+| `graph.py` | chưa | Lắp các node thành `StateGraph`, compile kèm checkpointer. |
 
 ## 11 node
 
@@ -50,3 +52,24 @@ cứ). Ghi vào `state.outcome` và bảng `query_logs`, để bảng kết qu�
 
 Khi chạy đánh giá tự động phải tắt HITL bằng `HITL_ENABLED=false`, vì pipeline không trả lời được
 `interrupt()`.
+
+## Cách chạy
+
+```bash
+make llm-check                                   # bốn phép thử lên endpoint trong .env
+make llm-check ARGS="--out docs/notes/llm-check.json"   # ghi thêm kết quả JSON
+.venv/bin/python -m lawrag.agent.llm_check --help
+```
+
+Đổi nơi chạy chỉ bằng `.env` (`LLM_BASE_URL`, `LLM_MODEL`, `LLM_API_KEY`, `LLM_PROVIDER_KIND`),
+xem `docs/huong-dan-chay.md` mục 5. Lệnh trả mã thoát 1 nếu có phép thử không đạt. Kết quả chọn
+provider ghi vào `docs/notes/llm-setup.md`.
+
+## Test
+
+```bash
+.venv/bin/pytest tests/agent -q
+```
+
+Test chạy offline bằng chat model giả (`ScriptedChat` trong `tests/agent/test_llm.py`), không
+gọi mạng, nằm trong tập `make test` của CI.

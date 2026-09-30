@@ -23,7 +23,7 @@ tinh chỉnh trên dev; báo cáo kết quả trên test, chạy một lần.
 |---|---|
 | `retrieval_eval.py` | Recall@k, MRR, nDCG@k so với điều/khoản đúng. |
 | `answer_eval.py` | RAGAS (Faithfulness, Answer Relevancy, Context Precision/Recall) và Answer Correctness. |
-| `citation_eval.py` | Precision/recall trích dẫn, phân bố 4 loại kết quả, tỷ lệ từ chối đúng, độ chính xác kết quả số. |
+| `citation_eval.py` | Precision/recall trích dẫn, phân bố 4 loại kết quả, tỷ lệ từ chối đúng, độ chính xác kết quả số; độ chính xác phân loại của node `route` so với nhãn route kỳ vọng, ma trận nhầm lẫn, tỷ lệ câu nhóm (2) được tách ≥ 2 câu con (đề cương 3.5). |
 
 ## Mô hình chấm điểm
 
