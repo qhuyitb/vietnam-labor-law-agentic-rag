@@ -511,6 +511,17 @@ LLM_API_KEY=EMPTY
 LLM_PROVIDER_KIND=vllm
 ```
 
+Sau khi đổi endpoint, kiểm nó dùng được cho Agent chưa:
+
+```bash
+make llm-check
+```
+
+Đầu ra mong đợi là bốn dòng `[PASS]` (`chat`, `thinking_off`, `structured`, `tool_call`) và dòng
+cuối `4/4 phép thử đạt`; mã thoát 1 nếu có phép thử trượt. `thinking_off` trượt nghĩa là
+`LLM_PROVIDER_KIND` không khớp nơi chạy; `tool_call` trượt trên vLLM thường do thiếu cờ
+`--enable-auto-tool-choice --tool-call-parser hermes`. Ghi kết quả vào `docs/notes/llm-setup.md`.
+
 Các biến khác đáng chú ý: `SNAPSHOT_DATE` (ngày chụp kho, đi vào mọi chunk),
 `HITL_ENABLED` (tắt khi chạy đánh giá tự động), `MAX_ITERATIONS` và `MAX_TOOL_CALLS_TOTAL`
 (ngân sách gọi tool), `POSTGRES_DSN`, `QDRANT_URL`.

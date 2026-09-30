@@ -22,7 +22,7 @@ Ký hiệu: `(GPU)` = cần bật GPU thuê; `(tùy chọn)` = bỏ được n�
 
 ### Khảo sát
 - [x] Đọc kỹ 5 bài: RAG (Lewis), ReAct, Self-RAG, CRAG, Adaptive-RAG; tóm tắt mỗi bài một trang kèm phần áp dụng vào đồ án → `docs/notes/papers/`
-- [ ] Bổ sung vào mục 3.5 một độ đo riêng cho node `route`: độ chính xác phân loại câu hỏi, dùng nhãn 5 nhóm của bộ kiểm thử làm nhãn độ phức tạp (theo cách Adaptive-RAG đánh giá bộ phân loại)
+- [x] Bổ sung vào mục 3.5 một độ đo riêng cho node `route`: độ chính xác phân loại câu hỏi, dùng nhãn 5 nhóm của bộ kiểm thử làm nhãn độ phức tạp (theo cách Adaptive-RAG đánh giá bộ phân loại) → đề cương 3.5, đoạn "Độ đo cho bước phân loại câu hỏi": nhãn route kỳ vọng suy từ nhóm câu hỏi, độ chính xác + ma trận nhầm lẫn, tỷ lệ nhóm (2) được tách ≥ 2 câu con
 - [x] Khảo sát vbpl.vn: cấu trúc HTML một văn bản, mục "Lược đồ", cách phân trang, có cần Playwright không, rate limit → `docs/notes/vbpl-survey.md` (kết luận: dùng gateway JSON, không cào HTML)
 - [x] Chạy `make gateway-check` (xác nhận `POST /doc/all`, header, payload đầy đủ `/doc/139264`) và đọc `docs/notes/gateway-check.json` — chạy 2026-09-15, cả bốn endpoint trả 200, header không bắt buộc như dự đoán, `docs/notes/vbpl-survey.md` đã sửa
 - [ ] Xem lỗi hiệu lực của Luật BHXH 41/2024 trên giao diện vbpl.vn (việc làm tay trên trình duyệt)
@@ -39,10 +39,10 @@ Ký hiệu: `(GPU)` = cần bật GPU thuê; `(tùy chọn)` = bỏ được n�
 
 ### LLM cho môi trường dev (không cần GPU)
 - [ ] Đăng ký nhà cung cấp host sẵn Qwen3-14B (OpenRouter / DeepInfra / tương đương), lấy API key, nạp vài USD
-- [ ] Test tool calling và structured output (JSON schema) qua LangChain `ChatOpenAI` với `base_url` của provider; chọn provider nào qua được cả hai test
-- [ ] `agent/llm.py`: gói cách tắt thinking mode (vLLM `chat_template_kwargs.enable_thinking` / OpenRouter `reasoning`) vào một hàm đọc từ config; cố định temperature, seed, max_tokens
+- [ ] Test tool calling và structured output (JSON schema) qua LangChain `ChatOpenAI` với `base_url` của provider; chọn provider nào qua được cả hai test (code xong: `make llm-check`, `src/lawrag/agent/llm_check.py`, bốn phép thử chat / thinking_off / structured / tool_call; còn chạy với API key thật)
+- [x] `agent/llm.py`: gói cách tắt thinking mode (vLLM `chat_template_kwargs.enable_thinking` / OpenRouter `reasoning`) vào một hàm đọc từ config; cố định temperature, seed, max_tokens → `thinking_body`, `chat_model`, `judge_model`; test offline `tests/agent/test_llm.py`
 - [x] `config.py` có `LLM_BASE_URL`, `LLM_MODEL`, `LLM_API_KEY`; `.env.example` có sẵn 2 bộ giá trị mẫu (dev = provider, demo = vLLM)
-- [ ] Ghi vào `docs/notes/llm-setup.md`: provider, model id, giá token, giới hạn rate
+- [ ] Ghi vào `docs/notes/llm-setup.md`: provider, model id, giá token, giới hạn rate (khung và bảng ứng viên đã có; còn điền sau khi đăng ký và chạy `make llm-check`)
 
 ## GĐ 2. Xây dựng kho dữ liệu (tuần 2–5)
 
@@ -109,7 +109,7 @@ Ký hiệu: `(GPU)` = cần bật GPU thuê; `(tùy chọn)` = bỏ được n�
 - [ ] Thống kê kho: số văn bản, số Điều, số chunk, phân bố độ dài → `docs/notes/corpus-stats.md`
 
 ### Bộ kiểm thử (đợt 1)
-- [ ] Thiết kế schema câu hỏi: id, nhóm (1–5), câu hỏi, điều/khoản đúng (list), đáp án mẫu, giá trị số (nhóm 5), snapshot_date, người gán nhãn
+- [ ] Thiết kế schema câu hỏi: id, nhóm (1–5), câu hỏi, điều/khoản đúng (list), đáp án mẫu, giá trị số (nhóm 5), nhãn route kỳ vọng (từ chối / hỏi lại / truy xuất, đề cương 3.5), snapshot_date, người gán nhãn
 - [ ] Viết 50 câu đầu tiên, đủ 5 nhóm, lưu `data/testset/questions.jsonl`
 - [ ] Sinh câu hỏi nháp cho nhóm 1 và 2 bằng nhắc theo khía cạnh (1–5 khía cạnh mỗi Điều, mỗi khía cạnh một câu), lọc bỏ câu có tham chiếu nội bộ và câu mà đoạn nguồn không nằm trong top 40; người duyệt lại toàn bộ
 - [ ] Gán nhãn chéo 50 câu giữa 2 thành viên, ghi tỷ lệ đồng thuận
@@ -136,7 +136,7 @@ Ký hiệu: `(GPU)` = cần bật GPU thuê; `(tùy chọn)` = bỏ được n�
 Thứ tự ưu tiên giảm dần. Mỗi bước phải chạy được và có test trước khi sang bước sau.
 
 ### Nền tảng
-- [ ] `agent/llm.py`: client OpenAI-compatible trỏ vào vLLM, hàm gọi structured output theo pydantic schema, retry
+- [x] `agent/llm.py`: client OpenAI-compatible trỏ vào vLLM, hàm gọi structured output theo pydantic schema, retry → `invoke_structured` (json_schema, JSON hỏng thì gửi lại câu hỏng kèm lỗi, hết lượt ném `StructuredOutputError`)
 - [ ] `agent/state.py`: State gồm question, standalone_question, chat_history, route_label, sub_questions, retrieved_chunks, iteration, retrieval_eval, draft_answer, citations, critique, final_answer, tool_call_count, outcome (answered/clarify/refused/no_basis), escalation_reason
 - [ ] 6 tool truy xuất trong `tools/`: search_legal, keyword_search, get_document (resolve cả số hiệu người dùng nhập), get_document_status, get_related_documents, lookup_definition; mỗi tool có pydantic schema đầu vào/đầu ra và test
 - [ ] Prompt mô tả tool có ví dụ few-shot lấy từ tình huống lao động
@@ -219,6 +219,7 @@ Thứ tự ưu tiên giảm dần. Mỗi bước phải chạy được và có 
 - [ ] Độ đo vận hành: độ trễ đầu-cuối (p50/p95), số vòng lặp, số lượt tool, token mỗi câu
 - [ ] Đo tải bằng Locust: p50/p95 độ trễ và throughput theo số người hỏi đồng thời, có và không cache; lưu `docs/results/` (deviations #24)
 - [ ] Chạy 6 cấu hình ablation trên test set (GPU, bản self-host, không dùng provider): (1) Qwen3-14B không RAG, (2) semantic, (3) hybrid+rerank 1 lần, (4) Agentic đầy đủ, (5) bỏ self-critique / bỏ multi-hop, (6) bỏ calculate
+- [ ] Độ đo route: độ chính xác phân loại, ma trận nhầm lẫn, tỷ lệ câu nhóm (2) được `plan` tách ≥ 2 câu con (đề cương 3.5)
 - [ ] Bảng kết quả theo từng nhóm câu hỏi; lưu `docs/results/`
 - [ ] Phân tích lỗi: 20 câu sai tiêu biểu, phân loại nguyên nhân (truy xuất / hiệu lực / sinh / tool)
 
