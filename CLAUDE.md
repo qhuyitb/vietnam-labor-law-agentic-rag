@@ -210,9 +210,9 @@ Trước khi commit phải chạy `make lint test` và pass.
 - Hình vẽ nguồn là file `.drawio`. Ảnh trong docx là PNG nhúng, người dùng tự xuất và thay.
 - `docs/Hinh1_pipeline_v2.drawio` = Hình 1, `docs/Hinh2_kien_truc_v2.drawio` = Hình 2,
   `docs/Hinh3_trien_khai_v2.drawio` = Hình 3 (kiến trúc triển khai, mục 4.5),
-  `docs/Hinh4_kien_truc_tang.drawio` = sơ đồ kiến trúc theo tầng cho README, xuất SVG động vào
-  `docs/img/kien-truc-tang.svg` (nhãn phải để `html=0` để GitHub hiển thị được; lệnh xuất trong
-  README). Không xóa.
+  `docs/img/architecture.drawio.svg` = sơ đồ kiến trúc hệ thống trong README (SVG có nhúng
+  diagram, mở bằng draw.io để sửa; nhãn để `html=0`, không `whiteSpace=wrap` để không sinh
+  `foreignObject`; nền tối vẽ sẵn, xuất với `--theme light` để khóa màu). Không xóa.
 
 ## Quy trình làm việc
 

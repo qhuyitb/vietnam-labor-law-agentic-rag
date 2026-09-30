@@ -9,15 +9,12 @@ khâu nào.
 
 ## Kiến trúc
 
-![Kiến trúc hệ thống theo tầng](docs/img/kien-truc-tang.svg)
+![Kiến trúc hệ thống](docs/img/architecture.drawio.svg)
 
-Mũi tên chạy là luồng của một câu hỏi lúc chạy (xem trên GitHub hoặc mở SVG bằng trình duyệt);
-mũi tên đứt là luồng offline hoặc quan sát. Nguồn hình: `docs/Hinh4_kien_truc_tang.drawio`,
-xuất lại bằng
-
-```bash
-drawio -x -f svg --theme light -b 10 -o docs/img/kien-truc-tang.svg docs/Hinh4_kien_truc_tang.drawio
-```
+Số trong ngoặc là thứ tự các bước khi xử lý một câu hỏi, từ (1) người dùng hỏi tới (15) trả lời
+stream về giao diện. Dây nét liền có hiệu ứng chạy là luồng chính; dây nét đứt là luồng ghi lại
+(lịch sử, kết quả, hàng đợi leo thang) hoặc quan sát (trace, đo tải). File `docs/img/architecture.drawio.svg` có nhúng sẵn diagram: mở bằng draw.io
+để sửa, lưu lại là README cập nhật theo.
 
 Sơ đồ chi tiết luồng node của Agent (Hình 2), pipeline dữ liệu (Hình 1) và kiến trúc triển khai
 (Hình 3) nằm trong đề cương.

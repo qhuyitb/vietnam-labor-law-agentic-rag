@@ -15,7 +15,7 @@ Ký hiệu: `(GPU)` = cần bật GPU thuê; `(tùy chọn)` = bỏ được n�
 - [ ] Nộp đề cương, ghi lại phản hồi của giảng viên vào `docs/feedback.md`
 - [x] Chuyển docx và drawio vào `docs/` khi bắt đầu có code
 - [x] Sửa đề cương theo kế hoạch hạ tầng đã duyệt (deviations #12, #20–#22, #24, #26, #27): bảng 4.3 thêm Cache (Redis) và Điều phối pipeline (Airflow), sửa 4.4–4.7; Hình 1 thêm Airflow, Hình 2 thêm cache Redis và checkpoint PostgresSaver, xuất lại PNG và thay trong docx (2026-09-30)
-- [x] Sơ đồ kiến trúc hệ thống theo tầng (UI, ứng dụng, Agent, truy xuất và mô hình, dữ liệu, pipeline; cột giám sát, đánh giá, CI/CD) cho README, SVG có mũi tên chạy → `docs/Hinh4_kien_truc_tang.drawio`, `docs/img/kien-truc-tang.svg`; viết lại README.md tiếng Việt (2026-09-30)
+- [x] Sơ đồ kiến trúc hệ thống cho README theo style template của nhóm (các tầng UI, Database, Monitoring, Vector DB, Embedding, Application, Agentic RAG pipeline, CI/CD, Model serving, Data pipeline; dây đánh số theo luồng một câu hỏi, có hiệu ứng chạy) → `docs/img/architecture.drawio.svg`; viết lại README.md tiếng Việt (2026-09-30)
 - [x] Hình 3 kiến trúc triển khai cho mục 4.5 (máy cá nhân với Docker Compose, nơi giữ state, profile bật khi cần, GPU pod, tunnel, Langfuse Cloud) → `docs/Hinh3_trien_khai_v2.drawio`, nhúng vào docx (2026-09-30)
 
 ## GĐ 1. Nghiên cứu và khởi tạo (tuần 1–2)
