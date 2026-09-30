@@ -26,13 +26,13 @@ Ký hiệu: `(GPU)` = cần bật GPU thuê; `(tùy chọn)` = bỏ được n�
 - [x] Khảo sát vbpl.vn: cấu trúc HTML một văn bản, mục "Lược đồ", cách phân trang, có cần Playwright không, rate limit → `docs/notes/vbpl-survey.md` (kết luận: dùng gateway JSON, không cào HTML)
 - [x] Chạy `make gateway-check` (xác nhận `POST /doc/all`, header, payload đầy đủ `/doc/139264`) và đọc `docs/notes/gateway-check.json` — chạy 2026-09-15, cả bốn endpoint trả 200, header không bắt buộc như dự đoán, `docs/notes/vbpl-survey.md` đã sửa
 - [ ] Xem lỗi hiệu lực của Luật BHXH 41/2024 trên giao diện vbpl.vn (việc làm tay trên trình duyệt)
-- [ ] Chốt danh sách văn bản lao động cần thu thập → `data/testset/document_list.csv` (đã có 5 luật seed + 2 nghị định với ID gateway; phần còn lại sinh từ diagram chiều vào mã 9/10/12/1 của các seed, rồi duyệt tay)
-- [ ] Đối chiếu danh sách: mọi văn bản được tham chiếu (hướng dẫn/sửa đổi/thay thế) đều nằm trong danh sách (kiểm bằng cạnh phả hệ trong raw JSON)
+- [x] Chốt danh sách văn bản lao động cần thu thập → `data/testset/document_list.csv` (đã có 5 luật seed + 2 nghị định với ID gateway; phần còn lại sinh từ diagram chiều vào mã 9/10/12/1 của các seed, rồi duyệt tay)
+- [x] Đối chiếu danh sách: mọi văn bản được tham chiếu (hướng dẫn/sửa đổi/thay thế) đều nằm trong danh sách (kiểm bằng cạnh phả hệ trong raw JSON) → `referenced but not discovered: 0`, `make coverage` ra 0/1.914 (`docs/thu-thap-du-lieu-review.md` mục 7)
 
 ### Khởi tạo repo
 - [x] Tạo cấu trúc thư mục theo CLAUDE.md, `pyproject.toml` (venv + pip, máy không có uv), `ruff`, `pytest`, `.gitignore` (data/raw, data/processed, .env)
 - [x] `src/lawrag/config.py` bằng pydantic-settings, `.env.example` đầy đủ biến
-- [ ] Dựng hạ tầng theo `docs/setup-ha-tang.md`: cài Docker, `make up`, tạo project và khóa trên Langfuse Cloud, mời thành viên, tải mô hình embedding và reranker
+- [ ] Dựng hạ tầng theo `docs/setup-ha-tang.md`: cài Docker, `make up`, tạo project và khóa trên Langfuse Cloud, mời thành viên, tải mô hình embedding và reranker (đã: Docker, `make up` ngày 23/09, tải `bge-m3` và `bge-reranker-v2-m3`, tạo tài khoản Langfuse Cloud; còn: tạo project và khóa, điền `.env`, mời thành viên)
 - [x] Thiết kế schema PostgreSQL 10 bảng (snapshots, documents, articles, clauses, doc_relations, article_status, definitions, sessions, query_logs, escalations) → `src/lawrag/storage/models.py`, migration đầu tiên trong `alembic/versions/`
 - [ ] Chạy `make migrate` lên PostgreSQL thật (cần docker) để xác nhận migration chạy được trên Postgres, không chỉ SQLite
 - [x] Thiết kế schema JSONL cho chunk: chunk_id, doc_id, parent_id, level, position, context_string, text, metadata → `src/lawrag/schemas.py` (tách `text` nguyên văn khỏi `embedding_text` có ngữ cảnh)
@@ -49,9 +49,9 @@ Ký hiệu: `(GPU)` = cần bật GPU thuê; `(tùy chọn)` = bỏ được n�
 ### Thu thập (qua gateway JSON, xem docs/notes/vbpl-survey.md)
 - [x] `vbpl/client.py`: GET `/doc/{id}`, `/doc/{id}/history`, `/doc/{id}/diagram`, POST `/doc/all`; header Referer + UA; ≥ 0,3 s giữa request; retry chỉ lỗi mạng/5xx; 4xx là vĩnh viễn (code + test offline xong; chưa gọi thật)
 - [x] `vbpl/discover.py`: từ seed trong `document_list.csv`, đi theo diagram chiều vào mã 9 (chỉ trên luật seed) và 1/5/6/10/11/12, chiều ra 1/10/12; không đi theo 3/4/8/14; ghi nguồn gốc mỗi id (code + test offline xong)
-- [ ] Chạy thật `make discover`, xem `data/raw/discovered.jsonl`, ghi số văn bản theo depth vào `docs/thu-thap-du-lieu-review.md` và cập nhật dòng 6 của `docs/notes/deviations.md`
+- [x] Chạy thật `make discover`, xem `data/raw/discovered.jsonl`, ghi số văn bản theo depth vào `docs/thu-thap-du-lieu-review.md` và cập nhật dòng 6 của `docs/notes/deviations.md`
 - [x] `vbpl/crawler.py`: tải raw JSON cho mọi id đã gom, lưu `data/raw/docs/{id}.json` + `history/{id}.json` (+ `diagrams/` từ discover); idempotent, resume; manifest có `snapshot_date` (code + test offline xong)
-- [ ] Chạy thật `make crawl` (thử `--limit 20` trước), kiểm tra manifest: số văn bản rỗng nội dung, số không có `prov-article`
+- [x] Chạy thật `make crawl` (thử `--limit 20` trước), kiểm tra manifest: số văn bản rỗng nội dung, số không có `prov-article` → 2.912 file raw, 8 văn bản HTTP 500; văn bản rỗng và đường dự phòng đếm ở `docs/thu-thap-du-lieu-review.md` mục 7 và `docs/notes/parser-issues.md`
 - [x] Bảng mã `referenceType` và `effStatus` đóng băng trong `src/lawrag/vbpl/vocab.py`; gặp mã lạ thì raise
 - [ ] Danh sách gom được → người duyệt tay, ghi loại trừ vào `data/testset/excluded_ids.txt` (loại trừ áp dụng lúc đọc, không xóa raw)
 - [x] Luật lọc phạm vi kho lúc đọc (deviation #14) → `src/lawrag/processing/scope.py`, áp ở `make process` và `make knowledge`, quyết định ghi `data/processed/scope.jsonl`; 127/598 văn bản (giữ theo `document_list.csv` và tiêu đề lao động trước, rồi mới lọc theo đường đi)
@@ -68,7 +68,7 @@ Ký hiệu: `(GPU)` = cần bật GPU thuê; `(tùy chọn)` = bỏ được n�
 - [x] Chạy lại `make discover && make process && make knowledge` theo quy tắc mở rộng mới, cập nhật số liệu vào `docs/thu-thap-du-lieu-review.md` (gom 2.318, kho 2.156 văn bản, 32.694 chunk)
 - [x] Sửa docx mục 3.1 (nguồn, thu thập, làm sạch, phân tích cấu trúc, chunking), 4.3 dòng thu thập, 4.4 rủi ro hiệu lực theo deviation #1, #2, #3, #5, #6, #15, #16, #17, #18; đã xuất PDF kiểm tra (12 trang)
 - [ ] Xuất lại PDF đề cương nộp/gửi giảng viên từ bản docx mới
-- [ ] (tùy chọn) Bổ sung seed từ 12 shard sitemap trung ương theo từ khóa slug và từ `POST /doc/all` keyword để đo recall
+- [x] (tùy chọn) Bổ sung seed từ 12 shard sitemap trung ương theo từ khóa slug và từ `POST /doc/all` keyword để đo recall → thay bằng `make coverage` lật toàn bộ danh mục nguồn (deviation #18)
 - [ ] Lấy thêm 6 trường metadata nguồn đang có mà mình chưa lưu: người ký, chức danh, ngành, lĩnh vực, phạm vi áp dụng, ngày đăng công báo (không tốn request, xem `docs/notes/related-work-data.md` mục 4)
 - [ ] Đối chiếu tay 5 văn bản mẫu với congbao.chinhphu.vn để xác nhận toàn văn khớp, ghi kết quả vào báo cáo
 - [x] `make delta`: so sánh với `manifest.jsonl` của snapshot trước, in ra văn bản mới, văn bản đổi nội dung (theo `content_hash`), văn bản biến mất khỏi nguồn. Không tự tải lại, chỉ báo cáo và in lệnh cần chạy → `src/lawrag/vbpl/delta.py`, hai chế độ: probe qua gateway và `--old` so hai manifest offline
@@ -83,7 +83,7 @@ Ký hiệu: `(GPU)` = cần bật GPU thuê; `(tùy chọn)` = bỏ được n�
 - [ ] Tách Điều của văn bản ban hành kèm theo (Quy chế, Quy định) thành chunk riêng; hiện gộp thành một phụ lục và ghi cảnh báo
 - [ ] Tách chunk Khoản của luật sửa đổi trích nguyên chương trong ngoặc kép theo "Điều N." bên trong (Luật 35/2018, 26k ký tự)
 - [x] Sửa lỗi parser P1–P7 trong `docs/notes/parser-issues.md` (bỏ sót thẻ `h*`, Khoản bị bỏ khi chưa có Điều, Điều bị nguồn gắn nhầm class, "Điêu", Điều trích dẫn ở 88/2015, phụ lục dính khoản, văn bản cũ chia mục La Mã), mỗi lỗi một test từ HTML thật
-- [ ] Kiểm tra thủ công 5 văn bản mẫu (1 luật, 2 nghị định, 2 thông tư) sau khi chạy `make process` trên dữ liệu thật, ghi lỗi vào `docs/notes/parser-issues.md`
+- [ ] Kiểm tra thủ công 5 văn bản mẫu (1 luật, 2 nghị định, 2 thông tư) sau khi chạy `make process` trên dữ liệu thật, ghi lỗi vào `docs/notes/parser-issues.md` (đã có soát tự động toàn kho: số "Điều N." trong HTML so với số Điều trong chunk; còn kiểm tay)
 - [x] Test pytest cho parser với fixture HTML kiểu mới và kiểu cũ → `tests/processing/fixtures/`, `test_parser.py`
 - [ ] Bổ sung fixture từ HTML thật sau khi crawl (1 luật, 2 nghị định, 2 thông tư) để thay fixture tự dựng
 - [ ] Sinh tiêu đề bằng LLM cho các Điều parser báo "không có tiêu đề", lưu ở trường riêng đánh dấu do máy sinh, chỉ dùng cho embedding và hiển thị, không dùng làm nội dung trích dẫn
@@ -103,7 +103,7 @@ Ký hiệu: `(GPU)` = cần bật GPU thuê; `(tùy chọn)` = bỏ được n�
 ### Đánh chỉ mục
 - [x] `processing/indexer.py`: embedding BGE-M3 dense + sparse → Qdrant một collection, payload = Chunk làm phẳng theo `storage/qdrant.py` (code + 7 test trên Qdrant in-memory với embedder giả; chưa chạy với BGE-M3 thật)
 - [x] Indexer: sắp chunk theo độ dài trước khi chia batch, thêm `--resume` bỏ qua chunk_id đã có trong Qdrant → `processing/indexer.py`
-- [ ] (GPU) Chạy `make index` trên GPU thuê theo buổi (deviation #13), embedding câu hỏi và reranker vẫn chạy CPU
+- [ ] (GPU) Chạy `make index` trên GPU thuê theo buổi (deviation #13), embedding câu hỏi và reranker vẫn chạy CPU. Qdrant trên máy còn collection `labor_law` từ lần chạy thử CPU ngày 23/09 trên kho cũ (598 văn bản), đã lỗi thời: chạy thật thì dùng `--recreate`
 - [x] Nạp metadata, quan hệ, định nghĩa, trạng thái vào PostgreSQL → `processing/loader.py`, `make load-db` (6 bảng kho tri thức + `snapshots`, test trên SQLite; chưa chạy trên PostgreSQL thật)
 - [x] Script `make reindex` chạy lại toàn bộ pipeline từ `data/raw` (process → knowledge → index --recreate → load-db); `make index` chỉ chạy bước embedding
 - [ ] Thống kê kho: số văn bản, số Điều, số chunk, phân bố độ dài → `docs/notes/corpus-stats.md`
