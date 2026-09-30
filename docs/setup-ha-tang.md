@@ -1,6 +1,6 @@
 # Dựng hạ tầng: Docker, PostgreSQL, Qdrant, Langfuse Cloud
 
-Hai dịch vụ nền chạy bằng Docker Compose trên máy cá nhân hoặc VPS. GPU **không** nằm trong nhóm
+Hai dịch vụ nền chạy bằng Docker Compose trên máy cá nhân (không có VPS, deviation #27; Redis sẽ thêm khi làm deviation #22). GPU **không** nằm trong nhóm
 này: mô hình ngôn ngữ là một endpoint cấu hình qua `.env`, xem `docs/huong-dan-chay.md` mục 5.
 Langfuse cũng không nằm ở đây: trace gửi lên Langfuse Cloud, xem mục 5.
 
