@@ -13,9 +13,12 @@ Kế hoạch công việc nằm ở `TODO.md`. Xem mục "Quy trình làm việc
 
 ## Trạng thái hiện tại
 
-Đã có scaffold: `pyproject.toml`, `src/lawrag/` với `config.py` và các package rỗng,
-`tests/`, `docker/docker-compose.yml`, CI. Chưa có logic nghiệp vụ. Xem `TODO.md` để biết
-việc kế tiếp.
+Trên `main` (cập nhật 30/09/2026): GĐ 2 gần xong trên dữ liệu thật (`vbpl/` discover, crawl,
+coverage, delta; `processing/` cleaner, parser, chunker, knowledge, indexer, loader; `storage/`
+10 bảng + Qdrant; kho ~2.150 văn bản, ~32.700 chunk). GĐ 3 có code `retrieval/` (semantic,
+keyword, hybrid, filters, rerank) chưa chạy với mô hình thật. GĐ 4–6 (`agent/`, `tools/`, `api/`,
+`ui/`, `eval/`) chưa có logic; bản nháp chạy nhanh nằm ở branch `dev`, khi mâu thuẫn thì `main`
+là chuẩn. Xem `TODO.md` để biết việc kế tiếp.
 
 ## Quyết định đã chốt (không mở lại trừ khi người dùng yêu cầu)
 
@@ -34,10 +37,20 @@ việc kế tiếp.
   và pod template cố định; script `gpu-up` / `gpu-down` qua API; tạo pod mới mỗi lần, terminate
   khi xong, không stop/start. Danh sách card dự phòng 4090 → 3090 → A5000 → L4.
   Judge Qwen3-32B cần card 48GB (L40S/A6000).
-- **Hạ tầng ứng dụng:** Qdrant, PostgreSQL, FastAPI, Streamlit chạy Docker Compose
-  trên máy cá nhân hoặc VPS; embedding và reranker chạy CPU. GPU box chỉ chạy vLLM.
+- **Hạ tầng ứng dụng:** Qdrant, PostgreSQL, Redis, FastAPI, Streamlit chạy Docker Compose
+  trên máy cá nhân; **không có VPS**, demo mở ra Internet bằng Cloudflare Quick Tunnel,
+  CD dừng ở build/push image lên GHCR (deviation #27). Embedding và reranker là service riêng
+  chạy CPU (TEI; in-process chỉ cho test và dev), phải kiểm vector khớp bản đã index (#25). GPU box chỉ chạy vLLM
+  (bật prefix caching, #21).
   Langfuse dùng Langfuse Cloud gói Hobby ở mọi khâu (deviation #12); số liệu báo cáo lấy từ
   `query_logs` và `docs/results`, không lấy từ trace trên Cloud (chỉ giữ 30 ngày).
+- **Thiết kế tổng quát, API stateless (#20, #22):** PostgreSQL giữ state bền (PostgresSaver,
+  sessions, query_logs, escalations); Redis chỉ giữ state nóng dùng chung (cache kết quả truy
+  xuất sau interface `Cache`, rate limit). Không cache câu trả lời, không để lịch sử hội thoại ở
+  Redis. `cache_enabled=false` khi đánh giá.
+- **Vận hành:** Airflow điều phối pipeline dữ liệu, mỗi task gọi lại một lệnh `make` (#26);
+  Prometheus + Grafana + Locust chỉ bật trong buổi đo tải (#24). Không dùng LiteLLM: dự phòng
+  ngày demo là `make demo-fallback` đổi env và restart API (#23).
 - **Embedding:** BGE-M3 (dense + sparse) → Qdrant, một collection cho hybrid search.
   **Reranker:** bge-reranker-v2-m3. Fine-tune embedding là tùy chọn, chỉ làm nếu Recall@k thấp.
 - **Kiến trúc Agent:** Single Agent, lõi ReAct, đặt trong LangGraph StateGraph gồm 11 node:
@@ -89,7 +102,8 @@ việc kế tiếp.
 ## Công nghệ
 
 Python 3.12+, LangGraph + LangChain, FastAPI, Streamlit, Qdrant, PostgreSQL, vLLM,
-Langfuse Cloud, RAGAS, Docker Compose, GitHub Actions. pyvi/underthesea cho tách từ.
+Langfuse Cloud, Redis, Airflow, Prometheus + Grafana, Locust, RAGAS, Docker Compose,
+GitHub Actions, Cloudflare Tunnel. pyvi/underthesea cho tách từ.
 Thu thập dữ liệu: `requests` gọi gateway JSON (Playwright chỉ khi cần cây điều khoản).
 
 ## Cấu trúc repo
@@ -194,13 +208,18 @@ Trước khi commit phải chạy `make lint test` và pass.
   để giữ định dạng. Backup trước khi sửa. Sau khi sửa, convert sang PDF bằng
   `soffice --headless --convert-to pdf` để chắc file không hỏng.
 - Hình vẽ nguồn là file `.drawio`. Ảnh trong docx là PNG nhúng, người dùng tự xuất và thay.
-- `docs/Hinh1_pipeline_v2.drawio` = Hình 1, `docs/Hinh2_kien_truc_v2.drawio` = Hình 2. Không xóa.
+- `docs/Hinh1_pipeline_v2.drawio` = Hình 1, `docs/Hinh2_kien_truc_v2.drawio` = Hình 2,
+  `docs/Hinh3_trien_khai_v2.drawio` = Hình 3 (kiến trúc triển khai, mục 4.5),
+  `docs/Hinh4_kien_truc_tang.drawio` = sơ đồ kiến trúc theo tầng cho README, xuất SVG động vào
+  `docs/img/kien-truc-tang.svg` (nhãn phải để `html=0` để GitHub hiển thị được; lệnh xuất trong
+  README). Không xóa.
 
 ## Quy trình làm việc
 
-- **`docs/notes/worklog.md` là nhật ký thực hiện, bám theo TODO.md.** Cuối mỗi phiên thêm một
-  mục ngày gồm bảng: việc trong TODO | trạng thái (xong / dở / chưa) | sản phẩm (đường dẫn file).
-  Không ghi lại trao đổi, lý do hay lịch sử hội thoại. Mới nhất ở trên.
+- **Không có nhật ký riêng.** Tiến độ chỉ ghi ở ba chỗ, mỗi chỗ một việc: `TODO.md` (làm gì,
+  xong chưa, sản phẩm ở file nào, kèm số liệu chạy thật ngắn gọn), `docs/notes/deviations.md`
+  (chỗ khác đề cương), `git log` (làm khi nào). Số liệu chạy thật dài thì ghi vào tài liệu của
+  bước đó (`docs/thu-thap-du-lieu-review.md`, `docs/results/`), không lập file nhật ký.
 - **Bám sát đề cương và TODO.md.** Không tự đổi thiết kế, không tự sửa docx, không làm việc
   ngoài TODO. Khi cài đặt hoặc khảo sát cho kết quả **khác với đề cương** (cách làm không khả
   thi, nguồn dữ liệu khác, con số khác, kỹ thuật khác), ghi ngay một dòng vào

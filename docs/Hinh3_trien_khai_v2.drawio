@@ -1,0 +1,150 @@
+<mxfile host="app.diagrams.net">
+  <diagram id="hinh3" name="Hinh 3 - Kien truc trien khai">
+    <mxGraphModel dx="1400" dy="800" grid="0" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1169" pageHeight="827" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="title" parent="1" style="text;html=1;align=left;verticalAlign=middle;fontSize=14;" value="&lt;b&gt;KIẾN TRÚC TRIỂN KHAI — phần ứng dụng trên máy cá nhân, phần LLM trên GPU thuê theo buổi&lt;/b&gt;&lt;br&gt;&lt;i&gt;Code không đổi giữa dev / đánh giá / demo, chỉ đổi biến môi trường trỏ tới endpoint LLM&lt;/i&gt;" vertex="1">
+          <mxGeometry height="50" width="1000" x="40" y="20" as="geometry" />
+        </mxCell>
+        <mxCell id="user" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;" value="&lt;b&gt;Người dùng&lt;/b&gt;&lt;br&gt;trình duyệt, điện thoại" vertex="1">
+          <mxGeometry height="60" width="150" x="40" y="120" as="geometry" />
+        </mxCell>
+        <mxCell id="tunnel" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;" value="&lt;b&gt;Cloudflare Quick Tunnel&lt;/b&gt;&lt;br&gt;HTTPS, miễn phí, không cần VPS&lt;br&gt;&lt;i&gt;kết nối do máy cá nhân mở ra&lt;/i&gt;" vertex="1">
+          <mxGeometry height="95" width="155" x="40" y="212" as="geometry" />
+        </mxCell>
+        <mxCell id="locust" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#999999;dashed=1;" value="&lt;b&gt;Locust&lt;/b&gt; — đo tải&lt;br&gt;giả lập N người hỏi đồng thời&lt;br&gt;→ p50/p95, throughput&lt;br&gt;&lt;i&gt;chỉ trong buổi đo&lt;/i&gt;" vertex="1">
+          <mxGeometry height="100" width="155" x="40" y="335" as="geometry" />
+        </mxCell>
+        <mxCell id="legend" parent="1" style="text;html=1;align=left;verticalAlign=top;fontSize=11;" value="&lt;b&gt;Quy ước&lt;/b&gt;&lt;br&gt;Xanh dương: ứng dụng&lt;br&gt;Xanh lá: service mô hình, CPU&lt;br&gt;Vàng: lưu trữ bền&lt;br&gt;Cam: cache, mất được&lt;br&gt;Tím: LLM trên GPU&lt;br&gt;Xám: dịch vụ ngoài&lt;br&gt;Nét đứt: chỉ bật khi cần" vertex="1">
+          <mxGeometry height="160" width="160" x="40" y="460" as="geometry" />
+        </mxCell>
+        <mxCell id="host" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=none;strokeColor=#666666;dashed=1;align=left;verticalAlign=top;spacingLeft=10;spacingTop=4;fontStyle=1;" value="Máy cá nhân — Docker Compose (16 GB RAM)" vertex="1">
+          <mxGeometry height="560" width="620" x="215" y="90" as="geometry" />
+        </mxCell>
+        <mxCell id="ui" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;" value="&lt;b&gt;Streamlit UI&lt;/b&gt;&lt;br&gt;chatbot + trang quản trị&lt;br&gt;(hàng đợi leo thang,&lt;br&gt;có mật khẩu)" vertex="1">
+          <mxGeometry height="100" width="170" x="235" y="130" as="geometry" />
+        </mxCell>
+        <mxCell id="api" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;" value="&lt;b&gt;FastAPI + LangGraph&lt;/b&gt;&lt;br&gt;/invoke, /stream (SSE từng bước), /resume&lt;br&gt;&lt;i&gt;stateless — chạy được N bản sao&lt;/i&gt;" vertex="1">
+          <mxGeometry height="100" width="200" x="430" y="130" as="geometry" />
+        </mxCell>
+        <mxCell id="tei" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;" value="&lt;b&gt;Embedding + Reranker&lt;/b&gt;&lt;br&gt;BGE-M3, bge-reranker-v2-m3&lt;br&gt;service riêng chạy CPU (TEI)&lt;br&gt;&lt;i&gt;nạp 1 lần, gộp batch&lt;/i&gt;" vertex="1">
+          <mxGeometry height="100" width="165" x="655" y="130" as="geometry" />
+        </mxCell>
+        <mxCell id="pg" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;align=left;spacingLeft=8;verticalAlign=top;spacingTop=6;" value="&lt;b&gt;PostgreSQL&lt;/b&gt; — state bền&lt;br&gt;• checkpoint graph (PostgresSaver)&lt;br&gt;&amp;nbsp;&amp;nbsp;→ HITL resume ở bản sao bất kỳ&lt;br&gt;• sessions, query_logs, escalations&lt;br&gt;• kho tri thức: văn bản, Điều,&lt;br&gt;&amp;nbsp;&amp;nbsp;quan hệ, hiệu lực, định nghĩa" vertex="1">
+          <mxGeometry height="140" width="210" x="235" y="300" as="geometry" />
+        </mxCell>
+        <mxCell id="redis" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;align=left;spacingLeft=8;verticalAlign=top;spacingTop=6;" value="&lt;b&gt;Redis&lt;/b&gt; — state nóng, dùng chung&lt;br&gt;• cache kết quả truy xuất (TTL),&lt;br&gt;&amp;nbsp;&amp;nbsp;khóa: truy vấn + bộ lọc&lt;br&gt;&amp;nbsp;&amp;nbsp;+ as_of + ngày snapshot&lt;br&gt;• rate limit theo phiên / IP&lt;br&gt;&lt;i&gt;không cache câu trả lời&lt;/i&gt;" vertex="1">
+          <mxGeometry height="140" width="200" x="465" y="300" as="geometry" />
+        </mxCell>
+        <mxCell id="qdrant" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;align=left;spacingLeft=8;verticalAlign=top;spacingTop=6;" value="&lt;b&gt;Qdrant&lt;/b&gt;&lt;br&gt;• 1 collection&lt;br&gt;&amp;nbsp;&amp;nbsp;dense + sparse&lt;br&gt;• payload = chunk&lt;br&gt;&amp;nbsp;&amp;nbsp;+ metadata&lt;br&gt;• lọc hiệu lực, loại" vertex="1">
+          <mxGeometry height="140" width="135" x="685" y="300" as="geometry" />
+        </mxCell>
+        <mxCell id="profiles" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fafafa;strokeColor=#999999;dashed=1;align=left;verticalAlign=top;spacingLeft=10;spacingTop=4;" value="&lt;b&gt;Chỉ bật khi cần&lt;/b&gt; (profile Compose) — không chạy cùng buổi demo" vertex="1">
+          <mxGeometry height="155" width="585" x="235" y="480" as="geometry" />
+        </mxCell>
+        <mxCell id="airflow" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#999999;align=left;spacingLeft=8;verticalAlign=top;spacingTop=6;" value="&lt;b&gt;Airflow&lt;/b&gt; — pipeline dữ liệu&lt;br&gt;DAG gọi lại các lệnh make:&lt;br&gt;discover → crawl → process&lt;br&gt;→ knowledge → index → load-db&lt;br&gt;&lt;i&gt;metadata DB dùng chung PostgreSQL&lt;/i&gt;" vertex="1">
+          <mxGeometry height="110" width="250" x="250" y="515" as="geometry" />
+        </mxCell>
+        <mxCell id="prom" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#999999;align=left;spacingLeft=8;verticalAlign=top;spacingTop=6;" value="&lt;b&gt;Prometheus + Grafana&lt;/b&gt; — giám sát hệ thống&lt;br&gt;• vLLM: hàng đợi, KV cache, tỉ lệ trúng&lt;br&gt;&amp;nbsp;&amp;nbsp;prefix cache, token/s&lt;br&gt;• FastAPI: số request, độ trễ, lỗi&lt;br&gt;&lt;i&gt;bật trong buổi đo&lt;/i&gt;" vertex="1">
+          <mxGeometry height="110" width="285" x="520" y="515" as="geometry" />
+        </mxCell>
+        <mxCell id="langfuse" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;align=left;spacingLeft=8;verticalAlign=top;spacingTop=6;" value="&lt;b&gt;Langfuse Cloud&lt;/b&gt; (gói miễn phí)&lt;br&gt;trace từng node, tool, lượt LLM&lt;br&gt;&lt;i&gt;số liệu báo cáo lấy từ query_logs&lt;/i&gt;" vertex="1">
+          <mxGeometry height="80" width="220" x="870" y="90" as="geometry" />
+        </mxCell>
+        <mxCell id="gpu" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=none;strokeColor=#9673a6;dashed=1;align=left;verticalAlign=top;spacingLeft=10;spacingTop=4;fontStyle=1;" value="GPU thuê theo buổi — RunPod, card 24 GB" vertex="1">
+          <mxGeometry height="340" width="220" x="870" y="200" as="geometry" />
+        </mxCell>
+        <mxCell id="vllm" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;align=left;spacingLeft=8;verticalAlign=top;spacingTop=6;" value="&lt;b&gt;vLLM — Qwen3-14B AWQ int4&lt;/b&gt;&lt;br&gt;• endpoint tương thích OpenAI&lt;br&gt;• tool calling (hermes)&lt;br&gt;• structured output JSON schema&lt;br&gt;• prefix caching, context 16k&lt;br&gt;• /metrics&lt;br&gt;&lt;i&gt;template + network volume,&lt;br&gt;bật 3–8 phút, terminate khi xong&lt;/i&gt;" vertex="1">
+          <mxGeometry height="185" width="190" x="885" y="248" as="geometry" />
+        </mxCell>
+        <mxCell id="fallback" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#9673a6;dashed=1;align=left;spacingLeft=8;verticalAlign=top;spacingTop=6;" value="&lt;b&gt;Dự phòng ngày demo&lt;/b&gt;&lt;br&gt;pod thứ hai → endpoint Qwen3-14B&lt;br&gt;host sẵn; make demo-fallback:&lt;br&gt;đổi env, restart API" vertex="1">
+          <mxGeometry height="85" width="190" x="885" y="448" as="geometry" />
+        </mxCell>
+        <mxCell id="judge" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#9673a6;dashed=1;align=left;spacingLeft=8;verticalAlign=top;spacingTop=6;" value="&lt;b&gt;Judge (chỉ khi đánh giá)&lt;/b&gt;&lt;br&gt;vLLM Qwen3-32B AWQ, card 48 GB, vài giờ" vertex="1">
+          <mxGeometry height="60" width="220" x="870" y="560" as="geometry" />
+        </mxCell>
+        <mxCell id="e_user_tunnel" edge="1" parent="1" source="user" target="tunnel" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e_tunnel_ui" edge="1" parent="1" source="tunnel" target="ui" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;exitX=1;exitY=0.5;entryX=0;entryY=0.5;">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="212" y="259" />
+              <mxPoint x="212" y="180" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e_locust_api" edge="1" parent="1" source="locust" target="api" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;dashed=1;exitX=1;exitY=0.5;entryX=0.125;entryY=1;">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="203" y="385" />
+              <mxPoint x="203" y="268" />
+              <mxPoint x="455" y="268" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e_ui_api" edge="1" parent="1" source="ui" target="api" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e_api_tei" edge="1" parent="1" source="api" target="tei" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e_api_pg" edge="1" parent="1" source="api" target="pg" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;exitX=0.35;exitY=1;entryX=0.5;entryY=0;">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="500" y="282" />
+              <mxPoint x="340" y="282" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e_api_redis" edge="1" parent="1" source="api" target="redis" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;exitX=0.6;exitY=1;entryX=0.5;entryY=0;">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="550" y="282" />
+              <mxPoint x="565" y="282" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e_api_qdrant" edge="1" parent="1" source="api" target="qdrant" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;exitX=0.85;exitY=1;entryX=0.5;entryY=0;">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="600" y="282" />
+              <mxPoint x="752" y="282" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e_api_langfuse" edge="1" parent="1" source="api" target="langfuse" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;dashed=1;exitX=0.6;exitY=0;entryX=0;entryY=0.5;" value="trace">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="550" y="112" />
+              <mxPoint x="852" y="112" />
+              <mxPoint x="852" y="130" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e_api_vllm" edge="1" parent="1" source="api" target="vllm" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;exitX=1;exitY=0.9;entryX=0;entryY=0.5;" value="HTTPS, API OpenAI">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="642" y="220" />
+              <mxPoint x="642" y="262" />
+              <mxPoint x="850" y="262" />
+              <mxPoint x="850" y="340" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e_airflow_pg" edge="1" parent="1" source="airflow" target="pg" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;dashed=1;exitX=0.36;exitY=0;entryX=0.5;entryY=1;" value="nạp PostgreSQL + Qdrant">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e_prom_vllm" edge="1" parent="1" source="prom" target="vllm" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;dashed=1;exitX=1;exitY=0.5;entryX=0;entryY=0.85;" value="/metrics">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="858" y="570" />
+              <mxPoint x="858" y="405" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

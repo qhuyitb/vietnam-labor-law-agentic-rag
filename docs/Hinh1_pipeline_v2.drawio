@@ -4,7 +4,7 @@
       <root>
         <mxCell id="0" />
         <mxCell id="1" parent="0" />
-        <mxCell id="title" parent="1" style="text;html=1;align=left;verticalAlign=middle;fontSize=14;" value="&lt;b&gt;TIỀN XỬ LÝ OFFLINE — xây dựng kho chỉ mục pháp luật lao động&lt;/b&gt;&lt;br&gt;&lt;i&gt;Chạy độc lập với hệ thống hỏi đáp; chạy lại khi văn bản cập nhật&lt;/i&gt;" vertex="1">
+        <mxCell id="title" parent="1" style="text;html=1;align=left;verticalAlign=middle;fontSize=14;" value="&lt;b&gt;TIỀN XỬ LÝ OFFLINE — xây dựng kho chỉ mục pháp luật lao động&lt;/b&gt;&lt;br&gt;&lt;i&gt;Chạy độc lập với hệ thống hỏi đáp; điều phối bằng Airflow; chạy lại khi văn bản cập nhật&lt;/i&gt;" vertex="1">
           <mxGeometry height="50" width="800" x="40" y="20" as="geometry" />
         </mxCell>
         <mxCell id="b1" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;align=left;spacingLeft=10;verticalAlign=top;spacingTop=6;" value="&lt;b&gt;1. Thu thập&lt;/b&gt;&lt;br&gt;&lt;br&gt;• Nguồn: vbpl.vn (Bộ Tư pháp),&lt;br&gt;&amp;nbsp;&amp;nbsp;qua &lt;b&gt;API JSON&lt;/b&gt; công khai&lt;br&gt;• Gom 2 đường: &lt;b&gt;Lược đồ&lt;/b&gt; quan hệ&lt;br&gt;&amp;nbsp;&amp;nbsp;từ luật gốc + rà &lt;b&gt;danh mục&lt;/b&gt;&lt;br&gt;&amp;nbsp;&amp;nbsp;toàn nguồn → kiểm độ phủ&lt;br&gt;• Văn bản hợp nhất khi có toàn văn&lt;br&gt;• Lưu &lt;b&gt;JSON gốc&lt;/b&gt; + &lt;b&gt;snapshot_date&lt;/b&gt;&lt;br&gt;&amp;nbsp;&amp;nbsp;để xử lý lại được" vertex="1">
