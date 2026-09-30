@@ -159,7 +159,7 @@ print('lý do lấy:', collections.Counter(r.get('relevance') for r in rows))
 "
 ```
 
-Con số này phải ghi vào `docs/notes/worklog.md` và cập nhật dòng 6 của
+Con số này phải ghi vào `docs/thu-thap-du-lieu-review.md` và cập nhật dòng 6 của
 `docs/notes/deviations.md` (đề cương ước lượng "vài chục văn bản").
 
 ### 2.3. Tải toàn văn

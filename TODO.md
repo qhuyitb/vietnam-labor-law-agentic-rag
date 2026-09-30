@@ -14,6 +14,9 @@ Ký hiệu: `(GPU)` = cần bật GPU thuê; `(tùy chọn)` = bỏ được n�
 - [ ] Kiểm tra lại giá thuê 4090 community cloud và network volume trên RunPod, sửa số ở mục 4.5 nếu lệch
 - [ ] Nộp đề cương, ghi lại phản hồi của giảng viên vào `docs/feedback.md`
 - [x] Chuyển docx và drawio vào `docs/` khi bắt đầu có code
+- [x] Sửa đề cương theo kế hoạch hạ tầng đã duyệt (deviations #12, #20–#22, #24, #26, #27): bảng 4.3 thêm Cache (Redis) và Điều phối pipeline (Airflow), sửa 4.4–4.7; Hình 1 thêm Airflow, Hình 2 thêm cache Redis và checkpoint PostgresSaver, xuất lại PNG và thay trong docx (2026-09-30)
+- [x] Sơ đồ kiến trúc hệ thống cho README theo style template của nhóm (các tầng UI, Database, Monitoring, Vector DB, Embedding, Application, Agentic RAG pipeline, CI/CD, Model serving, Data pipeline; dây đánh số theo luồng một câu hỏi, có hiệu ứng chạy) → `docs/img/architecture.drawio.svg`; viết lại README.md tiếng Việt (2026-09-30)
+- [x] Hình 3 kiến trúc triển khai cho mục 4.5 (máy cá nhân với Docker Compose, nơi giữ state, profile bật khi cần, GPU pod, tunnel, Langfuse Cloud) → `docs/Hinh3_trien_khai_v2.drawio`, nhúng vào docx (2026-09-30)
 
 ## GĐ 1. Nghiên cứu và khởi tạo (tuần 1–2)
 
@@ -46,7 +49,7 @@ Ký hiệu: `(GPU)` = cần bật GPU thuê; `(tùy chọn)` = bỏ được n�
 ### Thu thập (qua gateway JSON, xem docs/notes/vbpl-survey.md)
 - [x] `vbpl/client.py`: GET `/doc/{id}`, `/doc/{id}/history`, `/doc/{id}/diagram`, POST `/doc/all`; header Referer + UA; ≥ 0,3 s giữa request; retry chỉ lỗi mạng/5xx; 4xx là vĩnh viễn (code + test offline xong; chưa gọi thật)
 - [x] `vbpl/discover.py`: từ seed trong `document_list.csv`, đi theo diagram chiều vào mã 9 (chỉ trên luật seed) và 1/5/6/10/11/12, chiều ra 1/10/12; không đi theo 3/4/8/14; ghi nguồn gốc mỗi id (code + test offline xong)
-- [ ] Chạy thật `make discover`, xem `data/raw/discovered.jsonl`, ghi số văn bản theo depth vào worklog và cập nhật dòng 6 của `docs/notes/deviations.md`
+- [ ] Chạy thật `make discover`, xem `data/raw/discovered.jsonl`, ghi số văn bản theo depth vào `docs/thu-thap-du-lieu-review.md` và cập nhật dòng 6 của `docs/notes/deviations.md`
 - [x] `vbpl/crawler.py`: tải raw JSON cho mọi id đã gom, lưu `data/raw/docs/{id}.json` + `history/{id}.json` (+ `diagrams/` từ discover); idempotent, resume; manifest có `snapshot_date` (code + test offline xong)
 - [ ] Chạy thật `make crawl` (thử `--limit 20` trước), kiểm tra manifest: số văn bản rỗng nội dung, số không có `prov-article`
 - [x] Bảng mã `referenceType` và `effStatus` đóng băng trong `src/lawrag/vbpl/vocab.py`; gặp mã lạ thì raise
@@ -54,7 +57,7 @@ Ký hiệu: `(GPU)` = cần bật GPU thuê; `(tùy chọn)` = bỏ được n�
 - [x] Luật lọc phạm vi kho lúc đọc (deviation #14) → `src/lawrag/processing/scope.py`, áp ở `make process` và `make knowledge`, quyết định ghi `data/processed/scope.jsonl`; 127/598 văn bản (giữ theo `document_list.csv` và tiêu đề lao động trước, rồi mới lọc theo đường đi)
 - [ ] Người duyệt 7 văn bản giáo dục nghề nghiệp đang bị lọc (Luật GDNN 74/2014, 124/2025, NĐ 143/2016, 49/2018...): giữ thì thêm vào `document_list.csv`
 - [x] `vbpl/discover.py` mở rộng theo mức liên quan tới điểm bất động (deviation #16): mọi mã quan hệ trừ 7, chỉ tải hàng xóm lao động trung ương hoặc có trong `document_list.csv`, văn bản sửa đổi hiệu lực làm lá; định nghĩa lĩnh vực dùng chung ở `src/lawrag/domain.py`
-- [x] Chạy lại `make discover && make crawl` theo chiến lược mới, ghi số văn bản và dòng `referenced but not discovered: 0` vào worklog (1.784 văn bản; 4 văn bản gateway trả HTTP 500)
+- [x] Chạy lại `make discover && make crawl` theo chiến lược mới, ghi số văn bản và dòng `referenced but not discovered: 0` vào `docs/thu-thap-du-lieu-review.md` (1.784 văn bản; 4 văn bản gateway trả HTTP 500)
 - [x] Duyệt 113 văn bản `basis_review` (giữ 15, thêm vào `document_list.csv` ngày 2026-09-24) trong `data/processed/scope.jsonl` (lấy luật lao động làm căn cứ nhưng không do Bộ LĐTBXH ban hành, ví dụ TT 46/2016/TT-BYT, NĐ 43/2021): giữ thì thêm id vào `document_list.csv`
 - [x] Code đối chiếu độc lập độ phủ → `src/lawrag/vbpl/coverage.py`, `make coverage`: lật toàn bộ danh mục `POST /doc/all` (tìm theo `keyword` không dùng được, xem `docs/notes/vbpl-survey.md` mục 10), lọc bằng `lawrag.domain`, ra `data/raw/coverage_gap.jsonl`
 - [x] Chạy thật `make coverage`: 1.914 ứng viên, 544 văn bản không có quan hệ nối tới kho, 22 văn bản có cạnh (15 do lỗi Unicode NFD trong tên diagram, đã sửa ở `domain.py`)
@@ -124,6 +127,8 @@ Ký hiệu: `(GPU)` = cần bật GPU thuê; `(tùy chọn)` = bỏ được n�
 - [ ] Chia bộ kiểm thử thành dev (~25%) và test (~75%); chỉ tune trên dev
 - [ ] Tune top_k, trọng số RRF, ngưỡng rerank trên dev; ghi kết quả vào `docs/notes/retrieval-results.md`
 - [ ] So sánh 3 cấu hình: semantic, BM25, hybrid+rerank
+- [ ] Interface `Cache` (get/set/ttl) với backend `InMemoryCache` (test, dev không Docker) và `RedisCache` (compose), chọn qua config; cache kết quả truy xuất và embedding truy vấn giữa các câu hỏi, khóa gồm truy vấn chuẩn hóa, bộ lọc, `as_of`, ngày snapshot; không cache câu trả lời; Redis lỗi thì bỏ qua cache; cờ `cache_enabled` (deviations #22)
+- [ ] Tách embedding và reranker thành service riêng chạy CPU: `HttpEmbedder` / `HttpReranker` sau Protocol sẵn có, chọn qua config (in-process cho test và dev không Docker); reranker trên TEI; kiểm TEI có trả sparse BGE-M3 không, không thì bọc FlagEmbedding thành service riêng; **bắt buộc** test vector khớp với bản đánh chỉ mục (cosine ≈ 1 trên mẫu, sparse trùng trọng số) trước khi bật (deviations #25)
 - [ ] (tùy chọn, GPU) Fine-tune BGE-M3, chỉ làm nếu Recall@5 < 0,85. Quy trình đầy đủ, ngưỡng quyết định giữ hay bỏ, và ba điều phải ghi vào báo cáo: `docs/fine-tune-embedding.md`
 
 ## GĐ 4. Agentic RAG (tuần 7–10)
@@ -173,7 +178,7 @@ Thứ tự ưu tiên giảm dần. Mỗi bước phải chạy được và có 
 - [ ] `self_critique`: chấm bám ngữ cảnh và đầy đủ; thiếu ngữ cảnh → truy xuất lại nếu còn vòng; chưa bám ngữ cảnh → chỉ sinh lại
 
 ### Hoàn thiện
-- [ ] Checkpointer SqliteSaver; đường nâng cấp PostgresSaver
+- [ ] Checkpointer PostgresSaver dùng lại PostgreSQL sẵn có (deviations #20)
 - [ ] Đo phân vị 95 số lượt tool qua Langfuse trên dev, hiệu chỉnh ngân sách
 - [ ] (GPU, 2–3 h) Chạy thử toàn bộ graph trên vLLM self-host Qwen3-14B-AWQ để phát hiện khác biệt tool-call parser so với bản host sẵn; sửa prompt nếu cần
 - [ ] Bộ kiểm thử đủ 150–200 câu, gán nhãn chéo toàn bộ, tính Cohen's kappa, ghi vào `docs/notes/testset.md`
@@ -186,18 +191,21 @@ Thứ tự ưu tiên giảm dần. Mỗi bước phải chạy được và có 
 - [ ] UI hỗ trợ tạm dừng khi Agent hỏi lại (interrupt) và gửi câu trả lời của người dùng để resume graph
 - [ ] Trang quản trị Streamlit: xem hàng đợi leo thang (lọc theo lý do, xuất CSV)
 - [ ] Khối trạng thái kho ở đầu trang quản trị (không phải dashboard): ngày snapshot, số văn bản, số Điều, số chunk, số văn bản có `validity_conflict`, số văn bản đổi từ lần `make delta` gần nhất
-- [ ] Langfuse tracing đầy đủ: routing, truy xuất, rerank, đánh giá, sinh; độ trễ, token
-- [ ] Dockerfile cho api và ui; `docker-compose.yml` đầy đủ cho VPS
+- [ ] Langfuse tracing đầy đủ: routing, truy xuất, rerank, đánh giá, sinh; độ trễ, token. Dùng Langfuse Cloud với SDK bản hiện hành (deviations #12); không lấy tracer ghim SDK `<3` cho server v2 bên `dev`
+- [ ] Dockerfile cho api và ui; `docker-compose.yml` đầy đủ (app, Redis, service embedding/rerank; profile `monitoring`, `airflow`) chạy trên máy cá nhân
 - [ ] Endpoint GPU cấu hình qua `.env`; app vẫn khởi động được khi GPU tắt (báo lỗi rõ ràng)
+- [ ] API stateless (không giữ state trong tiến trình, chạy được nhiều bản sao); rate limit số câu hỏi đếm trên Redis theo `session_id` hoặc IP (chưa có đăng nhập), trả 429 kèm thời gian chờ (deviations #22)
 - [ ] (GPU) RunPod: tạo network volume 50 GB, tải sẵn trọng số Qwen3-14B-AWQ, trỏ cache vLLM/torch vào volume
-- [ ] (GPU) Pod template: image vLLM pin version, lệnh `vllm serve ... --enable-auto-tool-choice --tool-call-parser hermes --max-model-len 16384`, env trỏ volume
+- [ ] (GPU) Pod template: image vLLM pin version, lệnh `vllm serve ... --enable-auto-tool-choice --tool-call-parser hermes --max-model-len 16384 --enable-prefix-caching`, env trỏ volume; ghi cache hit rate từ `/metrics` (deviations #21)
 - [ ] Script `scripts/gpu-up.sh` / `gpu-down.sh` gọi RunPod API: tạo pod từ template + volume, thử lần lượt 4090 → 3090 → A5000 → L4, in endpoint; terminate khi xong
 - [ ] Đo thời gian từ lúc bật đến lúc endpoint trả lời, ghi vào `docs/notes/gpu-setup.md`
 - [x] GitHub Actions CI: ruff + pytest khi push (file đã có, xác nhận chạy xanh ở lần push đầu)
 - [x] CI: marker `models` / `integration` / `llm` cho test cần mô hình, dịch vụ thật hoặc LLM (CI và `make test` bỏ qua, `make test-all` chạy hết), `--strict-markers`, `timeout-minutes`, hủy run cũ, báo coverage; Python tối thiểu nâng lên 3.12 cho khớp máy dev và CI
 - [ ] Bật branch protection cho `main` trên GitHub: bắt buộc check `lint-and-test` xanh trước khi merge
-- [ ] GitHub Actions CD: build/push image, deploy Docker Compose lên VPS khi merge main
-- [ ] Deploy demo lên VPS, chạy thử end-to-end từ trình duyệt
+- [ ] GitHub Actions CD: build/push image lên GHCR khi merge main (không có VPS, deviations #27)
+- [ ] Demo trên máy cá nhân, mở ra ngoài bằng Cloudflare Quick Tunnel; trang quản trị có mật khẩu; chạy thử end-to-end từ trình duyệt máy khác (deviations #27)
+- [ ] Prometheus + Grafana trong profile `monitoring` (metrics vLLM, FastAPI), chỉ bật trong buổi đo (deviations #24)
+- [ ] Airflow DAG điều phối pipeline dữ liệu, mỗi task gọi một lệnh `make` sẵn có; dùng lại PostgreSQL làm metadata DB; chỉ bật khi chạy pipeline (deviations #26)
 
 ## GĐ 6. Đánh giá và báo cáo (tuần 12–15)
 
@@ -209,6 +217,7 @@ Thứ tự ưu tiên giảm dần. Mỗi bước phải chạy được và có 
 - [ ] `eval/citation_eval.py`: precision/recall trích dẫn; phân bố 4 loại kết quả (answered/clarify/refused/no_basis) theo nhóm câu hỏi; tỷ lệ từ chối đúng (nhóm 4); độ chính xác kết quả số (nhóm 5)
 - [ ] Chạy đánh giá với `hitl_enabled=false`
 - [ ] Độ đo vận hành: độ trễ đầu-cuối (p50/p95), số vòng lặp, số lượt tool, token mỗi câu
+- [ ] Đo tải bằng Locust: p50/p95 độ trễ và throughput theo số người hỏi đồng thời, có và không cache; lưu `docs/results/` (deviations #24)
 - [ ] Chạy 6 cấu hình ablation trên test set (GPU, bản self-host, không dùng provider): (1) Qwen3-14B không RAG, (2) semantic, (3) hybrid+rerank 1 lần, (4) Agentic đầy đủ, (5) bỏ self-critique / bỏ multi-hop, (6) bỏ calculate
 - [ ] Bảng kết quả theo từng nhóm câu hỏi; lưu `docs/results/`
 - [ ] Phân tích lỗi: 20 câu sai tiêu biểu, phân loại nguyên nhân (truy xuất / hiệu lực / sinh / tool)
@@ -218,5 +227,5 @@ Thứ tự ưu tiên giảm dần. Mỗi bước phải chạy được và có 
 - [ ] Sơ đồ chi tiết đầy đủ các node và nhánh (đề cương hứa "trình bày trong báo cáo")
 - [ ] Slide bảo vệ + kịch bản demo (chuẩn bị câu hỏi mỗi nhóm, có câu tính toán)
 - [ ] Thuê GPU trước ngày demo 30 phút, chạy một câu warm-up; chuẩn bị pod dự phòng ở datacenter khác
-- [ ] Dự phòng khẩn cấp: `.env.demo-fallback` trỏ sang endpoint Qwen3-14B host sẵn của provider, test đổi qua lại trước ngày demo
+- [ ] Dự phòng khẩn cấp: `.env.demo-fallback` trỏ sang endpoint Qwen3-14B host sẵn của provider (gồm cả biến chọn kiểu backend để tắt thinking đúng cách); lệnh `make demo-fallback` copy env rồi restart riêng API; ưu tiên pod dự phòng, provider là đường cuối; test đổi qua lại và bấm giờ trước ngày demo (deviations #23)
 - [ ] Dọn repo: README, hướng dẫn chạy, license dữ liệu
