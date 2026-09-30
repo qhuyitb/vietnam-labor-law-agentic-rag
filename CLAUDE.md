@@ -164,10 +164,10 @@ make lint       # ruff check + format check
 make format     # ruff format + fix
 make test       # pytest, chỉ test offline (đúng tập CI chạy)
 make test-all   # cả test mang marker models / integration / llm, xem tests/README.md
-make up / down  # docker compose: Qdrant, PostgreSQL (chưa chạy thử trên máy này, không có docker)
+make up / down  # docker compose: Qdrant, PostgreSQL (container lawrag-postgres-1, lawrag-qdrant-1)
 ```
 
-Máy này không có `uv` và `docker`. Dùng `.venv/bin/python`, `.venv/bin/pytest`, `.venv/bin/ruff`.
+Máy này không có `uv`; Docker đã cài và `make up` đã chạy. Dùng `.venv/bin/python`, `.venv/bin/pytest`, `.venv/bin/ruff`.
 Trước khi commit phải chạy `make lint test` và pass.
 
 ## Quy ước code
