@@ -276,13 +276,14 @@ Tùy chọn: `--doc-ids 139264`, `--limit 20`, `--max-article-chars 3000`, `--ma
 `--all-docs` (bỏ lọc phạm vi). Muốn loại tay thêm văn bản thì ghi id vào
 `data/testset/excluded_ids.txt`, mỗi dòng một id.
 
-Mong đợi trên snapshot 24/09/2026:
+Mong đợi trên snapshot 01/10/2026 (crawl sạch trên máy mới; snapshot 24/09 ra 2.156 văn bản,
+32.694 chunk):
 
 ```text
-văn bản xử lý: 2156/2912 (loại: not_discovered 552, basis_review 99, local 86, not_normative 19)
-chunk sinh ra: 32694 -> data/processed/chunks.jsonl, trong đó phụ lục: 1133
+văn bản xử lý: 2156/2313 (loại: basis_review 100, local 39, not_normative 18)
+chunk sinh ra: 32715 -> data/processed/chunks.jsonl, trong đó phụ lục: 1140
 dùng parser dự phòng (HTML cũ): 1042
-văn bản có cảnh báo: 175 -> data/processed/parser_issues.txt
+văn bản có cảnh báo: 174 -> data/processed/parser_issues.txt
 ```
 
 Lệnh này ghi đè toàn bộ đầu ra mỗi lần chạy, vì nó là hàm thuần từ `data/raw`. Đổi logic parse
@@ -353,14 +354,14 @@ point trong collection 'labor_law': <N>
 ```
 
 Hai số cuối phải bằng nhau và bằng số dòng trong `data/processed/chunks.jsonl` (snapshot
-24/09/2026: 32.694). Nếu collection
+01/10/2026: 32.715). Nếu collection
 còn point của lần nạp trước (ví dụ kho chưa lọc) thì số point lớn hơn: chạy lại với `--recreate`.
 Dừng giữa chừng thì chạy lại với `--resume`, chunk đã có trong collection được bỏ qua. Kiểm tra thêm bằng
 giao diện Qdrant tại `http://localhost:6333/dashboard`, collection phải có hai vector `dense`
 (1024 chiều) và `sparse`. Thời gian trên CPU: ghi lại số đo thật vào
 `docs/notes/retrieval-results.md` khi chạy lần đầu.
 
-**Chạy trên GPU thuê** (deviation #13). Với 32.694 chunk, CPU (~30 chunk/phút) mất khoảng 18 giờ,
+**Chạy trên GPU thuê** (deviation #13). Với 32.715 chunk, CPU (~30 chunk/phút) mất khoảng 18 giờ,
 nên bước này bắt buộc lên GPU. Embedding câu hỏi lúc chạy Agent và reranker vẫn ở CPU, chỉ bước
 nạp kho này lên GPU. BGE-M3 cần 2–3 GB VRAM, card rẻ nhất có sẵn là đủ. Qdrant vẫn ở máy
 cá nhân, pod ghi vào qua SSH tunnel ngược, nên không phải chép chỉ mục về:
@@ -373,7 +374,7 @@ pod cũ hơn file chunk (ví dụ thiếu trường `unit`) sẽ báo lỗi ngay
 ```bash
 # Máy cá nhân: pod RunPod phải bật "SSH over exposed TCP" (proxy ssh.runpod.io không cho tunnel)
 make up                                    # Qdrant ở máy cá nhân phải đang chạy
-wc -l data/processed/chunks.jsonl          # 32694; file ~88 MB
+wc -l data/processed/chunks.jsonl          # 32715; file ~88 MB
 scp -P <cổng> data/processed/chunks.jsonl root@<ip pod>:/root/chunks.jsonl
 ssh -R 6333:localhost:6333 -p <cổng> root@<ip pod>
 
@@ -390,7 +391,7 @@ EMBEDDING_DEVICE=cuda QDRANT_URL=http://localhost:6333 \
 
 Nên chạy lệnh index trong `tmux` trên pod để ssh rớt không giết tiến trình; nhưng tunnel ngược đi
 theo phiên ssh, nên ssh rớt thì tiến trình vẫn mất kết nối Qdrant và phải chạy lại với `--resume`.
-Kiểm tra xong ở máy cá nhân: số point trong collection bằng 32.694.
+Kiểm tra xong ở máy cá nhân: số point trong collection bằng 32.715.
 
 Xong thì terminate pod ngay (không stop). Ghi thời gian chạy và loại card vào
 `docs/notes/retrieval-results.md`.
@@ -430,13 +431,6 @@ Kiểm tra bằng psql:
 ```bash
 docker compose -f docker/docker-compose.yml exec postgres \
   psql -U lawrag -c "SELECT doc_num, eff_status_code, validity_conflict FROM documents ORDER BY doc_num;"
-```
-
-Thử lệnh không cần PostgreSQL: tạo bảng trên SQLite rồi trỏ `--dsn` vào đó.
-
-```bash
-ALEMBIC_URL=sqlite:///tmp.sqlite .venv/bin/alembic upgrade head
-.venv/bin/python -m lawrag.processing.loader --dsn sqlite:///tmp.sqlite
 ```
 
 Sau một lần `make crawl` chỉ đổi vài văn bản (xem `make delta`), nạp lại riêng chúng:
@@ -541,9 +535,9 @@ make migration M="..."         # autogenerate trên SQLite, không cần Postgre
 Bốn thứ **không** chạy được nếu thiếu mạng: `gateway-check`, `discover`, `crawl`, và `delta` ở
 chế độ mặc định. Riêng `delta --old <manifest cũ>` so hai file manifest nên vẫn chạy offline.
 Bốn thứ không chạy được nếu thiếu Docker: `make up`, `make migrate`, `make index` (cần
-Qdrant; đặt `QDRANT_URL=":memory:"` thì chạy được nhưng chỉ mục mất khi tiến trình kết thúc,
-chỉ để thử lệnh) và `make load-db` (cần PostgreSQL; thử được trên SQLite bằng `--dsn`, xem mục
-3.3). `make reindex` gộp cả hai nên cũng cần Docker.
+Qdrant) và `make load-db` (cần PostgreSQL). `make reindex` gộp cả hai nên cũng cần Docker.
+Mọi lệnh chạy chỉ dùng dữ liệu thật và dịch vụ thật; không thay PostgreSQL bằng SQLite hay
+Qdrant bằng bản `:memory:` (hai bản đó chỉ dùng trong test offline).
 
 ---
 

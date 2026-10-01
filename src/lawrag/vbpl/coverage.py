@@ -186,7 +186,7 @@ def summarize(catalog: dict[str, JsonDict], total: int, gap: list[JsonDict], log
         log(f"  [{mark}] {row['docNum']} | {str(row['title'] or '')[:100]}")
 
 
-def main(argv: list[str] | None = None) -> int:
+def main(argv: list[str] | None = None, client: GatewayClient | None = None) -> int:
     settings = get_settings()
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawTextHelpFormatter
@@ -197,13 +197,17 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     store = RawStore(args.raw_dir)
-    if not store.discovered.exists():
-        raise SystemExit(f"{store.discovered} chưa có; chạy make discover trước")
+    # Máy mới: tải danh mục trước khi đòi discovered.jsonl, vì discover cần danh mục làm điểm
+    # xuất phát (deviation #18). Kiểm ngược thứ tự thì lần chạy đầu không bao giờ qua được.
     if not args.offline:
-        fetch_catalog(GatewayClient(), store, refresh=args.refresh)
+        fetch_catalog(client or GatewayClient(), store, refresh=args.refresh)
     catalog, total = read_catalog(store)
     if not catalog:
         raise SystemExit(f"{catalog_dir(store)} trống; bỏ --offline để tải danh mục")
+    if not store.discovered.exists():
+        print(f"đã có danh mục; {store.discovered} chưa có nên chưa so được độ phủ")
+        print("chạy make discover && make crawl, rồi make coverage ARGS=--offline")
+        return 0
     gap = coverage_gap(catalog, store.read_jsonl(store.discovered), store.read_jsonl(store.edges))
     store.write_jsonl(gap_path(store), gap)
     summarize(catalog, total, gap)
