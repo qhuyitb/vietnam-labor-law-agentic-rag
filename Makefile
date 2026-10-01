@@ -21,8 +21,8 @@ test:             ## Run offline tests, same selection as CI
 test-all:         ## Run every test, including ones marked models / integration / llm
 	.venv/bin/pytest
 
-up:               ## Start Qdrant, PostgreSQL
-	docker compose -f docker/docker-compose.yml up -d
+up:               ## Start Qdrant, PostgreSQL; waits until PostgreSQL is healthy
+	docker compose -f docker/docker-compose.yml up -d --wait
 
 down:             ## Stop services
 	docker compose -f docker/docker-compose.yml down

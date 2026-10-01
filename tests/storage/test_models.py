@@ -68,10 +68,13 @@ def test_document_article_clause_hierarchy(session):
     assert session.scalars(select(Clause)).all() == []
 
 
-def test_article_number_is_unique_within_a_document(session):
+def test_article_number_may_repeat_within_a_document_but_article_id_may_not(session):
+    # TTLT 21-LB/TT có phần A và phần B, phần nào cũng đánh mục I, II, III
     session.add(Document(doc_id="D1", title="Doc"))
-    session.add(Article(article_id="a1", doc_id="D1", number="1", text="x"))
-    session.add(Article(article_id="a2", doc_id="D1", number="1", text="y"))
+    session.add(Article(article_id="D1:I", doc_id="D1", number="I", text="x"))
+    session.add(Article(article_id="D1:I@2", doc_id="D1", number="I", text="y"))
+    session.commit()
+    session.add(Article(article_id="D1:I", doc_id="D1", number="I", text="z"))
     with pytest.raises(IntegrityError):
         session.commit()
 

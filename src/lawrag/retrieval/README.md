@@ -68,9 +68,6 @@ hits = retriever.search("làm thêm giờ ban đêm được trả bao nhiêu")
 hits = retriever.search("Điều 98", filters=RetrievalFilters(validity="all"))
 ```
 
-`QDRANT_URL=":memory:"` trong `.env` chạy Qdrant trong tiến trình cho máy không có Docker; dữ
-liệu mất khi tắt tiến trình, chỉ để thử.
-
 Đo chất lượng: `eval/retrieval_eval.py` (chưa có, chờ schema bộ kiểm thử ở GĐ 2).
 
 ## Test

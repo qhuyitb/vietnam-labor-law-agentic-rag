@@ -248,7 +248,7 @@ def test_load_order_respects_foreign_keys(tmp_path, db):
         assert len(s.scalars(select(Clause)).all()) == len(rows.clauses)
 
 
-def test_duplicate_article_number_is_kept_with_the_same_key_as_the_chunk(tmp_path):
+def test_duplicate_article_number_is_kept_with_the_same_key_as_the_chunk(tmp_path, db):
     store = seed(tmp_path)
     doc = store.read_json(store.docs / "139264.json")
     doc["documentContent"]["content"] += (
@@ -267,6 +267,13 @@ def test_duplicate_article_number_is_kept_with_the_same_key_as_the_chunk(tmp_pat
         c.chunk_id for c in chunk_document(parsed, store.read_json(store.docs / "139264.json"))
     }
     assert dup in chunk_ids
+
+    # Nạp thật vào bảng: hai Điều cùng số trong một văn bản không được vỡ ràng buộc nào
+    dsn, engine = db
+    assert run(store, dsn) == 0
+    with Session(engine) as s:
+        numbers = s.scalars(select(Article.number).where(Article.doc_id == "139264")).all()
+    assert numbers.count("35") == 2
 
 
 def test_out_of_scope_documents_are_not_loaded(tmp_path):
