@@ -410,40 +410,58 @@ giao diện Qdrant tại `http://localhost:6333/dashboard`, collection phải c�
 (1024 chiều) và `sparse`. Thời gian trên CPU: ghi lại số đo thật vào
 `docs/notes/retrieval-results.md` khi chạy lần đầu.
 
-**Chạy trên GPU thuê** (deviation #13). Với 32.715 chunk, CPU (~30 chunk/phút) mất khoảng 18 giờ,
-nên bước này bắt buộc lên GPU. Embedding câu hỏi lúc chạy Agent và reranker vẫn ở CPU, chỉ bước
-nạp kho này lên GPU. BGE-M3 cần 2–3 GB VRAM, card rẻ nhất có sẵn là đủ. Qdrant vẫn ở máy
-cá nhân, pod ghi vào qua SSH tunnel ngược, nên không phải chép chỉ mục về:
+**Chạy trên GPU thuê** (deviation #13, #19). CPU đo được khoảng 1 chunk/giây (50 chunk mất 51 s),
+32.715 chunk mất hơn 9 giờ, nên bước này lên GPU. Embedding câu hỏi lúc chạy Agent và reranker vẫn ở
+CPU. Qdrant vẫn ở máy cá nhân, máy thuê ghi vào qua SSH tunnel ngược, nên không phải chép chỉ mục về.
+Đã chạy 2026-10-01 trên Vast.ai, RTX 3090 24 GB, khoảng 13 phút embedding (số liệu ở
+`docs/notes/retrieval-results.md`).
 
-Trước khi thuê pod: **commit và push** branch chứa đúng phiên bản code đã chạy `make process`. Pod
-`git clone` từ GitHub; `schemas.py` kiểm tra metadata chunk chặt (`extra="forbid"`), nên code trên
-pod cũ hơn file chunk (ví dụ thiếu trường `unit`) sẽ báo lỗi ngay chunk đầu. Kiểm tra nhanh:
-`git status` sạch và `git log origin/<branch> -1` trùng `git log -1`.
+Ba điều phải có trước khi thuê:
+
+- **Mạng cho phép SSH ở cổng lạ.** Vast cấp SSH ở cổng cao (13156, 33080...). Mạng công ty thường
+  chỉ cho SSH qua cổng 22: kết nối vào được nhưng treo ở `Connection timed out during banner exchange`
+  với mọi máy, kể cả qua proxy của Vast. Thử nhanh: `ssh -T -p 443 git@ssh.github.com` cũng treo là
+  mạng đang chặn. Dùng mạng nhà hoặc phát 4G (cả buổi tốn khoảng 0,3 GB nếu bật nén `-C`).
+- **Qdrant cho mở đủ file.** `docker/docker-compose.yml` đặt `ulimits.nofile` 65535 cho Qdrant;
+  mặc định 1024 của Docker làm upsert vỡ `Too many open files` ở khoảng 16 nghìn point. Đổi
+  compose thì `make up` để tạo lại container (dữ liệu trong volume giữ nguyên).
+- **Code trên `main` khớp với file chunk.** Máy thuê `git clone` từ GitHub; `schemas.py` kiểm tra
+  metadata chunk chặt (`extra="forbid"`), code cũ hơn file chunk báo lỗi ngay chunk đầu.
+
+Chọn máy trên Vast: template **NVIDIA CUDA**, chế độ **SSH**, disk 40 GB; 1 GPU từ 16 GB VRAM
+(24 GB dùng `--batch-size 32`, 16 GB dùng `16`); Max CUDA ≥ 12.8; reliability ≥ 99,9%; mạng
+download ≥ 200 Mbps, upload ≥ 100 Mbps; CPU x86 (bỏ máy Grace/GH200); ưu tiên máy gần Việt Nam vì
+mỗi lô upsert đi qua tunnel. Dùng dòng **Direct SSH** của máy (`ssh -p <cổng> root@<ip> ...`).
 
 ```bash
-# Máy cá nhân: pod RunPod phải bật "SSH over exposed TCP" (proxy ssh.runpod.io không cho tunnel)
+# Máy cá nhân
 make up                                    # Qdrant ở máy cá nhân phải đang chạy
 wc -l data/processed/chunks.jsonl          # 32715; file ~88 MB
-scp -P <cổng> data/processed/chunks.jsonl root@<ip pod>:/root/chunks.jsonl
-ssh -R 6333:localhost:6333 -p <cổng> root@<ip pod>
+ssh -o ConnectTimeout=20 -p <cổng> root@<ip> exit      # thử trước; hỏi yes/no là thông
+scp -C -P <cổng> data/processed/chunks.jsonl root@<ip>:/root/chunks.jsonl
+ssh -C -p <cổng> -R 6333:localhost:6333 root@<ip>
 
-# Trên pod, trong phiên ssh vừa mở
-git clone <repo> && cd vietnam-labor-law-agentic-rag && git checkout <branch>
-python -m venv .venv && .venv/bin/pip install -e ".[models]"
-EMBEDDING_DEVICE=cuda QDRANT_URL=http://localhost:6333 \
-  .venv/bin/python -m lawrag.processing.indexer --chunks /root/chunks.jsonl --recreate --batch-size 64
+# Trên máy thuê, trong phiên ssh vừa mở
+nvidia-smi                                 # thấy tên card
+curl -s localhost:6333/collections         # thấy "labor_law": tunnel đã thông
+command -v uv || { curl -LsSf https://astral.sh/uv/install.sh | sh && source $HOME/.local/bin/env; }
+git clone https://github.com/qhuyitb/vietnam-labor-law-agentic-rag.git && cd vietnam-labor-law-agentic-rag
+uv venv --python 3.12 .venv                # máy thuê không chắc có Python 3.12
+uv pip install --python .venv/bin/python -e ".[models]"
+.venv/bin/python -c "import torch; print(torch.cuda.is_available(), torch.cuda.get_device_name(0))"
+time EMBEDDING_DEVICE=cuda QDRANT_URL=http://localhost:6333 \
+  .venv/bin/python -m lawrag.processing.indexer --chunks /root/chunks.jsonl --recreate --batch-size 32
 
-# Mất kết nối giữa chừng: ssh lại (vẫn -R 6333:...) rồi chạy tiếp, KHÔNG --recreate
-EMBEDDING_DEVICE=cuda QDRANT_URL=http://localhost:6333 \
-  .venv/bin/python -m lawrag.processing.indexer --chunks /root/chunks.jsonl --resume --batch-size 64
+# Đứt giữa chừng (ssh rớt, Qdrant lỗi): ssh lại (vẫn -R 6333:...) rồi chạy tiếp, KHÔNG --recreate
+time EMBEDDING_DEVICE=cuda QDRANT_URL=http://localhost:6333 \
+  .venv/bin/python -m lawrag.processing.indexer --chunks /root/chunks.jsonl --resume --batch-size 32
 ```
 
-Nên chạy lệnh index trong `tmux` trên pod để ssh rớt không giết tiến trình; nhưng tunnel ngược đi
-theo phiên ssh, nên ssh rớt thì tiến trình vẫn mất kết nối Qdrant và phải chạy lại với `--resume`.
-Kiểm tra xong ở máy cá nhân: số point trong collection bằng 32.715.
-
-Xong thì terminate pod ngay (không stop). Ghi thời gian chạy và loại card vào
-`docs/notes/retrieval-results.md`.
+Ở chế độ `--resume`, phần chunk đã có được bỏ qua mà không in gì, nên màn hình có thể im lặng một
+lúc; theo dõi số point tăng ở máy cá nhân bằng
+`curl -s localhost:6333/collections/labor_law`. Cảnh báo `Qdrant client version ... is incompatible
+with server version 1.12.4` không làm hỏng việc ghi. Kiểm tra xong ở máy cá nhân: số point bằng
+32.715, trạng thái `green`. Xong thì **Destroy** máy ngay (Stop vẫn bị tính tiền ổ đĩa).
 
 ### 3.3. Nạp kho tri thức vào PostgreSQL
 
