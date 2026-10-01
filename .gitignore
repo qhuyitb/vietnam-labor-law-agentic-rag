@@ -23,6 +23,8 @@ data/processed/*
 !data/processed/.gitkeep
 # metadata của `hf download --local-dir data`
 data/.cache/
+# snapshot Qdrant của `make index-push` / `index-pull`
+data/index/
 
 # Runtime
 *.sqlite
