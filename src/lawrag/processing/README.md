@@ -190,22 +190,18 @@ Dạng đầy đủ và các cờ:
 .venv/bin/python -m lawrag.processing.indexer --resume         # nạp tiếp sau khi dừng giữa chừng
 
 .venv/bin/python -m lawrag.processing.loader                          # nạp vào POSTGRES_DSN
-.venv/bin/python -m lawrag.processing.loader --dsn sqlite:///tmp.sqlite  # thử không cần PostgreSQL
 .venv/bin/python -m lawrag.processing.loader --today 2026-09-14       # mốc kiểm tra hiệu lực
 .venv/bin/python -m lawrag.processing.loader --doc-ids 139264 175027  # chỉ thay dòng của vài văn bản
 ```
 
 `load-db` cần PostgreSQL đang chạy và đã `make migrate`, không cần mô hình. Từ code thì gọi
-`load_corpus(engine, RawStore(...), snapshot_date=...)`. Muốn thử trên SQLite thì tạo bảng trước
-bằng `ALEMBIC_URL=sqlite:///tmp.sqlite .venv/bin/alembic upgrade head`.
+`load_corpus(engine, RawStore(...), snapshot_date=...)`.
 
 Embedding toàn kho trên CPU chậm (đo được ~30 chunk/phút với kho chưa lọc). Kho lớn thì chạy
 `index` trên GPU thuê theo buổi (deviation #13), cách làm ở `docs/huong-dan-chay.md` mục 3.2.
 
 `index` cần nhóm phụ thuộc `models` (`pip install -e ".[models]"`, kéo theo torch) và Qdrant
-đang chạy ở `QDRANT_URL`. Lần đầu tải BGE-M3 (~2,2 GB) về cache Hugging Face. Với
-`QDRANT_URL=":memory:"` lệnh vẫn chạy nhưng chỉ mục mất khi tiến trình kết thúc, chỉ dùng để
-thử.
+đang chạy ở `QDRANT_URL`. Lần đầu tải BGE-M3 (~2,2 GB) về cache Hugging Face.
 
 ## Đầu ra
 
