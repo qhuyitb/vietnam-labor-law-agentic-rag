@@ -105,7 +105,7 @@ Ký hiệu: `(GPU)` = cần bật GPU thuê; `(tùy chọn)` = bỏ được n�
 ### Đánh chỉ mục
 - [x] `processing/indexer.py`: embedding BGE-M3 dense + sparse → Qdrant một collection, payload = Chunk làm phẳng theo `storage/qdrant.py` (code + 7 test trên Qdrant in-memory với embedder giả; chưa chạy với BGE-M3 thật)
 - [x] Indexer: sắp chunk theo độ dài trước khi chia batch, thêm `--resume` bỏ qua chunk_id đã có trong Qdrant → `processing/indexer.py`
-- [ ] (GPU) Chạy `make index` trên GPU thuê theo buổi (deviation #13), embedding câu hỏi và reranker vẫn chạy CPU. Qdrant trên máy còn collection `labor_law` từ lần chạy thử CPU ngày 23/09 trên kho cũ (598 văn bản), đã lỗi thời: chạy thật thì dùng `--recreate`
+- [x] (GPU) Chạy `make index` trên GPU thuê theo buổi (deviation #13), embedding câu hỏi và reranker vẫn chạy CPU → 2026-10-01, Vast.ai RTX 3090, khoảng 13 phút, 32.715 point trong Qdrant máy cá nhân, kiểm đủ từng `chunk_id` (`docs/notes/retrieval-results.md`); Qdrant cần `ulimits.nofile` 65535 trong compose
 - [x] Nạp metadata, quan hệ, định nghĩa, trạng thái vào PostgreSQL → `processing/loader.py`, `make load-db` (6 bảng kho tri thức + `snapshots`; chạy trên PostgreSQL thật 2026-10-01, snapshot 2026-10-01: 2.156 văn bản, 19.881 Điều/mục, 54.710 Khoản, 32.298 quan hệ, 9.498 sự kiện hiệu lực, 757 thuật ngữ; bỏ ràng buộc `uq_article_doc_number` vì văn bản chia phần A/B đánh lại mục I, II)
 - [x] Script `make reindex` chạy lại toàn bộ pipeline từ `data/raw` (process → knowledge → index --recreate → load-db); `make index` chỉ chạy bước embedding
 - [ ] Thống kê kho: số văn bản, số Điều, số chunk, phân bố độ dài → `docs/notes/corpus-stats.md`
