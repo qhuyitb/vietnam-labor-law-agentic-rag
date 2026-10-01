@@ -1,7 +1,12 @@
-.PHONY: setup lint format test test-all up down gateway-check discover crawl coverage delta process knowledge migrate migration index load-db reindex llm-check
+.PHONY: setup lint format test test-all up down gateway-check discover crawl coverage delta process knowledge migrate migration index load-db reindex llm-check data-pull data-push
 
 PY ?= .venv/bin/python
 PIP ?= .venv/bin/pip
+HF ?= .venv/bin/hf
+
+# Snapshot dữ liệu thô dùng chung cả nhóm trên Hugging Face; mỗi snapshot là một tag.
+HF_DATASET ?= qhuyisthebest/vietnam-labor-law-vbpl
+SNAPSHOT ?= 2026-10-01
 
 setup:            ## Create venv and install the package with dev extras
 	python3 -m venv .venv
@@ -69,3 +74,13 @@ reindex:          ## Phase 2: rebuild everything from data/raw (process, knowled
 
 llm-check:        ## Phase 1: test chat, thinking off, structured output and tool calling on LLM_BASE_URL (needs network)
 	$(PY) -m lawrag.agent.llm_check $(ARGS)
+
+data-pull:        ## Download data/raw of snapshot $(SNAPSHOT) from the HF dataset (public, no token)
+	@if [ -n "$$(ls -A data/raw 2>/dev/null | grep -v '^.gitkeep$$')" ]; then \
+		echo "data/raw đã có dữ liệu; dời nó sang chỗ khác rồi chạy lại (không bao giờ ghi đè raw)"; exit 1; fi
+	$(HF) download $(HF_DATASET) --repo-type dataset --revision snapshot-$(SNAPSHOT) --include "raw/*" --local-dir data
+	@echo "manifest: $$(wc -l < data/raw/manifest.jsonl) văn bản, snapshot $(SNAPSHOT)"
+
+data-push:        ## Upload data/raw to the HF dataset and tag it snapshot-$(SNAPSHOT) (needs hf auth login)
+	$(HF) upload $(HF_DATASET) data/raw raw --repo-type dataset --delete "*" --commit-message "Add raw snapshot $(SNAPSHOT)"
+	$(HF) repos tag create $(HF_DATASET) snapshot-$(SNAPSHOT) --repo-type dataset
