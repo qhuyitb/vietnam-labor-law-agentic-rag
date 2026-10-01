@@ -21,6 +21,8 @@ data/raw/*
 data/processed/*
 !data/raw/.gitkeep
 !data/processed/.gitkeep
+# metadata của `hf download --local-dir data`
+data/.cache/
 
 # Runtime
 *.sqlite
