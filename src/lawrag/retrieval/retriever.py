@@ -9,6 +9,8 @@ collection, client) được tiêm vào để test chạy trên Qdrant in-memory
 
 from __future__ import annotations
 
+from time import perf_counter
+
 from qdrant_client import QdrantClient
 
 from lawrag.config import Settings
@@ -37,16 +39,32 @@ class Retriever:
         self.top_k = top_k
         self.rrf_k = rrf_k
         self.keep = keep
+        # Thời gian (giây) từng chặng của lần `search` gần nhất: dense, sparse, rerank. Mỗi nhánh
+        # dense/sparse tính cả thời gian embedding câu hỏi của nó.
+        self.last_timings: dict[str, float] = {}
 
-    def search(self, query: str, *, filters: RetrievalFilters | None = None) -> list[Hit]:
-        """Hybrid + rerank. Không có reranker thì trả `keep` chunk đầu sau RRF."""
+    def search(
+        self, query: str, *, filters: RetrievalFilters | None = None, use_rerank: bool = True
+    ) -> list[Hit]:
+        """Hybrid + rerank. Không có reranker hoặc `use_rerank=False` thì trả `keep` chunk đầu sau
+        RRF, để đo riêng tác dụng của rerank."""
         filters = filters or RetrievalFilters()
+        timings: dict[str, float] = {}
+        start = perf_counter()
         dense_hits = self._dense.search(query, filters=filters, top_k=self.top_k)
+        timings["dense"] = perf_counter() - start
+        start = perf_counter()
         sparse_hits = keyword_search(self._sparse, query, filters=filters, top_k=self.top_k)
+        timings["sparse"] = perf_counter() - start
         merged = rrf([dense_hits, sparse_hits], k=self.rrf_k)
-        if self._reranker is None:
+        if self._reranker is None or not use_rerank:
+            self.last_timings = timings
             return merged[: self.keep]
-        return rerank(query, merged, self._reranker, keep=self.keep)
+        start = perf_counter()
+        hits = rerank(query, merged, self._reranker, keep=self.keep)
+        timings["rerank"] = perf_counter() - start
+        self.last_timings = timings
+        return hits
 
     def semantic_only(self, query: str, *, filters: RetrievalFilters | None = None) -> list[Hit]:
         """Cấu hình so sánh số 2 trong đề cương: chỉ dense, không sparse, không rerank."""
