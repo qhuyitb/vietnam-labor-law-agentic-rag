@@ -91,6 +91,17 @@ def test_in_force_despite_a_replacing_document_is_flagged():
     assert any("đã có văn bản bãi bỏ hoặc thay thế" in c for c in conflicts)
 
 
+def test_replacement_scheduled_after_the_snapshot_is_not_a_conflict():
+    # TT 17/2025/TT-BNV lúc snapshot 24/09/2026: bị thay thế, effTo 01/10/2026, nguồn ghi còn hiệu lực
+    scheduled = doc(effTo="2026-10-01T00:00:00")
+    replaced = edges(("99", "1", 12))
+    assert check_conflicts(scheduled, history(), replaced, today=date(2026, 9, 24)) == []
+    # Qua ngày effTo mà nguồn vẫn ghi còn hiệu lực thì cả hai phép kiểm cùng bắt
+    late = check_conflicts(scheduled, history(), replaced, today=date(2026, 10, 2))
+    assert any("đã có văn bản bãi bỏ hoặc thay thế" in c for c in late)
+    assert any("đã qua" in c for c in late)
+
+
 def test_expiry_date_in_the_past_while_still_in_force_is_flagged():
     conflicts = check_conflicts(doc(effTo="2024-01-01T00:00:00"), history(), edges(), today=TODAY)
     assert any("đã qua" in c for c in conflicts)
