@@ -196,7 +196,10 @@ def check_conflicts(
 
     if effect == "expired_total" and not killers:
         conflicts.append("ghi hết hiệu lực toàn bộ nhưng không có văn bản nào bãi bỏ hoặc thay thế")
-    if effect == "in_force" and killers:
+    # Văn bản thay thế đã ban hành nhưng chưa tới ngày có hiệu lực: nguồn ghi sẵn `effTo` ở tương
+    # lai và để "còn hiệu lực" là đúng (TT 17/2025/TT-BNV lúc snapshot 24/09, hết hiệu lực 01/10).
+    scheduled = bool(eff_to and today and eff_to > today)
+    if effect == "in_force" and killers and not scheduled:
         names = ", ".join(r.source_doc_id for r in killers[:3])
         conflicts.append(f"ghi còn hiệu lực nhưng đã có văn bản bãi bỏ hoặc thay thế ({names})")
     if effect == "expired_partial" and not changers:
