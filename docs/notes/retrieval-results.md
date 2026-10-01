@@ -9,7 +9,7 @@ Số liệu chạy thật của GĐ 3. Cách chạy ở `docs/huong-dan-chay.md`
 | Ngày chạy | 2026-10-01 |
 | Đầu vào | `data/processed/chunks.jsonl`, 32.715 chunk, sha256 `8b832428…5b2d` |
 | Mô hình | `BAAI/bge-m3` (FlagEmbedding, fp16 trên GPU), dense 1024 chiều + sparse |
-| Máy | Vast.ai, 1× RTX 3090 24 GB, Xeon E5 v4, Đài Loan; $0,25/giờ; cả buổi kể cả thời gian cài đặt và xử lý sự cố khoảng 1 giờ, dưới $0,3 |
+| Máy | Vast.ai, 1× RTX 3090 24 GB, Xeon E5 v4, Đài Loan; $0,25/giờ |
 | Batch | 32 |
 | Qdrant | 1.12.4 trên máy cá nhân, ghi qua SSH tunnel ngược (`ssh -C -R 6333:...`), mạng 4G |
 | Thời gian embedding + upsert | 4 phút 30 giây cho 16.096 chunk ngắn đầu tiên, rồi 8 phút 41 giây cho 16.619 chunk còn lại (`--resume`); tổng khoảng 13 phút |
