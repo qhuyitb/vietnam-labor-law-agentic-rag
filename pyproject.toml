@@ -28,6 +28,8 @@ dependencies = [
     "langfuse>=2.50",
     "orjson>=3.10",
     "tenacity>=8.5",
+    # lệnh `hf` cho make data-pull / data-push (snapshot dữ liệu chung trên Hugging Face)
+    "huggingface_hub>=1.0",
 ]
 
 [project.optional-dependencies]

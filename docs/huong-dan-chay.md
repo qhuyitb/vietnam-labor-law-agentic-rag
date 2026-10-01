@@ -12,7 +12,7 @@ Tổng quan từng package nằm ở README.md trong chính package đó, xem `s
 | Bước | Cần mạng | Cần Docker | Cần GPU |
 |---|---|---|---|
 | Cài đặt, lint, test | có (lần đầu) | không | không |
-| Thu thập dữ liệu (`discover`, `crawl`) | có | không | không |
+| Thu thập dữ liệu (`discover`, `crawl`) hoặc tải snapshot chung (`data-pull`) | có | không | không |
 | Xử lý dữ liệu (`process`) | không | không | không |
 | Cơ sở dữ liệu và migration | không | có | không |
 | Đánh chỉ mục (`index`, `load-db`, `reindex`) | có (tải mô hình lần đầu) | có (Qdrant) | không (CPU chạy được) |
@@ -71,6 +71,37 @@ do gateway trả HTTP 500 cố định (lỗi phía nguồn, chạy lại vẫn 
 
 `crawl` resume được: file `docs/{id}.json` đã có chính là điểm đánh dấu, lần chạy sau chỉ tải
 phần còn thiếu. `discover` thì **không**, xem mục 2.2.
+
+### 2.0. Cách nhanh: tải snapshot chung của nhóm từ Hugging Face
+
+Thành viên không cần crawl lại. Snapshot thô của nhóm nằm ở dataset public
+[`qhuyisthebest/vietnam-labor-law-vbpl`](https://huggingface.co/datasets/qhuyisthebest/vietnam-labor-law-vbpl),
+mỗi snapshot là một tag `snapshot-YYYY-MM-DD`. Cả nhóm dùng cùng một snapshot thì số liệu đánh
+giá mới so được với nhau. Không cần token.
+
+```bash
+make data-pull                       # snapshot mặc định ghi trong Makefile (SNAPSHOT)
+make data-pull SNAPSHOT=2026-10-01   # chọn snapshot khác
+```
+
+Lệnh tải `raw/` của đúng tag đó vào `data/raw` (khoảng 440 MB, 7.299 file); Hugging Face kiểm
+sha256 từng file nên bản tải về giống hệt bản đã đẩy lên. `data/raw` đang có dữ liệu thì lệnh
+dừng, vì raw không bao giờ bị ghi đè: dời thư mục cũ sang chỗ khác rồi chạy lại.
+
+Mong đợi dòng cuối `manifest: 2313 văn bản, snapshot 2026-10-01`. Sau đó đi thẳng sang mục 3
+(`make process && make knowledge`), rồi mục 3.3 (`make load-db`). Đặt `SNAPSHOT_DATE` trong `.env`
+trùng ngày snapshot đã tải.
+
+Người crawl snapshot mới thì đẩy lên sau khi `make coverage ARGS=--offline` ra 0 (cần
+`.venv/bin/hf auth login` bằng token quyền Write, chạy trong terminal, không dán token vào đâu khác):
+
+```bash
+make data-push SNAPSHOT=<ngày crawl>   # upload data/raw vào raw/ rồi gắn tag snapshot-<ngày>
+```
+
+Rồi sửa `SNAPSHOT ?=` trong `Makefile` sang ngày mới để `make data-pull` mặc định lấy bản đó.
+`data-push` xóa trên `main` của dataset những file không còn trong `data/raw`; tag cũ vẫn giữ
+nguyên nội dung cũ. Tag đã tồn tại thì lệnh tag báo lỗi, không ghi đè snapshot đã phát hành.
 
 ### 2.1. Xác nhận gateway (đã chạy, chỉ chạy lại khi nghi nguồn đổi)
 
