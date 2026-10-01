@@ -74,34 +74,52 @@ phần còn thiếu. `discover` thì **không**, xem mục 2.2.
 
 ### 2.0. Cách nhanh: tải snapshot chung của nhóm từ Hugging Face
 
-Thành viên không cần crawl lại. Snapshot thô của nhóm nằm ở dataset public
-[`qhuyisthebest/vietnam-labor-law-vbpl`](https://huggingface.co/datasets/qhuyisthebest/vietnam-labor-law-vbpl),
-mỗi snapshot là một tag `snapshot-YYYY-MM-DD`. Cả nhóm dùng cùng một snapshot thì số liệu đánh
-giá mới so được với nhau. Không cần token.
+Thành viên không cần crawl lại và không cần thuê GPU để đánh chỉ mục. Snapshot của nhóm nằm ở
+dataset public
+[`qhuyisthebest/vietnam-labor-law-vbpl`](https://huggingface.co/datasets/qhuyisthebest/vietnam-labor-law-vbpl).
+Cả nhóm dùng cùng một snapshot thì số liệu đánh giá mới so được với nhau. Không cần token.
+
+| Trong dataset | Tag | Nội dung |
+|---|---|---|
+| `raw/` | `snapshot-YYYY-MM-DD` | `data/raw` đúng như lúc crawl (khoảng 440 MB, 7.299 file) |
+| `qdrant/labor_law-YYYY-MM-DD.snapshot` | `index-YYYY-MM-DD` | snapshot collection Qdrant đã đánh chỉ mục từ đúng raw đó (khoảng 230 MB) |
 
 ```bash
-make data-pull                       # snapshot mặc định ghi trong Makefile (SNAPSHOT)
+make data-pull                       # raw + make up + nạp index vào Qdrant, snapshot ghi trong Makefile
 make data-pull SNAPSHOT=2026-10-01   # chọn snapshot khác
 ```
 
-Lệnh tải `raw/` của đúng tag đó vào `data/raw` (khoảng 440 MB, 7.299 file); Hugging Face kiểm
-sha256 từng file nên bản tải về giống hệt bản đã đẩy lên. `data/raw` đang có dữ liệu thì lệnh
-dừng, vì raw không bao giờ bị ghi đè: dời thư mục cũ sang chỗ khác rồi chạy lại.
+`data-pull` gọi lần lượt ba lệnh, chạy riêng từng lệnh cũng được:
 
-Mong đợi dòng cuối `manifest: 2313 văn bản, snapshot 2026-10-01`. Sau đó đi thẳng sang mục 3
-(`make process && make knowledge`), rồi mục 3.3 (`make load-db`). Đặt `SNAPSHOT_DATE` trong `.env`
-trùng ngày snapshot đã tải.
+- `make data-pull-raw`: tải `raw/` của tag `snapshot-<ngày>` vào `data/raw`. Hugging Face kiểm
+  sha256 từng file nên bản tải về giống hệt bản đã đẩy lên. `data/raw` đang có dữ liệu thì lệnh
+  dừng, vì raw không bao giờ bị ghi đè: dời thư mục cũ sang chỗ khác rồi chạy lại.
+- `make up`: bật Qdrant và PostgreSQL.
+- `make index-pull`: tải file snapshot của tag `index-<ngày>` vào `data/index/` rồi nạp vào
+  Qdrant thành collection `labor_law`. Qdrant đã có collection đó thì lệnh dừng và in lệnh xóa,
+  không ghi đè ngầm.
 
-Người crawl snapshot mới thì đẩy lên sau khi `make coverage ARGS=--offline` ra 0 (cần
-`.venv/bin/hf auth login` bằng token quyền Write, chạy trong terminal, không dán token vào đâu khác):
+Mong đợi: `manifest: 2313 văn bản, snapshot 2026-10-01` và `index: 32715 point, green`. Sau đó
+`make migrate`, rồi mục 3 (`make process && make knowledge`), rồi mục 3.3 (`make load-db`). Không
+chạy `make index`. Đặt `SNAPSHOT_DATE` trong `.env` trùng ngày snapshot đã tải.
+
+Index trên HF được dựng từ `chunks.jsonl` của đúng snapshot raw đó với code tại thời điểm đánh chỉ
+mục. Đổi parser hoặc chunker mà `chunks.jsonl` khác đi thì index cũ không còn khớp: phải đánh chỉ
+mục lại (mục 3.2) và đẩy index mới.
+
+Người crawl snapshot mới hoặc đánh chỉ mục lại thì đẩy lên (cần `.venv/bin/hf auth login` bằng
+token quyền Write, chạy trong terminal, không dán token vào đâu khác):
 
 ```bash
-make data-push SNAPSHOT=<ngày crawl>   # upload data/raw vào raw/ rồi gắn tag snapshot-<ngày>
+make data-push SNAPSHOT=<ngày crawl>    # sau khi make coverage ARGS=--offline ra 0
+make index-push SNAPSHOT=<ngày crawl>   # sau khi make index xong và đủ point
 ```
 
 Rồi sửa `SNAPSHOT ?=` trong `Makefile` sang ngày mới để `make data-pull` mặc định lấy bản đó.
-`data-push` xóa trên `main` của dataset những file không còn trong `data/raw`; tag cũ vẫn giữ
-nguyên nội dung cũ. Tag đã tồn tại thì lệnh tag báo lỗi, không ghi đè snapshot đã phát hành.
+`data-push` xóa trên `main` của dataset những file trong `raw/` không còn ở `data/raw`; tag cũ vẫn
+giữ nguyên nội dung cũ. Tag đã tồn tại thì lệnh tag báo lỗi, không ghi đè snapshot đã phát hành.
+`index-push` xuất snapshot từ Qdrant đang chạy (vài giây), tải về `data/index/`, xóa bản trên
+server Qdrant rồi upload.
 
 ### 2.1. Xác nhận gateway (đã chạy, chỉ chạy lại khi nghi nguồn đổi)
 

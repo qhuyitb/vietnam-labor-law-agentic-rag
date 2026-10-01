@@ -1,4 +1,4 @@
-.PHONY: setup lint format test test-all up down gateway-check discover crawl coverage delta process knowledge migrate migration index load-db reindex llm-check data-pull data-push
+.PHONY: setup lint format test test-all up down gateway-check discover crawl coverage delta process knowledge migrate migration index load-db reindex llm-check data-pull data-pull-raw data-push index-pull index-push
 
 PY ?= .venv/bin/python
 PIP ?= .venv/bin/pip
@@ -7,6 +7,13 @@ HF ?= .venv/bin/hf
 # Snapshot dữ liệu thô dùng chung cả nhóm trên Hugging Face; mỗi snapshot là một tag.
 HF_DATASET ?= qhuyisthebest/vietnam-labor-law-vbpl
 SNAPSHOT ?= 2026-10-01
+# Index Qdrant của snapshot đó: file `qdrant/<INDEX_NAME>-<SNAPSHOT>.snapshot`, tag `index-<SNAPSHOT>`;
+# COLLECTION là collection nhận index khi restore (đổi được để thử vào collection tạm).
+QDRANT_URL ?= http://localhost:6333
+COLLECTION ?= labor_law
+INDEX_DIR ?= data/index
+INDEX_NAME ?= labor_law
+INDEX_FILE = $(INDEX_NAME)-$(SNAPSHOT).snapshot
 
 setup:            ## Create venv and install the package with dev extras
 	python3 -m venv .venv
@@ -75,7 +82,12 @@ reindex:          ## Phase 2: rebuild everything from data/raw (process, knowled
 llm-check:        ## Phase 1: test chat, thinking off, structured output and tool calling on LLM_BASE_URL (needs network)
 	$(PY) -m lawrag.agent.llm_check $(ARGS)
 
-data-pull:        ## Download data/raw of snapshot $(SNAPSHOT) from the HF dataset (public, no token)
+data-pull:        ## Raw data + Qdrant index of snapshot $(SNAPSHOT) from HF, then make up (public, no token)
+	$(MAKE) data-pull-raw
+	$(MAKE) up
+	$(MAKE) index-pull
+
+data-pull-raw:    ## Download data/raw of snapshot $(SNAPSHOT) from the HF dataset
 	@if [ -n "$$(ls -A data/raw 2>/dev/null | grep -v '^.gitkeep$$')" ]; then \
 		echo "data/raw đã có dữ liệu; dời nó sang chỗ khác rồi chạy lại (không bao giờ ghi đè raw)"; exit 1; fi
 	$(HF) download $(HF_DATASET) --repo-type dataset --revision snapshot-$(SNAPSHOT) --include "raw/*" --local-dir data
@@ -84,3 +96,23 @@ data-pull:        ## Download data/raw of snapshot $(SNAPSHOT) from the HF datas
 data-push:        ## Upload data/raw to the HF dataset and tag it snapshot-$(SNAPSHOT) (needs hf auth login)
 	$(HF) upload $(HF_DATASET) data/raw raw --repo-type dataset --delete "*" --commit-message "Add raw snapshot $(SNAPSHOT)"
 	$(HF) repos tag create $(HF_DATASET) snapshot-$(SNAPSHOT) --repo-type dataset
+
+index-pull:       ## Download the Qdrant index of $(SNAPSHOT) from HF and restore it (Qdrant must be up)
+	@if curl -sf "$(QDRANT_URL)/collections/$(COLLECTION)" >/dev/null; then \
+		echo "Qdrant đã có collection $(COLLECTION); muốn thay bằng index trên HF thì xóa trước:"; \
+		echo "  curl -X DELETE $(QDRANT_URL)/collections/$(COLLECTION)"; exit 1; fi
+	$(HF) download $(HF_DATASET) qdrant/$(INDEX_FILE) --repo-type dataset --revision index-$(SNAPSHOT) --local-dir $(INDEX_DIR)
+	curl -sf -X POST "$(QDRANT_URL)/collections/$(COLLECTION)/snapshots/upload?priority=snapshot" \
+		-F "snapshot=@$(INDEX_DIR)/qdrant/$(INDEX_FILE)" >/dev/null
+	@curl -sf "$(QDRANT_URL)/collections/$(COLLECTION)" | $(PY) -c \
+		"import sys,json; r=json.load(sys.stdin)['result']; print('index:', r['points_count'], 'point,', r['status'])"
+
+index-push:       ## Snapshot the Qdrant collection, upload it to HF and tag index-$(SNAPSHOT) (needs hf auth login)
+	@mkdir -p $(INDEX_DIR)/qdrant
+	@name=$$(curl -sf -X POST "$(QDRANT_URL)/collections/$(COLLECTION)/snapshots" | \
+		$(PY) -c "import sys,json; print(json.load(sys.stdin)['result']['name'])") && \
+	curl -sf -o $(INDEX_DIR)/qdrant/$(INDEX_FILE) "$(QDRANT_URL)/collections/$(COLLECTION)/snapshots/$$name" && \
+	curl -sf -X DELETE "$(QDRANT_URL)/collections/$(COLLECTION)/snapshots/$$name" >/dev/null
+	@ls -lh $(INDEX_DIR)/qdrant/$(INDEX_FILE)
+	$(HF) upload $(HF_DATASET) $(INDEX_DIR)/qdrant/$(INDEX_FILE) qdrant/$(INDEX_FILE) --repo-type dataset --commit-message "Add Qdrant index $(SNAPSHOT)"
+	$(HF) repos tag create $(HF_DATASET) index-$(SNAPSHOT) --repo-type dataset
