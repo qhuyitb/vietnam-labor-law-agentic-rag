@@ -8,6 +8,12 @@ services:
     ports:
       - "6333:6333"
       - "6334:6334"
+    # RocksDB của Qdrant (id tracker, vector sparse) mở rất nhiều file; mặc định 1024 của Docker
+    # làm upsert vỡ "Too many open files" ở khoảng 16 nghìn point khi index toàn kho.
+    ulimits:
+      nofile:
+        soft: 65535
+        hard: 65535
     volumes:
       - qdrant_data:/qdrant/storage
 
