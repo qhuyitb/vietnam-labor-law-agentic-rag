@@ -72,6 +72,8 @@ Ký hiệu: `(GPU)` = cần bật GPU thuê; `(tùy chọn)` = bỏ được n�
 - [ ] Lấy thêm 6 trường metadata nguồn đang có mà mình chưa lưu: người ký, chức danh, ngành, lĩnh vực, phạm vi áp dụng, ngày đăng công báo (không tốn request, xem `docs/notes/related-work-data.md` mục 4)
 - [ ] Đối chiếu tay 5 văn bản mẫu với congbao.chinhphu.vn để xác nhận toàn văn khớp, ghi kết quả vào báo cáo
 - [x] `make delta`: so sánh với `manifest.jsonl` của snapshot trước, in ra văn bản mới, văn bản đổi nội dung (theo `content_hash`), văn bản biến mất khỏi nguồn. Không tự tải lại, chỉ báo cáo và in lệnh cần chạy → `src/lawrag/vbpl/delta.py`, hai chế độ: probe qua gateway và `--old` so hai manifest offline
+- [x] Snapshot thô dùng chung trên Hugging Face (deviation #28): dataset public `qhuyisthebest/vietnam-labor-law-vbpl`, tag `snapshot-2026-10-01` (2.313 văn bản, 7.299 file, ~440 MB); `make data-pull` / `make data-push` trong `Makefile`, hướng dẫn ở `docs/huong-dan-chay.md` mục 2.0
+- [ ] Đẩy snapshot collection Qdrant lên cùng dataset (thư mục `qdrant/`) sau khi `make index` trên GPU; `make data-pull` restore vào Qdrant và kiểm số point khớp `chunks.jsonl`
 - [x] Bẫy của delta: văn bản tự hết hiệu lực đúng ngày `effTo` đã ghi sẵn thì `lastmod` **không đổi** → delta luôn gọi lại `/doc/{id}/history` cho **mọi** văn bản, kể cả văn bản đã hết hiệu lực (BLLĐ 45/2019 từng được trả ngược về còn hiệu lực), và so bằng `history_hash` riêng
 - [x] Thêm `content_hash` vào `manifest.jsonl` ở bước crawl để phân biệt đổi thật với đổi vặt → `src/lawrag/vbpl/fingerprint.py`, ba vân tay `content_hash` / `meta_hash` / `history_hash`, bỏ qua `viewCount`, `updatedDate`, `aiResults`
 
