@@ -145,7 +145,8 @@ class Article(Base):
         back_populates="article", cascade="all, delete-orphan"
     )
 
-    __table_args__ = (UniqueConstraint("doc_id", "number", name="uq_article_doc_number"),)
+    # Không ràng buộc duy nhất (doc_id, number): văn bản cũ chia phần A, B đánh lại mục I, II
+    # từ đầu, luật sửa đổi trích lại Điều trùng số. Khóa `article_id` đã phân biệt bằng `@<thứ tự>`.
 
 
 class Clause(Base):

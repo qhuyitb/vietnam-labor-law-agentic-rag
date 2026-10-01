@@ -34,7 +34,7 @@ Ký hiệu: `(GPU)` = cần bật GPU thuê; `(tùy chọn)` = bỏ được n�
 - [x] `src/lawrag/config.py` bằng pydantic-settings, `.env.example` đầy đủ biến
 - [ ] Dựng hạ tầng theo `docs/setup-ha-tang.md`: cài Docker, `make up`, tạo project và khóa trên Langfuse Cloud, mời thành viên, tải mô hình embedding và reranker (đã: Docker, `make up` ngày 23/09, tải `bge-m3` và `bge-reranker-v2-m3`, tạo tài khoản Langfuse Cloud; còn: tạo project và khóa, điền `.env`, mời thành viên)
 - [x] Thiết kế schema PostgreSQL 10 bảng (snapshots, documents, articles, clauses, doc_relations, article_status, definitions, sessions, query_logs, escalations) → `src/lawrag/storage/models.py`, migration đầu tiên trong `alembic/versions/`
-- [ ] Chạy `make migrate` lên PostgreSQL thật (cần docker) để xác nhận migration chạy được trên Postgres, không chỉ SQLite
+- [x] Chạy `make migrate` lên PostgreSQL thật (cần docker) để xác nhận migration chạy được trên Postgres, không chỉ SQLite (2026-10-01, PostgreSQL 16, hai migration `d5d3452017e5` và `1303624fc2df` chạy sạch; `make up` thêm `--wait` để không migrate lúc Postgres còn initdb)
 - [x] Thiết kế schema JSONL cho chunk: chunk_id, doc_id, parent_id, level, position, context_string, text, metadata → `src/lawrag/schemas.py` (tách `text` nguyên văn khỏi `embedding_text` có ngữ cảnh)
 
 ### LLM cho môi trường dev (không cần GPU)
@@ -104,7 +104,7 @@ Ký hiệu: `(GPU)` = cần bật GPU thuê; `(tùy chọn)` = bỏ được n�
 - [x] `processing/indexer.py`: embedding BGE-M3 dense + sparse → Qdrant một collection, payload = Chunk làm phẳng theo `storage/qdrant.py` (code + 7 test trên Qdrant in-memory với embedder giả; chưa chạy với BGE-M3 thật)
 - [x] Indexer: sắp chunk theo độ dài trước khi chia batch, thêm `--resume` bỏ qua chunk_id đã có trong Qdrant → `processing/indexer.py`
 - [ ] (GPU) Chạy `make index` trên GPU thuê theo buổi (deviation #13), embedding câu hỏi và reranker vẫn chạy CPU. Qdrant trên máy còn collection `labor_law` từ lần chạy thử CPU ngày 23/09 trên kho cũ (598 văn bản), đã lỗi thời: chạy thật thì dùng `--recreate`
-- [x] Nạp metadata, quan hệ, định nghĩa, trạng thái vào PostgreSQL → `processing/loader.py`, `make load-db` (6 bảng kho tri thức + `snapshots`, test trên SQLite; chưa chạy trên PostgreSQL thật)
+- [x] Nạp metadata, quan hệ, định nghĩa, trạng thái vào PostgreSQL → `processing/loader.py`, `make load-db` (6 bảng kho tri thức + `snapshots`; chạy trên PostgreSQL thật 2026-10-01, snapshot 2026-10-01: 2.156 văn bản, 19.881 Điều/mục, 54.710 Khoản, 32.298 quan hệ, 9.498 sự kiện hiệu lực, 757 thuật ngữ; bỏ ràng buộc `uq_article_doc_number` vì văn bản chia phần A/B đánh lại mục I, II)
 - [x] Script `make reindex` chạy lại toàn bộ pipeline từ `data/raw` (process → knowledge → index --recreate → load-db); `make index` chỉ chạy bước embedding
 - [ ] Thống kê kho: số văn bản, số Điều, số chunk, phân bố độ dài → `docs/notes/corpus-stats.md`
 

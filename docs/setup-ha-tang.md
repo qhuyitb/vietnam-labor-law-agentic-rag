@@ -146,17 +146,7 @@ Hình dạng này đã cài trong `src/lawrag/storage/qdrant.py` (`ensure_collec
 `payload_to_chunk`). `processing/indexer.py` chỉ việc gọi vào đó, không tự định nghĩa
 lại. Bản in-memory không hỗ trợ payload index, `ensure_collection` tự bỏ qua bước đó.
 
-### 4.3. Thử nhanh không cần Docker
-
-`qdrant-client` có chế độ chạy trong bộ nhớ, dùng để viết và test phần truy xuất khi chưa có
-Docker:
-
-```python
-from qdrant_client import QdrantClient
-client = QdrantClient(":memory:")
-```
-
-### 4.4. Sao lưu
+### 4.3. Sao lưu
 
 ```bash
 curl -X POST http://localhost:6333/collections/labor_law/snapshots

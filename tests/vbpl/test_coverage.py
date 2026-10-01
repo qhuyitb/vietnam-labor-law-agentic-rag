@@ -10,7 +10,9 @@ from lawrag.vbpl.coverage import (
     catalog_seeds,
     coverage_gap,
     fetch_catalog,
+    gap_path,
     is_candidate,
+    main,
     read_catalog,
 )
 
@@ -66,6 +68,16 @@ def test_fetch_catalog_pages_everything_and_resumes(tmp_path):
     before = len(client.calls)
     fetch_catalog(client, store, page_size=3, log=lambda *_: None)
     assert len(client.calls) == before + 1
+
+
+def test_first_run_on_a_fresh_machine_fetches_the_catalog_before_discover(tmp_path):
+    client = FakeClient({})
+    client.catalog = CATALOG
+    raw = tmp_path / "raw"
+    assert main(["--raw-dir", str(raw)], client=client) == 0
+    store = RawStore(raw)
+    assert set(read_catalog(store)[0]) == {c["id"] for c in CATALOG}
+    assert not gap_path(store).exists()  # chưa có discovered.jsonl thì chưa so độ phủ
 
 
 def test_gap_lists_missing_candidates_with_their_links_into_the_corpus():
