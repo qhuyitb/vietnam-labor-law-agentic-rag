@@ -4,7 +4,8 @@ Nhận câu truy vấn, trả về 5–8 chunk đã xếp hạng kèm điểm s�
 LLM đều nằm ở `agent/nodes/`.
 
 **Trạng thái:** code và test xong. Kho snapshot 2026-10-01 đã đánh chỉ mục (32.715 point); chạy
-thật bằng `make search`. Chưa đo Recall@k (chờ bộ kiểm thử).
+thật bằng `make search`; rerank trên CPU hiện mất 83–118 s mỗi câu (`docs/notes/retrieval-results.md`). Chưa
+đo Recall@k (chờ bộ kiểm thử).
 
 ## Các module
 
