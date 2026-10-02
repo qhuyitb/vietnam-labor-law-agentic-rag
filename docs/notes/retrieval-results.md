@@ -89,10 +89,10 @@ nữa chỉ còn bớt ứng viên, đổi mô hình nhỏ hơn, hoặc chạy t
 ## Đo truy xuất trên bộ kiểm thử đợt 1 (2026-10-02)
 
 Bộ kiểm thử: `data/testset/questions_draft1.csv`, 50 câu do một thành viên viết (deviation #29).
-Theo `TODO.md`, lượt rà soát chéo là **lượt rà soát bằng AI** thay cho một thành viên, chỉnh 13/50 câu;
-chưa có người duyệt độc lập, nên đây là **bộ nhãn tạm**, chưa đạt yêu cầu "nhãn cuối cùng do người
-gán, gán chéo" của đề cương mục 3.5. Chuyển bằng `make testset` sang `questions.jsonl`; mọi nhãn đều
-có trong kho. 42 câu có điều khoản đúng được dùng để đo (8 câu nhóm 4 thuộc độ đo từ chối, đo khi có agent);
+Lượt rà soát đầu là rà soát bằng AI (chỉnh 13/50 câu); sau đó Tô Quang Huy và Nguyễn Văn Quang duyệt
+lại cả 50 câu, không đổi nhãn nào (người dùng xác nhận 2026-10-02), nên nhãn dùng để đo là nhãn do
+người duyệt (deviation #31). Chuyển bằng `make testset` sang `questions.jsonl`; mọi nhãn đều có
+trong kho. 42 câu có điều khoản đúng được dùng để đo (8 câu nhóm 4 thuộc độ đo từ chối, đo khi có agent);
 dev 12, test 30. Chưa tinh chỉnh tham số nào (top_k 20, RRF k 60, giữ 8), nên số dưới đây là đường
 cơ sở, đo trên cả 42 câu. Lệnh: `make eval-retrieval`; kết quả từng câu ở
 `docs/results/retrieval/2026-10-02T1737-all.json` (semantic, no-rerank) và
