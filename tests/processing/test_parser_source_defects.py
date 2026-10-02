@@ -169,6 +169,66 @@ def test_attached_regulation_with_note_at_the_end_of_its_title():
     assert [a.label for a in parsed.appendices] == ["Văn bản kèm theo"]
 
 
+def test_attached_regulation_is_chunked_one_article_per_chunk_without_clashing_numbers():
+    # QĐ 10/2024/QĐ-UBND: Quy chế kèm theo từng gộp thành một phụ lục; nay mỗi Điều một chunk, số
+    # Điều nằm trong appendix_label để không lẫn với Điều 1–3 của chính Quyết định
+    body = """
+    <div>Điều 1. Ban hành kèm theo Quyết định này Quy chế làm việc.</div>
+    <div>Điều 2. Quyết định này có hiệu lực thi hành.</div>
+    <div>QUY CHẾ</div>
+    <div>LÀM VIỆC (Ban hành kèm theo Quyết định số 10/2024/QĐ-UBND)</div>
+    <div>Điều 1. Phạm vi điều chỉnh</div><div>Quy chế này quy định việc làm việc.</div>
+    <div>Điều 2. Nguyên tắc</div><div>Làm việc theo chế độ thủ trưởng.</div>
+    """
+    doc = html_doc(body)
+    chunks = chunk_document(parse_document(doc), doc)
+    main = [c for c in chunks if c.level == "article"]
+    attached = [c for c in chunks if c.level == "appendix"]
+    assert [c.metadata.article_number for c in main] == ["1", "2"]
+    labels = [c.metadata.appendix_label for c in attached]
+    assert [lbl.split(" – ")[0] for lbl in labels if lbl.startswith("Điều")] == ["Điều 1", "Điều 2"]
+    assert all(c.metadata.article_number is None for c in attached)
+    assert len({c.chunk_id for c in chunks}) == len(chunks)
+    assert any("Làm việc theo chế độ thủ trưởng" in c.text for c in attached)
+
+
+def test_oversized_amendment_is_cut_at_the_quoted_articles():
+    # Luật 35/2018/QH14: một Khoản trích nguyên một chương; mảnh cắt an toàn phải theo từng Điều được trích
+    quoted = "".join(
+        f"<p>“Điều {n}. Tiêu đề {n}</p>" + "<p>Nội dung sửa đổi dài lặp lại.</p>" * 60
+        for n in range(30, 36)
+    )
+    body = f"""
+    <p class="prov-article">Điều 1. Sửa đổi Luật X</p>
+    <p class="prov-clause">1. Chương III được sửa đổi như sau:</p>{quoted}
+    """
+    doc = doc_meta(body)
+    pieces = [c for c in chunk_document(parse_document(doc), doc) if "~" in c.chunk_id]
+    assert len(pieces) > 1 and all(len(c.text) <= 3000 for c in pieces)
+    starts = [c.text.split("\n", 1)[0] for c in pieces[1:]]
+    assert all(
+        s.startswith("“Điều") for s in starts
+    )  # mảnh sau luôn bắt đầu ở đầu một Điều được trích
+    assert {c.metadata.article_number for c in pieces} == {"1"}
+
+
+def test_attached_list_titled_danh_muc_becomes_an_appendix_not_part_of_the_last_article():
+    # QĐ 955/1998/QĐ-BLĐTBXH: "DANH MỤC ... (Ban hành kèm theo ...)" sau Điều cuối, bảng danh mục giữ lại
+    body = """
+    <div>Điều 1. Ban hành danh mục trang bị.</div>
+    <div>Điều 2. Quyết định này có hiệu lực.</div>
+    <table><tr><td></td><td>KT. BỘ TRƯỞNG (Đã ký)</td></tr></table>
+    <div>DANH MỤC</div>
+    <div>TRANG BỊ BẢO VỆ CÁ NHÂN (Ban hành kèm theo Quyết định 955/1998/QĐ-BLĐTBXH)</div>
+    <table><tr><td>1</td><td>Quan trắc viên</td><td>Quần áo vải</td></tr></table>
+    """
+    parsed = parse_document(html_doc(body))
+    assert [a.number for a in parsed.articles] == ["1", "2"]
+    assert "DANH MỤC" not in parsed.articles[1].text
+    (attached,) = parsed.appendices
+    assert "| 1 | Quan trắc viên | Quần áo vải |" in attached.text
+
+
 # --- P7: văn bản cũ không có Điều -----------------------------------------------------------
 
 
@@ -258,9 +318,12 @@ def test_document_laid_out_inside_a_table_is_not_lost():
     assert numbers(body) == ["1", "2"]
 
 
-def test_tables_are_still_dropped_when_the_body_is_outside_them():
+def test_a_table_cell_starting_with_dieu_never_becomes_an_article():
+    # Bảng số liệu nay được giữ dưới dạng dòng `| ... |`, nên ô bắt đầu bằng "Điều 9." không thành Điều mới
     body = """
     <p>Điều 1. Mức lương</p><p>Mức lương theo bảng sau.</p>
-    <table><tr><td><p>Điều 9. Dòng trong bảng</p></td></tr></table>
+    <table><tr><td><p>Điều 9. Dòng trong bảng</p></td><td>5.310.000</td></tr></table>
     """
-    assert numbers(body) == ["1"]
+    doc = parse_document(doc_meta(body))
+    assert [a.number for a in doc.articles] == ["1"]
+    assert "| Điều 9. Dòng trong bảng | 5.310.000 |" in doc.articles[0].text

@@ -22,9 +22,9 @@ def test_normalize_text_collapses_nbsp_and_spaces():
     assert normalize_text("Bộ  luật   Lao​ động ") == "Bộ luật Lao động"
 
 
-def test_clean_html_drops_tables_but_keeps_prov_attributes():
+def test_clean_html_drops_the_header_table_but_keeps_prov_attributes():
     html = (
-        "<table><tr><td>QUỐC HỘI</td></tr></table>"
+        "<table><tr><td>QUỐC HỘI</td><td>CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</td></tr></table>"
         '<p id="a-1" class="MsoNormal prov-article">Điều 1. Phạm vi</p>'
         "<p>   </p>"
     )
@@ -36,7 +36,7 @@ def test_clean_html_drops_tables_but_keeps_prov_attributes():
 
 
 def test_clean_html_can_keep_tables_when_asked():
-    assert clean_html("<table><tr><td>x</td></tr></table>", drop_tables=False).find("table")
+    assert clean_html("<table><tr><td>x</td></tr></table>", tables="keep").find("table")
 
 
 def test_block_text_turns_br_into_space():
@@ -46,3 +46,49 @@ def test_block_text_turns_br_into_space():
 
 def test_dedupe_adjacent_only_removes_immediate_repeats():
     assert dedupe_adjacent(["a", "a", "b", "a"]) == ["a", "b", "a"]
+
+
+def test_data_table_becomes_one_row_per_paragraph_at_its_place():
+    # NĐ 293/2025/NĐ-CP Điều 3: mức lương tối thiểu vùng nằm trọn trong bảng
+    html = (
+        '<p class="prov-clause">1. Mức lương tối thiểu theo vùng như sau:</p>'
+        "<table><tr><td><p>Vùng</p></td><td><p>Mức lương tối thiểu tháng</p></td></tr>"
+        "<tr><td>Vùng I</td><td>5.310.000</td></tr><tr><td></td><td></td></tr></table>"
+        '<p class="prov-clause">2. Danh mục địa bàn.</p>'
+    )
+    texts = [p.get_text() for p in clean_html(html).find_all("p")]
+    assert texts == [
+        "1. Mức lương tối thiểu theo vùng như sau:",
+        "| Vùng | Mức lương tối thiểu tháng |",
+        "| Vùng I | 5.310.000 |",
+        "2. Danh mục địa bàn.",
+    ]
+
+
+def test_signature_table_is_dropped():
+    html = "<p>Điều 3. Thi hành.</p><table><tr><td>Nơi nhận: - Như Điều 3;</td><td>BỘ TRƯỞNG</td></tr></table>"
+    assert [p.get_text() for p in clean_html(html).find_all("p")] == ["Điều 3. Thi hành."]
+
+
+def test_fill_in_dots_collapse_to_one_ellipsis():
+    assert normalize_text("Nhận xét: ... ... ... ... ......  …… kết luận") == "Nhận xét: … kết luận"
+    assert normalize_text("v.v... và các khoản khác") == "v.v... và các khoản khác"
+
+
+def test_multi_column_table_with_multi_paragraph_cells_stays_one_row_per_line():
+    # QĐ 955/1998/QĐ-BLĐTBXH: ô "Tên trang bị" có nhiều dòng nhưng vẫn là một hàng của bảng số liệu
+    html = (
+        "<p>Điều 3. Danh mục trang bị.</p><table><tr><td>1</td><td><p>Quan trắc viên</p></td>"
+        "<td><p>- Quần áo vải;</p><p>- Ủng cao su;</p><p>- Xà phòng.</p></td></tr></table>"
+    )
+    texts = [p.get_text() for p in clean_html(html).find_all("p")]
+    assert texts == [
+        "Điều 3. Danh mục trang bị.",
+        "| 1 | Quan trắc viên | - Quần áo vải; - Ủng cao su; - Xà phòng. |",
+    ]
+
+
+def test_signature_table_without_noi_nhan_is_dropped():
+    # QĐ 955/1998/QĐ-BLĐTBXH: khối ký tên chỉ có chức danh và "(Đã ký)"
+    html = "<p>Điều 3. Hiệu lực.</p><table><tr><td></td><td>KT. BỘ TRƯỞNG THỨ TRƯỞNG (Đã ký) Lê Duy Đồng</td></tr></table>"
+    assert [p.get_text() for p in clean_html(html).find_all("p")] == ["Điều 3. Hiệu lực."]

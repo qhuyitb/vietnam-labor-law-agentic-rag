@@ -82,7 +82,7 @@ Cả nhóm dùng cùng một snapshot thì số liệu đánh giá mới so đư
 | Trong dataset | Tag | Nội dung |
 |---|---|---|
 | `raw/` | `snapshot-YYYY-MM-DD` | `data/raw` đúng như lúc crawl (khoảng 440 MB, 7.299 file) |
-| `qdrant/labor_law-YYYY-MM-DD.snapshot` | `index-YYYY-MM-DD` | snapshot collection Qdrant đã đánh chỉ mục từ đúng raw đó (khoảng 230 MB) |
+| `qdrant/labor_law-<INDEX_ID>.snapshot` | `index-<INDEX_ID>` | snapshot collection Qdrant đánh chỉ mục từ raw đó với một phiên bản code xử lý; `INDEX_ID` trong Makefile, ví dụ `2026-10-01` (bản đầu, bỏ bảng) và `2026-10-01-v2` (giữ bảng) |
 
 ```bash
 make data-pull                       # raw + make up + nạp index vào Qdrant, snapshot ghi trong Makefile
@@ -95,7 +95,7 @@ make data-pull SNAPSHOT=2026-10-01   # chọn snapshot khác
   sha256 từng file nên bản tải về giống hệt bản đã đẩy lên. `data/raw` đang có dữ liệu thì lệnh
   dừng, vì raw không bao giờ bị ghi đè: dời thư mục cũ sang chỗ khác rồi chạy lại.
 - `make up`: bật Qdrant và PostgreSQL.
-- `make index-pull`: tải file snapshot của tag `index-<ngày>` vào `data/index/` rồi nạp vào
+- `make index-pull`: tải file snapshot của tag `index-<INDEX_ID>` vào `data/index/` rồi nạp vào
   Qdrant thành collection `labor_law`. Qdrant đã có collection đó thì lệnh dừng và in lệnh xóa,
   không ghi đè ngầm.
 
@@ -112,7 +112,7 @@ token quyền Write, chạy trong terminal, không dán token vào đâu khác):
 
 ```bash
 make data-push SNAPSHOT=<ngày crawl>    # sau khi make coverage ARGS=--offline ra 0
-make index-push SNAPSHOT=<ngày crawl>   # sau khi make index xong và đủ point
+make index-push INDEX_ID=<ngày crawl>   # sau khi make index xong và đủ point; đổi code xử lý trên cùng raw thì thêm -v2, -v3…
 ```
 
 Rồi sửa `SNAPSHOT ?=` trong `Makefile` sang ngày mới để `make data-pull` mặc định lấy bản đó.
@@ -325,14 +325,14 @@ Tùy chọn: `--doc-ids 139264`, `--limit 20`, `--max-article-chars 3000`, `--ma
 `--all-docs` (bỏ lọc phạm vi). Muốn loại tay thêm văn bản thì ghi id vào
 `data/testset/excluded_ids.txt`, mỗi dòng một id.
 
-Mong đợi trên snapshot 01/10/2026 (crawl sạch trên máy mới; snapshot 24/09 ra 2.156 văn bản,
-32.694 chunk):
+Mong đợi trên snapshot 01/10/2026, với cleaner giữ bảng (trước khi giữ bảng: 32.715 chunk, 1.140
+phụ lục, 174 văn bản có cảnh báo):
 
 ```text
 văn bản xử lý: 2156/2313 (loại: basis_review 100, local 39, not_normative 18)
-chunk sinh ra: 32715 -> data/processed/chunks.jsonl, trong đó phụ lục: 1140
+chunk sinh ra: 33844 -> data/processed/chunks.jsonl, trong đó phụ lục: 2295
 dùng parser dự phòng (HTML cũ): 1042
-văn bản có cảnh báo: 174 -> data/processed/parser_issues.txt
+văn bản có cảnh báo: 143 -> data/processed/parser_issues.txt
 ```
 
 Lệnh này ghi đè toàn bộ đầu ra mỗi lần chạy, vì nó là hàm thuần từ `data/raw`. Đổi logic parse
