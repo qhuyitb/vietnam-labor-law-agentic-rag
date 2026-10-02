@@ -68,3 +68,19 @@ def test_document_number_query_narrows_the_sparse_branch(parts):
     hits = retriever.search("tiền lương theo 145/2020/NĐ-CP")
     assert hits[0].chunk.metadata.doc_num == "145/2020/NĐ-CP"
     assert len(hits) > 1  # nhánh dense vẫn đóng góp các văn bản khác
+
+
+def test_last_timings_record_each_stage(parts):
+    dense, sparse, reranker = parts
+    retriever = Retriever(dense, sparse, reranker, top_k=5, keep=3)
+    retriever.search("trợ cấp thôi việc")
+    assert set(retriever.last_timings) == {"dense", "sparse", "rerank"}
+    assert all(t >= 0 for t in retriever.last_timings.values())
+
+
+def test_use_rerank_false_skips_the_reranker(parts):
+    dense, sparse, reranker = parts
+    retriever = Retriever(dense, sparse, reranker, top_k=5, keep=2)
+    hits = retriever.search("trợ cấp thôi việc", use_rerank=False)
+    assert all(h.source == "hybrid" for h in hits)
+    assert not reranker.calls and "rerank" not in retriever.last_timings
