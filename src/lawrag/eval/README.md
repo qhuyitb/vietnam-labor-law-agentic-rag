@@ -4,7 +4,10 @@
 
 ## Bộ kiểm thử
 
-150–200 câu, chia 5 nhóm, lưu ở `data/testset/questions.jsonl`:
+150–200 câu, chia 5 nhóm, lưu ở `data/testset/questions.jsonl`. Người viết câu hỏi làm theo
+[`docs/huong-dan-viet-cau-hoi.md`](../../../docs/huong-dan-viet-cau-hoi.md) (đợt 1: 50 câu, điền bảng theo
+`data/testset/questions_template.csv`).
+
 
 | Nhóm | Nội dung | Đo cái gì |
 |---|---|---|
