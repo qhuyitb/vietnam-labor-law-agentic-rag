@@ -556,7 +556,7 @@ make eval-retrieval     # Recall@k, MRR, nDCG theo nhóm, ba cấu hình -> docs
 `make testset` in số câu theo nhóm, số câu thuộc dev, số câu dùng để đo truy xuất, rồi `wrote 50
 câu`; nhãn nào không có trong kho thì in `lỗi:` và không ghi file. `make eval-retrieval` cần Qdrant
 có index và nhóm `models`; cấu hình `hybrid` có rerank nên mất khoảng 40 giây mỗi câu trên CPU, chạy
-riêng hai cấu hình nhanh bằng `ARGS="--modes semantic,no-rerank"`. Kết quả đợt 1 và cách đọc ở
+riêng hai cấu hình nhanh bằng `ARGS="--modes semantic,no-rerank"`. Ghi kết quả và nhận xét vào
 `docs/notes/retrieval-results.md`.
 
 ---

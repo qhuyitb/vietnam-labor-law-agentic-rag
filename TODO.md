@@ -116,7 +116,6 @@ Ký hiệu: `(GPU)` = cần bật GPU thuê; `(tùy chọn)` = bỏ được n�
 - [x] Viết và rà soát 50 câu đầu tiên, đủ 5 nhóm (15 / 10 / 10 / 8 / 7), nộp `data/testset/questions_draft1.csv`; chuyển sang `data/testset/questions.jsonl` để sau khi chốt bộ câu hỏi
 - [ ] Sinh câu hỏi nháp cho nhóm 1 và 2 bằng nhắc theo khía cạnh (1–5 khía cạnh mỗi Điều, mỗi khía cạnh một câu), lọc bỏ câu có tham chiếu nội bộ và câu mà đoạn nguồn không nằm trong top 40; người duyệt lại toàn bộ
 - [x] Rà soát chéo 50 câu theo ủy quyền của Tô Quang Huy; so với bản nháp trước rà soát, 37/50 câu giữ nguyên (74%), 13 câu được chỉnh để làm rõ căn cứ/đáp án. Đây là mức trùng khớp giữa bản nháp và lượt rà soát AI, không phải phép đo độc lập giữa hai người.
-- [x] Người duyệt độc lập (thành viên, không phải AI) duyệt lại 50 câu và 13 câu AI đã chỉnh → Tô Quang Huy và Nguyễn Văn Quang đã duyệt lại cả 50 câu, không đổi nhãn (2026-10-02); đồng thuận khi duyệt lại 50/50 câu (100%). Đây là đồng thuận trên nhãn có sẵn, không phải gán nhãn độc lập; Cohen's kappa đo cho bộ đầy đủ (GĐ 4)
 
 ## GĐ 3. Hệ thống truy xuất (tuần 5–7)
 
@@ -128,10 +127,10 @@ Ký hiệu: `(GPU)` = cần bật GPU thuê; `(tùy chọn)` = bỏ được n�
 - [x] Chạy thử `Retriever.from_settings()` với BGE-M3 và reranker thật trên kho đã index; ghi thời gian embedding và rerank trên CPU vào `docs/notes/retrieval-results.md` → `make search` (2026-10-02): dense + sparse dưới 0,6 s, rerank 83–118 s mỗi câu trên CPU
 - [x] Rerank trên CPU quá chậm (83–118 s/câu, 29 ứng viên, độ dài tối đa 8.192 token) → xếp cặp theo độ dài và chấm lô nhỏ, không cắt chữ, điểm giữ nguyên: 116 s xuống 42 s (đo câu làm thêm giờ ban đêm, 2026-10-02); TEI bản CPU hết RAM nên không dùng (deviation #30); phần còn lại là giới hạn tính toán của CPU, xử lý bằng chạy reranker trên GPU khi eval/demo
 - [ ] Thêm `RETRIEVAL_TOP_K`, `RRF_K`, `RERANK_KEEP` vào `.env.example`
-- [x] `eval/retrieval_eval.py`: Recall@k, MRR, nDCG@k trên bộ kiểm thử → `make testset`, `make eval-retrieval`, hình bằng `make eval-plots`; đợt 1: Recall@5 0,73 / 0,71 / 0,73 (semantic / RRF / hybrid + rerank), nhóm 3 chỉ 0,10–0,40 (`docs/notes/retrieval-results.md`)
-- [x] Chia bộ kiểm thử thành dev (~25%) và test (~75%); chỉ tune trên dev → chia tất định theo id trong `eval/testset.py` (dev 12 / test 30 trên 42 câu đo truy xuất)
+- [ ] `eval/retrieval_eval.py`: Recall@k, MRR, nDCG@k trên bộ kiểm thử
+- [ ] Chia bộ kiểm thử thành dev (~25%) và test (~75%); chỉ tune trên dev
 - [ ] Tune top_k, trọng số RRF, ngưỡng rerank trên dev; ghi kết quả vào `docs/notes/retrieval-results.md`
-- [ ] So sánh 3 cấu hình: semantic, BM25, hybrid+rerank (đã đo semantic, hybrid RRF, hybrid + rerank trên 42 câu; còn cấu hình chỉ sparse thay cho BM25)
+- [ ] So sánh 3 cấu hình: semantic, BM25, hybrid+rerank
 - [ ] Interface `Cache` (get/set/ttl) với backend `InMemoryCache` (test, dev không Docker) và `RedisCache` (compose), chọn qua config; cache kết quả truy xuất và embedding truy vấn giữa các câu hỏi, khóa gồm truy vấn chuẩn hóa, bộ lọc, `as_of`, ngày snapshot; không cache câu trả lời; Redis lỗi thì bỏ qua cache; cờ `cache_enabled` (deviations #22)
 - [ ] Tách embedding và reranker thành service riêng chạy CPU: `HttpEmbedder` / `HttpReranker` sau Protocol sẵn có, chọn qua config (in-process cho test và dev không Docker); reranker trên TEI; kiểm TEI có trả sparse BGE-M3 không, không thì bọc FlagEmbedding thành service riêng; **bắt buộc** test vector khớp với bản đánh chỉ mục (cosine ≈ 1 trên mẫu, sparse trùng trọng số) trước khi bật (deviations #25)
   - 2026-10-02: đã có `TEIReranker` + `RERANKER_BACKEND` + `make rerank-check`; thử TEI `cpu-1.9` với bge-reranker-v2-m3 thì bị OOM kill ở bước warm-up (8,6 GB, rồi hết cả giới hạn 7 GB khi hạ `--max-batch-tokens` 8192) vì repo không có ONNX, TEI chạy Candle ở độ dài 8.192 token; chưa đưa service vào compose (deviation #30). Phần embedder qua HTTP chưa làm
