@@ -202,6 +202,7 @@ Thứ tự ưu tiên giảm dần. Mỗi bước phải chạy được và có 
 - [ ] API stateless (không giữ state trong tiến trình, chạy được nhiều bản sao); rate limit số câu hỏi đếm trên Redis theo `session_id` hoặc IP (chưa có đăng nhập), trả 429 kèm thời gian chờ (deviations #22)
 - [ ] (GPU) RunPod: tạo network volume 50 GB, tải sẵn trọng số Qwen3-14B-AWQ, trỏ cache vLLM/torch vào volume
 - [ ] (GPU) Pod template: image vLLM pin version, lệnh `vllm serve ... --enable-auto-tool-choice --tool-call-parser hermes --max-model-len 16384 --enable-prefix-caching`, env trỏ volume; ghi cache hit rate từ `/metrics` (deviations #21)
+- [ ] (GPU) Thêm reranker vào pod: TEI bản CUDA chạy `BAAI/bge-reranker-v2-m3` cạnh vLLM trên cùng card (deviation #30), mở cổng cho API; API đặt `RERANKER_BACKEND=tei` và `RERANKER_URL` trỏ pod; chạy `make rerank-check` trên pod (điểm chênh ≤ 0,01, thứ tự trùng) trước khi dùng cho eval/demo; ghi thời gian rerank mỗi câu vào `docs/notes/retrieval-results.md`
 - [ ] Script `scripts/gpu-up.sh` / `gpu-down.sh` gọi RunPod API: tạo pod từ template + volume, thử lần lượt 4090 → 3090 → A5000 → L4, in endpoint; terminate khi xong
 - [ ] Đo thời gian từ lúc bật đến lúc endpoint trả lời, ghi vào `docs/notes/gpu-setup.md`
 - [x] GitHub Actions CI: ruff + pytest khi push (file đã có, xác nhận chạy xanh ở lần push đầu)
