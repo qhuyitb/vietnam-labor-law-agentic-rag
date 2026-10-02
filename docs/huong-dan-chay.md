@@ -532,7 +532,11 @@ make search Q="làm thêm giờ vào ban đêm được trả lương thế nào
 ```
 
 Chạy `Retriever` thật: BGE-M3 embedding câu hỏi (dense + sparse), tìm hai nhánh trên Qdrant, gộp
-RRF, rerank bằng bge-reranker-v2-m3, tất cả trên CPU. Lần đầu tải reranker (~2,3 GB). Mặc định chỉ
+RRF, rerank bằng bge-reranker-v2-m3, tất cả trên CPU. Reranker chạy trong tiến trình, xếp các
+cặp (câu hỏi, chunk) theo độ dài rồi chấm từng cặp; trên CPU mất khoảng 40 giây mỗi câu. Backend
+`RERANKER_BACKEND=tei` (service Text Embeddings Inference) để dành cho GPU: bản CPU của TEI bị hết
+RAM với mô hình này trên máy 15 GB (deviation #30). Khi bật `tei` ở đâu thì chạy trước
+`make rerank-check` (so điểm hai backend trên ứng viên thật, phải in `KHỚP`). Lần đầu tải reranker (~2,3 GB). Mặc định chỉ
 lấy điều khoản còn hiệu lực; câu hỏi về hiệu lực theo thời điểm thêm `ARGS="--validity all"`.
 `ARGS="--mode no-rerank"` hoặc `--mode semantic` để so với cấu hình không rerank và chỉ dense.
 

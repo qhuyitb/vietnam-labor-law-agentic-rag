@@ -1,4 +1,4 @@
-.PHONY: setup lint format test test-all up down gateway-check discover crawl coverage delta process knowledge migrate migration index load-db reindex llm-check data-pull data-pull-raw data-push index-pull index-push search
+.PHONY: setup lint format test test-all up down gateway-check discover crawl coverage delta process knowledge migrate migration index load-db reindex llm-check data-pull data-pull-raw data-push index-pull index-push search rerank-check
 
 PY ?= .venv/bin/python
 PIP ?= .venv/bin/pip
@@ -81,6 +81,9 @@ reindex:          ## Phase 2: rebuild everything from data/raw (process, knowled
 
 search:           ## Phase 3: real retrieval on the indexed corpus: make search Q="câu hỏi" [ARGS=--mode no-rerank]
 	$(PY) -m lawrag.retrieval.search "$(Q)" $(ARGS)
+
+rerank-check:     ## Phase 3: TEI reranker must match the in-process one before RERANKER_BACKEND=tei
+	$(PY) -m lawrag.retrieval.rerank_check $(ARGS)
 
 llm-check:        ## Phase 1: test chat, thinking off, structured output and tool calling on LLM_BASE_URL (needs network)
 	$(PY) -m lawrag.agent.llm_check $(ARGS)

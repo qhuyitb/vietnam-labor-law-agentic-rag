@@ -1,9 +1,15 @@
 from __future__ import annotations
 
+import json
+import sys
+from types import SimpleNamespace
+
+import httpx
+import pytest
 from tests.retrieval.fakes import FakeReranker, make_chunk
 
 from lawrag.retrieval.hit import Hit
-from lawrag.retrieval.rerank import rerank
+from lawrag.retrieval.rerank import TEIReranker, make_reranker, rerank
 
 
 def hits() -> list[Hit]:
@@ -47,3 +53,62 @@ def test_rerank_with_no_hits_does_not_call_the_model():
     reranker = FakeReranker()
     assert rerank("x", [], reranker) == []
     assert reranker.calls == []
+
+
+def _tei_client(handler) -> httpx.Client:
+    return httpx.Client(base_url="http://tei", transport=httpx.MockTransport(handler))
+
+
+def test_tei_reranker_batches_and_maps_scores_back_by_index():
+    calls: list[list[str]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content)
+        assert request.url.path == "/rerank" and body["truncate"] is True
+        calls.append(body["texts"])
+        # TEI trả kết quả đã sắp theo điểm, không theo thứ tự gửi lên
+        scored = [{"index": i, "score": float(len(t))} for i, t in enumerate(body["texts"])]
+        return httpx.Response(200, json=sorted(scored, key=lambda x: -x["score"]))
+
+    texts = ["a" * n for n in (3, 1, 4, 1, 5)]
+    reranker = TEIReranker("http://tei", batch_size=2, client=_tei_client(handler))
+    assert reranker.score("q", texts) == [3.0, 1.0, 4.0, 1.0, 5.0]
+    assert [len(c) for c in calls] == [2, 2, 1]
+
+
+def test_tei_reranker_fails_loudly_when_a_score_is_missing():
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json=[{"index": 0, "score": 0.5}])
+
+    reranker = TEIReranker("http://tei", client=_tei_client(handler))
+    with pytest.raises(RuntimeError, match="không trả điểm"):
+        reranker.score("q", ["x", "y"])
+
+
+def test_make_reranker_tei_does_not_load_a_model():
+    assert isinstance(
+        make_reranker("tei", model_name="m", device="cpu", url="http://tei"), TEIReranker
+    )
+
+
+def test_cross_encoder_scores_return_in_input_order_after_length_sorting(monkeypatch):
+    seen: list[list[str]] = []
+
+    class FakeCrossEncoder:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def predict(self, pairs, batch_size=32):
+            seen.append([t for _, t in pairs])
+            return [float(len(t)) for _, t in pairs]
+
+    # CI không cài nhóm `models`: thay cả module bằng bản giả thay vì import thư viện thật.
+    monkeypatch.setitem(
+        sys.modules, "sentence_transformers", SimpleNamespace(CrossEncoder=FakeCrossEncoder)
+    )
+    from lawrag.retrieval.rerank import CrossEncoderReranker
+
+    texts = ["dài nhất ở đây", "ngắn", "vừa vừa"]
+    scores = CrossEncoderReranker("m").score("q", texts)
+    assert seen[0] == ["ngắn", "vừa vừa", "dài nhất ở đây"]  # mô hình nhận theo thứ tự ngắn -> dài
+    assert scores == [float(len(t)) for t in texts]  # điểm trả về đúng vị trí đầu vào

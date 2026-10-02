@@ -84,3 +84,13 @@ def test_use_rerank_false_skips_the_reranker(parts):
     hits = retriever.search("trợ cấp thôi việc", use_rerank=False)
     assert all(h.source == "hybrid" for h in hits)
     assert not reranker.calls and "rerank" not in retriever.last_timings
+
+
+def test_candidates_are_the_full_rrf_list_that_rerank_receives(parts):
+    dense, sparse, reranker = parts
+    retriever = Retriever(dense, sparse, reranker, top_k=5, keep=2)
+    candidates = retriever.candidates("trợ cấp thôi việc")
+    assert len(candidates) > retriever.keep
+    assert set(retriever.last_timings) == {"dense", "sparse"}
+    retriever.search("trợ cấp thôi việc")
+    assert reranker.calls[-1][1] == len(candidates)

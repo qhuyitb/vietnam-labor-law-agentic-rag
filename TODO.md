@@ -84,6 +84,7 @@ Ký hiệu: `(GPU)` = cần bật GPU thuê; `(tùy chọn)` = bỏ được n�
 - [x] Parser nhận biết Phụ lục, khối chữ ký (Nơi nhận) và văn bản "ban hành kèm theo" để không dính vào Điều cuối (deviation #15) → `parser.py` (`ParsedAppendix`), `chunker.py` (chunk `level="appendix"`, `chunk_id` không trùng)
 - [ ] Tách Điều của văn bản ban hành kèm theo (Quy chế, Quy định) thành chunk riêng; hiện gộp thành một phụ lục và ghi cảnh báo
 - [ ] Tách chunk Khoản của luật sửa đổi trích nguyên chương trong ngoặc kép theo "Điều N." bên trong (Luật 35/2018, 26k ký tự)
+- [ ] Làm sạch chuỗi chấm điền mẫu (`... ... ...`, `……`) ở `cleaner.py` (344 chunk, ~319 nghìn ký tự chấm vô nghĩa) và cho chunk phụ lục đi qua bước cắt an toàn, cắt tiếp dòng đơn dài quá ngưỡng (`157707:pl2:3` của TT 134/2021/TT-BQP là một dòng 16.377 ký tự toàn chấm). Gộp vào lần index lại sau khi đo bộ câu hỏi; index mới cần tag HF mới vì `index-2026-10-01` không ghi đè
 - [x] Sửa lỗi parser P1–P7 trong `docs/notes/parser-issues.md` (bỏ sót thẻ `h*`, Khoản bị bỏ khi chưa có Điều, Điều bị nguồn gắn nhầm class, "Điêu", Điều trích dẫn ở 88/2015, phụ lục dính khoản, văn bản cũ chia mục La Mã), mỗi lỗi một test từ HTML thật
 - [ ] Kiểm tra thủ công 5 văn bản mẫu (1 luật, 2 nghị định, 2 thông tư) sau khi chạy `make process` trên dữ liệu thật, ghi lỗi vào `docs/notes/parser-issues.md` (đã có soát tự động toàn kho: số "Điều N." trong HTML so với số Điều trong chunk; còn kiểm tay)
 - [x] Test pytest cho parser với fixture HTML kiểu mới và kiểu cũ → `tests/processing/fixtures/`, `test_parser.py`
@@ -124,7 +125,7 @@ Ký hiệu: `(GPU)` = cần bật GPU thuê; `(tùy chọn)` = bỏ được n�
 - [x] `retrieval/filters.py`: lọc metadata (hiệu lực mặc định còn hiệu lực theo cả hai cấp, loại văn bản, văn bản cụ thể, domain, cấp chunk); vị từ Python và Filter của Qdrant có test kiểm cho cùng kết quả
 - [x] `retrieval/rerank.py`: bge-reranker-v2-m3 qua Protocol, giữ `RERANK_KEEP` chunk, trả `rerank_score` cho node grade_context (chưa chạy với model thật)
 - [x] Chạy thử `Retriever.from_settings()` với BGE-M3 và reranker thật trên kho đã index; ghi thời gian embedding và rerank trên CPU vào `docs/notes/retrieval-results.md` → `make search` (2026-10-02): dense + sparse dưới 0,6 s, rerank 83–118 s mỗi câu trên CPU
-- [ ] Rerank trên CPU quá chậm (83–118 s/câu, 29 ứng viên, độ dài tối đa 8.192 token; giới hạn 512 token còn 43 s): chọn hướng xử lý (giới hạn độ dài và số ứng viên, service TEI theo deviation #25, hoặc đổi reranker), xem `docs/notes/retrieval-results.md`
+- [x] Rerank trên CPU quá chậm (83–118 s/câu, 29 ứng viên, độ dài tối đa 8.192 token) → xếp cặp theo độ dài và chấm lô nhỏ, không cắt chữ, điểm giữ nguyên: 116 s xuống 42 s (đo câu làm thêm giờ ban đêm, 2026-10-02); TEI bản CPU hết RAM nên không dùng (deviation #30); phần còn lại là giới hạn tính toán của CPU, xử lý bằng chạy reranker trên GPU khi eval/demo
 - [ ] Thêm `RETRIEVAL_TOP_K`, `RRF_K`, `RERANK_KEEP` vào `.env.example`
 - [ ] `eval/retrieval_eval.py`: Recall@k, MRR, nDCG@k trên bộ kiểm thử
 - [ ] Chia bộ kiểm thử thành dev (~25%) và test (~75%); chỉ tune trên dev
@@ -132,6 +133,7 @@ Ký hiệu: `(GPU)` = cần bật GPU thuê; `(tùy chọn)` = bỏ được n�
 - [ ] So sánh 3 cấu hình: semantic, BM25, hybrid+rerank
 - [ ] Interface `Cache` (get/set/ttl) với backend `InMemoryCache` (test, dev không Docker) và `RedisCache` (compose), chọn qua config; cache kết quả truy xuất và embedding truy vấn giữa các câu hỏi, khóa gồm truy vấn chuẩn hóa, bộ lọc, `as_of`, ngày snapshot; không cache câu trả lời; Redis lỗi thì bỏ qua cache; cờ `cache_enabled` (deviations #22)
 - [ ] Tách embedding và reranker thành service riêng chạy CPU: `HttpEmbedder` / `HttpReranker` sau Protocol sẵn có, chọn qua config (in-process cho test và dev không Docker); reranker trên TEI; kiểm TEI có trả sparse BGE-M3 không, không thì bọc FlagEmbedding thành service riêng; **bắt buộc** test vector khớp với bản đánh chỉ mục (cosine ≈ 1 trên mẫu, sparse trùng trọng số) trước khi bật (deviations #25)
+  - 2026-10-02: đã có `TEIReranker` + `RERANKER_BACKEND` + `make rerank-check`; thử TEI `cpu-1.9` với bge-reranker-v2-m3 thì bị OOM kill ở bước warm-up (8,6 GB, rồi hết cả giới hạn 7 GB khi hạ `--max-batch-tokens` 8192) vì repo không có ONNX, TEI chạy Candle ở độ dài 8.192 token; chưa đưa service vào compose (deviation #30). Phần embedder qua HTTP chưa làm
 - [ ] (tùy chọn, GPU) Fine-tune BGE-M3, chỉ làm nếu Recall@5 < 0,85. Quy trình đầy đủ, ngưỡng quyết định giữ hay bỏ, và ba điều phải ghi vào báo cáo: `docs/fine-tune-embedding.md`
 
 ## GĐ 4. Agentic RAG (tuần 7–10)
@@ -200,6 +202,7 @@ Thứ tự ưu tiên giảm dần. Mỗi bước phải chạy được và có 
 - [ ] API stateless (không giữ state trong tiến trình, chạy được nhiều bản sao); rate limit số câu hỏi đếm trên Redis theo `session_id` hoặc IP (chưa có đăng nhập), trả 429 kèm thời gian chờ (deviations #22)
 - [ ] (GPU) RunPod: tạo network volume 50 GB, tải sẵn trọng số Qwen3-14B-AWQ, trỏ cache vLLM/torch vào volume
 - [ ] (GPU) Pod template: image vLLM pin version, lệnh `vllm serve ... --enable-auto-tool-choice --tool-call-parser hermes --max-model-len 16384 --enable-prefix-caching`, env trỏ volume; ghi cache hit rate từ `/metrics` (deviations #21)
+- [ ] (GPU) Thêm reranker vào pod: TEI bản CUDA chạy `BAAI/bge-reranker-v2-m3` cạnh vLLM trên cùng card (deviation #30), mở cổng cho API; API đặt `RERANKER_BACKEND=tei` và `RERANKER_URL` trỏ pod; chạy `make rerank-check` trên pod (điểm chênh ≤ 0,01, thứ tự trùng) trước khi dùng cho eval/demo; ghi thời gian rerank mỗi câu vào `docs/notes/retrieval-results.md`
 - [ ] Script `scripts/gpu-up.sh` / `gpu-down.sh` gọi RunPod API: tạo pod từ template + volume, thử lần lượt 4090 → 3090 → A5000 → L4, in endpoint; terminate khi xong
 - [ ] Đo thời gian từ lúc bật đến lúc endpoint trả lời, ghi vào `docs/notes/gpu-setup.md`
 - [x] GitHub Actions CI: ruff + pytest khi push (file đã có, xác nhận chạy xanh ở lần push đầu)
