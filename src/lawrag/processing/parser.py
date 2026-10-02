@@ -96,7 +96,7 @@ MAX_TAIL_HEADING_CHARS = 200
 SIGNATURE_RE = re.compile(r"^(Nơi nhận\s*:|(KT|TM|TL|TUQ|Q)\.\s*[A-ZĐ])")
 # Văn bản ban hành kèm theo: dòng tên viết hoa, vài đoạn sau là "(Ban hành kèm theo ...)"
 ATTACHED_TITLE_RE = re.compile(
-    r"^(QUY CHẾ|QUY ĐỊNH|ĐIỀU LỆ|QUY TRÌNH|QUY CHUẨN|HƯỚNG DẪN|CHƯƠNG TRÌNH|KẾ HOẠCH|ĐỀ ÁN)\b"
+    r"^(QUY CHẾ|QUY ĐỊNH|ĐIỀU LỆ|QUY TRÌNH|QUY CHUẨN|HƯỚNG DẪN|CHƯƠNG TRÌNH|KẾ HOẠCH|ĐỀ ÁN|DANH MỤC)\b"
 )
 ATTACHED_NOTE_RE = re.compile(r"^\(?\s*(Ban hành\s+)?kèm theo\b", re.IGNORECASE)
 # Chú thích "(Ban hành kèm theo ...)" dính cuối dòng tên: "VỀ QUẢN LÝ CHI TRẢ ... (Ban hành kèm theo
@@ -184,7 +184,7 @@ def parse_document(doc: JsonDict) -> ParsedDocument:
     if not any(block_text(t) for t in blocks):
         # Văn bản cũ dàn trang cả toàn văn trong một bảng (26-LĐTT, 33-LĐ/TT, khoảng 11 nghìn
         # ký tự): bỏ bảng là mất hết, nên đọc lại có giữ bảng
-        soup = clean_html(html or "", drop_tables=False)
+        soup = clean_html(html or "", tables="keep")
         blocks = [t for t in soup.find_all(BLOCK_TAGS) if not t.find(BLOCK_TAGS)]
     if any("prov-article" in (t.get("class") or []) for t in blocks):
         parsed = _parse_by_class(doc_id, blocks)
@@ -271,13 +271,6 @@ class _Tail:
         for appendix in self.parsed.appendices:
             appendix.text = appendix.text.strip()
             appendix.title = _appendix_title(appendix)
-            if appendix.label == ATTACHED_LABEL:
-                inner = sum(1 for line in appendix.text.split("\n") if ARTICLE_RE.match(line))
-                if inner:
-                    self.parsed.warnings.append(
-                        f"văn bản kèm theo '{appendix.title[:60]}' có {inner} Điều, "
-                        "đang gộp thành một phụ lục, chưa tách Điều"
-                    )
         if self.dropped_articles:
             self.parsed.warnings.append(
                 f"bỏ {self.dropped_articles} đoạn dạng 'Điều N.' nằm sau khối chữ ký"
