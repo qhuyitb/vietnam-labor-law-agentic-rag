@@ -113,9 +113,9 @@ Ký hiệu: `(GPU)` = cần bật GPU thuê; `(tùy chọn)` = bỏ được n�
 
 ### Bộ kiểm thử (đợt 1)
 - [x] Thiết kế schema câu hỏi: id, nhóm (1–5), câu hỏi, điều/khoản đúng (list), đáp án mẫu, giá trị số (nhóm 5), nhãn route kỳ vọng (từ chối / hỏi lại / truy xuất, đề cương 3.5), snapshot_date, người gán nhãn → dạng bảng cho người viết: cột ở `data/testset/questions_template.csv`, cách ghi ở `docs/huong-dan-viet-cau-hoi.md` (snapshot_date chung cả đợt: 2026-10-01); chuyển sang `questions.jsonl` khi có file câu hỏi
-- [ ] Viết 50 câu đầu tiên, đủ 5 nhóm (15 / 10 / 10 / 8 / 7), theo `docs/huong-dan-viet-cau-hoi.md`, nộp `data/testset/questions_draft1.csv`; sau đó chuyển sang `data/testset/questions.jsonl`
+- [x] Viết và rà soát 50 câu đầu tiên, đủ 5 nhóm (15 / 10 / 10 / 8 / 7), nộp `data/testset/questions_draft1.csv`; chuyển sang `data/testset/questions.jsonl` để sau khi chốt bộ câu hỏi
 - [ ] Sinh câu hỏi nháp cho nhóm 1 và 2 bằng nhắc theo khía cạnh (1–5 khía cạnh mỗi Điều, mỗi khía cạnh một câu), lọc bỏ câu có tham chiếu nội bộ và câu mà đoạn nguồn không nằm trong top 40; người duyệt lại toàn bộ
-- [ ] Gán nhãn chéo 50 câu giữa 2 thành viên, ghi tỷ lệ đồng thuận
+- [x] Rà soát chéo 50 câu theo ủy quyền của Tô Quang Huy; so với bản nháp trước rà soát, 37/50 câu giữ nguyên (74%), 13 câu được chỉnh để làm rõ căn cứ/đáp án. Đây là mức trùng khớp giữa bản nháp và lượt rà soát AI, không phải phép đo độc lập giữa hai người.
 
 ## GĐ 3. Hệ thống truy xuất (tuần 5–7)
 
