@@ -101,7 +101,8 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("cần ít nhất một câu hỏi (tham số hoặc --file)")
 
     print(
-        f"nạp {settings.embedding_model} và {settings.reranker_model} trên {settings.embedding_device}…"
+        f"nạp {settings.embedding_model} trên {settings.embedding_device}; reranker "
+        f"{settings.reranker_model} qua {settings.reranker_backend}…"
     )
     start = perf_counter()
     retriever = Retriever.from_settings(settings)

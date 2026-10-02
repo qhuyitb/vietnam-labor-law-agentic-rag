@@ -34,6 +34,10 @@ class Settings(BaseSettings):
     embedding_model: str = "BAAI/bge-m3"
     reranker_model: str = "BAAI/bge-reranker-v2-m3"
     embedding_device: Literal["cpu", "cuda"] = "cpu"
+    # Reranker chạy ở đâu: "local" là sentence-transformers trong tiến trình (mặc định), "tei" gọi
+    # service Text Embeddings Inference, dành cho GPU (deviation #30). Bật "tei" sau make rerank-check.
+    reranker_backend: Literal["local", "tei"] = "local"
+    reranker_url: str = "http://localhost:8081"
 
     # Nơi lưu trữ. QDRANT_URL=":memory:" chạy Qdrant trong tiến trình, cho máy không có Docker.
     qdrant_url: str = "http://localhost:6333"
