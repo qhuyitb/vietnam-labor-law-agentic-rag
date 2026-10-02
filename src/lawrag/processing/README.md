@@ -7,7 +7,7 @@
 
 | Module | Việc |
 |---|---|
-| `cleaner.py` | Chuẩn hóa Unicode NFC, gộp khoảng trắng, bỏ đoạn trùng liền kề, bỏ bảng/style/script. Giữ nguyên `id` và `class` của thẻ. |
+| `cleaner.py` | Chuẩn hóa Unicode NFC, gộp khoảng trắng, bỏ đoạn trùng liền kề, bỏ style/script/ảnh, thu chuỗi chấm điền mẫu về `…`. Bảng nội dung thành dòng `\| ô \| ô \|` đúng chỗ (bỏ bảng quốc hiệu, bảng ký tên; bảng dàn trang một cột thì gỡ khung). Giữ nguyên `id` và `class` của thẻ. |
 | `parser.py` | Tách Phần / Chương / Mục / Điều / Khoản / Điểm. Hai đường đi, chọn tự động. |
 | `chunker.py` | Chunking phân cấp parent-child, gắn chuỗi ngữ cảnh, metadata và hiệu lực cấp Điều. |
 | `scope.py` | Luật lọc phạm vi kho lúc đọc: loại văn bản địa phương và văn bản trôi sang lĩnh vực khác theo đường đi trong `discovered.jsonl`. Raw giữ nguyên. |
@@ -103,7 +103,7 @@ không phải để tránh tràn.
 Phụ lục thành chunk `level="appendix"`, `metadata.appendix_label` là nhãn ("Phụ lục I", "Văn bản
 kèm theo"), không có số Điều, id dạng `<doc_id>:pl<n>`. Phụ lục dài hơn ngưỡng thì cắt theo ranh
 giới đoạn, các phần có id `<doc_id>:pl<n>:<i>` và cùng `parent_id`. Phụ lục có thể chỉ là mẫu
-biểu nên retrieval lọc được theo `level`. Bảng trong phụ lục thì `cleaner.py` đã bỏ từ trước.
+biểu nên retrieval lọc được theo `level`. Bảng trong phụ lục được giữ thành dòng `| ô | ô |` như bảng trong Điều. Văn bản ban hành kèm theo có Điều thì mỗi Điều một chunk phụ lục, số Điều nằm trong `appendix_label`.
 
 **Văn bản cũ không có Điều** (deviation #17): thông tư, thông tư liên tịch trước khoảng 2005 chia
 theo mục La Mã "I., II.". Parser coi mỗi mục La Mã là một đơn vị (`metadata.unit="section"`, số mục

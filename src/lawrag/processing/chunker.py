@@ -19,7 +19,9 @@ Cắt an toàn: Điều không tách được Khoản, hoặc Khoản chứa dan
 "Phụ lục", có thể dài hàng chục nghìn ký tự (TT 136/2020/TT-BQP một khoản 44 nghìn ký tự), vượt giới
 hạn 8192 token của BGE-M3 và bị cắt cụt khi embedding. Chunk dài hơn `OVERSIZE_CHARS` (khoảng 3000
 token) được cắt theo ranh giới đoạn thành các mảnh `MAX_ARTICLE_CHARS` ký tự, `chunk_id~1`, `~2`...,
-`parent_id` trỏ về Điều (hoặc Khoản) gốc, để khóa trong PostgreSQL vẫn tìm lại được toàn văn.
+`parent_id` trỏ về Điều (hoặc Khoản) gốc, để khóa trong PostgreSQL vẫn tìm lại được toàn văn. Dòng
+đơn dài hơn ngưỡng được cắt tiếp theo câu (`split_long_line`), nên cả phụ lục lẫn mảnh cắt an toàn
+đều không vượt `MAX_ARTICLE_CHARS`.
 
 Ngưỡng tách tính bằng ký tự chứ không bằng token: đếm token cần tokenizer của mô hình embedding,
 mà bước chunking phải chạy được khi chưa tải mô hình. Với tiếng Việt, một token của BGE-M3 rơi
@@ -29,10 +31,11 @@ hạn 8192 của mô hình; ngưỡng này để tránh chunk quá loãng chứ 
 
 from __future__ import annotations
 
+import re
 from datetime import date, datetime
 from typing import Any
 
-from lawrag.processing.parser import ParsedAppendix, ParsedArticle, ParsedDocument
+from lawrag.processing.parser import ATTACHED_LABEL, ParsedAppendix, ParsedArticle, ParsedDocument
 from lawrag.processing.validity import ArticleStatusRow, ValidityReport
 from lawrag.schemas import Chunk, ChunkMetadata
 from lawrag.vbpl.vocab import UnknownCodeError, eff_status
@@ -149,27 +152,98 @@ def unique_key(number: str | None, order_index: int, used: set[str]) -> str:
     return key
 
 
+_SENTENCE_END_RE = re.compile(r"(?<=[.;:!?])\s+")
+
+
+def split_long_line(line: str, max_chars: int) -> list[str]:
+    """Cắt một dòng dài hơn max_chars: ưu tiên ranh giới câu, câu vẫn quá dài thì cắt ở khoảng trắng."""
+    if len(line) <= max_chars:
+        return [line]
+    parts: list[str] = []
+    current = ""
+    for sentence in _SENTENCE_END_RE.split(line):
+        while len(sentence) > max_chars:
+            cut = sentence.rfind(" ", 0, max_chars)
+            cut = cut if cut > 0 else max_chars
+            if current:
+                parts.append(current)
+                current = ""
+            parts.append(sentence[:cut].rstrip())
+            sentence = sentence[cut:].lstrip()
+        if current and len(current) + 1 + len(sentence) > max_chars:
+            parts.append(current)
+            current = sentence
+        else:
+            current = f"{current} {sentence}".strip()
+    if current:
+        parts.append(current)
+    return parts
+
+
 def split_paragraphs(text: str, max_chars: int) -> list[str]:
-    """Cắt text theo ranh giới đoạn, mỗi phần không quá max_chars (trừ một đoạn đơn đã dài hơn)."""
+    """Cắt text theo ranh giới đoạn, mỗi phần không quá max_chars.
+
+    Một dòng đơn đã dài hơn max_chars (phụ lục TT 134/2021/TT-BQP: một dòng 16.377 ký tự) được cắt
+    tiếp theo câu rồi theo khoảng trắng, nên không phần nào vượt max_chars.
+    """
     parts: list[str] = []
     current: list[str] = []
     size = 0
-    for line in text.split("\n"):
-        if current and size + len(line) + 1 > max_chars:
-            parts.append("\n".join(current))
-            current, size = [], 0
-        current.append(line)
-        size += len(line) + 1
+    for raw_line in text.split("\n"):
+        for line in split_long_line(raw_line, max_chars):
+            if current and size + len(line) + 1 > max_chars:
+                parts.append("\n".join(current))
+                current, size = [], 0
+            current.append(line)
+            size += len(line) + 1
     if current:
         parts.append("\n".join(current))
     return parts
 
 
+# Dòng mở đầu một Điều, kể cả Điều được trích trong ngoặc kép của luật sửa đổi ("“Điều 33. ...")
+_ARTICLE_LINE_RE = re.compile(r"^[“\"']?\s*Đi[ềê]u\s+(\d+[a-zA-Z]?)\s*[.:]")
+
+
+def split_at_articles(text: str) -> list[tuple[str | None, str]]:
+    """Chia text tại các dòng "Điều N." (hoặc "“Điều N."): [(số Điều, đoạn)], đoạn đầu có số None."""
+    segments: list[tuple[str | None, list[str]]] = [(None, [])]
+    for line in text.split("\n"):
+        m = _ARTICLE_LINE_RE.match(line)
+        if m and segments[-1][1]:
+            segments.append((m.group(1), [line]))
+        else:
+            if m and not segments[-1][1]:
+                segments[-1] = (m.group(1), segments[-1][1])
+            segments[-1][1].append(line)
+    return [(number, "\n".join(lines)) for number, lines in segments if "".join(lines).strip()]
+
+
+def pack_at_articles(text: str, max_chars: int) -> list[str]:
+    """Mảnh không quá max_chars, cắt ưu tiên tại ranh giới Điều được trích, rồi mới theo đoạn.
+
+    Luật sửa đổi trích nguyên một chương trong ngoặc kép (Luật 35/2018/QH14: một Khoản 26 nghìn
+    ký tự): mỗi mảnh nên là trọn một hay vài Điều được sửa, không cắt ngang giữa một Điều.
+    """
+    pieces: list[str] = []
+    current = ""
+    for _, segment in split_at_articles(text):
+        for part in split_paragraphs(segment, max_chars):
+            if current and len(current) + 1 + len(part) > max_chars:
+                pieces.append(current)
+                current = part
+            else:
+                current = f"{current}\n{part}" if current else part
+    if current:
+        pieces.append(current)
+    return pieces
+
+
 def _split_oversize(chunk: Chunk) -> list[Chunk]:
-    """Cắt chunk quá dài theo ranh giới đoạn; chunk vừa phải thì giữ nguyên."""
+    """Cắt chunk quá dài, ưu tiên ranh giới Điều được trích rồi tới đoạn; chunk vừa phải giữ nguyên."""
     if len(chunk.text) <= OVERSIZE_CHARS:
         return [chunk]
-    pieces = split_paragraphs(chunk.text, MAX_ARTICLE_CHARS)
+    pieces = pack_at_articles(chunk.text, MAX_ARTICLE_CHARS)
     return [
         chunk.model_copy(
             update={
@@ -182,6 +256,50 @@ def _split_oversize(chunk: Chunk) -> list[Chunk]:
     ]
 
 
+def _attached_article_chunks(
+    doc_id: str,
+    appendix_id: str,
+    appendix: ParsedAppendix,
+    base: ChunkMetadata,
+    position: int,
+    max_chars: int,
+) -> list[Chunk] | None:
+    """Văn bản ban hành kèm theo (Quy chế, Quy định) có Điều: mỗi Điều một chunk.
+
+    Vẫn là chunk phụ lục, số Điều nằm trong `appendix_label` ("Điều 5 – QUY CHẾ ...") chứ không ở
+    `article_number`, vì Điều 1–3 của văn bản kèm theo trùng số với Điều 1–3 của chính văn bản ban
+    hành; ghi vào `article_number` thì trích dẫn và nhãn bộ kiểm thử sẽ lẫn hai Điều khác nhau.
+    Không có Điều nào thì trả None để cắt theo đoạn như phụ lục thường.
+    """
+    segments = split_at_articles(appendix.text)
+    if not any(number for number, _ in segments):
+        return None
+    title = appendix.title or appendix.label
+    chunks: list[Chunk] = []
+    used: set[str] = set()
+    for number, segment in segments:
+        key = unique_key(f"d{number}" if number else "dau", len(chunks), used)
+        label = f"Điều {number} – {title}" if number else title
+        heading = segment.split("\n", 1)[0] if number else title
+        ctx = " > ".join(p for p in (base.doc_title, title, heading if number else None) if p)
+        meta = base.model_copy(update={"appendix_label": label})
+        pieces = split_paragraphs(segment, max_chars)
+        for i, piece in enumerate(pieces, start=1):
+            chunks.append(
+                Chunk(
+                    chunk_id=f"{appendix_id}:{key}" + (f"~{i}" if len(pieces) > 1 else ""),
+                    doc_id=doc_id,
+                    parent_id=appendix_id,
+                    level="appendix",
+                    position=position,
+                    text=piece,
+                    context_string=ctx,
+                    metadata=meta,
+                )
+            )
+    return chunks
+
+
 def _appendix_chunks(
     doc_id: str,
     appendix: ParsedAppendix,
@@ -190,6 +308,12 @@ def _appendix_chunks(
     max_chars: int,
 ) -> list[Chunk]:
     appendix_id = f"{doc_id}:pl{appendix.order_index + 1}"
+    if appendix.label == ATTACHED_LABEL:
+        attached = _attached_article_chunks(
+            doc_id, appendix_id, appendix, base, position, max_chars
+        )
+        if attached is not None:
+            return attached
     heading = f"{appendix.label}. {appendix.title}" if appendix.title else appendix.label
     ctx = " > ".join(p for p in (base.doc_title, heading) if p)
     meta = base.model_copy(update={"appendix_label": appendix.label})
