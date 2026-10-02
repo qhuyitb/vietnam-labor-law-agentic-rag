@@ -63,4 +63,27 @@ Nhận xét:
 - Văn bản BLLĐ hiện ra với trạng thái `expired_partial` (hết hiệu lực một phần) là đúng nguồn;
   bộ lọc mặc định giữ loại này vì phần lớn Điều vẫn còn hiệu lực.
 
+### Rerank xếp theo độ dài (2026-10-02, chiều)
+
+Nguyên nhân chính của 83–118 s là đệm: sentence-transformers gửi cả 29 ứng viên trong một lô và
+đệm mọi cặp tới cặp dài nhất. 29 ứng viên của câu làm thêm giờ ban đêm dài 132–1.193 token (đo bằng
+tokenizer của reranker), nên cả lô bị tính như 29 × 1.193 token. Xếp cặp theo độ dài rồi chấm từng
+cặp (lô 1) thì mỗi cặp chỉ tốn đúng độ dài của nó, không cắt chữ nào:
+
+| Cách chấm (cùng 29 ứng viên câu 1) | Thời gian | Điểm | Top 8 |
+|---|---|---|---|
+| Lô 32, không xếp (cũ) | 116 s | | |
+| Xếp theo độ dài, lô 4 | 48 s | chênh 0,0000 | trùng |
+| Xếp theo độ dài, lô 1 (đang dùng) | 42 s | trùng | trùng |
+| Cắt 512 token (thử, không dùng) | 43 s | đổi | top 3 đổi thứ tự |
+
+Chạy lại ba câu với `make search` sau khi sửa: rerank 37,7 / 39,6 / 41,1 s (trước 117,9 / 92,8 /
+82,7 s), 8 chunk mỗi câu trùng từng hạng với lần chạy cũ. Không cắt 512 token vì 18,1% chunk dài
+hơn 512 token (trên 3.000 chunk mẫu: trung vị 253, p90 661, dài nhất 2.128 token; chỉ 1,2% dài hơn
+1.024).
+
+Khoảng 40 s còn lại là giới hạn tính toán: khoảng 12 nghìn token mỗi câu qua mô hình 568 triệu tham
+số. TEI bản CPU không chạy được mô hình này trên máy 15 GB (OOM ở warm-up, deviation #30). Nhanh hơn
+nữa chỉ còn bớt ứng viên, đổi mô hình nhỏ hơn, hoặc chạy trên GPU.
+
 Chưa đo Recall@k, MRR, nDCG: chờ bộ kiểm thử (GĐ 2, đợt 1).
