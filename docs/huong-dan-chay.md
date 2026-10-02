@@ -545,6 +545,20 @@ chunk có số hiệu, Điều/Khoản, trạng thái hiệu lực. Kiểm tra b
 (ví dụ câu làm thêm giờ ban đêm phải ra Điều 98 Bộ luật Lao động 45/2019/QH14). Ghi thời gian
 embedding và rerank trên CPU vào `docs/notes/retrieval-results.md`.
 
+### 3.6. Đo truy xuất trên bộ kiểm thử (GĐ 3)
+
+```bash
+make testset            # data/testset/questions_draft1.csv -> questions.jsonl, kiểm từng nhãn với kho
+make eval-retrieval     # Recall@k, MRR, nDCG theo nhóm, ba cấu hình -> docs/results/retrieval/*.json
+.venv/bin/pip install -e ".[eval]" && make eval-plots   # hình cho báo cáo -> docs/results/figures/
+```
+
+`make testset` in số câu theo nhóm, số câu thuộc dev, số câu dùng để đo truy xuất, rồi `wrote 50
+câu`; nhãn nào không có trong kho thì in `lỗi:` và không ghi file. `make eval-retrieval` cần Qdrant
+có index và nhóm `models`; cấu hình `hybrid` có rerank nên mất khoảng 40 giây mỗi câu trên CPU, chạy
+riêng hai cấu hình nhanh bằng `ARGS="--modes semantic,no-rerank"`. Kết quả đợt 1 và cách đọc ở
+`docs/notes/retrieval-results.md`.
+
 ---
 
 ## 4. Cơ sở dữ liệu và dịch vụ nền
