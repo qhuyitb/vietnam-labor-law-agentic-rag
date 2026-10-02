@@ -3,8 +3,9 @@
 Nhận câu truy vấn, trả về 5–8 chunk đã xếp hạng kèm điểm số. Không gọi LLM: mọi quyết định dùng
 LLM đều nằm ở `agent/nodes/`.
 
-**Trạng thái:** code và test xong với mô hình giả trên Qdrant in-memory. Chưa chạy với BGE-M3 và
-bge-reranker-v2-m3 thật, chưa đo Recall@k, vì cần kho dữ liệu (GĐ 2) và nhóm phụ thuộc `models`.
+**Trạng thái:** code và test xong. Kho snapshot 2026-10-01 đã đánh chỉ mục (32.715 point); chạy
+thật bằng `make search`; rerank trên CPU hiện mất 83–118 s mỗi câu (`docs/notes/retrieval-results.md`). Chưa
+đo Recall@k (chờ bộ kiểm thử).
 
 ## Các module
 
@@ -17,7 +18,8 @@ bge-reranker-v2-m3 thật, chưa đo Recall@k, vì cần kho dữ liệu (GĐ 2)
 | `keyword.py` | Tìm sparse trên Qdrant, cộng đọc số hiệu và số Điều trong câu hỏi: số hiệu thành lọc cứng, số Điều thành ưu tiên. |
 | `hybrid.py` | Reciprocal Rank Fusion, khử trùng lặp theo `chunk_id`. |
 | `rerank.py` | Protocol `Reranker`, `CrossEncoderReranker` bọc sentence-transformers, hàm `rerank()` giữ `keep` chunk. |
-| `retriever.py` | Facade `Retriever`: dense + sparse → RRF → rerank. Tool `search_legal` gọi vào đây. `semantic_only()` là cấu hình so sánh số 2. |
+| `retriever.py` | Facade `Retriever`: dense + sparse → RRF → rerank. Tool `search_legal` gọi vào đây. `semantic_only()` là cấu hình so sánh số 2; `use_rerank=False` bỏ rerank; `last_timings` giữ thời gian từng chặng của lần tìm gần nhất. |
+| `search.py` | Lệnh `make search`: chạy truy xuất thật với mô hình thật trên Qdrant, in chunk tìm được (số hiệu, Điều/Khoản, hiệu lực, đoạn đầu) và thời gian từng chặng. |
 
 Hình dạng collection (hai named vector `dense` và `sparse`, payload là Chunk làm phẳng) nằm ở
 `storage/qdrant.py`, vì cả `processing/indexer.py` lẫn package này đều cần nó.
@@ -56,7 +58,24 @@ chặt không làm rỗng danh sách đã lấy về.
 | `RRF_K` | 60 | hằng số làm phẳng của RRF |
 | `RERANK_KEEP` | 8 | giữ lại bao nhiêu chunk sau rerank |
 
-## Cách dùng
+## Cách chạy
+
+Cần nhóm phụ thuộc `models`, Qdrant đang chạy và đã có index (`make index` hoặc `make index-pull`).
+Lần đầu tải bge-reranker-v2-m3 (~2,3 GB) về cache Hugging Face.
+
+```bash
+make search Q="làm thêm giờ vào ban đêm được trả lương thế nào"
+make search Q="Điều 98 Bộ luật Lao động" ARGS="--validity all"
+.venv/bin/python -m lawrag.retrieval.search "câu 1" "câu 2" --mode no-rerank
+.venv/bin/python -m lawrag.retrieval.search --file cau_hoi.txt --mode semantic
+.venv/bin/python -m lawrag.retrieval.search "mức lương tối thiểu" --doc-num 74/2024/NĐ-CP
+```
+
+Mỗi câu in một dòng thời gian `dense …s, sparse …s, rerank …s` (dense và sparse tính cả thời gian
+embedding câu hỏi) rồi danh sách chunk dạng `rank. [nguồn điểm] số hiệu Điều N, Khoản M (hiệu
+lực)` kèm 160 ký tự đầu. Mô hình nạp một lần cho mọi câu.
+
+## Dùng trong code
 
 ```python
 from lawrag.config import get_settings

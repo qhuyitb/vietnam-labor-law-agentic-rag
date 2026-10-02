@@ -523,6 +523,24 @@ Dùng khi đổi logic parser/chunker hoặc sau một lần `make crawl` mới.
 đang chạy. Không crawl lại, không đụng `data/raw`. Kiểm tra: số point trong Qdrant bằng số dòng
 `chunks.jsonl`, và các số của `load-db` khớp như mục 3.3.
 
+### 3.5. Chạy thử truy xuất (GĐ 3)
+
+```bash
+.venv/bin/pip install -e ".[models]"   # nếu chưa có
+make up                                # Qdrant đã có index 32.715 point (mục 3.2 hoặc make index-pull)
+make search Q="làm thêm giờ vào ban đêm được trả lương thế nào"
+```
+
+Chạy `Retriever` thật: BGE-M3 embedding câu hỏi (dense + sparse), tìm hai nhánh trên Qdrant, gộp
+RRF, rerank bằng bge-reranker-v2-m3, tất cả trên CPU. Lần đầu tải reranker (~2,3 GB). Mặc định chỉ
+lấy điều khoản còn hiệu lực; câu hỏi về hiệu lực theo thời điểm thêm `ARGS="--validity all"`.
+`ARGS="--mode no-rerank"` hoặc `--mode semantic` để so với cấu hình không rerank và chỉ dense.
+
+Mong đợi: dòng `nạp mô hình: …s`, rồi với mỗi câu một dòng thời gian từng chặng và danh sách
+chunk có số hiệu, Điều/Khoản, trạng thái hiệu lực. Kiểm tra bằng mắt rằng chunk đầu đúng điều luật
+(ví dụ câu làm thêm giờ ban đêm phải ra Điều 98 Bộ luật Lao động 45/2019/QH14). Ghi thời gian
+embedding và rerank trên CPU vào `docs/notes/retrieval-results.md`.
+
 ---
 
 ## 4. Cơ sở dữ liệu và dịch vụ nền

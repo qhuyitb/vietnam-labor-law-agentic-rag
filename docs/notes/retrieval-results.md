@@ -30,7 +30,37 @@ Hai sự cố trong lần chạy, đã ghi cách tránh vào hướng dẫn:
 - Mạng công ty chặn SSH ở cổng khác 22 (treo ở `banner exchange`), nên ba máy Vast đầu tiên tưởng
   là hỏng. Chạy bằng 4G thì thông.
 
-## Truy xuất
+## Truy xuất thử trên CPU (2026-10-02)
 
-Chưa đo. Chạy thử `Retriever.from_settings()` với BGE-M3 và reranker thật trên kho này là việc kế
-tiếp của GĐ 3 (TODO).
+Lệnh `make search` (`src/lawrag/retrieval/search.py`), cấu hình mặc định: top_k 20 mỗi nhánh, RRF
+k 60, giữ 8 sau rerank, chỉ điều khoản còn hiệu lực. Máy cá nhân 16 nhân, 15 GB RAM, không GPU.
+Ba câu chạy hai lần, kết quả và thứ tự giống hệt nhau.
+
+| Chặng | Thời gian |
+|---|---|
+| Nạp BGE-M3 và bge-reranker-v2-m3 | 10–14 s, một lần |
+| Dense (gồm embedding câu hỏi) | 0,26–0,35 s |
+| Sparse (gồm embedding câu hỏi lần nữa) | 0,21–0,30 s |
+| Rerank 29 ứng viên sau RRF | 83–118 s |
+
+| Câu hỏi | Điều đúng | Hạng |
+|---|---|---|
+| làm thêm giờ vào ban đêm được trả lương thế nào | BLLĐ 45/2019 Điều 98 | 1 |
+| người lao động nghỉ việc được trợ cấp thôi việc bao nhiêu | BLLĐ 45/2019 Điều 46 | 5 |
+| lao động nữ được nghỉ thai sản mấy tháng | BLLĐ 45/2019 Điều 139 | 1 |
+
+Nhận xét:
+
+- Toàn bộ thời gian nằm ở rerank. `CrossEncoder` lấy độ dài tối đa của tokenizer là 8.192 token,
+  nên chunk dài được chấm nguyên văn. Thử riêng câu đầu với `max_length=512`: rerank còn 43 s
+  (từ 111 s), top 3 vẫn là BLLĐ Điều 98, NĐ 145/2020 Điều 57, NĐ 05/2015 Điều 25. Vẫn quá chậm cho
+  hỏi đáp: bge-reranker-v2-m3 (568 triệu tham số) nặng với CPU. Chưa chọn hướng xử lý (TODO GĐ 3).
+- Embedding câu hỏi hai lần (nhánh dense và nhánh sparse mỗi nhánh tự gọi) chỉ tốn khoảng 0,25 s,
+  chưa đáng sửa.
+- Câu trợ cấp thôi việc: hạng 1 là văn bản cũ `06 TC/HCVX` (thập niên 1960) mà nguồn ghi còn hiệu
+  lực, hạng 2–3 là NĐ 178/2024 về chính sách nghỉ thôi việc của cán bộ, công chức. Văn bản rất cũ
+  được nguồn để "còn hiệu lực" chen lên đầu là vấn đề cần đo bằng bộ kiểm thử trước khi sửa.
+- Văn bản BLLĐ hiện ra với trạng thái `expired_partial` (hết hiệu lực một phần) là đúng nguồn;
+  bộ lọc mặc định giữ loại này vì phần lớn Điều vẫn còn hiệu lực.
+
+Chưa đo Recall@k, MRR, nDCG: chờ bộ kiểm thử (GĐ 2, đợt 1).
