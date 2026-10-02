@@ -43,11 +43,8 @@ class Retriever:
         # dense/sparse tính cả thời gian embedding câu hỏi của nó.
         self.last_timings: dict[str, float] = {}
 
-    def search(
-        self, query: str, *, filters: RetrievalFilters | None = None, use_rerank: bool = True
-    ) -> list[Hit]:
-        """Hybrid + rerank. Không có reranker hoặc `use_rerank=False` thì trả `keep` chunk đầu sau
-        RRF, để đo riêng tác dụng của rerank."""
+    def candidates(self, query: str, *, filters: RetrievalFilters | None = None) -> list[Hit]:
+        """Toàn bộ ứng viên sau RRF (dense + sparse), đúng danh sách mà bước rerank nhận."""
         filters = filters or RetrievalFilters()
         timings: dict[str, float] = {}
         start = perf_counter()
@@ -56,14 +53,20 @@ class Retriever:
         start = perf_counter()
         sparse_hits = keyword_search(self._sparse, query, filters=filters, top_k=self.top_k)
         timings["sparse"] = perf_counter() - start
-        merged = rrf([dense_hits, sparse_hits], k=self.rrf_k)
+        self.last_timings = timings
+        return rrf([dense_hits, sparse_hits], k=self.rrf_k)
+
+    def search(
+        self, query: str, *, filters: RetrievalFilters | None = None, use_rerank: bool = True
+    ) -> list[Hit]:
+        """Hybrid + rerank. Không có reranker hoặc `use_rerank=False` thì trả `keep` chunk đầu sau
+        RRF, để đo riêng tác dụng của rerank."""
+        merged = self.candidates(query, filters=filters)
         if self._reranker is None or not use_rerank:
-            self.last_timings = timings
             return merged[: self.keep]
         start = perf_counter()
         hits = rerank(query, merged, self._reranker, keep=self.keep)
-        timings["rerank"] = perf_counter() - start
-        self.last_timings = timings
+        self.last_timings["rerank"] = perf_counter() - start
         return hits
 
     def semantic_only(self, query: str, *, filters: RetrievalFilters | None = None) -> list[Hit]:
@@ -74,7 +77,7 @@ class Retriever:
     def from_settings(cls, settings: Settings, client: QdrantClient | None = None) -> Retriever:
         """Dựng với mô hình thật. Cần nhóm phụ thuộc `models` và Qdrant (Docker hoặc `:memory:`)."""
         from lawrag.retrieval.embedder import BGEM3Embedder
-        from lawrag.retrieval.rerank import CrossEncoderReranker
+        from lawrag.retrieval.rerank import make_reranker
         from lawrag.storage.qdrant import make_client
 
         client = client or make_client(settings.qdrant_url)
@@ -82,7 +85,12 @@ class Retriever:
         return cls(
             SemanticSearch(client, settings.qdrant_collection, embedder),
             SparseSearch(client, settings.qdrant_collection, embedder),
-            CrossEncoderReranker(settings.reranker_model, settings.embedding_device),
+            make_reranker(
+                settings.reranker_backend,
+                model_name=settings.reranker_model,
+                device=settings.embedding_device,
+                url=settings.reranker_url,
+            ),
             top_k=settings.retrieval_top_k,
             rrf_k=settings.rrf_k,
             keep=settings.rerank_keep,
