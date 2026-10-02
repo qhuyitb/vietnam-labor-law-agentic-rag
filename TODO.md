@@ -116,7 +116,7 @@ Ký hiệu: `(GPU)` = cần bật GPU thuê; `(tùy chọn)` = bỏ được n�
 - [x] Viết và rà soát 50 câu đầu tiên, đủ 5 nhóm (15 / 10 / 10 / 8 / 7), nộp `data/testset/questions_draft1.csv`; chuyển sang `data/testset/questions.jsonl` để sau khi chốt bộ câu hỏi
 - [ ] Sinh câu hỏi nháp cho nhóm 1 và 2 bằng nhắc theo khía cạnh (1–5 khía cạnh mỗi Điều, mỗi khía cạnh một câu), lọc bỏ câu có tham chiếu nội bộ và câu mà đoạn nguồn không nằm trong top 40; người duyệt lại toàn bộ
 - [x] Rà soát chéo 50 câu theo ủy quyền của Tô Quang Huy; so với bản nháp trước rà soát, 37/50 câu giữ nguyên (74%), 13 câu được chỉnh để làm rõ căn cứ/đáp án. Đây là mức trùng khớp giữa bản nháp và lượt rà soát AI, không phải phép đo độc lập giữa hai người.
-- [x] Người duyệt độc lập (thành viên, không phải AI) duyệt lại 50 câu và 13 câu AI đã chỉnh → Tô Quang Huy và Nguyễn Văn Quang đã duyệt lại cả 50 câu, không đổi nhãn (2026-10-02); tỷ lệ đồng thuận giữa hai người chưa ghi lại
+- [x] Người duyệt độc lập (thành viên, không phải AI) duyệt lại 50 câu và 13 câu AI đã chỉnh → Tô Quang Huy và Nguyễn Văn Quang đã duyệt lại cả 50 câu, không đổi nhãn (2026-10-02); đồng thuận khi duyệt lại 50/50 câu (100%). Đây là đồng thuận trên nhãn có sẵn, không phải gán nhãn độc lập; Cohen's kappa đo cho bộ đầy đủ (GĐ 4)
 
 ## GĐ 3. Hệ thống truy xuất (tuần 5–7)
 

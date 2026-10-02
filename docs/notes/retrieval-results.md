@@ -90,8 +90,9 @@ nữa chỉ còn bớt ứng viên, đổi mô hình nhỏ hơn, hoặc chạy t
 
 Bộ kiểm thử: `data/testset/questions_draft1.csv`, 50 câu do một thành viên viết (deviation #29).
 Lượt rà soát đầu là rà soát bằng AI (chỉnh 13/50 câu); sau đó Tô Quang Huy và Nguyễn Văn Quang duyệt
-lại cả 50 câu, không đổi nhãn nào (người dùng xác nhận 2026-10-02), nên nhãn dùng để đo là nhãn do
-người duyệt (deviation #31). Chuyển bằng `make testset` sang `questions.jsonl`; mọi nhãn đều có
+lại cả 50 câu, thống nhất cả 50/50 câu và không đổi nhãn nào (người dùng xác nhận 2026-10-02), nên
+nhãn dùng để đo là nhãn do người duyệt (deviation #31). Đồng thuận này là khi duyệt lại nhãn có sẵn,
+không phải hai người gán nhãn độc lập, nên chưa tính Cohen's kappa. Chuyển bằng `make testset` sang `questions.jsonl`; mọi nhãn đều có
 trong kho. 42 câu có điều khoản đúng được dùng để đo (8 câu nhóm 4 thuộc độ đo từ chối, đo khi có agent);
 dev 12, test 30. Chưa tinh chỉnh tham số nào (top_k 20, RRF k 60, giữ 8), nên số dưới đây là đường
 cơ sở, đo trên cả 42 câu. Lệnh: `make eval-retrieval`; kết quả từng câu ở
