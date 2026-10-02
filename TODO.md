@@ -73,7 +73,7 @@ Ký hiệu: `(GPU)` = cần bật GPU thuê; `(tùy chọn)` = bỏ được n�
 - [ ] Đối chiếu tay 5 văn bản mẫu với congbao.chinhphu.vn để xác nhận toàn văn khớp, ghi kết quả vào báo cáo
 - [x] `make delta`: so sánh với `manifest.jsonl` của snapshot trước, in ra văn bản mới, văn bản đổi nội dung (theo `content_hash`), văn bản biến mất khỏi nguồn. Không tự tải lại, chỉ báo cáo và in lệnh cần chạy → `src/lawrag/vbpl/delta.py`, hai chế độ: probe qua gateway và `--old` so hai manifest offline
 - [x] Snapshot thô dùng chung trên Hugging Face (deviation #28): dataset public `qhuyisthebest/vietnam-labor-law-vbpl`, tag `snapshot-2026-10-01` (2.313 văn bản, 7.299 file, ~440 MB); `make data-pull` / `make data-push` trong `Makefile`, hướng dẫn ở `docs/huong-dan-chay.md` mục 2.0
-- [ ] Đẩy snapshot collection Qdrant lên cùng dataset (thư mục `qdrant/`) sau khi `make index` trên GPU; `make data-pull` restore vào Qdrant và kiểm số point khớp `chunks.jsonl`
+- [x] Đẩy snapshot collection Qdrant lên cùng dataset (thư mục `qdrant/`) sau khi `make index` trên GPU; `make data-pull` restore vào Qdrant và kiểm số point khớp `chunks.jsonl` → `make index-push` / `make index-pull`, tag `index-2026-10-01` (241.676.800 byte); tải lại từ HF và nạp vào collection tạm ra 32.715 point `green` (2026-10-01)
 - [x] Bẫy của delta: văn bản tự hết hiệu lực đúng ngày `effTo` đã ghi sẵn thì `lastmod` **không đổi** → delta luôn gọi lại `/doc/{id}/history` cho **mọi** văn bản, kể cả văn bản đã hết hiệu lực (BLLĐ 45/2019 từng được trả ngược về còn hiệu lực), và so bằng `history_hash` riêng
 - [x] Thêm `content_hash` vào `manifest.jsonl` ở bước crawl để phân biệt đổi thật với đổi vặt → `src/lawrag/vbpl/fingerprint.py`, ba vân tay `content_hash` / `meta_hash` / `history_hash`, bỏ qua `viewCount`, `updatedDate`, `aiResults`
 
@@ -123,7 +123,8 @@ Ký hiệu: `(GPU)` = cần bật GPU thuê; `(tùy chọn)` = bỏ được n�
 - [x] `retrieval/hybrid.py`: gộp bằng RRF, khử trùng lặp
 - [x] `retrieval/filters.py`: lọc metadata (hiệu lực mặc định còn hiệu lực theo cả hai cấp, loại văn bản, văn bản cụ thể, domain, cấp chunk); vị từ Python và Filter của Qdrant có test kiểm cho cùng kết quả
 - [x] `retrieval/rerank.py`: bge-reranker-v2-m3 qua Protocol, giữ `RERANK_KEEP` chunk, trả `rerank_score` cho node grade_context (chưa chạy với model thật)
-- [ ] Chạy thử `Retriever.from_settings()` với BGE-M3 và reranker thật trên kho đã index; ghi thời gian embedding và rerank trên CPU vào `docs/notes/retrieval-results.md`
+- [x] Chạy thử `Retriever.from_settings()` với BGE-M3 và reranker thật trên kho đã index; ghi thời gian embedding và rerank trên CPU vào `docs/notes/retrieval-results.md` → `make search` (2026-10-02): dense + sparse dưới 0,6 s, rerank 83–118 s mỗi câu trên CPU
+- [ ] Rerank trên CPU quá chậm (83–118 s/câu, 29 ứng viên, độ dài tối đa 8.192 token; giới hạn 512 token còn 43 s): chọn hướng xử lý (giới hạn độ dài và số ứng viên, service TEI theo deviation #25, hoặc đổi reranker), xem `docs/notes/retrieval-results.md`
 - [ ] Thêm `RETRIEVAL_TOP_K`, `RRF_K`, `RERANK_KEEP` vào `.env.example`
 - [ ] `eval/retrieval_eval.py`: Recall@k, MRR, nDCG@k trên bộ kiểm thử
 - [ ] Chia bộ kiểm thử thành dev (~25%) và test (~75%); chỉ tune trên dev
