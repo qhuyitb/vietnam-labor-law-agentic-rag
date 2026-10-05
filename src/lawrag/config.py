@@ -34,6 +34,9 @@ class Settings(BaseSettings):
     embedding_model: str = "BAAI/bge-m3"
     reranker_model: str = "BAAI/bge-reranker-v2-m3"
     embedding_device: Literal["cpu", "cuda"] = "cpu"
+    # Số token tối đa khi embedding. FlagEmbedding mặc định cắt ở 512, làm 18,5% chunk mất phần
+    # cuối mà không báo; BGE-M3 nhận tới 8192, chunk dài nhất của kho khoảng 3.000 token.
+    embedding_max_length: int = Field(default=8192, ge=16, le=8192)
     # Reranker chạy ở đâu: "local" là sentence-transformers trong tiến trình (mặc định), "tei" gọi
     # service Text Embeddings Inference, dành cho GPU (deviation #30). Bật "tei" sau make rerank-check.
     reranker_backend: Literal["local", "tei"] = "local"
