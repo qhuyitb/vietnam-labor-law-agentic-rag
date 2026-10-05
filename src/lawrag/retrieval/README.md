@@ -20,7 +20,7 @@ thật bằng `make search`; rerank trên CPU hiện mất khoảng 40 s mỗi c
 | `rerank.py` | Protocol `Reranker` với hai backend chọn bằng `RERANKER_BACKEND`: `CrossEncoderReranker` bọc sentence-transformers trong tiến trình (mặc định; xếp cặp theo độ dài, chấm lô nhỏ để khỏi đệm theo chunk dài nhất) và `TEIReranker` gọi endpoint `/rerank` của một service TEI (dành cho GPU, deviation #30); hàm `rerank()` giữ `keep` chunk. |
 | `rerank_check.py` | `make rerank-check`: chấm cùng ứng viên thật bằng cả hai backend, so chênh điểm và thứ tự; phải in KHỚP trước khi bật `tei` (TEI dùng xấp xỉ GeLU khác sentence-transformers). |
 | `retriever.py` | Facade `Retriever`: dense + sparse → RRF (`candidates()`) → rerank. Tool `search_legal` gọi vào đây. `semantic_only()` là cấu hình so sánh số 2; `use_rerank=False` bỏ rerank; `last_timings` giữ thời gian từng chặng của lần tìm gần nhất. |
-| `search.py` | Lệnh `make search`: chạy truy xuất thật với mô hình thật trên Qdrant, in chunk tìm được (số hiệu, Điều/Khoản, hiệu lực, đoạn đầu) và thời gian từng chặng. |
+| `search.py` | Lệnh `make search`: chạy truy xuất thật với mô hình thật trên Qdrant, in chunk tìm được (số hiệu, Điều/Khoản, hiệu lực, độ dài, đoạn đầu hoặc toàn văn với `--full`) và thời gian từng chặng. |
 
 Hình dạng collection (hai named vector `dense` và `sparse`, payload là Chunk làm phẳng) nằm ở
 `storage/qdrant.py`, vì cả `processing/indexer.py` lẫn package này đều cần nó.
@@ -76,11 +76,14 @@ make search Q="Điều 98 Bộ luật Lao động" ARGS="--validity all"
 .venv/bin/python -m lawrag.retrieval.search "câu 1" "câu 2" --mode no-rerank
 .venv/bin/python -m lawrag.retrieval.search --file cau_hoi.txt --mode semantic
 .venv/bin/python -m lawrag.retrieval.search "mức lương tối thiểu" --doc-num 74/2024/NĐ-CP
+make search Q="nghỉ hằng năm" ARGS=--full     # in toàn văn chunk kèm chunk_id
 ```
 
 Mỗi câu in một dòng thời gian `dense …s, sparse …s, rerank …s` (dense và sparse tính cả thời gian
 embedding câu hỏi) rồi danh sách chunk dạng `rank. [nguồn điểm] số hiệu Điều N, Khoản M (hiệu
-lực)` kèm 160 ký tự đầu. Mô hình nạp một lần cho mọi câu.
+lực) [độ dài ký tự]` kèm 160 ký tự đầu. Đoạn 160 ký tự chỉ là cắt khi hiển thị, độ dài trong ngoặc
+mới là kích thước thật của chunk (issue #30); `--full` in nguyên văn kèm `chunk_id`. Mô hình nạp
+một lần cho mọi câu.
 
 ## Dùng trong code
 

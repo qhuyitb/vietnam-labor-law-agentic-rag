@@ -130,6 +130,7 @@ Ký hiệu: `(GPU)` = cần bật GPU thuê; `(tùy chọn)` = bỏ được n�
 - [x] `retrieval/rerank.py`: bge-reranker-v2-m3 qua Protocol, giữ `RERANK_KEEP` chunk, trả `rerank_score` cho node grade_context (chưa chạy với model thật)
 - [x] Chạy thử `Retriever.from_settings()` với BGE-M3 và reranker thật trên kho đã index; ghi thời gian embedding và rerank trên CPU vào `docs/notes/retrieval-results.md` → `make search` (2026-10-02): dense + sparse dưới 0,6 s, rerank 83–118 s mỗi câu trên CPU
 - [x] Rerank trên CPU quá chậm (83–118 s/câu, 29 ứng viên, độ dài tối đa 8.192 token) → xếp cặp theo độ dài và chấm lô nhỏ, không cắt chữ, điểm giữ nguyên: 116 s xuống 42 s (đo câu làm thêm giờ ban đêm, 2026-10-02); TEI bản CPU hết RAM nên không dùng (deviation #30); phần còn lại là giới hạn tính toán của CPU, xử lý bằng chạy reranker trên GPU khi eval/demo
+- [x] `make search` in độ dài thật của chunk và thêm cờ `--full` in toàn văn kèm `chunk_id`, vì đoạn 160 ký tự bị hiểu nhầm là chunk sai giới hạn (issue #30; kho thật: median 642, max 8.938 ký tự, không chunk nào vượt `OVERSIZE_CHARS` 9.000)
 - [ ] Thêm `RETRIEVAL_TOP_K`, `RRF_K`, `RERANK_KEEP` vào `.env.example`
 - [ ] `eval/retrieval_eval.py`: Recall@k, MRR, nDCG@k trên bộ kiểm thử
 - [ ] Chia bộ kiểm thử thành dev (~25%) và test (~75%); chỉ tune trên dev
