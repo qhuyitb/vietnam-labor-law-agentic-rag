@@ -135,8 +135,8 @@ Ký hiệu: `(GPU)` = cần bật GPU thuê; `(tùy chọn)` = bỏ được n�
 - [x] `make search` in độ dài thật của chunk và thêm cờ `--full` in toàn văn kèm `chunk_id`, vì đoạn 160 ký tự bị hiểu nhầm là chunk sai giới hạn (issue #30; kho thật: median 642, max 8.938 ký tự, không chunk nào vượt `OVERSIZE_CHARS` 9.000)
 - [ ] Thêm `RETRIEVAL_TOP_K`, `RRF_K`, `RERANK_KEEP` vào `.env.example`
 - [ ] Ghim `qdrant-client` khớp server (đang cài 1.19.1, server `qdrant/qdrant:v1.12.4`, chạy là cảnh báo lệch phiên bản) hoặc nâng image Qdrant; nâng image thì kiểm snapshot trên HF còn restore được
-- [ ] `eval/retrieval_eval.py`: Recall@k, MRR, nDCG@k trên bộ kiểm thử
-- [ ] Chia bộ kiểm thử thành dev (~25%) và test (~75%); chỉ tune trên dev
+- [x] `eval/retrieval_eval.py`: Recall@k, MRR, nDCG@k trên bộ kiểm thử → `make testset`, `make eval-retrieval`, `make eval-plots` (code + test; nhãn kiểm bằng tra chính xác, retriever chỉ dùng để đo); chưa chạy trên bộ 50 câu mới
+- [x] Chia bộ kiểm thử thành dev (~25%) và test (~75%); chỉ tune trên dev → `assign_split` tất định theo id (bộ 50 câu: 15 dev)
 - [ ] Tune top_k, trọng số RRF, ngưỡng rerank trên dev; ghi kết quả vào `docs/notes/retrieval-results.md`
 - [ ] So sparse có và không có `Modifier.IDF` trên dev: collection đang bật IDF (`storage/qdrant.py`), nhân thêm IDF lên trọng số từ vựng BGE-M3 vốn đã học sẵn; đổi được sau khi index bằng `update_collection`, không phải embedding lại (đã thử trên Qdrant 1.12.4, 2026-10-05)
 - [ ] So sánh 3 cấu hình: semantic (dense), sparse BGE-M3 (thay cho BM25, deviation #11), hybrid+rerank

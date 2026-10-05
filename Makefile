@@ -1,4 +1,4 @@
-.PHONY: setup lint format test test-all up down gateway-check discover crawl coverage delta process knowledge migrate migration index load-db reindex llm-check data-pull data-pull-raw data-push index-pull index-push search rerank-check
+.PHONY: setup lint format test test-all up down gateway-check discover crawl coverage delta process knowledge migrate migration index load-db reindex llm-check data-pull data-pull-raw data-push index-pull index-push search rerank-check testset eval-retrieval eval-plots
 
 PY ?= .venv/bin/python
 PIP ?= .venv/bin/pip
@@ -83,6 +83,15 @@ reindex:          ## Phase 2: rebuild everything from data/raw (process, knowled
 
 search:           ## Phase 3: real retrieval on the indexed corpus: make search Q="câu hỏi" [ARGS=--mode no-rerank]
 	$(PY) -m lawrag.retrieval.search "$(Q)" $(ARGS)
+
+testset:          ## Phase 3: question sheet (CSV) -> data/testset/questions.jsonl, every label checked against the corpus
+	$(PY) -m lawrag.eval.testset $(ARGS)
+
+eval-retrieval:   ## Phase 3: Recall@k, MRR, nDCG on the test set (semantic, no-rerank, hybrid) -> docs/results/retrieval
+	$(PY) -m lawrag.eval.retrieval_eval $(ARGS)
+
+eval-plots:       ## Phase 3: charts from retrieval results -> docs/results/figures (needs the eval extra)
+	$(PY) -m lawrag.eval.plots $(or $(FILES),$$(ls -t docs/results/retrieval/*.json | head -2)) $(ARGS)
 
 rerank-check:     ## Phase 3: TEI reranker must match the in-process one before RERANKER_BACKEND=tei
 	$(PY) -m lawrag.retrieval.rerank_check $(ARGS)

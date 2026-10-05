@@ -1,6 +1,7 @@
 # `eval` — đo chất lượng
 
-**Trạng thái: chưa cài đặt.** Bộ kiểm thử thuộc GĐ 2, các script đo thuộc GĐ 3 và GĐ 6.
+**Trạng thái:** bộ kiểm thử đợt 1 (50 câu) và đo truy xuất đã chạy được (`make testset`,
+`make eval-retrieval`, `make eval-plots`); đo câu trả lời, trích dẫn, từ chối chờ agent (GĐ 4, GĐ 6).
 
 ## Bộ kiểm thử
 
@@ -20,13 +21,39 @@
 Chia **dev khoảng 25% và test 75%**. Mọi ngưỡng (top_k, trọng số RRF, ngưỡng rerank) chỉ được
 tinh chỉnh trên dev; báo cáo kết quả trên test, chạy một lần.
 
-## Sẽ gồm
+## Các module
 
-| Module | Đo gì |
-|---|---|
-| `retrieval_eval.py` | Recall@k, MRR, nDCG@k so với điều/khoản đúng. |
-| `answer_eval.py` | RAGAS (Faithfulness, Answer Relevancy, Context Precision/Recall) và Answer Correctness. |
-| `citation_eval.py` | Precision/recall trích dẫn, phân bố 4 loại kết quả, tỷ lệ từ chối đúng, độ chính xác kết quả số; độ chính xác phân loại của node `route` so với nhãn route kỳ vọng, ma trận nhầm lẫn, tỷ lệ câu nhóm (2) được tách ≥ 2 câu con (đề cương 3.5). |
+| Module | Trạng thái | Việc |
+|---|---|---|
+| `testset.py` | có | `make testset`: đọc bảng câu hỏi (CSV, cột theo `docs/huong-dan-viet-cau-hoi.md`), chuẩn hóa thành `Question`, chia dev/test tất định theo id, kiểm từng nhãn có trong kho, ghi `data/testset/questions.jsonl`. Cũng chứa cách nối nhãn với chunk (`CorpusIndex`, `chunk_matches`). |
+| `retrieval_eval.py` | có | `make eval-retrieval`: Recall@1/3/5/8, MRR, nDCG@5 theo nhóm và theo dev/test, trên ba cấu hình `semantic`, `no-rerank`, `hybrid`; ghi `docs/results/retrieval/<thời điểm>-<split>.json` kèm kết quả từng câu. |
+| `plots.py` | có | `make eval-plots`: hình Recall@5 theo nhóm và Recall@k cho báo cáo, ghi `docs/results/figures/`. |
+| `answer_eval.py` | chưa | RAGAS (Faithfulness, Answer Relevancy, Context Precision/Recall) và Answer Correctness. |
+| `citation_eval.py` | chưa | Precision/recall trích dẫn, phân bố 4 loại kết quả, tỷ lệ từ chối đúng, độ chính xác kết quả số; độ chính xác phân loại của node `route` so với nhãn route kỳ vọng, ma trận nhầm lẫn, tỷ lệ câu nhóm (2) được tách ≥ 2 câu con (đề cương 3.5). |
+
+## Cách chạy
+
+```bash
+make testset                                     # CSV -> questions.jsonl, kiểm nhãn với kho
+make eval-retrieval                              # ba cấu hình, cả 42 câu; hybrid mất ~40 s/câu trên CPU
+make eval-retrieval ARGS="--modes semantic,no-rerank --split dev"
+.venv/bin/pip install -e ".[eval]"               # matplotlib cho bước vẽ
+make eval-plots                                  # vẽ từ hai file kết quả mới nhất
+make eval-plots FILES="docs/results/retrieval/A.json docs/results/retrieval/B.json"
+```
+
+Cách tính: đơn vị so là **nhãn** (số hiệu + Điều + Khoản nếu có), không phải chunk. Nhãn "Điều 98"
+trúng nhiều chunk Khoản của Điều 98 cũng chỉ tính một lần, ở hạng chunk trúng đầu tiên; một chunk
+chỉ được tính cho một nhãn, nhãn ghi Khoản được xếp trước. Câu nhóm 3 truy xuất không lọc hiệu lực;
+câu nhóm 4 không có nhãn nên không vào độ đo truy xuất.
+
+## Test
+
+```bash
+.venv/bin/pytest tests/eval -q
+```
+
+Offline: đọc dòng CSV, quy tắc từng nhóm, nối nhãn với kho giả, cách tính độ đo.
 
 ## Mô hình chấm điểm
 
