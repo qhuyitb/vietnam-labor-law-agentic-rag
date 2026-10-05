@@ -99,8 +99,18 @@ def test_labels_resolve_against_the_corpus_and_report_what_is_missing():
 
 def test_a_clause_label_matches_its_clause_chunk_or_the_whole_article():
     ref = parse_refs("45/2019/QH14 Điều 98 Khoản 3")[0]
-    whole = make_chunk("1", "98", "Điều 98", doc_num="45/2019/QH14")
+    whole = make_chunk("1", "98", "Điều 98\n1. ...\n2. ...\n3. ...", doc_num="45/2019/QH14")
     clause3 = make_chunk("1", "98", "3. ...", clause="3", doc_num="45/2019/QH14")
     clause2 = make_chunk("1", "98", "2. ...", clause="2", doc_num="45/2019/QH14")
     assert chunk_matches(whole, ref, "1") and chunk_matches(clause3, ref, "1")
     assert not chunk_matches(clause2, ref, "1") and not chunk_matches(whole, ref, "2")
+
+
+def test_a_clause_label_does_not_match_a_lead_chunk_or_a_piece_without_that_clause():
+    # Chunk đoạn dẫn `:dau` và mảnh `~i` không gắn số Khoản nhưng không chứa Khoản được hỏi
+    ref = parse_refs("45/2019/QH14 Điều 98 Khoản 3")[0]
+    lead = make_chunk("1", "98", "Người lao động được trả lương như sau:", doc_num="45/2019/QH14")
+    piece = make_chunk("1", "98", "1. ...\n2. ...", doc_num="45/2019/QH14")
+    assert not chunk_matches(lead, ref, "1") and not chunk_matches(piece, ref, "1")
+    article_ref = parse_refs("45/2019/QH14 Điều 98")[0]
+    assert chunk_matches(lead, article_ref, "1")

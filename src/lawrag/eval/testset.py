@@ -243,11 +243,16 @@ def clause_in_chunk(chunk: Chunk, clause: str) -> bool:
 
 
 def chunk_matches(chunk: Chunk, ref: GoldRef, doc_id: str) -> bool:
-    """Chunk truy xuất được có trúng nhãn không."""
+    """Chunk truy xuất được có trúng nhãn không.
+
+    Nhãn ghi Khoản thì chunk phải là đúng Khoản đó, hoặc là chunk không gắn số Khoản mà thật sự chứa
+    Khoản đó (chunk cả Điều). Chunk đoạn dẫn `:dau` và mảnh cắt an toàn `~i` cũng không gắn số Khoản
+    nhưng không chứa Khoản được hỏi, nên không được tính là trúng.
+    """
     meta = chunk.metadata
     if chunk.doc_id != doc_id or meta.article_number != ref.article:
         return False
-    return ref.clause is None or meta.clause_number is None or meta.clause_number == ref.clause
+    return ref.clause is None or clause_in_chunk(chunk, ref.clause)
 
 
 def load_index(chunks_path: Path) -> CorpusIndex:
