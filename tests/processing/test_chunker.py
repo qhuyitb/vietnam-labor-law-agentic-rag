@@ -144,3 +144,33 @@ def test_a_single_line_longer_than_the_limit_is_cut_at_sentences_then_spaces():
 
     no_space = "y" * 2500
     assert [len(p) for p in split_paragraphs(no_space, 1000)] == [1000, 1000, 500]
+
+
+def test_lead_text_before_the_first_clause_becomes_its_own_chunk():
+    # Đoạn dẫn và các điểm đứng trước khoản 1 trước đây không vào chunk nào
+    body = """
+    <div>Điều 3. Đối tượng áp dụng</div>
+    <div>Người lao động thuộc một trong các trường hợp sau:</div>
+    <div>a) Nam từ đủ 60 tuổi trở lên;</div>
+    <div>1. Khoản một.</div>
+    <div>2. Khoản hai.</div>
+    """
+    doc = raw_doc(documentContent={"content": f"<html><body>{body}</body></html>"})
+    parsed = parse_document(doc)
+    chunks = chunk_document(parsed, doc, max_article_chars=10)
+    assert [c.chunk_id for c in chunks] == ["139264:3:dau", "139264:3:1", "139264:3:2"]
+    lead = chunks[0]
+    assert (
+        lead.text
+        == "Người lao động thuộc một trong các trường hợp sau:\na) Nam từ đủ 60 tuổi trở lên;"
+    )
+    assert lead.parent_id == "139264:3" and lead.metadata.clause_number is None
+    assert "Điều 3. Đối tượng áp dụng" in lead.context_string
+    body_lines = parsed.articles[0].text.split("\n")[1:]
+    assert all(any(line in c.text for c in chunks) for line in body_lines)
+
+
+def test_no_lead_chunk_when_the_first_clause_follows_the_heading():
+    doc = raw_doc()
+    chunks = chunk_document(parse_document(doc), doc, max_article_chars=10)
+    assert not any(c.chunk_id.endswith(":dau") for c in chunks)

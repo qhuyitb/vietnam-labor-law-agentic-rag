@@ -111,6 +111,8 @@ Ký hiệu: `(GPU)` = cần bật GPU thuê; `(tùy chọn)` = bỏ được n�
 - [x] (GPU) Chạy `make index` trên GPU thuê theo buổi (deviation #13), embedding câu hỏi và reranker vẫn chạy CPU → 2026-10-01, Vast.ai RTX 3090, khoảng 13 phút, 32.715 point trong Qdrant máy cá nhân, kiểm đủ từng `chunk_id` (`docs/notes/retrieval-results.md`); Qdrant cần `ulimits.nofile` 65535 trong compose
 - [x] Nạp metadata, quan hệ, định nghĩa, trạng thái vào PostgreSQL → `processing/loader.py`, `make load-db` (6 bảng kho tri thức + `snapshots`; chạy trên PostgreSQL thật 2026-10-01, snapshot 2026-10-01: 2.156 văn bản, 19.881 Điều/mục, 54.710 Khoản, 32.298 quan hệ, 9.498 sự kiện hiệu lực, 757 thuật ngữ; bỏ ràng buộc `uq_article_doc_number` vì văn bản chia phần A/B đánh lại mục I, II)
 - [x] Script `make reindex` chạy lại toàn bộ pipeline từ `data/raw` (process → knowledge → index --recreate → load-db); `make index` chỉ chạy bước embedding
+- [x] Soát trước khi đánh chỉ mục lại (2026-10-05): embedding bị FlagEmbedding cắt ở 512 token (18,5% chunk, 15,2% số token không được embedding) → truyền `EMBEDDING_MAX_LENGTH=8192`; khoản trích trong văn bản sửa đổi thành Điều giả (P8); số tiền, đề mục con thành Khoản ở đường regex (P9); chunker bỏ đoạn dẫn trước Khoản đầu (P10, 357 Điều, 163 nghìn ký tự) → `docs/notes/parser-issues.md`; kho 33.844 → 32.731 chunk, cảnh báo 143 → 101
+- [ ] (GPU) Đánh chỉ mục lại kho 32.731 chunk với `EMBEDDING_MAX_LENGTH=8192` (`make process`, `make knowledge`, `make load-db`, rồi indexer `--recreate` trên GPU), kiểm số point = số dòng `chunks.jsonl`, rồi `make index-push`
 - [ ] Thống kê kho: số văn bản, số Điều, số chunk, phân bố độ dài → `docs/notes/corpus-stats.md`
 
 ### Bộ kiểm thử (đợt 1)
