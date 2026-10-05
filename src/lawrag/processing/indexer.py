@@ -143,8 +143,16 @@ def main(argv: list[str] | None = None) -> int:
     # Import nặng (kéo theo torch), chỉ nạp khi thật sự chạy chứ không lúc import module.
     from lawrag.retrieval.embedder import BGEM3Embedder
 
-    print(f"nạp {settings.embedding_model} trên {settings.embedding_device}…")
-    embedder = BGEM3Embedder(settings.embedding_model, settings.embedding_device, args.batch_size)
+    print(
+        f"nạp {settings.embedding_model} trên {settings.embedding_device}, "
+        f"tối đa {settings.embedding_max_length} token…"
+    )
+    embedder = BGEM3Embedder(
+        settings.embedding_model,
+        settings.embedding_device,
+        args.batch_size,
+        max_length=settings.embedding_max_length,
+    )
 
     client = make_client(settings.qdrant_url)
     total = index_chunks(
