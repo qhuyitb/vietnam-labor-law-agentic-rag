@@ -539,6 +539,8 @@ RAM với mô hình này trên máy 15 GB (deviation #30). Khi bật `tei` ở �
 `make rerank-check` (so điểm hai backend trên ứng viên thật, phải in `KHỚP`). Lần đầu tải reranker (~2,3 GB). Mặc định chỉ
 lấy điều khoản còn hiệu lực; câu hỏi về hiệu lực theo thời điểm thêm `ARGS="--validity all"`.
 `ARGS="--mode no-rerank"` hoặc `--mode semantic` để so với cấu hình không rerank và chỉ dense.
+Mỗi chunk chỉ in 160 ký tự đầu kèm độ dài thật `[N ký tự]`; muốn đọc nguyên văn chunk kèm
+`chunk_id` thì thêm `ARGS=--full`.
 
 Mong đợi: dòng `nạp mô hình: …s`, rồi với mỗi câu một dòng thời gian từng chặng và danh sách
 chunk có số hiệu, Điều/Khoản, trạng thái hiệu lực. Kiểm tra bằng mắt rằng chunk đầu đúng điều luật
