@@ -99,7 +99,7 @@ make data-pull SNAPSHOT=2026-10-01   # chọn snapshot khác
   Qdrant thành collection `labor_law`. Qdrant đã có collection đó thì lệnh dừng và in lệnh xóa,
   không ghi đè ngầm.
 
-Mong đợi: `manifest: 2313 văn bản, snapshot 2026-10-01` và `index: 32715 point, green`. Sau đó
+Mong đợi: `manifest: 2313 văn bản, snapshot 2026-10-01` và `index: 32731 point, green` (tag `index-2026-10-01-v2`). Sau đó
 `make migrate`, rồi mục 3 (`make process && make knowledge`), rồi mục 3.3 (`make load-db`). Không
 chạy `make index`. Đặt `SNAPSHOT_DATE` trong `.env` trùng ngày snapshot đã tải.
 
@@ -403,7 +403,7 @@ point trong collection 'labor_law': <N>
 ```
 
 Hai số cuối phải bằng nhau và bằng số dòng trong `data/processed/chunks.jsonl` (snapshot
-01/10/2026: 32.715). Nếu collection
+01/10/2026, sau đợt sửa 05/10/2026: 32.731). Nếu collection
 còn point của lần nạp trước (ví dụ kho chưa lọc) thì số point lớn hơn: chạy lại với `--recreate`.
 Dừng giữa chừng thì chạy lại với `--resume`, chunk đã có trong collection được bỏ qua. Kiểm tra thêm bằng
 giao diện Qdrant tại `http://localhost:6333/dashboard`, collection phải có hai vector `dense`
@@ -418,7 +418,8 @@ Embedding đọc `EMBEDDING_MAX_LENGTH` (mặc định 8192, dòng `nạp … t�
 32.715 chunk mất hơn 9 giờ, nên bước này lên GPU. Embedding câu hỏi lúc chạy Agent và reranker vẫn ở
 CPU. Qdrant vẫn ở máy cá nhân, máy thuê ghi vào qua SSH tunnel ngược, nên không phải chép chỉ mục về.
 Đã chạy 2026-10-01 trên Vast.ai, RTX 3090 24 GB, khoảng 13 phút embedding (số liệu ở
-`docs/notes/retrieval-results.md`).
+`docs/notes/retrieval-results.md`). Chạy lại 2026-10-05 với `EMBEDDING_MAX_LENGTH=8192` (bản cũ bị cắt
+512 token): 32.731 chunk, 18 phút 51 giây, `--batch-size 32`; chuỗi dài hơn nên chậm hơn lần đầu.
 
 Ba điều phải có trước khi thuê:
 
@@ -440,7 +441,7 @@ mỗi lô upsert đi qua tunnel. Dùng dòng **Direct SSH** của máy (`ssh -p 
 ```bash
 # Máy cá nhân
 make up                                    # Qdrant ở máy cá nhân phải đang chạy
-wc -l data/processed/chunks.jsonl          # 32715; file ~88 MB
+wc -l data/processed/chunks.jsonl          # 32731 (snapshot 01/10/2026, code từ 05/10/2026)
 ssh -o ConnectTimeout=20 -p <cổng> root@<ip> exit      # thử trước; hỏi yes/no là thông
 scp -C -P <cổng> data/processed/chunks.jsonl root@<ip>:/root/chunks.jsonl
 ssh -C -p <cổng> -R 6333:localhost:6333 root@<ip>
@@ -465,7 +466,7 @@ time EMBEDDING_DEVICE=cuda QDRANT_URL=http://localhost:6333 \
 lúc; theo dõi số point tăng ở máy cá nhân bằng
 `curl -s localhost:6333/collections/labor_law`. Cảnh báo `Qdrant client version ... is incompatible
 with server version 1.12.4` không làm hỏng việc ghi. Kiểm tra xong ở máy cá nhân: số point bằng
-32.715, trạng thái `green`. Xong thì **Destroy** máy ngay (Stop vẫn bị tính tiền ổ đĩa).
+32.731, trạng thái `green`. Xong thì **Destroy** máy ngay (Stop vẫn bị tính tiền ổ đĩa).
 
 ### 3.3. Nạp kho tri thức vào PostgreSQL
 
@@ -531,7 +532,7 @@ Dùng khi đổi logic parser/chunker hoặc sau một lần `make crawl` mới.
 
 ```bash
 .venv/bin/pip install -e ".[models]"   # nếu chưa có
-make up                                # Qdrant đã có index 32.715 point (mục 3.2 hoặc make index-pull)
+make up                                # Qdrant đã có index 32.731 point (mục 3.2 hoặc make index-pull)
 make search Q="làm thêm giờ vào ban đêm được trả lương thế nào"
 ```
 
