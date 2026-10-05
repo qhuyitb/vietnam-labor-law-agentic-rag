@@ -53,5 +53,19 @@ Soát ngày 2026-09-24 trên `data/raw` crawl ngày 2026-09-23 (598 văn bản),
 | P7 | văn bản không có Điều chia theo mục La Mã, rồi theo mục "1.", "1-", "1/", rồi cả văn bản | văn bản 0 chunk từ 376 xuống 20 (đều rỗng hoặc gần rỗng ở nguồn); 3.458 chunk `section`, 455 chunk `body` |
 | (mới) | cắt an toàn chunk > 9000 ký tự | chunk dài nhất 16 nghìn ký tự (một đoạn đơn), trước là 126 nghìn |
 
+## Sửa đợt 2026-10-05 (kho snapshot 01/10/2026, trước khi đánh chỉ mục lại)
+
+| # | Lỗi | Sửa | Kết quả trên kho |
+|---|---|---|---|
+| P8 | khoản được trích trong văn bản sửa đổi (`“2. Khi người sử dụng lao động…`, NĐ 148/2018; `1. Căn cứ…` của 33-LĐ/TT) bị nhận là tiêu đề Điều hỏng như "ề 27." | `BROKEN_ARTICLE_RE` chỉ nhận 1–3 chữ cái bị cắt, không nhận dấu ngoặc kép hay chuỗi rỗng | văn bản có cảnh báo 143 → 101; Điều 18.154 → 18.021; "ề 27." của NĐ 85/2026 vẫn là Điều 27 |
+| P9 | đường regex nhận số tiền đầu dòng là Khoản ("375.000 đồng" thành Khoản 375, "305. 621 đồng x 192%" thành Khoản 305), đề mục con "2.1." thành Khoản 2 lặp, ngày "15/4/2003" mở phần thân | `_plausible_clause`: không nhận khi chữ số dính sau dấu; nội dung mở đầu bằng chữ số thì số phải bằng Khoản trước + 1; số không vượt số lớn nhất đã gặp quá 3 | chunk Khoản mở đầu bằng số tiền 345 → 1, số Khoản > 60 từ 297 → 98 (còn lại là danh mục dài thật), chunk Khoản mở đầu "N.N" 1.398 → 15; 4 đoạn mở đầu bằng chữ bị từ chối (đều nối vào Khoản trước) |
+| P10 | chunker bỏ chữ đứng trước Khoản đầu tiên khi tách Điều xuống Khoản | chunk riêng `<article_id>:dau`, không có số Khoản | 318 chunk đoạn dẫn ở 230 văn bản, 113 nghìn ký tự được đưa vào chỉ mục |
+
+Tổng: 33.844 → 32.731 chunk. So từng văn bản với bản trước: không mất dòng nội dung nào, trừ phần
+tên và lời dẫn của 2 thông tư cũ (17852, 18318) mà trước đây lọt vào chunk chỉ vì một ngày tháng bị
+nhận nhầm là Khoản; 59/59 căn cứ "số hiệu + Điều" trong `data/testset/questions_draft1.csv` vẫn có
+chunk. Cùng đợt: embedding truyền `max_length` (FlagEmbedding mặc định cắt ở 512 token, 18,5% chunk
+mất phần cuối khi embedding).
+
 Còn lại: 117 văn bản "số Điều nhảy cóc" (phần lớn là văn bản sửa đổi và trích dẫn ở đường class,
 cùng loại Luật 35/2018 trong TODO), văn bản kèm theo có Điều chưa tách (TODO GĐ 2).
