@@ -132,3 +132,15 @@ def test_repeated_article_and_clause_numbers_get_unique_chunk_ids():
     ids = [c.chunk_id for c in chunk_document(parsed, raw_doc(), max_article_chars=100)]
     assert len(ids) == len(set(ids))
     assert ids == ["139264:1:1", "139264:1:1@1", "139264:1:1@2", "139264:1@1"]
+
+
+def test_a_single_line_longer_than_the_limit_is_cut_at_sentences_then_spaces():
+    from lawrag.processing.chunker import split_paragraphs
+
+    long_line = "Câu một rất dài. " * 300 + "x" * 50  # một dòng ~5.150 ký tự, không xuống dòng
+    pieces = split_paragraphs(long_line.strip(), 1000)
+    assert len(pieces) > 1 and all(len(p) <= 1000 for p in pieces)
+    assert "".join(pieces).replace(" ", "") == long_line.strip().replace(" ", "")
+
+    no_space = "y" * 2500
+    assert [len(p) for p in split_paragraphs(no_space, 1000)] == [1000, 1000, 500]

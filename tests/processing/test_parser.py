@@ -143,7 +143,7 @@ def test_ordinary_sentence_about_an_appendix_is_not_a_heading():
     assert "Phụ lục này áp dụng" in parsed.articles[0].text
 
 
-def test_attached_regulation_is_split_off_and_flagged():
+def test_attached_regulation_is_split_off_from_the_last_article():
     body = """
 <p class="prov-article">Điều 3. Chánh Văn phòng chịu trách nhiệm thi hành.</p>
 <p>QUY CHẾ</p>
@@ -158,7 +158,8 @@ def test_attached_regulation_is_split_off_and_flagged():
     (attached,) = parsed.appendices
     assert attached.label == "Văn bản kèm theo"
     assert attached.title == "QUY CHẾ Quản lý, hoạt động của hòa giải viên lao động"
-    assert any("văn bản kèm theo" in w and "2 Điều" in w for w in parsed.warnings)
+    # Điều của văn bản kèm theo do chunker tách thành chunk riêng, parser không còn cảnh báo
+    assert not any("văn bản kèm theo" in w for w in parsed.warnings)
 
 
 def test_legacy_path_also_stops_at_the_tail():
