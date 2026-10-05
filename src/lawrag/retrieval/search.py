@@ -13,6 +13,10 @@ Cách chạy:
     make search Q="làm thêm giờ vào ban đêm được trả lương thế nào"
     python -m lawrag.retrieval.search "câu hỏi 1" "câu hỏi 2" [--mode no-rerank] [--validity all]
     python -m lawrag.retrieval.search --file cau_hoi.txt      # mỗi dòng một câu hỏi
+    make search Q="câu hỏi" ARGS=--full                       # in toàn văn chunk
+
+Mặc định mỗi chunk chỉ in `SNIPPET_CHARS` ký tự đầu kèm độ dài thật của chunk; đoạn in ra ngắn là do
+cắt khi hiển thị, không phải chunk ngắn. `--full` in nguyên văn chunk kèm `chunk_id`.
 """
 
 from __future__ import annotations
@@ -47,16 +51,29 @@ def citation(hit: Hit) -> str:
     return f"{doc} {', '.join(where)}".strip()
 
 
-def format_hit(hit: Hit) -> str:
+def format_hit(hit: Hit, full: bool = False) -> str:
+    """Một dòng tiêu đề kèm độ dài chunk, rồi 160 ký tự đầu (hoặc toàn văn khi `full`)."""
     meta = hit.chunk.metadata
     status = meta.article_eff_effect or meta.eff_effect or "?"
-    snippet = " ".join(hit.chunk.text.split())[:SNIPPET_CHARS]
-    return (
-        f"{hit.rank:>2}. [{hit.source} {hit.score:.3f}] {citation(hit)} ({status})\n    {snippet}"
+    text = hit.chunk.text
+    header = (
+        f"{hit.rank:>2}. [{hit.source} {hit.score:.3f}] {citation(hit)} ({status}) "
+        f"[{len(text)} ký tự]"
     )
+    if full:
+        body = "\n".join(f"    {line}" for line in text.splitlines())
+        return f"{header}\n    chunk_id: {hit.chunk.chunk_id}\n{body}"
+    snippet = " ".join(text.split())[:SNIPPET_CHARS]
+    return f"{header}\n    {snippet}"
 
 
-def run_query(retriever: Retriever, query: str, mode: Mode, filters: RetrievalFilters) -> str:
+def run_query(
+    retriever: Retriever,
+    query: str,
+    mode: Mode,
+    filters: RetrievalFilters,
+    full: bool = False,
+) -> str:
     """Một câu hỏi: danh sách chunk và dòng thời gian từng chặng."""
     start = perf_counter()
     if mode == "semantic":
@@ -71,7 +88,7 @@ def run_query(retriever: Retriever, query: str, mode: Mode, filters: RetrievalFi
         f"\n? {query}",
         f"  {len(hits)} chunk, {total:.2f}s" + (f" ({stages})" if stages else ""),
     ]
-    lines += [format_hit(h) for h in hits] or ["  (không có chunk nào)"]
+    lines += [format_hit(h, full) for h in hits] or ["  (không có chunk nào)"]
     return "\n".join(lines)
 
 
@@ -90,6 +107,9 @@ def main(argv: list[str] | None = None) -> int:
         help="mặc định chỉ lấy điều khoản còn hiệu lực; all cho câu hỏi về hiệu lực theo thời điểm",
     )
     parser.add_argument("--doc-num", action="append", help="chỉ tìm trong văn bản có số hiệu này")
+    parser.add_argument(
+        "--full", action="store_true", help="in toàn văn chunk kèm chunk_id thay vì 160 ký tự đầu"
+    )
     args = parser.parse_args(argv)
 
     queries = list(args.queries)
@@ -109,7 +129,7 @@ def main(argv: list[str] | None = None) -> int:
     print(f"nạp mô hình: {perf_counter() - start:.1f}s | collection {settings.qdrant_collection!r}")
     filters = RetrievalFilters(validity=args.validity, doc_nums=args.doc_num)
     for query in queries:
-        print(run_query(retriever, query, args.mode, filters))
+        print(run_query(retriever, query, args.mode, filters, args.full))
     return 0
 
 

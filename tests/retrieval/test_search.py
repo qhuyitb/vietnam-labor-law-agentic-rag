@@ -9,7 +9,7 @@ from tests.retrieval.fakes import FakeEmbedder, FakeReranker, corpus, seed
 from lawrag.retrieval.filters import RetrievalFilters
 from lawrag.retrieval.keyword import SparseSearch
 from lawrag.retrieval.retriever import Retriever
-from lawrag.retrieval.search import citation, run_query
+from lawrag.retrieval.search import SNIPPET_CHARS, citation, format_hit, run_query
 from lawrag.retrieval.semantic import SemanticSearch
 
 
@@ -45,3 +45,20 @@ def test_citation_names_document_and_article(retriever):
     meta = hit.chunk.metadata
     assert citation(hit).startswith(meta.doc_num or meta.doc_title)
     assert f"Điều {meta.article_number}" in citation(hit)
+
+
+def test_snippet_mode_shows_real_length_but_truncates_text(retriever):
+    hit = retriever.search("trợ cấp thôi việc")[0]
+    out = format_hit(hit)
+    assert f"[{len(hit.chunk.text)} ký tự]" in out
+    assert len(out.splitlines()[1].strip()) <= SNIPPET_CHARS
+
+
+def test_full_mode_prints_whole_chunk_and_id(retriever):
+    hit = retriever.search("trợ cấp thôi việc")[0]
+    out = format_hit(hit, full=True)
+    assert f"chunk_id: {hit.chunk.chunk_id}" in out
+    for line in hit.chunk.text.splitlines():
+        assert line in out
+    full = run_query(retriever, "trợ cấp thôi việc", "hybrid", RetrievalFilters(), full=True)
+    assert "chunk_id: " in full
