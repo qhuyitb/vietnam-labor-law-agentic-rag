@@ -12,7 +12,7 @@ thật bằng `make search`; rerank trên CPU hiện mất khoảng 40 s mỗi c
 | Module | Việc |
 |---|---|
 | `hit.py` | `Hit`: chunk + điểm + nguồn điểm (`dense` / `sparse` / `hybrid` / `rerank`) + hạng. Điểm rerank để riêng ở `rerank_score` cho node `grade_context`. |
-| `embedder.py` | Protocol `Embedder` (dense + sparse) và `BGEM3Embedder` bọc FlagEmbedding, import lười. |
+| `embedder.py` | Protocol `Embedder` (dense + sparse) và `BGEM3Embedder` bọc FlagEmbedding, import lười; truyền `EMBEDDING_MAX_LENGTH` (8192) vì FlagEmbedding mặc định cắt ở 512 token. |
 | `filters.py` | `RetrievalFilters` và hai dạng của cùng một bộ lọc: vị từ thuần `matches()` và `to_qdrant()`. |
 | `semantic.py` | Tìm dense trên Qdrant. |
 | `keyword.py` | Tìm sparse trên Qdrant, cộng đọc số hiệu và số Điều trong câu hỏi: số hiệu thành lọc cứng, số Điều thành ưu tiên. |

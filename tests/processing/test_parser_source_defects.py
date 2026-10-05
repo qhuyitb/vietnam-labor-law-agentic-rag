@@ -327,3 +327,76 @@ def test_a_table_cell_starting_with_dieu_never_becomes_an_article():
     doc = parse_document(doc_meta(body))
     assert [a.number for a in doc.articles] == ["1"]
     assert "| Điều 9. Dòng trong bảng | 5.310.000 |" in doc.articles[0].text
+
+
+# --- P8: khoản được trích trong văn bản sửa đổi không thành Điều giả (NĐ 148/2018) ----------
+
+
+def test_p8_quoted_clause_of_an_amending_decree_is_not_a_broken_article_heading():
+    body = """
+    <p class="prov-article">Điều 1. Sửa đổi, bổ sung một số điều của Nghị định số 05/2015/NĐ-CP</p>
+    <p class="prov-clause">1. Sửa đổi, bổ sung khoản 2 Điều 7 như sau:</p>
+    <p class="prov-content">“2. Khi người sử dụng lao động sửa đổi thời hạn hợp đồng.</p>
+    <p class="prov-content">2. Nội dung tiếp theo của phần được trích.”</p>
+    <p class="prov-article">Điều 2. Hiệu lực thi hành</p>
+    """
+    parsed = parse_document(html_doc(body))
+    assert [a.number for a in parsed.articles] == ["1", "2"]
+    assert "Khi người sử dụng lao động" in parsed.articles[0].text
+    assert "phần được trích" in parsed.articles[0].text
+
+
+# --- P9: số tiền, đề mục con không thành Khoản ở đường regex (TT 06/LB-TT, 01/2001/TTLT) ------
+
+
+def test_p9_amounts_at_line_start_stay_inside_the_clause():
+    body = """
+    <div>Điều 3. Cách tính</div>
+    <div>1. Mức lương hưu được điều chỉnh như sau:</div>
+    <div>305. 621 đồng x 192% = 586.792 đồng/tháng</div>
+    <div>375.000 đồng x 1,167 = 437.625 đồng.</div>
+    <div>2. Mức sinh hoạt phí hằng tháng.</div>
+    """
+    clauses = parse_document(html_doc(body)).articles[0].clauses
+    assert [c.number for c in clauses] == ["1", "2"]
+    assert "586.792" in clauses[0].text and "437.625" in clauses[0].text
+
+
+def test_p9_numbered_subheadings_merge_into_their_clause():
+    body = """
+    <div>Điều 4. Tổ chức thực hiện</div>
+    <div>1. Lập dự toán.</div>
+    <div>2. Hoạt động:</div>
+    <div>2.1. Truyền thông.</div>
+    <div>2. 2. Quản lý, điều hành.</div>
+    <div>3. Quyết toán.</div>
+    """
+    clauses = parse_document(html_doc(body)).articles[0].clauses
+    assert [c.number for c in clauses] == ["1", "2", "3"]
+    assert "2.1. Truyền thông" in clauses[1].text and "2. 2. Quản lý" in clauses[1].text
+
+
+def test_p9_inner_list_does_not_hide_the_next_outer_item():
+    # NĐ 61/2020: danh sách 1, 2 của phần trích xen giữa mục 11 và 12 của văn bản sửa đổi
+    items = "".join(f"<div>{n}. Sửa đổi Điều {n + 10}.</div>" for n in range(1, 12))
+    body = f"""
+    <div>Điều 1. Sửa đổi, bổ sung một số điều</div>
+    {items}
+    <div>1. Người lao động đang đóng bảo hiểm.</div>
+    <div>2. Người lao động đã nghỉ việc.</div>
+    <div>12. Sửa đổi, bổ sung Điều 24.</div>
+    """
+    numbers_ = [c.number for c in parse_document(html_doc(body)).articles[0].clauses]
+    assert numbers_[-3:] == ["1", "2", "12"]
+
+
+def test_p9_a_date_does_not_open_the_body_of_an_old_circular():
+    body = """
+    <p>THÔNG TƯ SỬA ĐỔI THÔNG TƯ SỐ 09/2003/TT-BLĐTBXH NGÀY</p>
+    <p>15/4/2003 CỦA BỘ LAO ĐỘNG - THƯƠNG BINH VÀ XÃ HỘI</p>
+    <p>1/ Về chuyển xếp lương.</p>
+    <p>2/ Về phụ cấp.</p>
+    """
+    parsed = parse_document(html_doc(body))
+    assert [c.number for c in parsed.articles[0].clauses] == ["1", "2"]
+    assert "15/4/2003" not in parsed.articles[0].text

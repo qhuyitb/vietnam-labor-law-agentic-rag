@@ -58,8 +58,10 @@ ARTICLE_RE = re.compile(r"^Đi[ềê]u\s+(\d+[a-zA-Z]?)\s*[.:\-–]?\s*(.*)$", r
 # Tiêu đề Điều gắn nhầm class: phải có dấu chấm sau số ("Điều 6. Chính sách..."), để khoản kiểu
 # "Điều 3 được sửa đổi như sau:" không bị nhận nhầm
 MISCLASSED_ARTICLE_RE = re.compile(r"^Đi[ềê]u\s+(\d+[a-zA-Z]?)\.\s+(\S.*)$", re.DOTALL)
-# Tiêu đề Điều bị nguồn cắt mất chữ đầu: "ề 27. Tài liệu giới thiệu..." (NĐ 85/2026)
-BROKEN_ARTICLE_RE = re.compile(r"^\S{0,3}\s*(\d+[a-zA-Z]?)\.\s+(\S.*)$", re.DOTALL)
+# Tiêu đề Điều bị nguồn cắt mất chữ đầu: "ề 27. Tài liệu giới thiệu..." (NĐ 85/2026). Phần bị cắt
+# phải là 1–3 chữ cái: cho phép dấu ngoặc kép hay không có gì thì khoản được trích trong văn bản sửa
+# đổi (`"2. Khi người sử dụng lao động...`, NĐ 148/2018) bị nhận nhầm thành Điều 2.
+BROKEN_ARTICLE_RE = re.compile(r"^[^\W\d_]{1,3}\s*(\d+[a-zA-Z]?)\.\s+(\S.*)$", re.DOTALL)
 # Tiêu đề Điều gắn nhầm class chỉ được nhận khi ngắn như một tiêu đề
 MAX_ARTICLE_HEADING_CHARS = 300
 # Câu dẫn của văn bản sửa đổi: các đoạn sau nó là nội dung được trích nguyên văn, tới dấu đóng
@@ -75,6 +77,9 @@ BODY_ITEM_RE = re.compile(r"^(\d+[a-zA-Z]?)\s*[.)/\-–]\s*(\S.*)$", re.DOTALL)
 MAX_SECTION_HEADING_CHARS = 250
 # Văn bản viết liền không đánh số chỉ thành một đơn vị khi có nội dung đáng kể
 MIN_BODY_CHARS = 300
+# Đường regex không mở Khoản mới khi số vượt số lớn nhất đã gặp quá 3 (+2, +3 vẫn gặp ở Khoản thật
+# mà nguồn bỏ sót). Số tiền đầu dòng ("305. 621 đồng x 192%", TT 06/LB-TT) nhảy xa hơn nhiều.
+MAX_CLAUSE_STEP = 3
 # "1. Nội dung khoản" / "1) Nội dung"
 CLAUSE_RE = re.compile(r"^(\d+[a-zA-Z]?)\s*[.)]\s*(.*)$", re.DOTALL)
 # Tiêu đề Phần/Chương/Mục phải có ký hiệu thứ tự đi kèm ("Chương I", "Mục 1", "Phần thứ nhất").
@@ -484,6 +489,30 @@ def _unit_heading(text: str, unit: UnitKind) -> tuple[str | None, str] | None:
     return None
 
 
+def _plausible_clause(m: re.Match[str], clauses: list[ParsedClause]) -> bool:
+    """Đoạn khớp mẫu "N." có thật là đầu một Khoản mới không (chỉ dùng ở đường regex).
+
+    Không phải khi:
+    - chữ số dính liền sau dấu: số tiền "375.000 đồng", đề mục con "2.1.", ngày "15/4/2003";
+    - nội dung mở đầu bằng chữ số mà số không đúng bằng Khoản trước cộng 1: "N. <số>" thường là
+      phép tính ("305. 621 đồng x 192%" sau Khoản 1) hoặc đề mục con viết rời ("1. 1.");
+    - số vượt số lớn nhất đã gặp quá `MAX_CLAUSE_STEP`. So với số lớn nhất chứ không với Khoản
+      liền trước, vì danh sách 1, 2, 3 trong phần trích của văn bản sửa đổi xen giữa các mục
+      "11.", "12." của chính nó (NĐ 61/2020/NĐ-CP).
+    Đoạn bị từ chối được nối vào Khoản đang đọc, nên không mất chữ nào.
+    """
+    number, body = m.group(1), m.group(2)
+    if body[:1].isdigit() and m.start(2) > 0 and not m.string[m.start(2) - 1].isspace():
+        return False
+    value = _numeric(number)
+    if value is None:
+        return False
+    numbers = [n for n in (_numeric(c.number) for c in clauses) if n is not None]
+    if body[:1].isdigit():
+        return value == (numbers[-1] if numbers else 0) + 1
+    return not numbers or value <= max(numbers) + MAX_CLAUSE_STEP
+
+
 def _parse_by_regex(
     doc_id: str, blocks: list[Tag], unit: UnitKind = "article", open_at_start: bool = False
 ) -> ParsedDocument:
@@ -525,7 +554,8 @@ def _parse_by_regex(
         if opened is None and unit == "body" and article is None:
             # Văn bản không có Điều lẫn mục La Mã: phần thân bắt đầu từ mục "1." đầu tiên, hoặc
             # từ đầu văn bản nếu không có mục đánh số nào
-            if open_at_start or item_re.match(text):
+            first = item_re.match(text)
+            if open_at_start or (first and _plausible_clause(first, [])):
                 opened = (None, "")
         if opened is not None:
             number, title = opened
@@ -549,7 +579,7 @@ def _parse_by_regex(
             continue
 
         m = item_re.match(text)
-        if m and not quoting:
+        if m and not quoting and _plausible_clause(m, article.clauses):
             clause = ParsedClause(number=m.group(1), text=text, order_index=len(article.clauses))
             article.clauses.append(clause)
         elif clause is not None:

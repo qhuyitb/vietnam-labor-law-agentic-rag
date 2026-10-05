@@ -325,14 +325,14 @@ Tùy chọn: `--doc-ids 139264`, `--limit 20`, `--max-article-chars 3000`, `--ma
 `--all-docs` (bỏ lọc phạm vi). Muốn loại tay thêm văn bản thì ghi id vào
 `data/testset/excluded_ids.txt`, mỗi dòng một id.
 
-Mong đợi trên snapshot 01/10/2026, với cleaner giữ bảng (trước khi giữ bảng: 32.715 chunk, 1.140
-phụ lục, 174 văn bản có cảnh báo):
+Mong đợi trên snapshot 01/10/2026, sau đợt sửa P8–P10 ngày 05/10/2026 (trước đó: 33.844 chunk,
+143 văn bản có cảnh báo; trước khi giữ bảng: 32.715 chunk):
 
 ```text
 văn bản xử lý: 2156/2313 (loại: basis_review 100, local 39, not_normative 18)
-chunk sinh ra: 33844 -> data/processed/chunks.jsonl, trong đó phụ lục: 2295
+chunk sinh ra: 32731 -> data/processed/chunks.jsonl, trong đó phụ lục: 2295
 dùng parser dự phòng (HTML cũ): 1042
-văn bản có cảnh báo: 143 -> data/processed/parser_issues.txt
+văn bản có cảnh báo: 101 -> data/processed/parser_issues.txt
 ```
 
 Lệnh này ghi đè toàn bộ đầu ra mỗi lần chạy, vì nó là hàm thuần từ `data/raw`. Đổi logic parse
@@ -409,6 +409,10 @@ Dừng giữa chừng thì chạy lại với `--resume`, chunk đã có trong c
 giao diện Qdrant tại `http://localhost:6333/dashboard`, collection phải có hai vector `dense`
 (1024 chiều) và `sparse`. Thời gian trên CPU: ghi lại số đo thật vào
 `docs/notes/retrieval-results.md` khi chạy lần đầu.
+
+Embedding đọc `EMBEDDING_MAX_LENGTH` (mặc định 8192, dòng `nạp … tối đa 8192 token…` khi chạy).
+Đừng hạ về 512: FlagEmbedding mặc định cắt ở 512 token, làm 18,5% chunk mất phần cuối mà không báo
+(index trước 05/10/2026 bị lỗi này). Bên embedding câu hỏi đọc cùng biến nên vector hai bên khớp.
 
 **Chạy trên GPU thuê** (deviation #13, #19). CPU đo được khoảng 1 chunk/giây (50 chunk mất 51 s),
 32.715 chunk mất hơn 9 giờ, nên bước này lên GPU. Embedding câu hỏi lúc chạy Agent và reranker vẫn ở
