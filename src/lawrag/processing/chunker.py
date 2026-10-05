@@ -8,6 +8,12 @@ Mỗi chunk mang theo chuỗi ngữ cảnh "Tên văn bản > Chương > Mục >
 được nối vào trước nội dung khi embedding (thuộc tính `embedding_text` của Chunk), nhưng không
 trộn vào trường `text`, vì `text` là nguyên văn dùng để hiển thị và để verify_citations đối chiếu.
 
+Đoạn dẫn của Điều bị tách xuống Khoản (chữ nằm giữa tiêu đề Điều và Khoản đầu tiên: câu dẫn, các
+điểm a, b đứng trước khoản 1, đề mục "A." của văn bản cũ) thành một chunk riêng `{article_id}:dau`,
+`level="clause"` nhưng không có `clause_number`, trích dẫn là cả Điều. Trước đây đoạn này không vào
+chunk nào (357 Điều, khoảng 163 nghìn ký tự), chỉ còn trong toàn văn Điều ở PostgreSQL. Chunk này
+không có dòng riêng trong bảng `clauses`, giống mảnh cắt an toàn `~1`; `parent_id` dẫn về Điều.
+
 Phụ lục (parser tách ra khỏi Điều cuối) thành chunk `level="appendix"` có `appendix_label`, không
 gắn số Điều. Phụ lục dài thì cắt theo ranh giới đoạn thành nhiều chunk cùng `parent_id`.
 
@@ -137,6 +143,22 @@ def context_string(doc_title: str, article: ParsedArticle) -> str:
         if doc_title
         else " > ".join(article.context_string_parts)
     )
+
+
+LEAD_KEY = "dau"
+
+
+def article_lead(article: ParsedArticle) -> str:
+    """Chữ đứng trước Khoản đầu tiên, bỏ dòng tiêu đề (đã nằm trong chuỗi ngữ cảnh)."""
+    if not article.clauses:
+        return ""
+    start = article.text.find(article.clauses[0].text)
+    if start < 0:
+        return ""
+    lines = [line for line in article.text[:start].split("\n") if line.strip()]
+    if article.unit != "body":
+        lines = lines[1:]
+    return "\n".join(lines).strip()
 
 
 def unique_key(number: str | None, order_index: int, used: set[str]) -> str:
@@ -400,6 +422,20 @@ def chunk_document(
             continue
 
         # Điều dài: tách xuống Khoản, mỗi Khoản một chunk, vẫn trỏ về Điều cha
+        lead = article_lead(article)
+        if lead:
+            chunks.append(
+                Chunk(
+                    chunk_id=f"{article_id}:{LEAD_KEY}",
+                    doc_id=parsed.doc_id,
+                    parent_id=article_id,
+                    level="clause",
+                    position=article.order_index,
+                    text=lead,
+                    context_string=ctx,
+                    metadata=meta,
+                )
+            )
         used_clauses: set[str] = set()
         for clause in article.clauses:
             clause_key = unique_key(clause.number, clause.order_index, used_clauses)

@@ -71,6 +71,11 @@ Hai điều parser **không** làm, vì làm là sai:
   giữ thứ tự xuất hiện làm khóa và ghi cảnh báo, thay vì tự điền số.
 - Không tự sửa khi số Điều nhảy cóc. `check_article_numbers()` chỉ báo cáo, người quyết định.
 
+Ở đường dự phòng, đoạn dạng "N." chỉ mở Khoản mới khi hợp lý (`_plausible_clause`, P9): không có
+chữ số dính liền sau dấu ("375.000 đồng", "2.1."), nội dung mở đầu bằng chữ số thì số phải bằng
+Khoản trước cộng 1 ("305. 621 đồng x 192%" là phép tính), và số không vượt số lớn nhất đã gặp quá 3.
+Đoạn bị từ chối nối vào Khoản đang đọc, không mất chữ.
+
 **Phần đuôi văn bản** (deviation #15). Sau Điều cuối còn khối chữ ký, phụ lục và đôi khi cả văn
 bản ban hành kèm theo, đều không gắn class. Không nhận biết thì chúng dính vào Điều cuối (từng có
 chunk 62 nghìn ký tự). Parser tách ra như sau:
@@ -111,11 +116,16 @@ theo mục La Mã "I., II.". Parser coi mỗi mục La Mã là một đơn vị 
 thân là một đơn vị (`unit="body"`), đơn vị con là các mục "1.", "1-", "1/"; văn bản viết liền không
 đánh số (từ 300 ký tự) thì cả văn bản là một đơn vị. Văn bản có Điều thì `unit="article"`.
 
+**Đoạn dẫn:** Điều bị tách xuống Khoản mà có chữ đứng trước Khoản đầu tiên (câu dẫn, các điểm
+a, b trước khoản 1, đề mục "A." của văn bản cũ) thì đoạn đó thành chunk `<article_id>:dau`,
+`level="clause"`, không có `clause_number`, trích dẫn là cả Điều. Trước 2026-10-05 đoạn này không vào
+chunk nào (357 Điều, khoảng 163 nghìn ký tự). Chunk này không có dòng riêng trong bảng `clauses`.
+
 **Cắt an toàn:** chunk Điều hoặc Khoản dài hơn `OVERSIZE_CHARS` (9000 ký tự, khoảng 3000 token), ví
 dụ khoản chứa danh mục biểu mẫu không có tiêu đề "Phụ lục", bị cắt theo ranh giới đoạn thành các
 mảnh 3000 ký tự, id `<chunk_id>~<i>`, `parent_id` trỏ về Điều hoặc Khoản gốc.
 
-Lỗi của nguồn mà parser chịu được và cách xử lý: `docs/notes/parser-issues.md` (P1–P7), test ở
+Lỗi của nguồn mà parser chịu được và cách xử lý: `docs/notes/parser-issues.md` (P1–P9), test ở
 `tests/processing/test_parser_source_defects.py`.
 
 `chunk_id` phải duy nhất vì Qdrant lấy nó làm id điểm, trùng là ghi đè im lặng. Luật sửa đổi trích

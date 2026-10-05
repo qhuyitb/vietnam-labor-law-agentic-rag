@@ -81,7 +81,11 @@ class Retriever:
         from lawrag.storage.qdrant import make_client
 
         client = client or make_client(settings.qdrant_url)
-        embedder = BGEM3Embedder(settings.embedding_model, settings.embedding_device)
+        embedder = BGEM3Embedder(
+            settings.embedding_model,
+            settings.embedding_device,
+            max_length=settings.embedding_max_length,
+        )
         return cls(
             SemanticSearch(client, settings.qdrant_collection, embedder),
             SparseSearch(client, settings.qdrant_collection, embedder),
