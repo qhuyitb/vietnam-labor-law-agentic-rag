@@ -14,7 +14,8 @@ Ba điều quan trọng:
 
 - Endpoint LLM cấu hình qua `.env`, service **vẫn khởi động được khi GPU tắt** và báo lỗi rõ ràng
   khi có câu hỏi tới, thay vì chết lúc khởi động.
-- Checkpointer dùng `SqliteSaver` cho dev và demo, đường nâng cấp là `PostgresSaver`.
+- Checkpointer dùng `PostgresSaver` trên PostgreSQL sẵn có ngay từ đầu, không dùng `SqliteSaver`
+  (deviation #20): HITL `interrupt()` cần checkpoint bền giữa hai request.
 - Mọi câu hỏi ghi một dòng vào bảng `query_logs`, câu không trả lời được ghi thêm vào
   `escalations`.
 

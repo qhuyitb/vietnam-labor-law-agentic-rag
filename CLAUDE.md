@@ -105,7 +105,8 @@ là chuẩn. Xem `TODO.md` để biết việc kế tiếp.
 
 Python 3.12+, LangGraph + LangChain, FastAPI, Streamlit, Qdrant, PostgreSQL, vLLM,
 Langfuse Cloud, Redis, Airflow, Prometheus + Grafana, Locust, RAGAS, Docker Compose,
-GitHub Actions, Cloudflare Tunnel. pyvi/underthesea cho tách từ.
+GitHub Actions, Cloudflare Tunnel. Không dùng pyvi/underthesea: BGE-M3 không cần tách từ,
+chuẩn hóa tiếng Việt là NFC trong cleaner (deviation #31).
 Thu thập dữ liệu: `requests` gọi gateway JSON (Playwright chỉ khi cần cây điều khoản).
 
 ## Cấu trúc repo

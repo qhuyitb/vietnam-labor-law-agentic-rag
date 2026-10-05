@@ -134,10 +134,12 @@ Ký hiệu: `(GPU)` = cần bật GPU thuê; `(tùy chọn)` = bỏ được n�
 - [x] Rerank trên CPU quá chậm (83–118 s/câu, 29 ứng viên, độ dài tối đa 8.192 token) → xếp cặp theo độ dài và chấm lô nhỏ, không cắt chữ, điểm giữ nguyên: 116 s xuống 42 s (đo câu làm thêm giờ ban đêm, 2026-10-02); TEI bản CPU hết RAM nên không dùng (deviation #30); phần còn lại là giới hạn tính toán của CPU, xử lý bằng chạy reranker trên GPU khi eval/demo
 - [x] `make search` in độ dài thật của chunk và thêm cờ `--full` in toàn văn kèm `chunk_id`, vì đoạn 160 ký tự bị hiểu nhầm là chunk sai giới hạn (issue #30; kho thật: median 642, max 8.938 ký tự, không chunk nào vượt `OVERSIZE_CHARS` 9.000)
 - [ ] Thêm `RETRIEVAL_TOP_K`, `RRF_K`, `RERANK_KEEP` vào `.env.example`
+- [ ] Ghim `qdrant-client` khớp server (đang cài 1.19.1, server `qdrant/qdrant:v1.12.4`, chạy là cảnh báo lệch phiên bản) hoặc nâng image Qdrant; nâng image thì kiểm snapshot trên HF còn restore được
 - [ ] `eval/retrieval_eval.py`: Recall@k, MRR, nDCG@k trên bộ kiểm thử
 - [ ] Chia bộ kiểm thử thành dev (~25%) và test (~75%); chỉ tune trên dev
 - [ ] Tune top_k, trọng số RRF, ngưỡng rerank trên dev; ghi kết quả vào `docs/notes/retrieval-results.md`
-- [ ] So sánh 3 cấu hình: semantic, BM25, hybrid+rerank
+- [ ] So sparse có và không có `Modifier.IDF` trên dev: collection đang bật IDF (`storage/qdrant.py`), nhân thêm IDF lên trọng số từ vựng BGE-M3 vốn đã học sẵn; đổi được sau khi index bằng `update_collection`, không phải embedding lại (đã thử trên Qdrant 1.12.4, 2026-10-05)
+- [ ] So sánh 3 cấu hình: semantic (dense), sparse BGE-M3 (thay cho BM25, deviation #11), hybrid+rerank
 - [ ] Interface `Cache` (get/set/ttl) với backend `InMemoryCache` (test, dev không Docker) và `RedisCache` (compose), chọn qua config; cache kết quả truy xuất và embedding truy vấn giữa các câu hỏi, khóa gồm truy vấn chuẩn hóa, bộ lọc, `as_of`, ngày snapshot; không cache câu trả lời; Redis lỗi thì bỏ qua cache; cờ `cache_enabled` (deviations #22)
 - [ ] Tách embedding và reranker thành service riêng chạy CPU: `HttpEmbedder` / `HttpReranker` sau Protocol sẵn có, chọn qua config (in-process cho test và dev không Docker); reranker trên TEI; kiểm TEI có trả sparse BGE-M3 không, không thì bọc FlagEmbedding thành service riêng; **bắt buộc** test vector khớp với bản đánh chỉ mục (cosine ≈ 1 trên mẫu, sparse trùng trọng số) trước khi bật (deviations #25)
   - 2026-10-02: đã có `TEIReranker` + `RERANKER_BACKEND` + `make rerank-check`; thử TEI `cpu-1.9` với bge-reranker-v2-m3 thì bị OOM kill ở bước warm-up (8,6 GB, rồi hết cả giới hạn 7 GB khi hạ `--max-batch-tokens` 8192) vì repo không có ONNX, TEI chạy Candle ở độ dài 8.192 token; chưa đưa service vào compose (deviation #30). Phần embedder qua HTTP chưa làm
@@ -176,6 +178,7 @@ Thứ tự ưu tiên giảm dần. Mỗi bước phải chạy được và có 
 ### Tool calculate
 - [ ] `tools/calculate.py`: bộ đánh giá biểu thức số học an toàn (AST whitelist: + − × ÷, %, lũy thừa, min/max/round), nhận `expression` và `variables`, trả kết quả kèm các bước; **không dùng eval**
 - [ ] Kết quả trả về kèm doc_id điều luật chứa công thức để verify_citations kiểm tra
+- [ ] Công thức bị thiếu ngay trong nguồn: gateway trả "…tính như sau:" rồi tới luôn "Trong đó:", không có ảnh hay bảng (43 chunk ở 28 văn bản, gồm NĐ 145/2020/NĐ-CP Điều 56, 57; kiểm 2026-10-05). Quyết định cách xử lý trước khi làm calculate: ghi tay công thức vào một bảng bổ sung có trích nguồn (văn bản gốc PDF trên vbpl.vn/congbao), hay để LLM dựng công thức từ phần "Trong đó" và khoản luật gốc (BLLĐ Điều 98)
 - [ ] Prompt hướng dẫn LLM trích công thức và tham số từ điều luật rồi gọi calculate
 - [ ] Test với 3 tình huống: làm thêm giờ (Điều 98), trợ cấp thôi việc (Điều 46), phép năm theo thâm niên (Điều 114)
 
@@ -190,7 +193,7 @@ Thứ tự ưu tiên giảm dần. Mỗi bước phải chạy được và có 
 - [ ] `self_critique`: chấm bám ngữ cảnh và đầy đủ; thiếu ngữ cảnh → truy xuất lại nếu còn vòng; chưa bám ngữ cảnh → chỉ sinh lại
 
 ### Hoàn thiện
-- [ ] Checkpointer PostgresSaver dùng lại PostgreSQL sẵn có (deviations #20)
+- [ ] Checkpointer PostgresSaver dùng lại PostgreSQL sẵn có (deviations #20); thêm dependency `langgraph-checkpoint-postgres` lúc cài (bản sqlite đã bỏ khỏi `pyproject.toml`)
 - [ ] Đo phân vị 95 số lượt tool qua Langfuse trên dev, hiệu chỉnh ngân sách
 - [ ] (GPU, 2–3 h) Chạy thử toàn bộ graph trên vLLM self-host Qwen3-14B-AWQ để phát hiện khác biệt tool-call parser so với bản host sẵn; sửa prompt nếu cần
 - [ ] Bộ kiểm thử đủ 150–200 câu, gán nhãn chéo toàn bộ, tính Cohen's kappa, ghi vào `docs/notes/testset.md`
