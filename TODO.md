@@ -171,7 +171,8 @@ Thứ tự ưu tiên giảm dần. Mỗi bước phải chạy được và có 
 - [ ] Multi-hop qua get_related_documents: test trên câu hỏi Luật → Nghị định → Thông tư
 
 ### Tool check_source và hàng đợi leo thang
-- [ ] `tools/check_source.py`: chỉ gọi khi get_document không thấy; tìm số hiệu/tên trên vbpl.vn; trả về "không tồn tại" hoặc "tồn tại nhưng chưa nạp" kèm link; không tải, không nạp lúc chạy; test với 1 văn bản có trong kho, 1 có trên vbpl.vn nhưng chưa nạp, 1 không tồn tại
+- [ ] `vbpl/lookup.py`: `find_by_number(ref)` gọi `POST /doc/all`, lọc số hiệu khớp đúng ở phía mình (keyword bị tách từ, survey mục 10), trả id + link; test offline bằng fake
+- [ ] `tools/check_source.py`: gọi `vbpl/lookup.py`, không tự gửi request; chỉ gọi khi get_document không thấy; tìm số hiệu/tên trên vbpl.vn; trả về "không tồn tại" hoặc "tồn tại nhưng chưa nạp" kèm link; không tải, không nạp lúc chạy; test với 1 văn bản có trong kho, 1 có trên vbpl.vn nhưng chưa nạp, 1 không tồn tại
 - [ ] Nhánh kết thúc ghi `outcome` và `escalation_reason` vào state; lưu câu hỏi không trả lời được vào bảng escalations kèm ngữ cảnh và chuỗi tool
 - [ ] Câu trả lời ở nhánh "thiếu văn bản" nêu rõ kho còn thiếu và kèm link vbpl.vn
 
