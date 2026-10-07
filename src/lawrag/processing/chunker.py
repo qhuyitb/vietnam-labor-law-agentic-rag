@@ -42,7 +42,7 @@ from datetime import date, datetime
 from typing import Any
 
 from lawrag.processing.parser import ATTACHED_LABEL, ParsedAppendix, ParsedArticle, ParsedDocument
-from lawrag.processing.validity import ArticleStatusRow, ValidityReport
+from lawrag.processing.validity import PARTIAL_EFFECTS, ArticleStatusRow, ValidityReport
 from lawrag.schemas import Chunk, ChunkMetadata
 from lawrag.vbpl.vocab import UnknownCodeError, eff_status
 
@@ -139,11 +139,19 @@ def article_validity(
 def expired_clauses(
     index: dict[tuple[str, str | None], ArticleStatusRow], article_number: str | None
 ) -> list[str]:
-    """Các Khoản của một Điều có sự kiện hiệu lực riêng, tức là đã hết hiệu lực hoặc ngưng."""
+    """Các Khoản của một Điều đã hết hiệu lực hoặc ngưng hẳn.
+
+    Sự kiện mang hiệu lực "một phần" ở cấp Khoản (chỉ một Điểm chết, hoặc mã chưa kiểm chứng,
+    xem `validity.provision_effect`) không tính: Khoản đó vẫn sống.
+    """
     if not article_number:
         return []
     return sorted(
-        {clause for (article, clause) in index if article == article_number and clause},
+        {
+            clause
+            for (article, clause), row in index.items()
+            if article == article_number and clause and row.effect not in PARTIAL_EFFECTS
+        },
         key=lambda c: (len(c), c),
     )
 
