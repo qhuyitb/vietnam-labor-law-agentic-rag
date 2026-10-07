@@ -3,13 +3,13 @@
 Hệ thống Agentic RAG hỏi đáp pháp luật lao động. Mã nguồn chia theo **chức năng**: mỗi package
 trả lời một câu hỏi khác nhau.
 
-| Package | Trả lời câu hỏi | Gọi mạng | Tài liệu |
+| Package | Trả lời câu hỏi | Gọi vbpl.vn | Tài liệu |
 |---|---|---|---|
 | `vbpl/` | Lấy dữ liệu ở đâu | **có** | [vbpl/README.md](vbpl/README.md) |
 | `processing/` | Biến đổi dữ liệu thế nào | không | [processing/README.md](processing/README.md) |
 | `storage/` | Dữ liệu nằm ở đâu, hình dạng gì | không | [storage/README.md](storage/README.md) |
 | `retrieval/` | Tìm điều luật liên quan thế nào | không | [retrieval/README.md](retrieval/README.md) |
-| `tools/` | Agent gọi được những gì | không | [tools/README.md](tools/README.md) |
+| `tools/` | Agent gọi được những gì | qua `vbpl/` (`check_source`) | [tools/README.md](tools/README.md) |
 | `agent/` | Điều phối ra sao | không | [agent/README.md](agent/README.md) |
 | `eval/` | Đo chất lượng thế nào | không | [eval/README.md](eval/README.md) |
 | `api/` | Phục vụ qua HTTP thế nào | không | [api/README.md](api/README.md) |
@@ -25,7 +25,9 @@ Hai module nằm ở tầng gốc vì mọi package đều dùng:
 
 ## Ba ranh giới phải giữ
 
-1. **Chỉ `vbpl/` được gọi mạng.** Mọi package khác chỉ đọc ghi file và cơ sở dữ liệu. Nhờ vậy
+1. **Chỉ `vbpl/` được gọi vbpl.vn.** Package khác cần tra nguồn thì gọi hàm của `vbpl/`
+   (`tools/check_source.py` gọi `vbpl/lookup.py`), không tự gửi request. Gọi LLM, Qdrant,
+   PostgreSQL là hạ tầng, không thuộc ranh giới này. Nhờ vậy
    toàn bộ test chạy offline, và đổi nguồn dữ liệu chỉ phải sửa một package.
 2. **`processing/` không bao giờ ghi vào `data/raw`.** Nó là hàm thuần từ raw sang processed.
    Đổi logic parse thì chạy lại `make process`, không phải crawl lại.
