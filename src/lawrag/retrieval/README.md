@@ -3,7 +3,7 @@
 Nhận câu truy vấn, trả về 5–8 chunk đã xếp hạng kèm điểm số. Không gọi LLM: mọi quyết định dùng
 LLM đều nằm ở `agent/nodes/`.
 
-**Trạng thái:** code và test xong. Kho snapshot 2026-10-01 đã đánh chỉ mục lại ngày 2026-10-05 (32.731 point, embedding đủ 8192 token, tag `index-2026-10-01-v2` trên HF); chạy
+**Trạng thái:** code và test xong. Kho snapshot 2026-10-01 đã đánh chỉ mục lại ngày 2026-10-05 (32.731 point, embedding đủ 8192 token, tag `index-2026-10-01-v2` trên HF; `index-2026-10-01-v3` từ 2026-10-07 là cùng vector, payload sửa hiệu lực cấp Điều; v2 đã xóa khỏi HF, chỉ còn v3); chạy
 thật bằng `make search`; rerank trên CPU hiện mất khoảng 40 s mỗi câu (`docs/notes/retrieval-results.md`). Chưa
 đo Recall@k (chờ bộ kiểm thử).
 
@@ -41,7 +41,7 @@ không phải thêm hệ thống nào, và trọng số của BGE-M3 đã là d�
 
 | Chunk | Giữ hay loại |
 |---|---|
-| có `article_eff_effect` riêng | tin nó: Điều bị bãi bỏ trong văn bản còn hiệu lực bị loại; Điều còn sống trong văn bản hết hiệu lực một phần được giữ |
+| có `article_eff_effect` riêng | tin nó: Điều bị bãi bỏ trong văn bản còn hiệu lực bị loại; Điều còn sống trong văn bản hết hiệu lực một phần được giữ. Điều được nêu tên trong `expiryProvisions` mang `expired_total` (xem `processing/README.md`), nên bị loại |
 | không có hiệu lực riêng, văn bản còn hiệu lực hoặc hết hiệu lực một phần | giữ |
 | văn bản hết hiệu lực toàn bộ, chưa có hiệu lực, hoặc mã lạ | loại |
 

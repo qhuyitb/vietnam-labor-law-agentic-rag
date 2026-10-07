@@ -86,4 +86,67 @@ Khoảng 40 s còn lại là giới hạn tính toán: khoảng 12 nghìn token 
 số. TEI bản CPU không chạy được mô hình này trên máy 15 GB (OOM ở warm-up, deviation #30). Nhanh hơn
 nữa chỉ còn bớt ứng viên, đổi mô hình nhỏ hơn, hoặc chạy trên GPU.
 
-Chưa đo Recall@k, MRR, nDCG: chờ bộ kiểm thử (GĐ 2, đợt 1).
+Recall@k, MRR, nDCG trên bộ kiểm thử: xem mục dưới.
+
+## Recall@k, MRR, nDCG trên bộ 50 câu đợt 1 (2026-10-05)
+
+| | |
+|---|---|
+| Lệnh | `make eval-retrieval` (ba cấu hình, `--split all`) |
+| Kết quả | `docs/results/retrieval/2026-10-05T1505-all.json`, có thứ hạng nhãn và 8 chunk trả về của từng câu |
+| Kho | 32.731 chunk, index `index-2026-10-01-v2` (embedding 8.192 token, đánh lại 2026-10-05), trước bản sửa hiệu lực cấp Điều (#40); v2 đã xóa khỏi HF, `index-2026-10-01-v3` cùng vector nhưng payload đã sửa |
+| Cấu hình | top_k 20 mỗi nhánh, RRF k 60, giữ 8 sau rerank; reranker chạy CPU trong tiến trình |
+| Bộ câu hỏi | 42 câu có nhãn (nhóm 4 ngoài phạm vi không có nhãn): dev 12, test 30. Nhóm 3 tắt bộ lọc hiệu lực (`validity="all"`), các nhóm khác chỉ giữ điều khoản còn hiệu lực |
+
+Ba cấu hình: `semantic` (chỉ dense, cấu hình so sánh số 2), `no-rerank` (dense + sparse + RRF),
+`hybrid` (thêm rerank, cấu hình số 3). Recall tính theo nhãn: câu có hai nhãn mà trúng một thì được
+0,5.
+
+| Cấu hình | R@1 | R@3 | R@5 | R@8 | MRR | nDCG@5 | s/câu |
+|---|---|---|---|---|---|---|---|
+| semantic | 0,39 | 0,54 | 0,68 | 0,79 | 0,56 | 0,57 | 0,3 |
+| no-rerank | 0,45 | 0,62 | 0,69 | 0,74 | 0,62 | 0,62 | 0,7 |
+| hybrid | **0,49** | 0,60 | **0,74** | **0,82** | **0,66** | **0,64** | 52 |
+
+Recall@5 theo nhóm và theo split:
+
+| | n | semantic | no-rerank | hybrid |
+|---|---|---|---|---|
+| Nhóm 1 (một điều luật) | 15 | 0,93 | 0,93 | **1,00** |
+| Nhóm 2 (nhiều văn bản) | 10 | 0,75 | 0,70 | **0,80** |
+| Nhóm 3 (theo thời điểm) | 10 | 0,20 | 0,10 | **0,50** |
+| Nhóm 5 (tính toán) | 7 | 0,71 | **1,00** | 0,43 |
+| dev | 12 | 0,67 | **0,83** | 0,75 |
+| test | 30 | 0,68 | 0,63 | **0,73** |
+
+Cỡ mẫu nhỏ: một câu bằng 2,4 điểm trên toàn bộ, 14 điểm trong nhóm 5, 8 điểm trên dev. Chênh lệch
+dưới vài câu chưa nói lên điều gì.
+
+Nhận xét:
+
+- **Nhóm 3: tìm đúng loại văn bản nhưng sai thời điểm.** Mọi câu lương tối thiểu vùng đều lấy được
+  các nghị định lương tối thiểu, nhưng retriever không đối chiếu ngày hiệu lực nên hay chọn nghị
+  định kế tiếp: hỏi ngày 30/06/2022 (đáp án NĐ 90/2019) thì hạng 1 là NĐ 38/2022, có hiệu lực từ
+  01/07/2022; hỏi 30/06/2024 ra NĐ 74/2024; hỏi 31/12/2025 ra NĐ 293/2025. Câu q3-09 (Luật BHXH
+  áp dụng ngày 30/06/2025) trượt cả hai nhãn, top 8 là NĐ 157/2025 và 158/2025. Rerank giúp nhóm này
+  nhiều nhất (R@5 0,10 lên 0,50). Phần còn lại là việc của Agent (`get_document_status`,
+  `filter_validity`), không sửa ở tầng truy xuất.
+- **Nguồn ghi sai hiệu lực ở cả chuỗi nghị định lương tối thiểu, và cạnh thay thế không đủ để
+  sửa.** NĐ 122/2015, 141/2017, 157/2018, 90/2019 đều đã bị nghị định năm sau thay thế nhưng nguồn
+  vẫn ghi `in_force`, nên lọt qua bộ lọc mặc định như văn bản còn hiệu lực; Luật BHXH 41/2024 vẫn bị
+  ghi `expired_total` (deviation #4). Trong `relations.jsonl`, 141/2017 và 157/2018 có cạnh "được
+  thay thế" (mã 12) và đã nằm trong `validity_conflicts.txt`; **122/2015 và 90/2019 thì không có
+  cạnh nào** (nguồn thiếu cạnh 153/2016 → 122/2015 và 38/2022 → 90/2019). Vậy `filter_validity` đối
+  chiếu cạnh 1/10/12 chỉ bắt được một nửa chuỗi này; cần thêm tín hiệu khác, ví dụ văn bản cùng
+  loại, cùng tên, ban hành sau và đang có hiệu lực.
+- **Rerank làm tệ câu tính toán và đẩy Điều luật gốc xuống.** Với câu kiểu "lương 50.000 đồng/giờ,
+  làm thêm 2 giờ...", reranker ưu tiên chunk hướng dẫn có ví dụ tính tiền (TT 23/2015 Điều 6,
+  NĐ 145/2020 Điều 55) thay vì BLLĐ Điều 98: q5-03 và q5-07 rớt khỏi top 8 trong khi `no-rerank` xếp
+  hạng 1 và 4. Nhóm 2 cũng vậy: BLLĐ Điều 98 từ hạng 1–3 xuống hạng 4–8, nghị định hướng dẫn lên
+  hạng 1.
+- **Rerank trên CPU khoảng 52 s mỗi câu**, đúng với đo đạc trước (mục "Rerank xếp theo độ dài").
+  Chấp nhận được cho eval; demo phải chạy TEI trên GPU (deviation #30).
+- **Ngưỡng fine-tune** (`docs/fine-tune-embedding.md`): Recall@5 trên dev là 0,75 với `hybrid`, 0,83
+  với `no-rerank`, rơi vào khoảng "thử chỉnh trước". Nhưng dev chỉ có 12 câu, nên **hoãn tune và
+  quyết định fine-tune tới khi bộ kiểm thử đủ 150–200 câu**; số liệu này giữ làm baseline cấu hình
+  số 3 cho báo cáo.
