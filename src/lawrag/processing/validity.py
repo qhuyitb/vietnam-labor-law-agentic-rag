@@ -267,13 +267,20 @@ def superseded_by(
     **mã 12** ("được thay thế", thay cả văn bản) khi văn bản thay thế có trong kho
     (`corpus_effects`) và đang có hiệu lực. Mã 1 ("bị bãi bỏ") có thể chỉ bãi bỏ một phần nên
     không dùng. Văn bản có `effTo` ở tương lai là đã lên lịch hết hiệu lực, hôm nay vẫn còn.
+
+    Chỉ áp cho văn bản mà nguồn ghi còn sống. Văn bản nguồn đã ghi hết hiệu lực thì bộ lọc đã loại
+    sẵn, gắn thêm "bị X thay thế" chỉ thêm rủi ro từ cạnh sai: Luật BHXH 41/2024 có cạnh mã 12 tới
+    Luật Việc làm 2025, đúng là lỗi của nguồn.
     """
+    doc_id = str(doc.get("id") or "")
+    if corpus_effects.get(doc_id) not in REPLACER_LIVE_EFFECTS:
+        return None
     eff_to = _as_date(doc.get("effTo"))
     if eff_to and today and eff_to > today:
         return None
     replacers = sorted(
         r.source_doc_id
-        for r in incoming(relations, str(doc.get("id") or ""), {12})
+        for r in incoming(relations, doc_id, {12})
         if corpus_effects.get(r.source_doc_id) in REPLACER_LIVE_EFFECTS
     )
     return replacers[0] if replacers else None
