@@ -94,7 +94,7 @@ Recall@k, MRR, nDCG trên bộ kiểm thử: xem mục dưới.
 |---|---|
 | Lệnh | `make eval-retrieval` (ba cấu hình, `--split all`) |
 | Kết quả | `docs/results/retrieval/2026-10-05T1505-all.json`, có thứ hạng nhãn và 8 chunk trả về của từng câu |
-| Kho | 32.731 chunk, index `index-2026-10-01-v2` (embedding 8.192 token, đánh lại 2026-10-05) |
+| Kho | 32.731 chunk, index `index-2026-10-01-v2` (embedding 8.192 token, đánh lại 2026-10-05), trước bản sửa hiệu lực cấp Điều (#40); v2 đã xóa khỏi HF, `index-2026-10-01-v3` cùng vector nhưng payload đã sửa |
 | Cấu hình | top_k 20 mỗi nhánh, RRF k 60, giữ 8 sau rerank; reranker chạy CPU trong tiến trình |
 | Bộ câu hỏi | 42 câu có nhãn (nhóm 4 ngoài phạm vi không có nhãn): dev 12, test 30. Nhóm 3 tắt bộ lọc hiệu lực (`validity="all"`), các nhóm khác chỉ giữ điều khoản còn hiệu lực |
 
