@@ -165,6 +165,7 @@ Thứ tự ưu tiên giảm dần. Mỗi bước phải chạy được và có 
 ### Các node bảo đảm độ tin cậy
 - [ ] `verify_citations`: đối chiếu doc_id và số Điều/Khoản với ngữ cảnh, loại trích dẫn sai, yêu cầu sinh lại tối đa 1 lần; test
 - [ ] `filter_validity`: không tin `effStatus` của nguồn: eval 2026-10-05 thấy NĐ 122/2015, 141/2017, 157/2018, 90/2019 (lương tối thiểu vùng, đã bị thay) vẫn ghi `in_force`; cạnh thay thế 1/10/12 chỉ có ở 141/2017 và 157/2018, 122/2015 và 90/2019 không có cạnh nào, nên cần thêm tín hiệu ngoài cạnh (chưa chọn, hỏi trước khi làm; `docs/notes/retrieval-results.md`); gắn nhãn hiệu lực hai cấp; tự lấy văn bản thay thế nếu điều khoản đã bị thay; quy tắc xung đột (văn bản cao hơn thắng, cùng cấp thì ban hành sau thắng, nêu cả hai); test
+  - 2026-10-07 (eval chạy lại): văn bản đã có cạnh thay thế/bãi bỏ mà nguồn vẫn ghi còn hiệu lực chiếm ~18% chỗ trong top 8 của `hybrid` (TT 19/2014, NĐ 27/2014...; 105 văn bản đã nằm trong `validity_conflicts.txt`); văn bản thập niên 1990 hướng dẫn BLLĐ 1994 không có cạnh nào (14% chỗ là văn bản trước 2013). Cần chốt: bộ lọc mặc định có hạ/loại văn bản có cạnh mã 12 chiều vào không (mã 1 có thể chỉ bãi bỏ một phần), và xử lý văn bản cũ không cạnh thế nào; hỏi trước khi làm (`docs/notes/retrieval-results.md`)
 - [ ] `grade_context` 3 mức (đủ / mơ hồ / không dùng được); bỏ qua khi điểm rerank vượt ngưỡng
 - [ ] `expand_or_rewrite`: thiếu do tham chiếu chéo → get_related_documents; thiếu do diễn đạt → viết lại truy vấn; không dùng được → bỏ ngữ cảnh, đổi tool / nới lọc / mở rộng phạm vi
 
