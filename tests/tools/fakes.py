@@ -7,7 +7,7 @@ from datetime import date
 from sqlalchemy import Engine, create_engine
 from sqlalchemy.orm import Session
 
-from lawrag.storage.models import Article, Base, Clause, Document
+from lawrag.storage.models import Article, ArticleStatus, Base, Clause, DocRelation, Document
 from lawrag.tools.base import ToolContext
 
 
@@ -33,7 +33,11 @@ def make_engine_with_corpus() -> Engine:
                     title="Nghị định 27/2014/NĐ-CP về lao động là người giúp việc gia đình",
                     doc_type="Nghị định",
                     eff_effect="in_force",
+                    eff_status_code="CHL",
+                    eff_status_name="Còn hiệu lực",
                     superseded_by_doc_id="152668",
+                    validity_conflict=True,
+                    validity_conflict_note="ghi còn hiệu lực nhưng đã có văn bản bãi bỏ hoặc thay thế (152668)",
                 ),
                 Document(
                     doc_id="152668",
@@ -41,6 +45,7 @@ def make_engine_with_corpus() -> Engine:
                     title="Nghị định 145/2020/NĐ-CP",
                     doc_type="Nghị định",
                     eff_effect="expired_partial",
+                    eff_from=date(2021, 2, 1),
                 ),
                 # Nguồn viết lệch: "Ð" (U+00D0) và dấu cách
                 Document(
@@ -121,6 +126,15 @@ def make_engine_with_corpus() -> Engine:
                     text="2. Không quá 60 ngày đối với chức danh cần trình độ cao đẳng trở lên.",
                     order_index=2,
                 ),
+                # Khóa Khoản do loader sinh không phải lúc nào cũng là số Khoản ("idx1", "2@5")
+                Clause(
+                    clause_id="139264:24:idx1",
+                    article_id="139264:24",
+                    doc_id="139264",
+                    number="1",
+                    text="1. Người sử dụng lao động và người lao động có thể thỏa thuận nội dung thử việc.",
+                    order_index=1,
+                ),
                 Clause(
                     clause_id="139264:35:2",
                     article_id="139264:35",
@@ -129,6 +143,43 @@ def make_engine_with_corpus() -> Engine:
                     text="2. Không cần báo trước.",
                     order_index=2,
                     eff_effect="expired_total",
+                ),
+            ]
+        )
+    with Session(engine) as s, s.begin():
+        s.add_all(
+            [
+                # NĐ 145/2020 thay thế NĐ 27/2014 (mã 12); một luật ngoài kho sửa đổi BLLĐ (mã 10)
+                DocRelation(
+                    source_doc_id="152668",
+                    target_doc_id="34095",
+                    reference_type=12,
+                    label_vi="Văn bản được thay thế",
+                    group="genealogy",
+                ),
+                DocRelation(
+                    source_doc_id="179262",
+                    target_doc_id="139264",
+                    reference_type=10,
+                    label_vi="Văn bản được sửa đổi bổ sung",
+                    group="genealogy",
+                ),
+                DocRelation(
+                    source_doc_id="152668",
+                    target_doc_id="139264",
+                    reference_type=9,
+                    label_vi="Văn bản được quy định chi tiết, hướng dẫn thi hành",
+                    group="genealogy",
+                ),
+                ArticleStatus(
+                    doc_id="139264",
+                    article_id="139264:35",
+                    provision_text="Khoản 2, Điều 35",
+                    status_code="HHL1P3",
+                    effect="expired_total",
+                    event_date=date(2022, 1, 1),
+                    source_doc_id="179262",
+                    source="history",
                 ),
             ]
         )

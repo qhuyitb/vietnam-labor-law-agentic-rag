@@ -5,8 +5,9 @@ Một `ref` có thể là id nội bộ ("139264", "139264:25", "139264:25:2") h
 không tra cơ sở dữ liệu; việc tra nằm ở từng tool.
 
 Số hiệu được chuẩn hóa trước khi so, vì nguồn và người dùng viết lệch nhau: "Ð" (U+00D0) thay "Đ",
-dấu cách thừa ("73/2008/TT- BTC"), gạch ngang dài "–". Hai bên cùng đi qua `normalize_doc_num` nên
-khớp được mà không phải sửa dữ liệu gốc.
+dấu cách thừa ("73/2008/TT- BTC"), gạch ngang dài "–", và người gõ không dấu ("145/2020/ND-CP") hoặc
+chữ thường ("145/2020/nđ-cp"). Hai bên cùng đi qua `normalize_doc_num` nên khớp được mà không phải
+sửa dữ liệu gốc.
 """
 
 from __future__ import annotations
@@ -17,20 +18,32 @@ from dataclasses import dataclass
 
 from lawrag.retrieval.keyword import DOC_NUM_RE
 
-# Điều đánh số Ả Rập ("35", "35a") hoặc La Mã ở văn bản cũ chia mục ("II")
-ARTICLE_RE = re.compile(r"[Đđ]iều\s+(\d{1,4}[a-z]?|[IVXLC]{1,6})\b")
-CLAUSE_RE = re.compile(r"[Kk]hoản\s+(\d{1,3}[a-z]?)\b")
-# Số hiệu thiếu ký hiệu: "Nghị định 145/2020" — chỉ đủ để gợi ý, không đủ để khớp chắc
+# Số hiệu như `DOC_NUM_RE` nhưng nhận cả chữ thường: người dùng và LLM hay gõ "145/2020/nđ-cp"
+DOC_NUM_ANYCASE_RE = re.compile(DOC_NUM_RE.pattern, re.IGNORECASE)
+# Điều đánh số Ả Rập ("35", "35a") hoặc La Mã ở văn bản cũ chia mục ("II"); chữ "Điều" không phân
+# biệt hoa thường ("ĐIỀU 25"), còn số La Mã vẫn phải viết hoa để "điều chỉnh" không bị bắt nhầm
+ARTICLE_RE = re.compile(r"(?i:điều)\s+(\d{1,4}[a-z]?|[IVXLC]{1,6})\b")
+CLAUSE_RE = re.compile(r"(?i:khoản)\s+(\d{1,3}[a-z]?)\b")
+# Số hiệu thiếu ký hiệu: "Nghị định 145/2020" — chỉ đủ để gợi ý, không đủ để khớp chắc. Cũng là
+# tiền tố để lùi về khi số hiệu đủ không khớp văn bản nào ("145/2020/NĐ" gõ thiếu "-CP")
 PARTIAL_DOC_NUM_RE = re.compile(r"(?<![\w/])(\d{1,4}/\d{4})(?![\w/])")
 # id nội bộ: doc_id hoặc article_id/clause_id dạng "139264:25:2", "159189:pl1:3", "34095:5@12"
 INTERNAL_ID_RE = re.compile(r"^\s*([0-9a-fA-F-]{3,40})((?::[\w@~]+)*)\s*$")
 
 
 def normalize_doc_num(value: str) -> str:
-    """Dạng so khớp của số hiệu: NFC, Ð→Đ, gạch dài→gạch, bỏ mọi dấu cách, chữ hoa."""
-    text = unicodedata.normalize("NFC", value or "")
-    text = text.replace("Ð", "Đ").replace("ð", "đ").replace("–", "-").replace("—", "-")
-    return re.sub(r"\s+", "", text).upper()
+    """Dạng so khớp của số hiệu: NFC, chữ hoa, Đ/Ð→D, gạch dài→gạch, bỏ mọi dấu cách.
+
+    Chỉ dùng để so; số hiệu hiển thị vẫn lấy nguyên từ cơ sở dữ liệu.
+    """
+    text = unicodedata.normalize("NFC", value or "").upper()
+    text = text.replace("Đ", "D").replace("Ð", "D").replace("–", "-").replace("—", "-")
+    return re.sub(r"\s+", "", text)
+
+
+def doc_num_prefix(doc_num: str) -> str:
+    """Phần "số/năm" của số hiệu đủ: "145/2020/NĐ-CP" → "145/2020"."""
+    return "/".join(doc_num.split("/")[:2])
 
 
 @dataclass(frozen=True)
@@ -49,7 +62,7 @@ def parse_ref(ref: str) -> ParsedRef:
     ref = unicodedata.normalize("NFC", ref or "").strip()
     if INTERNAL_ID_RE.match(ref) and "/" not in ref:
         return ParsedRef(internal_id=ref)
-    doc_nums = DOC_NUM_RE.findall(ref)
+    doc_nums = DOC_NUM_ANYCASE_RE.findall(ref)
     article = ARTICLE_RE.search(ref)
     clause = CLAUSE_RE.search(ref)
     partial = PARTIAL_DOC_NUM_RE.search(ref) if not doc_nums else None

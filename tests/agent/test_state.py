@@ -25,11 +25,24 @@ def passage(article: str, text: str, clause: str | None = None) -> Passage:
 def test_new_state_starts_with_empty_counters_and_lists():
     state = new_state("Thử việc tối đa bao lâu?")
     assert state["question"] == "Thử việc tối đa bao lâu?"
-    assert state["retrieved"] == [] and state["context"] == [] and state["tool_trace"] == []
-    assert state["tool_cache"] == {} and state["warnings"] == [] and state["related_docs"] == []
+    # danh sách cộng dồn nhận None để reducer xóa, không phải list rỗng
+    assert state["retrieved"] is None and state["tool_trace"] is None and state["warnings"] is None
+    assert state["context"] == [] and state["tool_cache"] == {} and state["related_docs"] == []
     assert state["iteration"] == 0 and state["tool_call_count"] == 0 and state["regenerations"] == 0
     assert state["truncated"] is False
-    assert "outcome" not in state  # chưa kết thúc thì chưa có kết quả
+    assert state["outcome"] is None  # chưa kết thúc thì chưa có kết quả
+
+
+def test_new_state_enters_the_graph_with_empty_lists():
+    def noop(state: State) -> State:
+        return {}
+
+    builder = StateGraph(State)
+    builder.add_node("noop", noop)
+    builder.add_edge(START, "noop")
+    builder.add_edge("noop", END)
+    result = builder.compile().invoke(new_state("q"))
+    assert result["retrieved"] == [] and result["tool_trace"] == [] and result["warnings"] == []
 
 
 def test_new_state_copies_history_instead_of_sharing_it():
@@ -123,3 +136,21 @@ def test_state_survives_a_checkpoint_round_trip():
     assert isinstance(saved["tool_trace"][0], ToolCallRecord)
     assert isinstance(saved["citations"][0], Citation) and saved["citations"][0].verified
     assert isinstance(saved["critique"], Critique) and saved["critique"].grounded == "full"
+
+
+def test_second_question_on_the_same_thread_starts_clean():
+    """Một phiên giữ một thread: câu sau không được thấy đoạn văn, trace, kết quả của câu trước."""
+    graph = _graph(InMemorySaver())
+    config = {"configurable": {"thread_id": "session-1"}}
+    graph.invoke(new_state("Thử việc tối đa bao lâu?"), config)
+
+    second = graph.invoke(
+        new_state("Lương thử việc bao nhiêu?"), config, interrupt_before=["answer"]
+    )
+    assert [p.article_number for p in second["retrieved"]] == ["25", "26"]
+    assert [t.name for t in second["tool_trace"]] == ["search_legal", "get_document"]
+    assert second["warnings"] == ["văn bản hết hiệu lực một phần"]
+    assert second["tool_call_count"] == 2
+    assert (
+        second["outcome"] is None and second["final_answer"] is None and second["citations"] == []
+    )

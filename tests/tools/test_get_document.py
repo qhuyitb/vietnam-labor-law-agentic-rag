@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import unicodedata
+
 import pytest
 from tests.retrieval.fakes import make_chunk
 from tests.tools.fakes import make_context
@@ -140,3 +142,46 @@ def test_missing_database_gives_an_actionable_error():
 
     with pytest.raises(ToolUnavailableError, match="make load-db"):
         get_document(ToolContext(), GetDocumentInput(ref="45/2019/QH14"))
+
+
+def test_clause_that_does_not_exist_is_not_found_instead_of_returning_the_article(ctx):
+    r = call(ctx, "45/2019/QH14", article_number="25", clause_number="9")
+    assert not r.found and r.passages == []
+    assert "không có Khoản 9" in r.message and "1, 2" in r.message
+
+
+def test_article_without_clauses_returns_the_whole_article_for_a_clause(ctx):
+    r = call(ctx, "45/2019/QH14", article_number="26", clause_number="1")
+    [p] = r.passages
+    assert r.found and p.article_number == "26" and p.clause_number is None
+    assert "không tách Khoản" in r.message
+
+
+@pytest.mark.parametrize("ref", ["145/2020/ND-CP", "145/2020/nđ-cp", "145/2020/nd-cp"])
+def test_number_typed_without_accent_or_in_lower_case_still_matches(ctx, ref):
+    r = call(ctx, ref)
+    assert r.found and r.document.doc_id == "152668"
+
+
+def test_full_number_with_a_wrong_symbol_falls_back_to_number_and_year(ctx):
+    r = call(ctx, "145/2020/NĐ")
+    assert not r.found and len(r.candidates) == 2
+    assert "khớp theo 145/2020" in r.message
+
+
+@pytest.mark.parametrize(
+    "ref",
+    [
+        "Điều 25 Bộ luật Lao động năm 2019",
+        "Điều 25 của Bộ luật Lao động",
+        unicodedata.normalize("NFD", "Điều 25 Bộ luật Lao động"),
+    ],
+)
+def test_document_name_written_the_usual_ways_resolves(ctx, ref):
+    r = call(ctx, ref)
+    assert r.found and r.passages[0].article_number == "25"
+
+
+def test_year_in_the_name_filters_out_other_versions(ctx):
+    r = call(ctx, "Bộ luật Lao động năm 2012")
+    assert not r.found and "Bộ luật Lao động năm 2012" in r.message

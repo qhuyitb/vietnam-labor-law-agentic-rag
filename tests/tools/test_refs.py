@@ -18,6 +18,9 @@ from lawrag.tools.refs import normalize_doc_num, parse_ref
         ("Nghị định 145/2020 Điều 57", None, None, "145/2020", "57", None),
         ("Quyết định 34/2012/QĐ-TTg", None, "34/2012/QĐ-TTg", None, None, None),
         ("21-LB/TT Điều II", None, None, None, "II", None),
+        ("ĐIỀU 25 KHOẢN 2 45/2019/QH14", None, "45/2019/QH14", None, "25", "2"),
+        ("nghị định 145/2020/nđ-cp", None, "145/2020/nđ-cp", None, None, None),
+        ("điều chỉnh tiền lương", None, None, None, None, None),
         ("thời gian thử việc", None, None, None, None, None),
     ],
 )
@@ -41,3 +44,5 @@ def test_normalize_doc_num_matches_how_the_source_and_users_write_numbers():
         "19/2005/TTLT/BLĐTBXH-BTC"
     )
     assert normalize_doc_num("34/2012/qđ-ttg") == normalize_doc_num("34/2012/QĐ-TTg")
+    # người gõ không dấu: chỉ dùng để so, số hiệu hiển thị lấy từ cơ sở dữ liệu
+    assert normalize_doc_num("145/2020/ND-CP") == normalize_doc_num("145/2020/NĐ-CP")

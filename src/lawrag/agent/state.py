@@ -17,6 +17,10 @@ truy xuất những gì), còn `context` là danh sách sau lọc hiệu lực v
 cả danh sách. Vì vậy chỉ `retrieved`, `tool_trace`, `warnings` dùng reducer cộng dồn; trả `None`
 cho chúng là xóa (dùng khi bỏ ngữ cảnh không dùng được rồi truy xuất lại).
 
+Một thread của checkpointer giữ state qua nhiều câu hỏi trong cùng phiên, nên `new_state` phải ghi
+đè mọi trường riêng của một câu hỏi: danh sách cộng dồn nhận `None` (reducer hiểu là xóa, list rỗng
+thì chỉ nối thêm rỗng), các trường kết quả nhận `None` để câu sau không đọc nhầm kết quả câu trước.
+
 Giá trị phải tuần tự hóa được để PostgresSaver lưu checkpoint, nên chỉ dùng kiểu cơ bản và
 pydantic model. Ngân sách gọi tool (4 / 3 vòng / 12) nằm trong `config.py`; state chỉ giữ bộ đếm.
 """
@@ -111,8 +115,8 @@ class State(TypedDict, total=False):
     chat_history: list[ChatTurn]
 
     # contextualize / route / plan (một lượt gọi LLM)
-    standalone_question: str
-    route_label: RouteLabel
+    standalone_question: str | None
+    route_label: RouteLabel | None
     sub_questions: list[str]
     clarify_question: str | None
 
@@ -126,43 +130,55 @@ class State(TypedDict, total=False):
     truncated: bool  # một vòng bị cắt vì chạm ngân sách tool
 
     # Chấm ngữ cảnh
-    retrieval_eval: RetrievalEval
-    missing_kind: MissingKind
+    retrieval_eval: RetrievalEval | None
+    missing_kind: MissingKind | None
     warnings: Annotated[list[str], _extend]
 
     # Sinh và kiểm tra câu trả lời
-    draft_answer: str
+    draft_answer: str | None
     citations: list[Citation]
     rejected_citations: list[Citation]
     regenerations: int
-    critique: Critique
-    final_answer: str
+    critique: Critique | None
+    final_answer: str | None
 
     # Kết thúc
-    outcome: Outcome
+    outcome: Outcome | None
     escalation_reason: str | None
     # Văn bản liên quan liệt kê khi không đủ căn cứ (CLAUDE.md: không trả lời bằng kiến thức nội tại)
     related_docs: list[str]
 
 
 def new_state(question: str, chat_history: list[ChatTurn] | None = None) -> State:
-    """State ban đầu của một câu hỏi: bộ đếm về 0, danh sách rỗng, chưa có kết quả."""
+    """State ban đầu của một câu hỏi: bộ đếm về 0, danh sách rỗng, chưa có kết quả.
+
+    Ghi đè đủ mọi trường để chạy lại trên thread cũ không mang theo gì của câu trước. Ba danh sách
+    cộng dồn nhận `None` để reducer xóa; sau khi vào graph chúng là list rỗng.
+    """
     return State(
         question=question,
         chat_history=list(chat_history or []),
+        standalone_question=None,
+        route_label=None,
         sub_questions=[],
         clarify_question=None,
-        retrieved=[],
+        retrieved=None,  # type: ignore[typeddict-item]
         context=[],
-        tool_trace=[],
+        tool_trace=None,  # type: ignore[typeddict-item]
         tool_cache={},
         tool_call_count=0,
         iteration=0,
         truncated=False,
-        warnings=[],
+        retrieval_eval=None,
+        missing_kind=None,
+        warnings=None,  # type: ignore[typeddict-item]
+        draft_answer=None,
         citations=[],
         rejected_citations=[],
         regenerations=0,
+        critique=None,
+        final_answer=None,
+        outcome=None,
         escalation_reason=None,
         related_docs=[],
     )

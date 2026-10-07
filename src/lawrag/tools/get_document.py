@@ -23,11 +23,11 @@ from sqlalchemy.orm import Session
 
 from lawrag.storage.models import Article, Clause, Document
 from lawrag.tools.base import DocumentInfo, Passage, ToolContext
-from lawrag.tools.refs import ARTICLE_RE, CLAUSE_RE, parse_ref
+from lawrag.tools.refs import parse_ref
+from lawrag.tools.resolve import resolve_document
 
 # Mục lục dài quá thì cắt, để một Bộ luật 220 Điều không chiếm hết ngữ cảnh của mô hình 14B
 MAX_OUTLINE = 80
-MAX_CANDIDATES = 5
 
 
 class GetDocumentInput(BaseModel):
@@ -78,30 +78,12 @@ def get_document(ctx: ToolContext, params: GetDocumentInput) -> GetDocumentResul
 
         article_number = params.article_number or parsed.article
         clause_number = params.clause_number or parsed.clause
-        doc_ids, note = _resolve(ctx, params.ref, parsed)
-        if not doc_ids:
+        found = resolve_document(ctx, session, params.ref, parsed)
+        if found.document is None:
             return GetDocumentResult(
-                found=False,
-                message=(
-                    f"Kho không có văn bản khớp {params.ref!r}. Nếu chắc văn bản tồn tại thì gọi "
-                    "check_source; nếu đang tìm theo nội dung thì dùng search_legal."
-                ),
+                found=False, message=found.message, candidates=found.candidates
             )
-        if len(doc_ids) > 1:
-            docs = sorted(
-                (DocumentInfo.from_row(d) for d in _documents(session, doc_ids)),
-                key=lambda d: (not d.is_live, d.title),
-            )
-            more = f" (hiện {MAX_CANDIDATES}/{len(docs)})" if len(docs) > MAX_CANDIDATES else ""
-            return GetDocumentResult(
-                found=False,
-                message=f"Nhiều văn bản khớp{more}; chọn một rồi gọi lại với doc_id hoặc số hiệu đầy đủ.",
-                candidates=docs[:MAX_CANDIDATES],
-            )
-
-        doc = session.get(Document, doc_ids[0])
-        if doc is None:  # bảng tra cũ hơn dữ liệu; không xảy ra trong một lần chạy
-            return GetDocumentResult(found=False, message="Văn bản vừa bị xóa khỏi kho.")
+        doc, note = found.document, found.note
         result = (
             _document_overview(session, doc)
             if article_number is None
@@ -110,38 +92,6 @@ def get_document(ctx: ToolContext, params: GetDocumentInput) -> GetDocumentResul
         if note:
             result.message = f"{note} {result.message}".strip()
         return result
-
-
-def _resolve(ctx: ToolContext, ref: str, parsed) -> tuple[list[str], str]:
-    """doc_id khớp `ref` kèm ghi chú, theo thứ tự chắc chắn giảm dần: số hiệu đủ, số hiệu thiếu, tên.
-
-    Theo tên: chỉ một văn bản **còn hiệu lực** có tên bắt đầu bằng `ref` thì chọn nó, vì người hỏi
-    "Bộ luật Lao động" muốn bản đang áp dụng; các bản cũ cùng tên được nêu trong ghi chú.
-    """
-    if parsed.doc_num:
-        return ctx.doc_ids_for(parsed.doc_num), ""
-    if parsed.partial_doc_num:
-        ids = [d for ids in ctx.doc_nums_starting(parsed.partial_doc_num).values() for d in ids]
-        return ids, ""
-    # Tên có thể kèm "Khoản 2 Điều 25" do người dùng gõ liền; phần đó không thuộc tên văn bản
-    name = CLAUSE_RE.sub("", ARTICLE_RE.sub("", ref)).strip(" ,.;:-")
-    prefix, contains = ctx.doc_ids_by_title(name)
-    if not prefix:
-        return contains, ""
-    live = [d for d in prefix if ctx.is_live(d)]
-    if len(live) == 1:
-        others = len(prefix) - 1
-        note = (
-            f"Chọn bản còn hiệu lực; còn {others} văn bản cùng tên đã hết hiệu lực."
-            if others
-            else ""
-        )
-        return live, note
-    return prefix, ""
-
-
-def _documents(session: Session, doc_ids: list[str]) -> list[Document]:
-    return list(session.scalars(select(Document).where(Document.doc_id.in_(doc_ids))))
 
 
 def _by_internal_id(session: Session, ref: str, params: GetDocumentInput) -> GetDocumentResult:
@@ -217,33 +167,54 @@ def _passages(
         )
     )
     info = DocumentInfo.from_row(doc)
+    name = doc.doc_num or doc.title
     if not articles:
         outline, _ = _outline(session, doc)
         return GetDocumentResult(
             found=False,
-            message=f"{doc.doc_num} không có Điều {article_number}. Xem mục lục để chọn Điều đúng.",
+            message=f"{name} không có Điều {article_number}. Xem mục lục để chọn Điều đúng.",
             document=info,
             outline=outline,
         )
 
     passages: list[Passage] = []
+    whole_article = False  # có Điều không tách Khoản nên phải trả cả Điều
+    existing: list[str] = []  # số Khoản đang có, để báo khi hỏi Khoản không tồn tại
     for article in articles:
         if clause_number is None:
             passages.append(Passage.from_article(doc, article))
+        elif not article.clauses:
+            # Điều không tách Khoản: trả cả Điều để không mất chữ
+            whole_article = True
+            passages.append(Passage.from_article(doc, article))
         else:
             clause = next((c for c in article.clauses if c.number == clause_number), None)
-            if clause is not None:
-                passages.append(Passage.from_clause(doc, article, clause))
-            if clause is None or params.include_parent:
-                # Điều không tách Khoản (hoặc người gọi muốn cả Điều): trả cả Điều để không mất chữ
+            if clause is None:
+                # Điều có Khoản nhưng không có Khoản này: không trả cả Điều, kẻo Agent trích dẫn
+                # một Khoản không có thật
+                existing += [c.number for c in article.clauses if c.number]
+                continue
+            passages.append(Passage.from_clause(doc, article, clause))
+            if params.include_parent:
                 passages.append(Passage.from_article(doc, article))
         if params.include_neighbors:
             passages += _neighbors(session, article, doc)
 
+    if not passages:
+        listed = ", ".join(dict.fromkeys(existing))
+        return GetDocumentResult(
+            found=False,
+            message=(
+                f"Điều {article_number} {name} không có Khoản {clause_number}; "
+                f"các Khoản hiện có: {listed}."
+            ),
+            document=info,
+        )
     message = ""
-    if clause_number is not None and not any(p.clause_number for p in passages):
+    if whole_article:
         message = (
-            f"Không tách được Khoản {clause_number} riêng; trả nguyên văn cả Điều {article_number}."
+            f"Điều {article_number} không tách Khoản; trả nguyên văn cả Điều, tự tìm "
+            f"Khoản {clause_number} trong đó."
         )
     return GetDocumentResult(found=True, message=message, document=info, passages=passages)
 
