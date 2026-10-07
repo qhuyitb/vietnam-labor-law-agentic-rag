@@ -114,3 +114,23 @@ def test_payload_without_the_superseded_key_still_counts_as_live():
     client.delete_payload(COLLECTION, keys=["superseded_by_doc_id"], points=[point.id])
 
     assert qdrant_ids(client, RetrievalFilters()) == {chunk.chunk_id}
+
+
+def test_article_level_partial_does_not_revive_a_dead_document():
+    """Điều "hết hiệu lực một phần" trong văn bản hết hiệu lực toàn bộ vẫn chết (92/2009/NĐ-CP):
+    hiệu lực cấp Điều chỉ được làm chunk chết thêm, không làm văn bản đã chết sống lại."""
+    client = QdrantClient(":memory:")
+    revived = make_chunk(
+        "113253",
+        "5",
+        "tiền lương",
+        eff_effect="expired_total",
+        article_eff_effect="expired_partial",
+    )
+    partial_in_live_doc = make_chunk(
+        "1", "6", "tiền lương", eff_effect="in_force", article_eff_effect="expired_partial"
+    )
+    seed(client, COLLECTION, [revived, partial_in_live_doc], FakeEmbedder())
+
+    assert not is_live(revived.metadata) and is_live(partial_in_live_doc.metadata)
+    assert qdrant_ids(client, RetrievalFilters()) == {partial_in_live_doc.chunk_id}
