@@ -89,3 +89,28 @@ def test_filter_applies_inside_vector_search_not_after(store):
         with_payload=True,
     )
     assert [payload_to_chunk(p.payload).chunk_id for p in res.points] == ["152668:5"]
+
+
+def test_superseded_document_is_dropped_by_both_python_and_qdrant():
+    client = QdrantClient(":memory:")
+    live = make_chunk("34095", "1", "tiền lương", eff_effect="in_force")
+    old = make_chunk("34095", "2", "tiền lương", eff_effect="in_force")
+    old = old.model_copy(
+        update={"metadata": old.metadata.model_copy(update={"superseded_by_doc_id": "152668"})}
+    )
+    seed(client, COLLECTION, [live, old], FakeEmbedder())
+
+    assert not is_live(old.metadata) and is_live(live.metadata)
+    assert qdrant_ids(client, RetrievalFilters()) == {live.chunk_id}
+    assert qdrant_ids(client, RetrievalFilters(validity="all")) == {live.chunk_id, old.chunk_id}
+
+
+def test_payload_without_the_superseded_key_still_counts_as_live():
+    """Point nạp trước khi có trường này (chưa chạy make index-payload) không bị loại nhầm."""
+    client = QdrantClient(":memory:")
+    chunk = make_chunk("139264", "98", "tiền lương", eff_effect="in_force")
+    seed(client, COLLECTION, [chunk], FakeEmbedder())
+    point = client.scroll(COLLECTION, limit=1)[0][0]
+    client.delete_payload(COLLECTION, keys=["superseded_by_doc_id"], points=[point.id])
+
+    assert qdrant_ids(client, RetrievalFilters()) == {chunk.chunk_id}

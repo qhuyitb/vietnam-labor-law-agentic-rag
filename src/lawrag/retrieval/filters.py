@@ -11,6 +11,8 @@ Quy tắc hiệu lực mặc định, là lý do `processing/` phải gắn hi�
 - Chunk không có hiệu lực riêng thì theo văn bản, và văn bản **hết hiệu lực một phần vẫn tính là
   còn dùng được**: phần lớn Điều của nó vẫn sống, chỉ vài Điều đã bị sửa, mà những Điều đó đã
   mang `article_eff_effect` riêng rồi.
+- Văn bản đã bị thay thế (`superseded_by_doc_id`, cạnh mã 12 tới văn bản đang có hiệu lực trong
+  kho) bị loại dù nguồn vẫn ghi "còn hiệu lực": nguồn hay quên cập nhật văn bản cũ.
 - Văn bản hết hiệu lực toàn bộ, chưa có hiệu lực, hoặc mã lạ (không suy ra được `eff_effect`)
   đều bị loại khi lọc mặc định. Câu hỏi nhóm 3 về hiệu lực theo thời điểm thì dùng
   `validity="all"` rồi để node `filter_validity` phân xử.
@@ -49,6 +51,8 @@ def effective_status(meta: ChunkMetadata) -> str | None:
 
 def is_live(meta: ChunkMetadata) -> bool:
     """Điều khoản này còn dùng được không, theo quy tắc ở docstring module."""
+    if meta.superseded_by_doc_id:
+        return False
     return effective_status(meta) in LIVE_EFFECTS
 
 
@@ -95,6 +99,10 @@ def to_qdrant(filters: RetrievalFilters) -> models.Filter | None:
     must: list[models.Condition] = []
     if filters.validity == "in_force":
         must.append(_live_condition())
+        # Payload cũ chưa có khóa này cũng tính là trống, nên không cần nạp lại mới lọc được.
+        must.append(
+            models.IsEmptyCondition(is_empty=models.PayloadField(key="superseded_by_doc_id"))
+        )
     if filters.doc_types:
         must.append(_match_any("doc_type", filters.doc_types))
     if filters.doc_ids:

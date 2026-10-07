@@ -158,6 +158,16 @@ hết hiệu lực, nên `effect` của dòng đó là `expired_total` (ngưng m
 
 Bảy phép kiểm tra mâu thuẫn, **chỉ đánh dấu chứ không sửa dữ liệu**, vì nguồn là cơ quan nhà nước.
 
+Một ngoại lệ có kiểm soát (2026-10-07): văn bản nguồn ghi còn hiệu lực nhưng có cạnh **mã 12**
+("được thay thế") chiều vào, **và** văn bản thay thế có trong kho, đang còn hiệu lực hoặc hết hiệu
+lực một phần, thì `make process` gắn `superseded_by_doc_id` cho mọi chunk của nó (`validity.superseded_by`);
+bộ lọc mặc định loại chunk đó. `eff_status_code` và `eff_effect` vẫn giữ đúng nguồn, `validity="all"`
+vẫn thấy. Không dùng mã 1 ("bị bãi bỏ", có thể chỉ một phần), không dùng khi văn bản thay thế ngoài
+kho hoặc đã hết hiệu lực (cạnh của nguồn cũng có lúc sai, deviation #4), không dùng khi `effTo` ở
+tương lai. Các ca đó chỉ mang cờ mâu thuẫn. Snapshot 2026-10-01: 65 văn bản bị loại theo quy tắc này,
+14 văn bản có cạnh mã 12 chỉ mang cờ. Lý do: eval 2026-10-07 thấy văn bản loại này chiếm ~18% chỗ
+trong top 8 (`docs/notes/retrieval-results.md`).
+
 `make process` gọi `build_validity` cho từng văn bản rồi truyền kết quả vào `chunk_document`, nên
 bốn trường sau có sẵn trong payload Qdrant, không phải tra bảng lúc truy xuất:
 
@@ -166,6 +176,7 @@ bốn trường sau có sẵn trong payload Qdrant, không phải tra bảng lú
 | `article_eff_effect` | hiệu lực riêng của Điều hoặc Khoản này. `None` nghĩa là **theo cấp văn bản**, không phải "còn hiệu lực" |
 | `repealed_by_doc_id` | văn bản đã sửa hoặc bãi bỏ điều khoản này |
 | `expired_clauses` | các Khoản đã hết hiệu lực nằm trong chunk cả Điều (Điều không tách xuống Khoản). Chunk vẫn được giữ vì Khoản khác còn sống; node `filter_validity` và `generate` dùng để cảnh báo |
+| `superseded_by_doc_id` | văn bản đã thay thế cả văn bản này (quy tắc ở trên); có thì bộ lọc mặc định loại |
 | `validity_conflict` | cờ cấp văn bản, bật cho mọi chunk của văn bản có dữ liệu hiệu lực mâu thuẫn |
 
 Bốn quy tắc gán đã cài trong `chunker.py` và có test ở `tests/processing/test_chunk_validity.py`:
