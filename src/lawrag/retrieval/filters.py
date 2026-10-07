@@ -6,8 +6,11 @@ ngay lúc tìm. Hai dạng phải cho cùng kết quả, test `test_filters.py` 
 
 Quy tắc hiệu lực mặc định, là lý do `processing/` phải gắn hiệu lực cấp Điều vào chunk:
 
-- Chunk có `article_eff_effect` riêng thì tin nó: Điều bị bãi bỏ trong một văn bản còn hiệu lực
-  phải bị loại; Điều còn sống trong một văn bản "hết hiệu lực một phần" phải được giữ.
+- Chunk có `article_eff_effect` riêng thì nó chỉ được làm chunk **chết thêm**: Điều bị bãi bỏ
+  trong một văn bản còn hiệu lực phải bị loại; Điều còn sống trong một văn bản "hết hiệu lực một
+  phần" được giữ (vì văn bản đó vẫn tính là còn dùng được). Hiệu lực cấp Điều không làm sống lại
+  văn bản đã chết: Điều "hết hiệu lực một phần" (chết một Điểm, hoặc mã chưa kiểm chứng) trong
+  văn bản hết hiệu lực toàn bộ vẫn bị loại.
 - Chunk không có hiệu lực riêng thì theo văn bản, và văn bản **hết hiệu lực một phần vẫn tính là
   còn dùng được**: phần lớn Điều của nó vẫn sống, chỉ vài Điều đã bị sửa, mà những Điều đó đã
   mang `article_eff_effect` riêng rồi.
@@ -45,7 +48,9 @@ class RetrievalFilters(BaseModel):
 
 
 def effective_status(meta: ChunkMetadata) -> str | None:
-    """Hiệu lực áp dụng cho chunk này: cấp Điều nếu có, không thì cấp văn bản."""
+    """Hiệu lực áp dụng cho chunk này: văn bản đã chết thì theo văn bản, không thì cấp Điều nếu có."""
+    if meta.eff_effect not in LIVE_EFFECTS:
+        return meta.eff_effect
     return meta.article_eff_effect or meta.eff_effect
 
 
@@ -53,7 +58,9 @@ def is_live(meta: ChunkMetadata) -> bool:
     """Điều khoản này còn dùng được không, theo quy tắc ở docstring module."""
     if meta.superseded_by_doc_id:
         return False
-    return effective_status(meta) in LIVE_EFFECTS
+    return meta.eff_effect in LIVE_EFFECTS and (
+        meta.article_eff_effect is None or meta.article_eff_effect in LIVE_EFFECTS
+    )
 
 
 def matches(
@@ -80,14 +87,14 @@ def _match_any(field: str, values: list[str]) -> models.FieldCondition:
 
 
 def _live_condition() -> models.Filter:
-    """Dịch is_live() sang Qdrant: hoặc cấp Điều còn sống, hoặc không có cấp Điều và văn bản còn sống."""
+    """Dịch is_live() sang Qdrant: văn bản còn sống, và cấp Điều hoặc trống hoặc còn sống."""
     return models.Filter(
-        should=[
-            _match_any("article_eff_effect", list(LIVE_EFFECTS)),
+        must=[
+            _match_any("eff_effect", list(LIVE_EFFECTS)),
             models.Filter(
-                must=[
+                should=[
                     models.IsNullCondition(is_null=models.PayloadField(key="article_eff_effect")),
-                    _match_any("eff_effect", list(LIVE_EFFECTS)),
+                    _match_any("article_eff_effect", list(LIVE_EFFECTS)),
                 ]
             ),
         ]
