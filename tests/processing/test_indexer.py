@@ -6,7 +6,12 @@ import pytest
 from qdrant_client import QdrantClient
 from tests.retrieval.fakes import FakeEmbedder, corpus, make_chunk
 
-from lawrag.processing.indexer import index_chunks, iter_chunks
+from lawrag.processing.indexer import (
+    PayloadMismatchError,
+    index_chunks,
+    iter_chunks,
+    refresh_payloads,
+)
 from lawrag.storage.qdrant import payload_to_chunk, point_id
 
 COLLECTION = "test_index"
@@ -112,3 +117,49 @@ def test_resume_chi_embedding_chunk_chua_co(client: QdrantClient) -> None:
 def test_resume_va_recreate_khong_di_cung_nhau(client: QdrantClient) -> None:
     with pytest.raises(ValueError):
         index_chunks(client, COLLECTION, FakeEmbedder(), corpus(), recreate=True, resume=True)
+
+
+def test_payload_only_doi_metadata_giu_nguyen_vector(client: QdrantClient) -> None:
+    chunks = corpus()
+    index_chunks(client, COLLECTION, FakeEmbedder(), chunks)
+    pid = point_id(chunks[0].chunk_id)
+    before = client.retrieve(COLLECTION, ids=[pid], with_vectors=True)[0].vector
+
+    updated = [
+        c.model_copy(
+            update={
+                "metadata": c.metadata.model_copy(update={"article_eff_effect": "expired_total"})
+            }
+        )
+        for c in chunks
+    ]
+    assert refresh_payloads(client, COLLECTION, updated) == len(chunks)
+
+    after = client.retrieve(COLLECTION, ids=[pid], with_payload=True, with_vectors=True)[0]
+    assert after.vector == before
+    assert payload_to_chunk(after.payload) == updated[0]
+    assert client.get_collection(COLLECTION).points_count == len(chunks)
+
+
+def test_payload_only_tu_choi_khi_chu_embedding_da_doi(client: QdrantClient) -> None:
+    """Chữ đổi thì vector cũ sai; phải dừng trước khi ghi bất cứ point nào."""
+    chunks = corpus()
+    index_chunks(client, COLLECTION, FakeEmbedder(), chunks)
+    changed = [chunks[0].model_copy(update={"text": "chữ khác"}), *chunks[1:]]
+    first = point_id(chunks[1].chunk_id)
+    before = client.retrieve(COLLECTION, ids=[first], with_payload=True)[0].payload
+
+    with pytest.raises(PayloadMismatchError, match="1 chunk đổi chữ"):
+        refresh_payloads(client, COLLECTION, changed)
+    assert client.retrieve(COLLECTION, ids=[first], with_payload=True)[0].payload == before
+
+
+def test_payload_only_tu_choi_khi_thieu_hoac_thua_point(client: QdrantClient) -> None:
+    chunks = corpus()
+    index_chunks(client, COLLECTION, FakeEmbedder(), chunks[:-1])
+    with pytest.raises(PayloadMismatchError, match="thiếu 1 point"):
+        refresh_payloads(client, COLLECTION, chunks)
+
+    index_chunks(client, COLLECTION, FakeEmbedder(), chunks)
+    with pytest.raises(PayloadMismatchError, match="thừa 1 point"):
+        refresh_payloads(client, COLLECTION, chunks[:-1])
