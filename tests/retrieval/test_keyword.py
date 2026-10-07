@@ -26,6 +26,22 @@ def sparse():
         ("Nghị định 145/2020 nói gì", [], [], []),  # thiếu ký hiệu, không khớp cứng
         ("làm thêm giờ được trả bao nhiêu", [], [], []),
         ("điều 98 và Điều 98", [], ["98"], []),  # bỏ trùng, không phân biệt hoa thường
+        # ký hiệu có chữ thường, nhiều đoạn nối bằng "/" (trước đây bị cắt còn "34/2012/QĐ")
+        ("Quyết định 34/2012/QĐ-TTg.", ["34/2012/QĐ-TTg"], [], []),
+        (
+            "Thông tư liên tịch 34/2005/TTLT/BLĐTBXH-BTC-BKHĐT",
+            ["34/2005/TTLT/BLĐTBXH-BTC-BKHĐT"],
+            [],
+            [],
+        ),
+        (
+            "30/2012/TTLT-BLĐTBXH-BNV-BNN&PTNT-BCT-BTTTT",
+            ["30/2012/TTLT-BLĐTBXH-BNV-BNN&PTNT-BCT-BTTTT"],
+            [],
+            [],
+        ),
+        ("06/2002/TTLT/BLÐTBXH-BTC", ["06/2002/TTLT/BLÐTBXH-BTC"], [], []),  # Ð U+00D0 của nguồn
+        ("ngày 12/2020/abc", [], [], []),
     ],
 )
 def test_parse_references(query, doc_nums, articles, clauses):
@@ -67,3 +83,20 @@ def test_caller_filters_are_kept_when_adding_doc_num(sparse):
 
 def test_empty_sparse_query_returns_nothing(sparse):
     assert sparse.search("!!! ???", top_k=5) == []
+
+
+def test_tool_doc_nums_win_over_numbers_read_from_the_query(sparse):
+    hits = keyword_search(
+        sparse,
+        "tiền lương 145/2020/NĐ-CP",
+        filters=RetrievalFilters(doc_nums=["139264/2019/QH14"]),
+        top_k=10,
+    )
+    assert {h.chunk.metadata.doc_num for h in hits} == {"139264/2019/QH14"}
+
+
+def test_unknown_document_number_falls_back_to_plain_sparse(sparse):
+    """Số hiệu không có trong kho thì lọc cứng ra rỗng; phải tìm lại như khi không đọc số hiệu."""
+    plain = keyword_search(sparse, "tiền lương", top_k=10)
+    hits = keyword_search(sparse, "tiền lương 999/2099/NĐ-CP", top_k=10)
+    assert hits and {h.chunk_id for h in hits} == {h.chunk_id for h in plain}

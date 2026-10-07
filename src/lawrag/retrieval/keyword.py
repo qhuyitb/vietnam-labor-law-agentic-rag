@@ -11,6 +11,11 @@ có thể nhắc Điều 98 để hỏi về Điều liên quan.
 
 Chỉ nhận số hiệu đầy đủ dạng `số/năm/ký hiệu`. Dạng thiếu ký hiệu ("Nghị định 145/2020") không
 đủ để khớp cứng, để tool `get_document` phân giải bằng bảng tra.
+
+Lọc cứng theo số hiệu có hai lưới an toàn: tool truyền sẵn `filters.doc_nums` thì giữ của tool, không
+thay bằng số hiệu đọc từ câu hỏi; lọc theo số hiệu mà không ra chunk nào (văn bản chưa nạp, hoặc số
+hiệu trong nguồn viết lệch như "73/2008/TT- BTC") thì tìm lại không lọc số hiệu, để nhánh sparse không
+bao giờ tệ hơn khi không đọc số hiệu.
 """
 
 from __future__ import annotations
@@ -25,9 +30,11 @@ from lawrag.retrieval.filters import RetrievalFilters, to_qdrant
 from lawrag.retrieval.hit import Hit, ranked
 from lawrag.storage.qdrant import SPARSE_VECTOR, payload_to_chunk
 
-# 45/2019/QH14, 145/2020/NĐ-CP, 10/2020/TT-BLĐTBXH. Ký hiệu bắt đầu bằng chữ hoa, có thể kèm số
-# (QH14 là khóa Quốc hội) và nhiều đoạn nối bằng dấu gạch.
-DOC_NUM_RE = re.compile(r"\b(\d{1,4}/\d{4}/[A-ZĐ][A-ZĐ0-9]{0,9}(?:-[A-ZĐ][A-ZĐ0-9]{0,11})*)\b")
+# 45/2019/QH14, 145/2020/NĐ-CP, 34/2012/QĐ-TTg, 34/2005/TTLT/BLĐTBXH-BTC-BKHĐT. Mỗi đoạn ký hiệu bắt
+# đầu bằng chữ hoa, sau đó có thể có chữ thường (TTg) và số (QH14); các đoạn nối bằng "-", "/" hoặc
+# gạch ngang dài "–", có thể chứa "&" (BNN&PTNT). Nhận cả "Ð" (U+00D0) mà nguồn hay dùng thay "Đ".
+_SYMBOL = r"[A-ZĐÐ][A-Za-zĐđÐ0-9&]*"
+DOC_NUM_RE = re.compile(rf"(?<![\w/])(\d{{1,4}}/\d{{4}}/{_SYMBOL}(?:[-/–]{_SYMBOL})*)(?![\w-])")
 ARTICLE_RE = re.compile(r"[Đđ]iều\s+(\d{1,4}[a-z]?)\b")
 CLAUSE_RE = re.compile(r"[Kk]hoản\s+(\d{1,3})\b")
 
@@ -90,11 +97,13 @@ def keyword_search(
 ) -> list[Hit]:
     """Sparse search có nhận biết số hiệu và số Điều trong câu hỏi."""
     refs = parse_references(query)
-    effective = filters or RetrievalFilters()
-    if refs.doc_nums:
-        effective = effective.model_copy(update={"doc_nums": refs.doc_nums})
-
-    hits = sparse.search(query, filters=effective, top_k=top_k)
+    base = filters or RetrievalFilters()
+    hits: list[Hit] = []
+    if refs.doc_nums and not base.doc_nums:
+        narrowed = base.model_copy(update={"doc_nums": refs.doc_nums})
+        hits = sparse.search(query, filters=narrowed, top_k=top_k)
+    if not hits:
+        hits = sparse.search(query, filters=base, top_k=top_k)
     if not refs.articles:
         return hits
 
