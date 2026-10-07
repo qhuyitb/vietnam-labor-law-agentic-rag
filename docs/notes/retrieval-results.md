@@ -150,3 +150,43 @@ Nhận xét:
   với `no-rerank`, rơi vào khoảng "thử chỉnh trước". Nhưng dev chỉ có 12 câu, nên **hoãn tune và
   quyết định fine-tune tới khi bộ kiểm thử đủ 150–200 câu**; số liệu này giữ làm baseline cấu hình
   số 3 cho báo cáo.
+
+### Chạy lại sau bản sửa hiệu lực cấp Điều (2026-10-07)
+
+| | |
+|---|---|
+| Kết quả | `docs/results/retrieval/2026-10-07T1104-all.json` |
+| Khác lần 2026-10-05 | payload Qdrant sau PR #40 (index `index-2026-10-01-v3`, cùng vector); cấu hình, bộ câu hỏi, cách tính giữ nguyên |
+
+Số tổng gần như không đổi. Chỉ `semantic` nhích nhẹ: R@3 0,54 → 0,56, MRR 0,56 → 0,56 (+0,002).
+`no-rerank` và `hybrid` giữ nguyên mọi con số.
+
+So từng câu (42 câu × 3 cấu hình):
+
+- 11 danh sách top 8 đổi, nhưng chỉ một nhãn đổi hạng: q1-14 `semantic` từ hạng 4 lên 3, vì NĐ 41/CP
+  Điều 10 (hết hiệu lực toàn bộ) không còn chiếm hạng 1.
+- Cả 6 lượt chunk đã chết lọt top 8 ở lần trước đều đã bị loại (41/CP Điều 10, 195/CP Điều 5, một văn
+  bản "Không số" Điều 73). Lần này không còn chunk nào mang `expired_total` trong top 8 của các nhóm
+  lọc mặc định.
+- Các danh sách khác đổi do dây chuyền: một chunk chết rời nhóm 20 ứng viên làm thứ tự RRF và rerank
+  của phần còn lại xê dịch.
+
+Ba điều bất thường còn lại, không phải lỗi code mà là dữ liệu hiệu lực của nguồn:
+
+- **Văn bản đã bị thay thế nhưng nguồn vẫn ghi còn hiệu lực chiếm khoảng 18% chỗ trong top 8.** Với
+  `hybrid` là 45/256 chỗ ở các nhóm lọc mặc định, 3/32 câu có hạng 1 là văn bản loại này. Pipeline
+  **đã biết** cả 105 văn bản này (`validity_conflicts.txt`, dòng "ghi còn hiệu lực nhưng đã có văn bản
+  bãi bỏ hoặc thay thế"), nhưng bộ lọc mặc định chỉ đọc `eff_effect` nên vẫn giữ. Hay gặp nhất:
+  TT 19/2014/TT-BLĐTBXH (16 chỗ, bị TT 175025 bãi bỏ, mã 1), NĐ 27/2014/NĐ-CP (11 chỗ, bị NĐ
+  145/2020 thay thế, mã 12), TT 54/2015, NĐ 97/1998, NĐ 28/2020. Mã 12 là thay thế cả văn bản; mã 1
+  có thể chỉ bãi bỏ một phần, nên không gộp chung được.
+- **Văn bản rất cũ ghi còn hiệu lực:** 14% chỗ của `hybrid` là văn bản ban hành trước 2013, có văn bản
+  thập niên 1990 hướng dẫn Bộ luật Lao động 1994 (TT 7/LĐTBXH-TT năm 1995: 7 chỗ, TT 19-LĐTBXH/TT năm
+  1990: 4 chỗ). Những văn bản này không có cạnh thay thế nào, nên cả bộ lọc lẫn đối chiếu cạnh đều
+  không bắt được.
+- **Cờ `validity_conflict` bật trên khoảng 43% chỗ**, chủ yếu vì BLLĐ 45/2019 mang cờ ("history từng
+  ghi hết hiệu lực toàn bộ"). Cờ cấp văn bản trên chính văn bản trung tâm như vậy thì node `generate`
+  không dùng để cảnh báo được, cần phân loại lý do mâu thuẫn trước khi dùng.
+
+Hai điểm đã biết vẫn còn: nhóm 3 chọn sai thời điểm, rerank làm tệ nhóm 5 (R@5 0,43 so với 1,00 khi
+không rerank). Thời gian `hybrid` trên CPU 32–86 s mỗi câu.
