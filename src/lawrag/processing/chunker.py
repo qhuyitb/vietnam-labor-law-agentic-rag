@@ -395,7 +395,12 @@ def chunk_document(
     """
     base = build_metadata(doc, snapshot_date)
     if validity is not None:
-        base = base.model_copy(update={"validity_conflict": validity.has_conflict})
+        base = base.model_copy(
+            update={
+                "validity_conflict": validity.has_conflict,
+                "superseded_by_doc_id": validity.superseded_by_doc_id,
+            }
+        )
     index = validity_index(validity)
     chunks: list[Chunk] = []
     used_articles: set[str] = set()

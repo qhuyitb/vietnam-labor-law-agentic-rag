@@ -164,6 +164,7 @@ Thứ tự ưu tiên giảm dần. Mỗi bước phải chạy được và có 
 
 ### Các node bảo đảm độ tin cậy
 - [ ] `verify_citations`: đối chiếu doc_id và số Điều/Khoản với ngữ cảnh, loại trích dẫn sai, yêu cầu sinh lại tối đa 1 lần; test
+- [x] Loại văn bản đã bị thay thế khỏi tìm kiếm mặc định: cạnh mã 12 chiều vào + văn bản thay thế trong kho đang còn hiệu lực → `superseded_by_doc_id` trên mọi chunk (`validity.superseded_by`, `make process`), bộ lọc mặc định loại; mã 1, văn bản thay thế ngoài kho hoặc đã hết hiệu lực, `effTo` tương lai thì chỉ gắn cờ. Snapshot 2026-10-01: 65 văn bản bị loại (2026-10-07). Áp vào kho: `make process && make index-payload`, rồi chạy lại `make eval-retrieval`
 - [ ] `filter_validity`: không tin `effStatus` của nguồn: eval 2026-10-05 thấy NĐ 122/2015, 141/2017, 157/2018, 90/2019 (lương tối thiểu vùng, đã bị thay) vẫn ghi `in_force`; cạnh thay thế 1/10/12 chỉ có ở 141/2017 và 157/2018, 122/2015 và 90/2019 không có cạnh nào, nên cần thêm tín hiệu ngoài cạnh (chưa chọn, hỏi trước khi làm; `docs/notes/retrieval-results.md`); gắn nhãn hiệu lực hai cấp; tự lấy văn bản thay thế nếu điều khoản đã bị thay; quy tắc xung đột (văn bản cao hơn thắng, cùng cấp thì ban hành sau thắng, nêu cả hai); test
 - [ ] `grade_context` 3 mức (đủ / mơ hồ / không dùng được); bỏ qua khi điểm rerank vượt ngưỡng
 - [ ] `expand_or_rewrite`: thiếu do tham chiếu chéo → get_related_documents; thiếu do diễn đạt → viết lại truy vấn; không dùng được → bỏ ngữ cảnh, đổi tool / nới lọc / mở rộng phạm vi

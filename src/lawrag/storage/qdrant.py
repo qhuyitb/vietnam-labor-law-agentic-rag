@@ -40,6 +40,7 @@ PAYLOAD_INDEXES: dict[str, models.PayloadSchemaType] = {
     "doc_num": models.PayloadSchemaType.KEYWORD,
     "article_number": models.PayloadSchemaType.KEYWORD,
     "level": models.PayloadSchemaType.KEYWORD,
+    "superseded_by_doc_id": models.PayloadSchemaType.KEYWORD,
 }
 
 _METADATA_FIELDS = frozenset(ChunkMetadata.model_fields)

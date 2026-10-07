@@ -47,6 +47,9 @@ class ChunkMetadata(BaseModel):
     # cảnh báo, không trích Khoản đã chết.
     expired_clauses: list[str] = Field(default_factory=list)
     repealed_by_doc_id: str | None = None
+    # Cả văn bản đã bị văn bản này thay thế (cạnh mã 12 kiểm được, xem processing/validity.py).
+    # Bộ lọc mặc định loại chunk có trường này; eff_status_code và eff_effect vẫn giữ đúng nguồn.
+    superseded_by_doc_id: str | None = None
     validity_conflict: bool = False
 
     # Vị trí trong văn bản, phục vụ trích dẫn và tool get_document

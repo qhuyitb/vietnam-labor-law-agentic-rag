@@ -26,6 +26,7 @@ from __future__ import annotations
 import argparse
 import sys
 from collections import Counter
+from datetime import date, datetime
 from pathlib import Path
 
 from lawrag.config import get_settings
@@ -35,6 +36,30 @@ from lawrag.processing.relations import build_relations
 from lawrag.processing.scope import scope_for_store
 from lawrag.processing.validity import build_validity
 from lawrag.storage.raw import RawStore
+from lawrag.vbpl.vocab import UnknownCodeError, eff_status
+
+
+def corpus_effects(store: RawStore, paths: list[Path]) -> dict[str, str | None]:
+    """eff_effect của mọi văn bản sẽ vào kho, để biết văn bản thay thế có trong kho và còn sống.
+
+    Đọc từ manifest của crawler cho nhanh; văn bản nào manifest thiếu thì đọc thẳng file raw.
+    """
+    wanted = {p.stem for p in paths}
+    effects: dict[str, str | None] = {}
+    if store.manifest.exists():
+        for row in store.read_jsonl(store.manifest):
+            if str(row.get("id")) in wanted:
+                effects[str(row["id"])] = row.get("effStatusEffect")
+    for path in paths:
+        if path.stem in effects:
+            continue
+        status = (store.read_json(path) or {}).get("effStatus") or {}
+        code = status.get("code") if isinstance(status, dict) else None
+        try:
+            effects[path.stem] = eff_status(code).effect if code else None
+        except UnknownCodeError:
+            effects[path.stem] = None
+    return effects
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -82,13 +107,20 @@ def main(argv: list[str] | None = None) -> int:
     relations = build_relations(store.read_jsonl(store.edges))
     if not relations:
         print(f"chú ý: {store.edges} trống, chunk sẽ không có hiệu lực cấp Điều")
+    # Văn bản bị thay thế chỉ suy được trong phạm vi kho đang chạy; chạy thử với --doc-ids/--limit
+    # thì văn bản thay thế nằm ngoài tập đó sẽ không được tính.
+    effects = corpus_effects(store, paths)
+    try:
+        today: date | None = datetime.fromisoformat(str(settings.snapshot_date)).date()
+    except ValueError:
+        today = None
 
     chunks_path = args.out_dir / "chunks.jsonl"
     report_path = args.out_dir / "parser_report.jsonl"
     issues_path = args.out_dir / "parser_issues.txt"
 
     total_chunks = fallback_docs = docs_with_warnings = appendix_chunks = 0
-    docs_with_conflict = dated_chunks = 0
+    docs_with_conflict = dated_chunks = superseded_docs = 0
     reports: list[dict] = []
     issue_lines: list[str] = []
 
@@ -97,7 +129,7 @@ def main(argv: list[str] | None = None) -> int:
             doc = store.read_json(path) or {}
             parsed = parse_document(doc)
             history = store.read_json(store.history / f"{path.stem}.json") or {}
-            validity = build_validity(doc, history, relations)
+            validity = build_validity(doc, history, relations, today=today, corpus_effects=effects)
             chunks = chunk_document(
                 parsed,
                 doc,
@@ -112,6 +144,7 @@ def main(argv: list[str] | None = None) -> int:
             appendix_chunks += sum(1 for c in chunks if c.level == "appendix")
             fallback_docs += int(parsed.used_fallback)
             docs_with_conflict += int(validity.has_conflict)
+            superseded_docs += int(validity.superseded_by_doc_id is not None)
             dated_chunks += sum(1 for c in chunks if c.metadata.article_eff_effect)
             reports.append(
                 {
@@ -150,6 +183,10 @@ def main(argv: list[str] | None = None) -> int:
     print(f"văn bản có cảnh báo: {docs_with_warnings} -> {issues_path}")
     print(f"văn bản có mâu thuẫn hiệu lực: {docs_with_conflict}")
     print(f"chunk có hiệu lực riêng ở cấp Điều/Khoản: {dated_chunks}")
+    print(
+        f"văn bản bị thay thế (cạnh mã 12, văn bản thay thế còn hiệu lực trong kho): "
+        f"{superseded_docs}"
+    )
     return 0
 
 
