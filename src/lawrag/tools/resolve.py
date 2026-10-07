@@ -22,7 +22,13 @@ from sqlalchemy.orm import Session
 from lawrag.processing.chunker import VBPL_URL
 from lawrag.storage.models import DocRelation, Document
 from lawrag.tools.base import DocumentInfo, ToolContext
-from lawrag.tools.refs import ARTICLE_RE, CLAUSE_RE, ParsedRef, doc_num_prefix
+from lawrag.tools.refs import (
+    ARTICLE_RE,
+    CLAUSE_RE,
+    ParsedRef,
+    doc_num_prefix,
+    expand_abbreviations,
+)
 
 MAX_CANDIDATES = 5
 
@@ -104,7 +110,7 @@ def _match(
         return ids, ""
     # Tên có thể kèm "Khoản 2 Điều 25 của ..." do người dùng gõ liền; phần đó không thuộc tên văn bản
     name = CLAUSE_RE.sub("", ARTICLE_RE.sub("", ref)).strip(" ,.;:-")
-    name = _LEADING_FILLER_RE.sub("", name)
+    name = expand_abbreviations(_LEADING_FILLER_RE.sub("", name))
     year = _YEAR_RE.search(name)
     name = _YEAR_RE.sub("", name).strip(" ,.;:-")
     prefix, contains = ctx.doc_ids_by_title(name)
