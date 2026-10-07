@@ -83,6 +83,8 @@ class ValidityReport:
     eff_status_code: str | None
     statuses: list[ArticleStatusRow] = field(default_factory=list)
     conflicts: list[str] = field(default_factory=list)
+    # Văn bản đã thay thế văn bản này, khi đủ điều kiện ở `superseded_by` (cạnh mã 12 kiểm được)
+    superseded_by_doc_id: str | None = None
 
     @property
     def has_conflict(self) -> bool:
@@ -246,9 +248,47 @@ def check_conflicts(
     return conflicts
 
 
+# Văn bản thay thế phải đang có hiệu lực thì cạnh "được thay thế" mới đủ tin để coi văn bản cũ đã
+# chết. Văn bản thay thế không có trong kho, hoặc chính nó đã hết hiệu lực, thì chỉ gắn cờ mâu thuẫn.
+REPLACER_LIVE_EFFECTS = ("in_force", "expired_partial")
+
+
+def superseded_by(
+    doc: JsonDict,
+    relations: list[Relation],
+    corpus_effects: dict[str, str | None],
+    *,
+    today: date | None = None,
+) -> str | None:
+    """Văn bản đã thay thế `doc`, nếu cạnh đó đủ tin để loại `doc` khỏi tìm kiếm mặc định.
+
+    Nguồn hay ghi "còn hiệu lực" cho văn bản đã bị thay (NĐ 27/2014 sau NĐ 145/2020), nhưng chính
+    cạnh quan hệ của nguồn cũng có lúc sai (Luật BHXH 41/2024, deviation #4). Nên chỉ tin cạnh
+    **mã 12** ("được thay thế", thay cả văn bản) khi văn bản thay thế có trong kho
+    (`corpus_effects`) và đang có hiệu lực. Mã 1 ("bị bãi bỏ") có thể chỉ bãi bỏ một phần nên
+    không dùng. Văn bản có `effTo` ở tương lai là đã lên lịch hết hiệu lực, hôm nay vẫn còn.
+    """
+    eff_to = _as_date(doc.get("effTo"))
+    if eff_to and today and eff_to > today:
+        return None
+    replacers = sorted(
+        r.source_doc_id
+        for r in incoming(relations, str(doc.get("id") or ""), {12})
+        if corpus_effects.get(r.source_doc_id) in REPLACER_LIVE_EFFECTS
+    )
+    return replacers[0] if replacers else None
+
+
 def build_validity(
-    doc: JsonDict, history: JsonDict, relations: list[Relation], *, today: date | None = None
+    doc: JsonDict,
+    history: JsonDict,
+    relations: list[Relation],
+    *,
+    today: date | None = None,
+    corpus_effects: dict[str, str | None] | None = None,
 ) -> ValidityReport:
+    """`corpus_effects` (doc_id -> eff_effect của mọi văn bản trong kho) để None thì không suy
+    văn bản bị thay thế, chỉ gắn cờ mâu thuẫn như trước."""
     doc_id = str(doc.get("id") or "")
     status = doc.get("effStatus") or {}
     report = ValidityReport(
@@ -257,6 +297,11 @@ def build_validity(
         eff_status_code=status.get("code") if isinstance(status, dict) else None,
         statuses=article_statuses(doc_id, history),
         conflicts=check_conflicts(doc, history, relations, today=today),
+        superseded_by_doc_id=(
+            superseded_by(doc, relations, corpus_effects, today=today)
+            if corpus_effects is not None
+            else None
+        ),
     )
     # Cạnh chiều vào nhóm thay đổi hiệu lực: biết ai tác động, chưa biết vào Điều nào
     for relation in incoming(relations, doc_id, set(VALIDITY_CODES)):

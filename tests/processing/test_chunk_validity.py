@@ -172,3 +172,16 @@ def test_pipeline_path_from_raw_history_to_chunk_metadata():
     assert by_article["3"].article_eff_effect == "expired_total"
     assert by_article["3"].repealed_by_doc_id == "10/2024/NĐ-CP"
     assert by_article["1"].article_eff_effect is None
+
+
+def test_superseded_document_marks_every_chunk_and_leaves_source_status_alone():
+    from lawrag.retrieval.filters import is_live
+
+    doc = raw_doc()
+    rep = report()
+    rep.superseded_by_doc_id = "999"
+    chunks = chunk_document(parse_document(doc), doc, validity=rep)
+
+    assert chunks and all(c.metadata.superseded_by_doc_id == "999" for c in chunks)
+    assert all(c.metadata.eff_status_code == "HHL1P" for c in chunks)  # vẫn đúng mã của nguồn
+    assert not any(is_live(c.metadata) for c in chunks)

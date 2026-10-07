@@ -43,6 +43,7 @@ không phải thêm hệ thống nào, và trọng số của BGE-M3 đã là d�
 |---|---|
 | có `article_eff_effect` riêng | tin nó: Điều bị bãi bỏ trong văn bản còn hiệu lực bị loại; Điều còn sống trong văn bản hết hiệu lực một phần được giữ. Điều được nêu tên trong `expiryProvisions` mang `expired_total` (xem `processing/README.md`), nên bị loại |
 | không có hiệu lực riêng, văn bản còn hiệu lực hoặc hết hiệu lực một phần | giữ |
+| văn bản có `superseded_by_doc_id` (bị thay thế bởi văn bản đang còn hiệu lực trong kho, cạnh mã 12) | loại, dù nguồn ghi còn hiệu lực |
 | văn bản hết hiệu lực toàn bộ, chưa có hiệu lực, hoặc mã lạ | loại |
 
 Câu hỏi nhóm 3 (hiệu lực theo thời điểm) dùng `validity="all"` rồi để node `filter_validity`

@@ -160,3 +160,38 @@ def test_build_validity_adds_edge_based_rows_with_their_own_source():
     assert sources == {"history", "amending_edge"}
     edge_row = next(r for r in report.statuses if r.source == "amending_edge")
     assert edge_row.source_doc_id == "99" and edge_row.is_legal_date is False
+
+
+def test_replaced_document_is_superseded_only_when_the_replacer_is_live_in_the_corpus():
+    from lawrag.processing.validity import superseded_by
+
+    rel = edges(("152668", "1", 12))  # 152668 thay thế văn bản 1
+    assert superseded_by(doc(), rel, {"1": "in_force", "152668": "in_force"}) == "152668"
+    assert superseded_by(doc(), rel, {"1": "in_force", "152668": "expired_partial"}) == "152668"
+    # văn bản thay thế không có trong kho, hoặc chính nó đã hết hiệu lực: không đủ tin để loại
+    assert superseded_by(doc(), rel, {"1": "in_force"}) is None
+    assert superseded_by(doc(), rel, {"1": "in_force", "152668": "expired_total"}) is None
+
+
+def test_repeal_edge_does_not_supersede_because_it_may_be_partial():
+    from lawrag.processing.validity import superseded_by
+
+    rel = edges(("175025", "1", 1))
+    assert superseded_by(doc(), rel, {"1": "in_force", "175025": "in_force"}) is None
+
+
+def test_scheduled_expiry_is_not_superseded_yet():
+    from lawrag.processing.validity import superseded_by
+
+    rel = edges(("2", "1", 12))
+    later = doc(effTo="2026-12-01T00:00:00")
+    assert superseded_by(later, rel, {"1": "in_force", "2": "in_force"}, today=TODAY) is None
+
+
+def test_build_validity_only_infers_superseded_when_given_the_corpus():
+    rel = edges(("2", "1", 12))
+    assert build_validity(doc(), history(), rel).superseded_by_doc_id is None
+    report = build_validity(
+        doc(), history(), rel, corpus_effects={"1": "in_force", "2": "in_force"}
+    )
+    assert report.superseded_by_doc_id == "2"
