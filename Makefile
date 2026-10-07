@@ -1,4 +1,4 @@
-.PHONY: setup lint format test test-all up down gateway-check discover crawl coverage delta process knowledge migrate migration index load-db reindex llm-check data-pull data-pull-raw data-push index-pull index-push search rerank-check testset eval-retrieval eval-plots
+.PHONY: setup lint format test test-all up down gateway-check discover crawl coverage delta process knowledge migrate migration index index-payload load-db reindex llm-check data-pull data-pull-raw data-push index-pull index-push search rerank-check testset eval-retrieval eval-plots
 
 PY ?= .venv/bin/python
 PIP ?= .venv/bin/pip
@@ -8,13 +8,15 @@ HF ?= .venv/bin/hf
 HF_DATASET ?= qhuyisthebest/vietnam-labor-law-vbpl
 SNAPSHOT ?= 2026-10-01
 # Index Qdrant: file `qdrant/<INDEX_NAME>-<INDEX_ID>.snapshot`, tag `index-<INDEX_ID>`. INDEX_ID đổi mỗi khi
-# chunks.jsonl đổi (cùng raw, code xử lý khác): `2026-10-01` là bản đầu, `2026-10-01-v2` sau khi giữ bảng;
+# chunks.jsonl đổi (cùng raw, code xử lý khác): `2026-10-01` là bản đầu, `2026-10-01-v2` sau khi giữ bảng,
+# `2026-10-01-v3` cùng vector với v2, payload sửa hiệu lực cấp Điều (make index-payload). Trên HF chỉ
+# còn v3; hai bản trước đã xóa ngày 2026-10-07.
 # COLLECTION là collection nhận index khi restore (đổi được để thử vào collection tạm).
 QDRANT_URL ?= http://localhost:6333
 COLLECTION ?= labor_law
 INDEX_DIR ?= data/index
 INDEX_NAME ?= labor_law
-INDEX_ID ?= $(SNAPSHOT)-v2
+INDEX_ID ?= $(SNAPSHOT)-v3
 INDEX_FILE = $(INDEX_NAME)-$(INDEX_ID).snapshot
 
 setup:            ## Create venv and install the package with dev extras
@@ -71,6 +73,9 @@ migration:        ## Autogenerate a migration offline against SQLite: make migra
 
 index:            ## Phase 2: embed data/processed/chunks.jsonl with BGE-M3 and upsert into Qdrant
 	$(PY) -m lawrag.processing.indexer
+
+index-payload:    ## Phase 2: rewrite Qdrant payloads from chunks.jsonl, keep vectors (refuses if embedded text changed)
+	$(PY) -m lawrag.processing.indexer --payload-only
 
 load-db:          ## Phase 2: load documents, articles, relations, validity, definitions into PostgreSQL
 	$(PY) -m lawrag.processing.loader

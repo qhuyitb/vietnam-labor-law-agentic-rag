@@ -17,7 +17,7 @@
 | `definitions.py` | Trích bảng thuật ngữ từ điều "Giải thích từ ngữ". |
 | `abbreviations.py` | Bảng khai triển từ viết tắt lao động, dùng khi chuẩn hóa truy vấn. |
 | `knowledge.py` | Lệnh dựng ba bảng tra cứu trên (`make knowledge`). |
-| `indexer.py` | Đọc `chunks.jsonl`, sắp theo độ dài, embedding BGE-M3 dense + sparse theo lô, upsert vào Qdrant (`make index`); `--resume` nạp tiếp sau khi dừng. Hình dạng collection lấy từ `storage/qdrant.py`, mô hình qua protocol `Embedder` của `retrieval/embedder.py`. |
+| `indexer.py` | Đọc `chunks.jsonl`, sắp theo độ dài, embedding BGE-M3 dense + sparse theo lô, upsert vào Qdrant (`make index`); `--resume` nạp tiếp sau khi dừng; `--payload-only` (`make index-payload`) chỉ ghi lại payload khi metadata đổi mà chữ embedding không đổi, kiểm khớp trước khi ghi. Hình dạng collection lấy từ `storage/qdrant.py`, mô hình qua protocol `Embedder` của `retrieval/embedder.py`. |
 | `loader.py` | Dựng lại từ `data/raw` bằng đúng các hàm của `pipeline` và `knowledge`, rồi thay sáu bảng kho tri thức trong PostgreSQL trong một transaction (`make load-db`). `article_id` = `{doc_id}:{số Điều}` (số lặp thì thêm `@<thứ tự>`), trùng `chunk_id` trong Qdrant; cùng bộ lọc phạm vi với `pipeline`. |
 
 ## Phạm vi kho
@@ -150,18 +150,25 @@ nguồn nào vào cột `source`:
 Hai cái bẫy của `history` đã xử lý: `createdDate` chỉ là ngày pháp lý khi `createdBy` là `Job`
 (dòng do `Admin` nhập mang thời điểm gõ dữ liệu), và mã có hậu tố `HHL1P1..4` chỉ tin phần tiền tố.
 
+Mã "một phần" (`HHL1P*`, `TNHL1P`) nói về **cả văn bản**. Với chính điều khoản được nêu tên trong
+`expiryProvisions` thì sự kiện là trọn vẹn: `HHL1P3` kèm "Điều 12, Chương III" nghĩa là Điều 12 đã
+hết hiệu lực, nên `effect` của dòng đó là `expired_total` (ngưng một phần thành `suspended`), còn
+`status_code` giữ nguyên mã gốc. Trước 2026-10-07 dòng này mang `expired_partial`, mà bộ lọc mặc
+định coi `expired_partial` là còn dùng được, nên 291 chunk đã chết vẫn lọt vào kết quả.
+
 Bảy phép kiểm tra mâu thuẫn, **chỉ đánh dấu chứ không sửa dữ liệu**, vì nguồn là cơ quan nhà nước.
 
 `make process` gọi `build_validity` cho từng văn bản rồi truyền kết quả vào `chunk_document`, nên
-ba trường sau có sẵn trong payload Qdrant, không phải tra bảng lúc truy xuất:
+bốn trường sau có sẵn trong payload Qdrant, không phải tra bảng lúc truy xuất:
 
 | Trường của chunk | Ý nghĩa |
 |---|---|
 | `article_eff_effect` | hiệu lực riêng của Điều hoặc Khoản này. `None` nghĩa là **theo cấp văn bản**, không phải "còn hiệu lực" |
 | `repealed_by_doc_id` | văn bản đã sửa hoặc bãi bỏ điều khoản này |
+| `expired_clauses` | các Khoản đã hết hiệu lực nằm trong chunk cả Điều (Điều không tách xuống Khoản). Chunk vẫn được giữ vì Khoản khác còn sống; node `filter_validity` và `generate` dùng để cảnh báo |
 | `validity_conflict` | cờ cấp văn bản, bật cho mọi chunk của văn bản có dữ liệu hiệu lực mâu thuẫn |
 
-Ba quy tắc gán đã cài trong `chunker.py` và có test ở `tests/processing/test_chunk_validity.py`:
+Bốn quy tắc gán đã cài trong `chunker.py` và có test ở `tests/processing/test_chunk_validity.py`:
 
 1. Sự kiện ghi ở cấp Điều áp cho mọi Khoản của Điều đó. Chiều ngược lại thì không: "bãi bỏ khoản 3
    Điều 60" không nói gì về khoản 1.
@@ -169,6 +176,8 @@ Ba quy tắc gán đã cài trong `chunker.py` và có test ở `tests/processin
    < hết hiệu lực một phần < hết hiệu lực toàn bộ.
 3. Sự kiện suy từ cạnh văn bản sửa đổi (`source="amending_edge"`) **không** được gán cho Điều nào,
    vì nó chỉ biết ai tác động chứ không biết tác động vào đâu. Gán bừa sẽ đánh dấu sai cả văn bản.
+4. Khoản chết trong một Điều ngắn (cả Điều là một chunk) không làm chunk đó bị loại; số Khoản ghi
+   vào `expired_clauses`. Điều dài đã tách xuống Khoản thì chunk của Khoản chết tự mang hiệu lực riêng.
 Hai phép trong đó sinh ra từ lỗi thật đã gặp: một Luật hết hiệu lực toàn bộ sau chưa đầy 400 ngày
 (ca Luật Bảo hiểm xã hội 41/2024), và history từng ghi hết hiệu lực toàn bộ rồi sửa lại (ca Bộ
 luật Lao động 2019).
@@ -179,6 +188,7 @@ luật Lao động 2019).
 make process     # làm sạch, tách cấu trúc, chunk -> chunks.jsonl
 make knowledge   # quan hệ, hiệu lực cấp Điều, thuật ngữ -> 3 bảng + danh sách mâu thuẫn
 make index       # embedding chunks.jsonl bằng BGE-M3 -> collection Qdrant
+make index-payload # chỉ ghi lại payload, giữ vector (metadata đổi, chữ embedding không đổi)
 make load-db     # văn bản, Điều, Khoản, quan hệ, hiệu lực, thuật ngữ -> PostgreSQL
 make reindex     # cả bốn bước trên nối nhau, index chạy với --recreate
 ```

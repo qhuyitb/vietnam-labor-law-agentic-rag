@@ -18,8 +18,15 @@ Hai điều để chạy nhanh và dừng được giữa chừng:
 - `--resume` bỏ qua chunk đã có trong collection (tra theo `point_id`), để chạy lại sau khi dừng
   không phải embedding lại từ đầu. Không dùng chung với `--recreate`.
 
+`--payload-only` chỉ ghi lại payload, không embedding: dùng khi `make process` đổi metadata (hiệu
+lực, cờ) mà không đổi chữ đem đi embedding. Trước khi ghi, mọi chunk phải có sẵn point và
+`embedding_text` dựng lại từ payload cũ phải trùng từng ký tự; lệch một chunk thì dừng, không ghi
+gì, vì vector cũ khi đó không còn khớp chữ, phải chạy `make index` (GPU) thay vì lệnh này.
+
     make index
-    .venv/bin/python -m lawrag.processing.indexer [--batch-size 32] [--limit N] [--recreate | --resume]
+    make index-payload
+    .venv/bin/python -m lawrag.processing.indexer [--batch-size 32] [--limit N]
+        [--recreate | --resume | --payload-only]
 """
 
 from __future__ import annotations
@@ -30,7 +37,7 @@ from collections.abc import Iterable, Iterator
 from itertools import batched
 from pathlib import Path
 
-from qdrant_client import QdrantClient
+from qdrant_client import QdrantClient, models
 
 from lawrag.config import get_settings
 
@@ -39,9 +46,17 @@ from lawrag.config import get_settings
 # là chiều bị cấm.
 from lawrag.retrieval.embedder import Embedder
 from lawrag.schemas import Chunk
-from lawrag.storage.qdrant import ensure_collection, make_client, make_point, point_id
+from lawrag.storage.qdrant import (
+    chunk_to_payload,
+    ensure_collection,
+    make_client,
+    make_point,
+    payload_to_chunk,
+    point_id,
+)
 
 DEFAULT_BATCH_SIZE = 32
+PAYLOAD_BATCH_SIZE = 256
 PROGRESS_EVERY = 500
 
 
@@ -108,6 +123,59 @@ def index_chunks(
     return done
 
 
+class PayloadMismatchError(RuntimeError):
+    """Collection không khớp chunks.jsonl về chữ đem đi embedding; chỉ ghi payload là sai."""
+
+
+def refresh_payloads(
+    client: QdrantClient,
+    collection: str,
+    chunks: Iterable[Chunk],
+    *,
+    batch_size: int = PAYLOAD_BATCH_SIZE,
+) -> int:
+    """Ghi đè payload của các point đã có, giữ nguyên vector. Trả về số point đã ghi.
+
+    Kiểm toàn bộ trước rồi mới ghi, để không bao giờ để collection ở trạng thái nửa cũ nửa mới:
+    thiếu point, thừa point, hay `embedding_text` khác bản đã nạp đều ném `PayloadMismatchError`.
+    """
+    chunks = list(chunks)
+    missing: list[str] = []
+    changed: list[str] = []
+    for batch in batched(chunks, batch_size):
+        ids = [point_id(c.chunk_id) for c in batch]
+        found = client.retrieve(collection, ids=ids, with_payload=True, with_vectors=False)
+        stored = {str(point.id): point.payload for point in found}
+        for chunk, pid in zip(batch, ids, strict=True):
+            if pid not in stored:
+                missing.append(chunk.chunk_id)
+            elif payload_to_chunk(stored[pid]).embedding_text != chunk.embedding_text:
+                changed.append(chunk.chunk_id)
+    points = client.get_collection(collection).points_count or 0
+    extra = points - (len(chunks) - len(missing))
+    if missing or changed or extra:
+        raise PayloadMismatchError(
+            f"thiếu {len(missing)} point, {len(changed)} chunk đổi chữ embedding, "
+            f"thừa {extra} point so với chunks.jsonl; ví dụ: {(missing + changed)[:5]}. "
+            "Chạy `make index` (embedding lại) thay vì chỉ ghi payload."
+        )
+
+    for batch in batched(chunks, batch_size):
+        client.batch_update_points(
+            collection_name=collection,
+            update_operations=[
+                models.OverwritePayloadOperation(
+                    overwrite_payload=models.SetPayload(
+                        payload=chunk_to_payload(c), points=[point_id(c.chunk_id)]
+                    )
+                )
+                for c in batch
+            ],
+            wait=True,
+        )
+    return len(chunks)
+
+
 def main(argv: list[str] | None = None) -> int:
     settings = get_settings()
     parser = argparse.ArgumentParser(
@@ -133,12 +201,28 @@ def main(argv: list[str] | None = None) -> int:
     mode.add_argument(
         "--resume", action="store_true", help="bỏ qua chunk đã có trong collection, nạp tiếp"
     )
+    mode.add_argument(
+        "--payload-only",
+        action="store_true",
+        help="chỉ ghi lại payload (metadata), giữ vector; dừng nếu chữ embedding đã đổi",
+    )
     args = parser.parse_args(argv)
 
     if not args.chunks.exists():
         raise SystemExit(f"không thấy {args.chunks}; chạy `make process` trước")
     if settings.qdrant_url == ":memory:":
         print("chú ý: QDRANT_URL=':memory:', chỉ mục mất khi tiến trình kết thúc")
+
+    if args.payload_only:
+        if args.limit:
+            raise SystemExit("--payload-only cần cả kho để so số point, không dùng với --limit")
+        client = make_client(settings.qdrant_url)
+        try:
+            total = refresh_payloads(client, settings.qdrant_collection, iter_chunks(args.chunks))
+        except PayloadMismatchError as exc:
+            raise SystemExit(str(exc)) from exc
+        print(f"đã ghi lại payload cho {total} point, vector giữ nguyên <- {args.chunks}")
+        return 0
 
     # Import nặng (kéo theo torch), chỉ nạp khi thật sự chạy chứ không lúc import module.
     from lawrag.retrieval.embedder import BGEM3Embedder
