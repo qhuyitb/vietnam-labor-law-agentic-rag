@@ -9,7 +9,8 @@ HF_DATASET ?= qhuyisthebest/vietnam-labor-law-vbpl
 SNAPSHOT ?= 2026-10-01
 # Index Qdrant: file `qdrant/<INDEX_NAME>-<INDEX_ID>.snapshot`, tag `index-<INDEX_ID>`. INDEX_ID đổi mỗi khi
 # chunks.jsonl đổi (cùng raw, code xử lý khác): `2026-10-01` là bản đầu, `2026-10-01-v2` sau khi giữ bảng,
-# `2026-10-01-v3` cùng vector với v2, payload sửa hiệu lực cấp Điều (make index-payload);
+# `2026-10-01-v3` cùng vector với v2, payload sửa hiệu lực cấp Điều (make index-payload). Trên HF chỉ
+# còn v3; hai bản trước đã xóa ngày 2026-10-07.
 # COLLECTION là collection nhận index khi restore (đổi được để thử vào collection tạm).
 QDRANT_URL ?= http://localhost:6333
 COLLECTION ?= labor_law
