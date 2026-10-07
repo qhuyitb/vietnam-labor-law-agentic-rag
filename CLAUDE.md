@@ -170,7 +170,8 @@ make test-all   # cả test mang marker models / integration / llm, xem tests/RE
 make up / down  # docker compose: Qdrant, PostgreSQL (container lawrag-postgres-1, lawrag-qdrant-1)
 ```
 
-Máy này không có `uv`; Docker đã cài và `make up` đã chạy. Dùng `.venv/bin/python`, `.venv/bin/pytest`, `.venv/bin/ruff`.
+Máy này có `uv` (`~/.local/bin/uv`, chỉ dùng cho tool CLI cá nhân), nhưng môi trường
+dự án vẫn là `.venv` tạo bằng `make setup`; Docker đã cài và `make up` đã chạy. Dùng `.venv/bin/python`, `.venv/bin/pytest`, `.venv/bin/ruff`.
 Trước khi commit phải chạy `make lint test` và pass.
 
 ## Quy ước code
