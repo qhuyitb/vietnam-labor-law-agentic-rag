@@ -1,6 +1,7 @@
 # `vbpl` — nguồn dữ liệu vbpl.vn
 
-Package duy nhất được gọi mạng. Mọi thứ dính tới Cơ sở dữ liệu Quốc gia về pháp luật nằm ở đây:
+Package duy nhất được gọi vbpl.vn. Package khác cần tra nguồn (tool `check_source`) thì gọi hàm ở
+đây, không tự gửi request. Mọi thứ dính tới Cơ sở dữ liệu Quốc gia về pháp luật nằm ở đây:
 gọi API, hiểu mã của nguồn, quyết định lấy văn bản nào, tải về đĩa.
 
 ## Vì sao dùng API chứ không cào HTML
@@ -20,6 +21,7 @@ Dữ liệu thật nằm ở một gateway JSON công khai, không cần token. 
 | `coverage.py` | Đối chiếu độ phủ độc lập: lật toàn bộ danh mục `POST /doc/all`, lọc bằng `lawrag.domain`, liệt kê văn bản lao động mà discover chưa gom. Không tải văn bản nào. | có |
 | `fingerprint.py` | Vân tay `content_hash` / `meta_hash` / `history_hash` của một payload, bỏ qua trường biến động như `viewCount`. | không |
 | `delta.py` | Báo cáo nguồn đã đổi gì kể từ lần crawl trước. Không tải gì, chỉ in lệnh cần chạy. | có |
+| `lookup.py` | **Chưa cài đặt** (GĐ 4, tool `check_source`). `find_by_number(ref)`: gọi `POST /doc/all` với keyword là số hiệu, lọc ở phía mình lấy văn bản có số hiệu khớp đúng (gateway tách từ và tìm cả toàn văn, xem survey mục 10), trả id kèm link. | có |
 
 ## Bốn quy tắc đã cài sẵn trong `client.py`
 

@@ -119,7 +119,7 @@ src/lawrag/
   config.py          cấu hình tập trung (pydantic-settings), mọi module đọc từ đây
   schemas.py         hợp đồng dữ liệu dùng chung: Chunk, ChunkMetadata
 
-  vbpl/              NGUỒN — mọi thứ dính tới vbpl.vn, và chỉ ở đây mới gọi mạng
+  vbpl/              NGUỒN — mọi thứ dính tới vbpl.vn, và chỉ ở đây mới gọi vbpl.vn
     client.py        client gateway JSON (doc / history / diagram / doc all) + lệnh check
     vocab.py         bảng mã referenceType và effStatus đóng băng, fail-loud khi mã lạ
     discover.py      mở rộng từ luật gốc theo quan hệ văn bản -> discovered.jsonl, edges.jsonl
@@ -154,7 +154,9 @@ data/                raw / processed (không commit), testset (có commit)
 ```
 
 Ba ranh giới phải giữ:
-- Chỉ `vbpl/` được gọi mạng. `processing/` và `storage/` chỉ đọc ghi file và cơ sở dữ liệu.
+- Chỉ `vbpl/` được gọi vbpl.vn (nguồn dữ liệu ngoài). Package khác cần tra nguồn thì gọi hàm
+  của `vbpl/`, ví dụ `tools/check_source.py` gọi `vbpl/lookup.py`. `processing/` và `storage/`
+  chỉ đọc ghi file và cơ sở dữ liệu. Gọi LLM, Qdrant, PostgreSQL là hạ tầng, không tính.
 - `processing/` không bao giờ ghi vào `data/raw`; đổi logic thì chạy lại, không crawl lại.
 - `schemas.py` là hợp đồng giữa processing và retrieval, nên nó ở tầng gốc chứ không nằm trong
   package nào, tránh việc retrieval phải import ngược vào processing.
@@ -170,7 +172,8 @@ make test-all   # cả test mang marker models / integration / llm, xem tests/RE
 make up / down  # docker compose: Qdrant, PostgreSQL (container lawrag-postgres-1, lawrag-qdrant-1)
 ```
 
-Máy này không có `uv`; Docker đã cài và `make up` đã chạy. Dùng `.venv/bin/python`, `.venv/bin/pytest`, `.venv/bin/ruff`.
+Máy này có `uv` (`~/.local/bin/uv`, chỉ dùng cho tool CLI cá nhân), nhưng môi trường
+dự án vẫn là `.venv` tạo bằng `make setup`; Docker đã cài và `make up` đã chạy. Dùng `.venv/bin/python`, `.venv/bin/pytest`, `.venv/bin/ruff`.
 Trước khi commit phải chạy `make lint test` và pass.
 
 ## Quy ước code
