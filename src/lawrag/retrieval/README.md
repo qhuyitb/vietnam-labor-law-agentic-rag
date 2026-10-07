@@ -41,7 +41,7 @@ không phải thêm hệ thống nào, và trọng số của BGE-M3 đã là d�
 
 | Chunk | Giữ hay loại |
 |---|---|
-| có `article_eff_effect` riêng | tin nó: Điều bị bãi bỏ trong văn bản còn hiệu lực bị loại; Điều còn sống trong văn bản hết hiệu lực một phần được giữ |
+| có `article_eff_effect` riêng | tin nó: Điều bị bãi bỏ trong văn bản còn hiệu lực bị loại; Điều còn sống trong văn bản hết hiệu lực một phần được giữ. Điều được nêu tên trong `expiryProvisions` mang `expired_total` (xem `processing/README.md`), nên bị loại |
 | không có hiệu lực riêng, văn bản còn hiệu lực hoặc hết hiệu lực một phần | giữ |
 | văn bản hết hiệu lực toàn bộ, chưa có hiệu lực, hoặc mã lạ | loại |
 

@@ -136,6 +136,18 @@ def article_validity(
     return index.get((article_number, None))
 
 
+def expired_clauses(
+    index: dict[tuple[str, str | None], ArticleStatusRow], article_number: str | None
+) -> list[str]:
+    """Các Khoản của một Điều có sự kiện hiệu lực riêng, tức là đã hết hiệu lực hoặc ngưng."""
+    if not article_number:
+        return []
+    return sorted(
+        {clause for (article, clause) in index if article == article_number and clause},
+        key=lambda c: (len(c), c),
+    )
+
+
 def context_string(doc_title: str, article: ParsedArticle) -> str:
     """Tên văn bản > Chương > Mục > Điều N. Tên điều."""
     return (
@@ -403,6 +415,7 @@ def chunk_document(
                 "unit": article.unit,
                 "article_eff_effect": status.effect if status else None,
                 "repealed_by_doc_id": status.source_doc_id if status else None,
+                "expired_clauses": expired_clauses(index, article.number),
             }
         )
 
@@ -433,7 +446,7 @@ def chunk_document(
                     position=article.order_index,
                     text=lead,
                     context_string=ctx,
-                    metadata=meta,
+                    metadata=meta.model_copy(update={"expired_clauses": []}),
                 )
             )
         used_clauses: set[str] = set()
@@ -452,6 +465,7 @@ def chunk_document(
                     metadata=meta.model_copy(
                         update={
                             "clause_number": clause.number,
+                            "expired_clauses": [],
                             "article_eff_effect": (clause_status.effect if clause_status else None),
                             "repealed_by_doc_id": (
                                 clause_status.source_doc_id if clause_status else None
