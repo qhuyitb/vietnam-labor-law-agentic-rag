@@ -137,6 +137,7 @@ Ký hiệu: `(GPU)` = cần bật GPU thuê; `(tùy chọn)` = bỏ được n�
 - [ ] Ghim `qdrant-client` khớp server (đang cài 1.19.1, server `qdrant/qdrant:v1.12.4`, chạy là cảnh báo lệch phiên bản) hoặc nâng image Qdrant; nâng image thì kiểm snapshot trên HF còn restore được
 - [x] `eval/retrieval_eval.py`: Recall@k, MRR, nDCG@k trên bộ kiểm thử → `make testset`, `make eval-retrieval`, `make eval-plots` (code + test; nhãn kiểm bằng tra chính xác, retriever chỉ dùng để đo); chưa chạy trên bộ 50 câu mới
 - [x] Chia bộ kiểm thử thành dev (~25%) và test (~75%); chỉ tune trên dev → `assign_split` tất định theo id (bộ 50 câu: 15 dev)
+- [x] Sửa đọc số hiệu trong câu hỏi (`retrieval/keyword.py`): regex cắt cụt 253/2.037 số hiệu (QĐ-TTg, TTLT/…) rồi dùng bản cụt làm lọc cứng, nhánh sparse ra rỗng → regex nhận chữ thường, "/", "–", "&", "Ð" (còn 6 số hiệu nguồn viết lệch có dấu cách); tool truyền `doc_nums` thì giữ của tool; lọc ra rỗng thì tìm lại không lọc (2026-10-07). Còn lại: chuẩn hóa `doc_num` lưu trong payload (nguồn có "73/2008/TT- BTC", "Ð") để lọc khớp được cả số hiệu viết lệch
 - [ ] Tune top_k, trọng số RRF, ngưỡng rerank trên dev; ghi kết quả vào `docs/notes/retrieval-results.md`
 - [ ] So sparse có và không có `Modifier.IDF` trên dev: collection đang bật IDF (`storage/qdrant.py`), nhân thêm IDF lên trọng số từ vựng BGE-M3 vốn đã học sẵn; đổi được sau khi index bằng `update_collection`, không phải embedding lại (đã thử trên Qdrant 1.12.4, 2026-10-05)
 - [ ] So sánh 3 cấu hình: semantic (dense), sparse BGE-M3 (thay cho BM25, deviation #11), hybrid+rerank

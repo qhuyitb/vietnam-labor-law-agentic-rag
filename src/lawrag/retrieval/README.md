@@ -15,7 +15,7 @@ thật bằng `make search`; rerank trên CPU hiện mất khoảng 40 s mỗi c
 | `embedder.py` | Protocol `Embedder` (dense + sparse) và `BGEM3Embedder` bọc FlagEmbedding, import lười; truyền `EMBEDDING_MAX_LENGTH` (8192) vì FlagEmbedding mặc định cắt ở 512 token. |
 | `filters.py` | `RetrievalFilters` và hai dạng của cùng một bộ lọc: vị từ thuần `matches()` và `to_qdrant()`. |
 | `semantic.py` | Tìm dense trên Qdrant. |
-| `keyword.py` | Tìm sparse trên Qdrant, cộng đọc số hiệu và số Điều trong câu hỏi: số hiệu thành lọc cứng, số Điều thành ưu tiên. |
+| `keyword.py` | Tìm sparse trên Qdrant, cộng đọc số hiệu và số Điều trong câu hỏi: số hiệu thành lọc cứng, số Điều thành ưu tiên. Tool đã truyền `doc_nums` thì giữ của tool; lọc số hiệu ra rỗng thì tìm lại không lọc. |
 | `hybrid.py` | Reciprocal Rank Fusion, khử trùng lặp theo `chunk_id`. |
 | `rerank.py` | Protocol `Reranker` với hai backend chọn bằng `RERANKER_BACKEND`: `CrossEncoderReranker` bọc sentence-transformers trong tiến trình (mặc định; xếp cặp theo độ dài, chấm lô nhỏ để khỏi đệm theo chunk dài nhất) và `TEIReranker` gọi endpoint `/rerank` của một service TEI (dành cho GPU, deviation #30); hàm `rerank()` giữ `keep` chunk. |
 | `rerank_check.py` | `make rerank-check`: chấm cùng ứng viên thật bằng cả hai backend, so chênh điểm và thứ tự; phải in KHỚP trước khi bật `tei` (TEI dùng xấp xỉ GeLU khác sentence-transformers). |
