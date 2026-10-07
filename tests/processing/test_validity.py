@@ -58,7 +58,20 @@ def test_expiry_provisions_become_article_level_rows():
     rows = article_statuses("1", history(row("HHL1P3", provisions="Khoản 3, Điều 9, Chương II")))
     assert len(rows) == 1
     assert rows[0].article_number == "9" and rows[0].clause_number == "3"
-    assert rows[0].effect == "expired_partial" and rows[0].source == "history"
+    assert rows[0].effect == "expired_total" and rows[0].source == "history"
+
+
+def test_partial_code_means_the_named_provision_itself_is_dead():
+    """HHL1P* nói về cả văn bản; Điều được nêu tên trong expiryProvisions là Điều đã hết hiệu lực."""
+    rows = article_statuses("1", history(row("HHL1P3", provisions=["Điều 12, Chương III"])))
+    assert rows[0].status_code == "HHL1P3"
+    assert rows[0].effect == "expired_total"
+
+
+def test_partial_code_without_a_named_provision_stays_document_level():
+    rows = article_statuses("1", history(row("HHL1P3")))
+    assert rows[0].article_number is None
+    assert rows[0].effect == "expired_partial"
 
 
 def test_date_markers_and_free_text_rows_are_skipped():
