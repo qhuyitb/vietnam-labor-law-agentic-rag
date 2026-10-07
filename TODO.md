@@ -154,7 +154,7 @@ Thứ tự ưu tiên giảm dần. Mỗi bước phải chạy được và có 
 
 ### Nền tảng
 - [x] `agent/llm.py`: client OpenAI-compatible trỏ vào vLLM, hàm gọi structured output theo pydantic schema, retry → `invoke_structured` (json_schema, JSON hỏng thì gửi lại câu hỏng kèm lỗi, hết lượt ném `StructuredOutputError`)
-- [ ] `agent/state.py`: State gồm question, standalone_question, chat_history, route_label, sub_questions, retrieved_chunks, iteration, retrieval_eval, draft_answer, citations, critique, final_answer, tool_call_count, outcome (answered/clarify/refused/no_basis), escalation_reason
+- [x] `agent/state.py`: State gồm question, standalone_question, chat_history, route_label, sub_questions, retrieved_chunks, iteration, retrieval_eval, draft_answer, citations, critique, final_answer, tool_call_count, outcome (answered/clarify/refused/no_basis), escalation_reason → `State` (TypedDict, không reducer cộng dồn), `ChatTurn`, `Citation` (chunk_id + quote để verify_citations đối chiếu), `Critique`, `new_state()`; nhãn route `retrieve`/`refuse`/`clarify` như bộ kiểm thử; test ghép cập nhật và round-trip checkpoint (2026-10-07)
 - [ ] 6 tool truy xuất trong `tools/`: search_legal, keyword_search, get_document (resolve cả số hiệu người dùng nhập), get_document_status, get_related_documents, lookup_definition; mỗi tool có pydantic schema đầu vào/đầu ra và test
 - [ ] Prompt mô tả tool có ví dụ few-shot lấy từ tình huống lao động
 
