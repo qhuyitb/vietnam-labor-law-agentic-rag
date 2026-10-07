@@ -1,10 +1,21 @@
 # `tools` — 8 tool của Agent
 
-**Trạng thái: chưa cài đặt.** Thuộc GĐ 4 trong `TODO.md` (tuần 7–10).
+**Trạng thái: đang cài đặt** (GĐ 4 trong `TODO.md`). Đã có: `get_document`. Chưa có: 7 tool còn lại.
 
 Tool là thứ Agent **tự quyết định** gọi hay không. Khác với node, là bước bắt buộc của graph.
 Mọi bước bảo đảm độ tin cậy phải là node, không được cài thành tool: nếu để LLM tự chọn thì chính
 những bước quan trọng nhất sẽ bị bỏ qua.
+
+## Module
+
+| Module | Trạng thái | Việc |
+|---|---|---|
+| `base.py` | có | `ToolContext` (engine PostgreSQL, bảng tra số hiệu chuẩn hóa dựng một lần), hợp đồng đầu ra chung `DocumentInfo` (gồm hiệu lực nguồn ghi và `superseded_by_doc_id`) và `Provision` (Điều/Khoản kèm nguyên văn, hiệu lực riêng). |
+| `refs.py` | có | Tách `ref`: id nội bộ (`139264:25:2`), số hiệu đầy đủ, số hiệu thiếu ký hiệu (`145/2020`), số Điều (cả La Mã), số Khoản; `normalize_doc_num` cho số hiệu viết lệch (`Ð`, dấu cách, gạch dài). |
+| `get_document.py` | có | Tra theo số hiệu hoặc id: Điều/Khoản trả nguyên văn (tùy chọn kèm Điều cha, Điều liền kề); chỉ số hiệu thì trả mục lục, không trả toàn văn; số hiệu thiếu ký hiệu khớp nhiều văn bản thì trả danh sách ứng viên; không có thì gợi ý `check_source`. |
+
+Mỗi tool là hàm thuần `tool(ctx, input) -> output` với input/output là pydantic model. Node
+`agent_retrieve` sẽ bọc chúng thành tool của LangChain.
 
 ## Bộ 8 tool
 
@@ -37,3 +48,33 @@ thêm điều kiện lọc.
 Mỗi tool trả về kết quả có cấu trúc gồm `doc_id`, số hiệu, vị trí điều khoản, nguyên văn và trạng
 thái hiệu lực, để node `verify_citations` phía sau đối chiếu được. Riêng `calculate` trả kèm
 `doc_id` của điều luật chứa công thức.
+
+## Cách chạy
+
+Tool chạy bên trong Agent, không có lệnh `make` riêng. Cần PostgreSQL đã nạp kho:
+
+```bash
+make up && make migrate && make load-db
+```
+
+Gọi thử trong Python:
+
+```python
+from lawrag.config import get_settings
+from lawrag.storage.db import make_engine
+from lawrag.tools.base import ToolContext
+from lawrag.tools.get_document import GetDocumentInput, get_document
+
+ctx = ToolContext(engine=make_engine(get_settings().postgres_dsn))
+get_document(ctx, GetDocumentInput(ref="Điều 25 khoản 2 45/2019/QH14"))
+```
+
+## Test
+
+```bash
+.venv/bin/pytest tests/tools -q
+```
+
+Chạy offline trên SQLite trong bộ nhớ, kho mẫu dựng bằng ORM ở `tests/tools/fakes.py` (gồm số hiệu
+viết lệch như nguồn, văn bản bị thay thế, Khoản đã hết hiệu lực).
+

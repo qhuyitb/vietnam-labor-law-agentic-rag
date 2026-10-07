@@ -56,6 +56,7 @@ from lawrag.processing.chunker import (
 )
 from lawrag.processing.definitions import extract_definitions
 from lawrag.processing.parser import parse_document
+from lawrag.processing.pipeline import corpus_effects
 from lawrag.processing.relations import Relation, build_relations
 from lawrag.processing.scope import ScopeDecision, scope_for_store
 from lawrag.processing.validity import build_validity
@@ -133,6 +134,7 @@ def document_row(
     conflicts: list[str],
     snapshot_date: date | None,
     domain: str,
+    superseded_by_doc_id: str | None = None,
 ) -> JsonDict:
     """Một dòng bảng documents từ payload /doc/{id} và dòng discovered.jsonl của nó."""
     meta = build_metadata(doc)
@@ -167,6 +169,7 @@ def document_row(
         "origin_from_doc_id": origin.get("from_id"),
         "validity_conflict": bool(conflicts),
         "validity_conflict_note": "; ".join(conflicts) or None,
+        "superseded_by_doc_id": superseded_by_doc_id,
         "snapshot_date": snapshot_date,
     }
 
@@ -203,12 +206,14 @@ def build_rows(
         paths = [p for p in paths if p.stem in doc_ids]
     if scope is not None:
         paths = [p for p in paths if p.stem not in scope or scope[p.stem].keep]
+    # Cùng cách suy văn bản bị thay thế với `make process`, để PostgreSQL và Qdrant không lệch nhau
+    effects = corpus_effects(store, paths)
     for path in paths:
         doc = store.read_json(path) or {}
         doc_id = str(doc.get("id") or path.stem)
         doc = {**doc, "id": doc_id}
         history = store.read_json(store.history / f"{doc_id}.json") or {}
-        report = build_validity(doc, history, relations, today=today)
+        report = build_validity(doc, history, relations, today=today, corpus_effects=effects)
         index = validity_index(report)
         doc_snapshot = manifest_dates.get(doc_id) or snapshot_date
 
@@ -219,6 +224,7 @@ def build_rows(
                 conflicts=report.conflicts,
                 snapshot_date=doc_snapshot,
                 domain=domain,
+                superseded_by_doc_id=report.superseded_by_doc_id,
             )
         )
         if doc_snapshot is not None:

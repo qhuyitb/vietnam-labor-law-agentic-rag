@@ -510,12 +510,14 @@ văn bản có mâu thuẫn hiệu lực: <bằng số văn bản trong validity
 ```
 
 Số Điều hoặc số Khoản lặp (luật sửa đổi trích lại nhiều Điều) không bị bỏ: khóa được thêm hậu tố
-`@<thứ tự>` giống hệt `chunk_id`. Chưa `make migrate` thì lệnh dừng và nhắc chạy.
+`@<thứ tự>` giống hệt `chunk_id`. Chưa `make migrate` thì lệnh dừng và nhắc chạy. Mỗi khi có migration
+mới (ví dụ cột `documents.superseded_by_doc_id` ngày 2026-10-07) chạy `make migrate` rồi `make load-db`
+lại để điền cột.
 Kiểm tra bằng psql:
 
 ```bash
 docker compose -f docker/docker-compose.yml exec postgres \
-  psql -U lawrag -c "SELECT doc_num, eff_status_code, validity_conflict FROM documents ORDER BY doc_num;"
+  psql -U lawrag -c "SELECT doc_num, eff_status_code, validity_conflict, superseded_by_doc_id FROM documents ORDER BY doc_num;"
 ```
 
 Sau một lần `make crawl` chỉ đổi vài văn bản (xem `make delta`), nạp lại riêng chúng:

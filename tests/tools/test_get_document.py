@@ -1,0 +1,85 @@
+"""Tool get_document trên kho mẫu SQLite: tra theo số hiệu, theo id nội bộ, và các ca không thấy."""
+
+from __future__ import annotations
+
+import pytest
+from tests.tools.fakes import make_context
+
+from lawrag.tools.get_document import GetDocumentInput, get_document
+
+
+@pytest.fixture(scope="module")
+def ctx():
+    return make_context()
+
+
+def call(ctx, ref, **kw):
+    return get_document(ctx, GetDocumentInput(ref=ref, **kw))
+
+
+def test_clause_by_number_returns_the_clause_text_and_document_validity(ctx):
+    r = call(ctx, "Điều 25 khoản 2 Bộ luật Lao động 45/2019/QH14")
+    assert r.found and r.document.doc_id == "139264"
+    assert r.document.eff_effect == "expired_partial"
+    [p] = r.provisions
+    assert (p.provision_id, p.article_number, p.clause_number) == ("139264:25:2", "25", "2")
+    assert "60 ngày" in p.text and p.doc_num == "45/2019/QH14"
+
+
+def test_include_parent_adds_the_whole_article(ctx):
+    r = call(ctx, "khoản 2 điều 25 45/2019/QH14", include_parent=True)
+    assert [p.provision_id for p in r.provisions] == ["139264:25:2", "139264:25"]
+
+
+def test_include_neighbors_adds_the_articles_before_and_after(ctx):
+    r = call(ctx, "Điều 25 45/2019/QH14", include_neighbors=True)
+    assert [p.provision_id for p in r.provisions] == ["139264:25", "139264:24", "139264:26"]
+
+
+def test_document_without_article_returns_an_outline_not_the_full_text(ctx):
+    r = call(ctx, "45/2019/QH14")
+    assert r.found and r.provisions == []
+    assert [o.number for o in r.outline] == ["24", "25", "26", "35"]
+
+
+def test_internal_ids_from_other_tools_resolve_directly(ctx):
+    assert call(ctx, "139264:25:2").provisions[0].clause_number == "2"
+    assert call(ctx, "139264:26").provisions[0].article_title == "Tiền lương thử việc"
+    assert call(ctx, "139264").outline
+
+
+def test_clause_status_is_reported(ctx):
+    [p] = call(ctx, "Điều 35 Khoản 2 45/2019/QH14").provisions
+    assert p.eff_effect == "expired_total"
+
+
+def test_superseded_document_says_who_replaced_it(ctx):
+    r = call(ctx, "Điều 5 27/2014/NĐ-CP")
+    assert r.found and r.document.eff_effect == "in_force"
+    assert r.document.superseded_by_doc_id == "152668"
+
+
+def test_numbers_written_differently_by_the_source_still_match(ctx):
+    assert call(ctx, "Thông tư 73/2008/TT-BTC").document.doc_id == "27000"
+    assert call(ctx, "06/2002/TTLT/BLĐTBXH-BTC").document.doc_id == "7000"
+
+
+def test_partial_number_matching_several_documents_lists_candidates(ctx):
+    r = call(ctx, "Nghị định 145/2020")
+    assert not r.found
+    assert {c.doc_id for c in r.candidates} == {"152668", "9001"}
+
+
+def test_unknown_document_points_to_check_source(ctx):
+    r = call(ctx, "Điều 1 999/2099/NĐ-CP")
+    assert not r.found and "check_source" in r.message
+
+
+def test_unknown_article_returns_the_outline_to_choose_from(ctx):
+    r = call(ctx, "Điều 999 45/2019/QH14")
+    assert not r.found and r.outline and "không có Điều 999" in r.message
+
+
+def test_text_without_any_number_asks_for_search_legal_instead(ctx):
+    r = call(ctx, "thời gian thử việc tối đa")
+    assert not r.found and "search_legal" in r.message

@@ -138,6 +138,9 @@ def test_loads_all_knowledge_tables(tmp_path, db, capsys):
         assert docs["175027"].origin_via_code == 12
         assert docs["175027"].validity_conflict is True
         assert docs["175027"].validity_conflict_note
+        # cạnh mã 12 tới văn bản không có trong kho: chỉ gắn cờ, không suy "bị thay thế"
+        assert docs["175027"].superseded_by_doc_id is None
+        assert blld.superseded_by_doc_id is None
 
         assert {a.article_id for a in s.scalars(select(Article))} == {"139264:3", "139264:35"}
         art35 = s.get(Article, "139264:35")
