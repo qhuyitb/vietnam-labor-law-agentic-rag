@@ -414,6 +414,19 @@ Embedding đọc `EMBEDDING_MAX_LENGTH` (mặc định 8192, dòng `nạp … t�
 Đừng hạ về 512: FlagEmbedding mặc định cắt ở 512 token, làm 18,5% chunk mất phần cuối mà không báo
 (index trước 05/10/2026 bị lỗi này). Bên embedding câu hỏi đọc cùng biến nên vector hai bên khớp.
 
+**Chỉ đổi metadata thì không cần embedding lại.** Khi sửa code xử lý mà chữ đem đi embedding
+(`context_string` + `text`) không đổi, ví dụ sửa hiệu lực cấp Điều, chạy:
+
+```bash
+make process && make knowledge && make load-db
+make index-payload        # ghi lại payload Qdrant, giữ vector, chạy CPU vài phút
+```
+
+Lệnh kiểm trước khi ghi: mọi chunk phải có sẵn point, `embedding_text` trùng từng ký tự với bản
+đã nạp, và số point bằng số chunk. Lệch thì dừng với dòng `thiếu … point, … chunk đổi chữ
+embedding, thừa … point`, không ghi gì; khi đó phải chạy `make index` (GPU). Chạy đúng thì in
+`đã ghi lại payload cho 32731 point, vector giữ nguyên`.
+
 **Chạy trên GPU thuê** (deviation #13, #19). CPU đo được khoảng 1 chunk/giây (50 chunk mất 51 s),
 32.715 chunk mất hơn 9 giờ, nên bước này lên GPU. Embedding câu hỏi lúc chạy Agent và reranker vẫn ở
 CPU. Qdrant vẫn ở máy cá nhân, máy thuê ghi vào qua SSH tunnel ngược, nên không phải chép chỉ mục về.

@@ -1,4 +1,4 @@
-.PHONY: setup lint format test test-all up down gateway-check discover crawl coverage delta process knowledge migrate migration index load-db reindex llm-check data-pull data-pull-raw data-push index-pull index-push search rerank-check testset eval-retrieval eval-plots
+.PHONY: setup lint format test test-all up down gateway-check discover crawl coverage delta process knowledge migrate migration index index-payload load-db reindex llm-check data-pull data-pull-raw data-push index-pull index-push search rerank-check testset eval-retrieval eval-plots
 
 PY ?= .venv/bin/python
 PIP ?= .venv/bin/pip
@@ -71,6 +71,9 @@ migration:        ## Autogenerate a migration offline against SQLite: make migra
 
 index:            ## Phase 2: embed data/processed/chunks.jsonl with BGE-M3 and upsert into Qdrant
 	$(PY) -m lawrag.processing.indexer
+
+index-payload:    ## Phase 2: rewrite Qdrant payloads from chunks.jsonl, keep vectors (refuses if embedded text changed)
+	$(PY) -m lawrag.processing.indexer --payload-only
 
 load-db:          ## Phase 2: load documents, articles, relations, validity, definitions into PostgreSQL
 	$(PY) -m lawrag.processing.loader
