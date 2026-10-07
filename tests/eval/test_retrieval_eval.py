@@ -1,4 +1,4 @@
-"""Độ đo truy xuất: tính theo nhãn, mỗi chunk chỉ tính cho một nhãn."""
+"""Độ đo truy xuất: tính theo nhãn; một chunk chỉ dùng chung cho nhiều nhãn khi nó chứa thật các nhãn đó."""
 
 from __future__ import annotations
 
@@ -12,9 +12,9 @@ from lawrag.eval.testset import parse_refs
 from lawrag.retrieval.hit import Hit
 
 
-def hit(doc_num: str, doc_id: str, article: str, clause: str | None = None) -> Hit:
+def hit(doc_num: str, doc_id: str, article: str, clause: str | None = None, text: str = "x") -> Hit:
     return Hit(
-        chunk=make_chunk(doc_id, article, "x", clause=clause, doc_num=doc_num),
+        chunk=make_chunk(doc_id, article, text, clause=clause, doc_num=doc_num),
         score=1.0,
         source="hybrid",
     )
@@ -29,6 +29,25 @@ def test_each_label_takes_the_first_matching_chunk_once():
     ]
     # nhãn Khoản 3 xếp trước nên lấy chunk hạng 2; nhãn cả Điều lấy chunk Điều 98 còn lại (hạng 3)
     assert gold_ranks(hits, refs) == [3, 2]
+
+
+def test_one_short_article_chunk_satisfies_two_clause_labels():
+    """Điều 98 không tách xuống Khoản: một chunk chứa cả Khoản 1 và Khoản 2."""
+    refs = [
+        (r, "1") for r in parse_refs("45/2019/QH14 Điều 98 Khoản 1; 45/2019/QH14 Điều 98 Khoản 2")
+    ]
+    hits = [hit("45/2019/QH14", "1", "98", text="1. Khoản một.\n2. Khoản hai.")]
+    assert gold_ranks(hits, refs) == [1, 1]
+    r = QuestionResult(
+        id="q2-x", group=2, split="dev", mode="hybrid", labels=["a", "b"], gold_ranks=[1, 1]
+    )
+    assert r.recall_at(1) == 1.0 and r.mrr == 1.0 and r.ndcg_at(5) == 1.0
+
+
+def test_article_label_shares_the_chunk_of_its_clause_when_nothing_else_matches():
+    refs = [(r, "1") for r in parse_refs("45/2019/QH14 Điều 98; 45/2019/QH14 Điều 98 Khoản 3")]
+    hits = [hit("45/2019/QH14", "1", "46"), hit("45/2019/QH14", "1", "98", "3")]
+    assert gold_ranks(hits, refs) == [2, 2]
 
 
 def test_metrics_on_a_two_label_question():
