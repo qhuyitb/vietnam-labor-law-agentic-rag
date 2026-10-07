@@ -190,3 +190,39 @@ Ba điều bất thường còn lại, không phải lỗi code mà là dữ li�
 
 Hai điểm đã biết vẫn còn: nhóm 3 chọn sai thời điểm, rerank làm tệ nhóm 5 (R@5 0,43 so với 1,00 khi
 không rerank). Thời gian `hybrid` trên CPU 32–86 s mỗi câu.
+
+### Chạy lại sau khi loại văn bản đã bị thay thế (2026-10-07, chiều)
+
+| | |
+|---|---|
+| Kết quả | `docs/results/retrieval/2026-10-07T1157-all.json` |
+| Khác lượt 11:04 | bộ lọc mặc định loại 65 văn bản nguồn ghi còn hiệu lực nhưng đã bị văn bản đang có hiệu lực trong kho thay thế (cạnh mã 12, PR #44); payload nạp lại bằng `make index-payload`; cấu hình, bộ câu hỏi, cách tính giữ nguyên |
+
+| Cấu hình | R@1 | R@3 | R@5 | R@8 | MRR | nDCG@5 |
+|---|---|---|---|---|---|---|
+| semantic | 0,43 (+0,04) | 0,60 (+0,04) | 0,75 (+0,07) | 0,80 (+0,01) | 0,60 (+0,04) | 0,62 (+0,06) |
+| no-rerank | 0,46 (+0,01) | 0,65 (+0,04) | 0,73 (+0,04) | 0,76 (+0,02) | 0,64 (+0,02) | 0,64 (+0,03) |
+| hybrid | 0,49 (0) | 0,65 (+0,06) | **0,76** (+0,02) | **0,85** (+0,02) | 0,67 (+0,01) | 0,66 (+0,02) |
+
+Recall@5 theo nhóm, `hybrid`: nhóm 1 1,00; nhóm 2 0,90 (+0,10); nhóm 3 0,50; nhóm 5 0,43 (R@8 0,86,
++0,14). `semantic` nhóm 5 lên R@5 1,00 (+0,29), `no-rerank` nhóm 1 lên R@5 1,00.
+
+So từng câu: 87/126 danh sách đổi, 27 nhãn đổi hạng và **cả 27 đều lên hạng**, không nhãn nào tụt.
+Phần lớn là BLLĐ Điều 98, 113, 122, 130 lên 1–2 bậc khi NĐ 05/2015 và NĐ 27/2014 (đã bị NĐ 145/2020
+thay thế) rời top 8. Nhóm 3 không đổi vì chạy `validity="all"`. Top 8 của các nhóm lọc mặc định không
+còn chunk nào của văn bản bị thay thế.
+
+Còn lại:
+
+- **Văn bản cũ không có cạnh nào chiếm chỗ nhiều hơn**: chỗ của văn bản ban hành trước 2013 trong top 8
+  `hybrid` tăng từ 36 lên 45/256, vì chỗ trống do văn bản bị thay thế để lại một phần rơi vào nhóm này
+  (TT 7/LĐTBXH-TT năm 1995: 10 chỗ; TT 19-LĐTBXH/TT năm 1990: 5 chỗ). Không có cạnh để suy, phần này để
+  `filter_validity`.
+- **Bug đã sửa sau lượt này:** bản đầu của `superseded_by` gắn `superseded_by_doc_id` cho cả văn bản
+  nguồn đã ghi hết hiệu lực (269 văn bản, 5.001 chunk thay vì 65 văn bản), kể cả Luật BHXH 41/2024
+  "bị Luật Việc làm 2025 thay thế" là cạnh sai đã biết. Không làm đổi số đo vì các văn bản đó đã bị
+  bộ lọc loại sẵn, nhưng sẽ làm tool `get_document_status` trả lời sai. Đã giới hạn về văn bản nguồn
+  ghi còn sống.
+- Rerank vẫn làm tệ nhóm 5 (R@5 0,43 so với 1,00 khi không rerank); nhóm 3 vẫn chọn sai thời điểm.
+- **Ngưỡng fine-tune:** R@5 `hybrid` trên dev 0,75, `no-rerank` 0,88, `semantic` 0,88 (dev 12 câu).
+  Vẫn giữ quyết định hoãn tune tới khi bộ kiểm thử đủ 150–200 câu.
