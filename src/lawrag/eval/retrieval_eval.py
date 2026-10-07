@@ -70,29 +70,32 @@ class QuestionResult:
         return 1.0 / min(found) if found else 0.0
 
     def ndcg_at(self, k: int) -> float:
+        """Chặn trên ở 1: khi một chunk chứa nhiều nhãn (Điều ngắn chứa cả Khoản 1 và Khoản 2), các
+        nhãn đó cùng hạng, và danh sách lý tưởng cũng đặt chúng cùng ở hạng 1."""
         dcg = sum(1 / math.log2(r + 1) for r in self.gold_ranks if r is not None and r <= k)
         ideal = sum(1 / math.log2(i + 1) for i in range(1, min(len(self.gold_ranks), k) + 1))
-        return dcg / ideal
+        return min(1.0, dcg / ideal)
 
 
 def gold_ranks(hits: list[Hit], refs: list[tuple[GoldRef, str]]) -> list[int | None]:
-    """Với từng nhãn, hạng của chunk trúng đầu tiên mà chưa nhãn nào khác lấy.
+    """Với từng nhãn, hạng của chunk trúng đầu tiên, ưu tiên chunk chưa nhãn nào khác lấy.
 
     Nhãn ghi Khoản được xếp chunk trước nhãn chỉ ghi Điều: nhãn "Điều 98" trúng mọi chunk của Điều
     98, nếu đi trước nó có thể chiếm mất chunk Khoản 3 mà nhãn "Điều 98 Khoản 3" cần.
+
+    Không còn chunk trống nào khớp thì nhãn được dùng chung chunk đã có nhãn khác lấy. Đó là trường
+    hợp một chunk chứa thật nhiều nhãn: Điều ngắn không tách xuống Khoản chứa cả Khoản 1 lẫn Khoản 2,
+    nên tìm ra chunk đó là tìm ra cả hai nhãn. Bắt mỗi chunk chỉ trả một nhãn thì câu hai nhãn kiểu
+    này không bao giờ vượt Recall 0,5.
     """
     used: set[int] = set()
     ranks: list[int | None] = [None] * len(refs)
     for idx in sorted(range(len(refs)), key=lambda i: refs[i][0].clause is None):
         ref, doc_id = refs[idx]
-        rank = next(
-            (
-                i
-                for i, hit in enumerate(hits, start=1)
-                if i not in used and chunk_matches(hit.chunk, ref, doc_id)
-            ),
-            None,
-        )
+        matching = [
+            i for i, hit in enumerate(hits, start=1) if chunk_matches(hit.chunk, ref, doc_id)
+        ]
+        rank = next((i for i in matching if i not in used), matching[0] if matching else None)
         if rank is not None:
             used.add(rank)
         ranks[idx] = rank

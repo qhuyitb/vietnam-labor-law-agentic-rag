@@ -137,6 +137,7 @@ Ký hiệu: `(GPU)` = cần bật GPU thuê; `(tùy chọn)` = bỏ được n�
 - [ ] Ghim `qdrant-client` khớp server (đang cài 1.19.1, server `qdrant/qdrant:v1.12.4`, chạy là cảnh báo lệch phiên bản) hoặc nâng image Qdrant; nâng image thì kiểm snapshot trên HF còn restore được
 - [x] `eval/retrieval_eval.py`: Recall@k, MRR, nDCG@k trên bộ kiểm thử → `make testset`, `make eval-retrieval`, `make eval-plots` (code + test; nhãn kiểm bằng tra chính xác, retriever chỉ dùng để đo); chưa chạy trên bộ 50 câu mới
 - [x] Chia bộ kiểm thử thành dev (~25%) và test (~75%); chỉ tune trên dev → `assign_split` tất định theo id (bộ 50 câu: 15 dev)
+- [x] Sửa eval: mỗi chunk chỉ tính cho một nhãn nên câu hai nhãn cùng nằm trong một Điều ngắn (vd Điều 98 Khoản 1 và Khoản 2) không bao giờ vượt Recall 0,5 → nhãn dùng chung chunk khi không còn chunk khác khớp, nDCG chặn trên ở 1; bộ 50 câu hiện tại không có câu nào như vậy nên số đo cũ không đổi (2026-10-07)
 - [ ] Tune top_k, trọng số RRF, ngưỡng rerank trên dev; ghi kết quả vào `docs/notes/retrieval-results.md`
 - [ ] So sparse có và không có `Modifier.IDF` trên dev: collection đang bật IDF (`storage/qdrant.py`), nhân thêm IDF lên trọng số từ vựng BGE-M3 vốn đã học sẵn; đổi được sau khi index bằng `update_collection`, không phải embedding lại (đã thử trên Qdrant 1.12.4, 2026-10-05)
 - [ ] So sánh 3 cấu hình: semantic (dense), sparse BGE-M3 (thay cho BM25, deviation #11), hybrid+rerank
