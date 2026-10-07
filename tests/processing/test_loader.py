@@ -145,7 +145,8 @@ def test_loads_all_knowledge_tables(tmp_path, db, capsys):
         assert art35.context_string.startswith("Bộ luật Lao động > ")
 
         clauses = {c.clause_id: c for c in s.scalars(select(Clause))}
-        assert clauses["139264:35:2"].eff_effect == "expired_partial"
+        # HHL1P3 kèm "Khoản 2, Điều 35": chính khoản 2 đã hết hiệu lực
+        assert clauses["139264:35:2"].eff_effect == "expired_total"
         assert clauses["139264:35:1"].eff_effect is None  # bãi bỏ khoản 2 không chạm khoản 1
 
         # Sự kiện suy từ cạnh sửa đổi không biết Điều nào nên article_id để trống

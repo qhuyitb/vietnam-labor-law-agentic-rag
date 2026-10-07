@@ -42,6 +42,10 @@ class ChunkMetadata(BaseModel):
     eff_status_code: str | None = None
     eff_effect: str | None = None
     article_eff_effect: str | None = None
+    # Khoản đã hết hiệu lực nằm trong chunk cả Điều (Điều ngắn, không tách xuống Khoản). Chunk vẫn
+    # được giữ vì các Khoản khác còn sống; node filter_validity và generate dùng danh sách này để
+    # cảnh báo, không trích Khoản đã chết.
+    expired_clauses: list[str] = Field(default_factory=list)
     repealed_by_doc_id: str | None = None
     validity_conflict: bool = False
 

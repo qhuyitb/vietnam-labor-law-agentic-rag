@@ -100,6 +100,16 @@ def _as_date(value: Any) -> date | None:
         return None
 
 
+# Mã "một phần" nói về cả văn bản. Với chính điều khoản được nêu tên trong `expiryProvisions`,
+# sự kiện đó là trọn vẹn: "hết hiệu lực một phần" kèm "Điều 12" nghĩa là Điều 12 đã hết hiệu lực.
+_PROVISION_EFFECT = {"expired_partial": "expired_total", "suspended_partial": "suspended"}
+
+
+def provision_effect(document_effect: str) -> str:
+    """Hiệu lực của chính điều khoản được nêu tên, suy từ mã trạng thái ghi cho cả văn bản."""
+    return _PROVISION_EFFECT.get(document_effect, document_effect)
+
+
 def parse_provision(text: str) -> tuple[str | None, str | None]:
     """Tách số Điều và số Khoản từ chuỗi kiểu "Khoản 3, Điều 9, Mục 3, Chương II"."""
     article = _ARTICLE_RE.search(text or "")
@@ -160,7 +170,7 @@ def article_statuses(doc_id: str, history: JsonDict) -> list[ArticleStatusRow]:
                 ArticleStatusRow(
                     doc_id=doc_id,
                     status_code=code,
-                    effect=status.effect,
+                    effect=provision_effect(status.effect) if article else status.effect,
                     provision_text=text,
                     article_number=article,
                     clause_number=clause,
