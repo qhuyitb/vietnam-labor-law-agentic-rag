@@ -44,7 +44,9 @@ make eval-plots FILES="docs/results/retrieval/A.json docs/results/retrieval/B.js
 
 Cách tính: đơn vị so là **nhãn** (số hiệu + Điều + Khoản nếu có), không phải chunk. Nhãn "Điều 98"
 trúng nhiều chunk Khoản của Điều 98 cũng chỉ tính một lần, ở hạng chunk trúng đầu tiên; một chunk
-chỉ được tính cho một nhãn, nhãn ghi Khoản được xếp trước. Câu nhóm 3 truy xuất không lọc hiệu lực;
+ưu tiên tính cho một nhãn, nhãn ghi Khoản được xếp trước. Chỉ khi không còn chunk nào khác khớp thì
+nhãn mới dùng chung chunk: Điều ngắn không tách xuống Khoản chứa cả Khoản 1 lẫn Khoản 2, tìm ra chunk
+đó là tìm ra cả hai nhãn (nDCG chặn trên ở 1). Câu nhóm 3 truy xuất không lọc hiệu lực;
 câu nhóm 4 không có nhãn nên không vào độ đo truy xuất.
 
 ## Test
