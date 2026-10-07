@@ -10,9 +10,9 @@ những bước quan trọng nhất sẽ bị bỏ qua.
 
 | Module | Trạng thái | Việc |
 |---|---|---|
-| `base.py` | có | `ToolContext` (engine PostgreSQL, bảng tra số hiệu chuẩn hóa dựng một lần), hợp đồng đầu ra chung `DocumentInfo` (gồm hiệu lực nguồn ghi và `superseded_by_doc_id`) và `Provision` (Điều/Khoản kèm nguyên văn, hiệu lực riêng). |
+| `base.py` | có | `ToolContext` (engine PostgreSQL, retriever; thiếu thứ nào thì `ToolUnavailableError` nói rõ lệnh cần chạy; bảng tra số hiệu chuẩn hóa và tên không dấu dựng một lần). Hợp đồng đầu ra chung: `Passage` (một đoạn điều luật, dựng được từ chunk Qdrant lẫn từ Điều/Khoản PostgreSQL, cùng chuỗi trích dẫn với `Chunk.citation`, hiệu lực văn bản và Điều, văn bản thay thế, Khoản đã chết) và `DocumentInfo`. |
 | `refs.py` | có | Tách `ref`: id nội bộ (`139264:25:2`), số hiệu đầy đủ, số hiệu thiếu ký hiệu (`145/2020`), số Điều (cả La Mã), số Khoản; `normalize_doc_num` cho số hiệu viết lệch (`Ð`, dấu cách, gạch dài). |
-| `get_document.py` | có | Tra theo số hiệu hoặc id: Điều/Khoản trả nguyên văn (tùy chọn kèm Điều cha, Điều liền kề); chỉ số hiệu thì trả mục lục, không trả toàn văn; số hiệu thiếu ký hiệu khớp nhiều văn bản thì trả danh sách ứng viên; không có thì gợi ý `check_source`. |
+| `get_document.py` | có | Tra theo số hiệu, tên văn bản (không dấu; tên trùng nhiều phiên bản thì chọn bản duy nhất còn hiệu lực và ghi chú bản cũ) hoặc id; số Điều/Khoản truyền ở tham số riêng hoặc trong `ref`. Điều/Khoản trả nguyên văn (tùy chọn kèm Điều cha, Điều liền kề); chỉ văn bản thì trả mục lục kèm hiệu lực từng Điều (tối đa 80); khớp nhiều văn bản thì trả tối đa 5 ứng viên, còn hiệu lực xếp trước; không có thì gợi ý `check_source`. |
 
 Mỗi tool là hàm thuần `tool(ctx, input) -> output` với input/output là pydantic model. Node
 `agent_retrieve` sẽ bọc chúng thành tool của LangChain.

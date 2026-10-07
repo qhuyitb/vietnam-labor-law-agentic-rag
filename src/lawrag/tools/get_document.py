@@ -1,16 +1,18 @@
 """Tool `get_document`: lấy nguyên văn một văn bản, một Điều hoặc một Khoản từ PostgreSQL.
 
-`ref` nhận cả id nội bộ (doc_id, article_id, clause_id, cùng dạng với chunk_id) lẫn chữ người dùng
-gõ ("Điều 25 khoản 2 Bộ luật Lao động 45/2019/QH14"). Ba kiểu kết quả:
+`ref` nhận id nội bộ (doc_id, article_id, clause_id, cùng dạng với chunk_id), số hiệu
+("45/2019/QH14", cả dạng thiếu ký hiệu "145/2020"), hoặc tên văn bản ("Bộ luật Lao động"). Số Điều,
+số Khoản truyền ở `article_number`, `clause_number`; nếu bỏ trống thì đọc từ `ref` ("Điều 25 khoản
+2 ..."). Ba kiểu kết quả:
 
 - Tìm thấy Điều/Khoản: trả nguyên văn kèm hiệu lực. `include_parent` thêm cả Điều chứa Khoản;
   `include_neighbors` thêm Điều liền trước và liền sau.
-- Chỉ có số hiệu: trả thông tin văn bản và mục lục (số và tên từng Điều), không trả toàn văn, vì
-  toàn văn một Bộ luật vượt xa ngữ cảnh của mô hình. Agent gọi lại với số Điều cụ thể.
-- Không tìm thấy, hoặc số hiệu thiếu ký hiệu khớp nhiều văn bản: `found=False` kèm gợi ý. Không có
-  văn bản nào thì Agent mới được gọi `check_source` (CLAUDE.md).
+- Chỉ có văn bản: trả thông tin văn bản và mục lục (số, tên, hiệu lực từng Điều), không trả toàn
+  văn, vì toàn văn một Bộ luật vượt xa ngữ cảnh của mô hình. Agent gọi lại với số Điều cụ thể.
+- Không tìm thấy, hoặc `ref` khớp nhiều văn bản: `found=False` kèm tối đa 5 ứng viên, văn bản còn
+  hiệu lực xếp trước. Không có văn bản nào thì Agent mới được gọi `check_source` (CLAUDE.md).
 
-Không tìm theo nội dung: đó là việc của `search_legal` và `keyword_search`.
+Không tìm theo nội dung điều luật: đó là việc của `search_legal` và `keyword_search`.
 """
 
 from __future__ import annotations
@@ -20,11 +22,12 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from lawrag.storage.models import Article, Clause, Document
-from lawrag.tools.base import DocumentInfo, Provision, ToolContext
-from lawrag.tools.refs import parse_ref
+from lawrag.tools.base import DocumentInfo, Passage, ToolContext
+from lawrag.tools.refs import ARTICLE_RE, CLAUSE_RE, parse_ref
 
-# Mục lục dài quá thì cắt, để một Bộ luật 220 Điều không chiếm hết ngữ cảnh
-MAX_OUTLINE = 300
+# Mục lục dài quá thì cắt, để một Bộ luật 220 Điều không chiếm hết ngữ cảnh của mô hình 14B
+MAX_OUTLINE = 80
+MAX_CANDIDATES = 5
 
 
 class GetDocumentInput(BaseModel):
@@ -32,10 +35,12 @@ class GetDocumentInput(BaseModel):
 
     ref: str = Field(
         description=(
-            "Số hiệu văn bản, có thể kèm Điều và Khoản (ví dụ 'Điều 25 khoản 2 45/2019/QH14'), "
-            "hoặc id nội bộ lấy từ kết quả tool khác (ví dụ '139264:25')"
+            "Văn bản cần lấy: số hiệu ('45/2019/QH14'), tên ('Bộ luật Lao động'), hoặc id nội bộ "
+            "lấy từ kết quả tool khác ('139264:25'). Có thể kèm 'Điều 25 khoản 2'."
         )
     )
+    article_number: str | None = Field(default=None, description="số Điều, ví dụ '98' hoặc '35a'")
+    clause_number: str | None = Field(default=None, description="số Khoản trong Điều đó")
     include_parent: bool = Field(
         default=False, description="khi hỏi một Khoản, trả thêm toàn văn Điều chứa Khoản đó"
     )
@@ -50,6 +55,7 @@ class OutlineItem(BaseModel):
     article_id: str
     number: str | None
     title: str | None
+    eff_effect: str | None = None
 
 
 class GetDocumentResult(BaseModel):
@@ -58,54 +64,80 @@ class GetDocumentResult(BaseModel):
     found: bool
     message: str = ""
     document: DocumentInfo | None = None
-    provisions: list[Provision] = Field(default_factory=list)
+    passages: list[Passage] = Field(default_factory=list)
     outline: list[OutlineItem] = Field(default_factory=list)
-    # Văn bản ứng viên khi số hiệu chưa đủ để chọn một văn bản
+    # Văn bản ứng viên khi `ref` chưa đủ để chọn một văn bản
     candidates: list[DocumentInfo] = Field(default_factory=list)
 
 
 def get_document(ctx: ToolContext, params: GetDocumentInput) -> GetDocumentResult:
     parsed = parse_ref(params.ref)
-    with Session(ctx.engine) as session:
+    with Session(ctx.require_engine()) as session:
         if parsed.internal_id:
             return _by_internal_id(session, parsed.internal_id, params)
 
-        doc_ids: list[str] = []
-        if parsed.doc_num:
-            doc_ids = ctx.doc_ids_for(parsed.doc_num)
-        elif parsed.partial_doc_num:
-            matches = ctx.doc_nums_starting(parsed.partial_doc_num)
-            doc_ids = [d for ids in matches.values() for d in ids]
-        else:
+        article_number = params.article_number or parsed.article
+        clause_number = params.clause_number or parsed.clause
+        doc_ids, note = _resolve(ctx, params.ref, parsed)
+        if not doc_ids:
             return GetDocumentResult(
                 found=False,
                 message=(
-                    "Không đọc được số hiệu văn bản trong ref. Ghi số hiệu đầy đủ "
-                    "(ví dụ 145/2020/NĐ-CP), hoặc dùng search_legal để tìm theo nội dung."
+                    f"Kho không có văn bản khớp {params.ref!r}. Nếu chắc văn bản tồn tại thì gọi "
+                    "check_source; nếu đang tìm theo nội dung thì dùng search_legal."
                 ),
             )
-
-        if not doc_ids:
-            wanted = parsed.doc_num or parsed.partial_doc_num
-            return GetDocumentResult(
-                found=False,
-                message=f"Kho không có văn bản số hiệu {wanted}. Có thể gọi check_source để "
-                "kiểm văn bản có tồn tại trên vbpl.vn không.",
-            )
         if len(doc_ids) > 1:
-            docs = [DocumentInfo.from_row(d) for d in _documents(session, doc_ids)]
+            docs = sorted(
+                (DocumentInfo.from_row(d) for d in _documents(session, doc_ids)),
+                key=lambda d: (not d.is_live, d.title),
+            )
+            more = f" (hiện {MAX_CANDIDATES}/{len(docs)})" if len(docs) > MAX_CANDIDATES else ""
             return GetDocumentResult(
                 found=False,
-                message="Số hiệu khớp nhiều văn bản; gọi lại với số hiệu đầy đủ của một văn bản.",
-                candidates=docs,
+                message=f"Nhiều văn bản khớp{more}; chọn một rồi gọi lại với doc_id hoặc số hiệu đầy đủ.",
+                candidates=docs[:MAX_CANDIDATES],
             )
 
         doc = session.get(Document, doc_ids[0])
         if doc is None:  # bảng tra cũ hơn dữ liệu; không xảy ra trong một lần chạy
             return GetDocumentResult(found=False, message="Văn bản vừa bị xóa khỏi kho.")
-        if parsed.article is None:
-            return _document_overview(session, doc)
-        return _provisions(session, doc, parsed.article, parsed.clause, params)
+        result = (
+            _document_overview(session, doc)
+            if article_number is None
+            else _passages(session, doc, article_number, clause_number, params)
+        )
+        if note:
+            result.message = f"{note} {result.message}".strip()
+        return result
+
+
+def _resolve(ctx: ToolContext, ref: str, parsed) -> tuple[list[str], str]:
+    """doc_id khớp `ref` kèm ghi chú, theo thứ tự chắc chắn giảm dần: số hiệu đủ, số hiệu thiếu, tên.
+
+    Theo tên: chỉ một văn bản **còn hiệu lực** có tên bắt đầu bằng `ref` thì chọn nó, vì người hỏi
+    "Bộ luật Lao động" muốn bản đang áp dụng; các bản cũ cùng tên được nêu trong ghi chú.
+    """
+    if parsed.doc_num:
+        return ctx.doc_ids_for(parsed.doc_num), ""
+    if parsed.partial_doc_num:
+        ids = [d for ids in ctx.doc_nums_starting(parsed.partial_doc_num).values() for d in ids]
+        return ids, ""
+    # Tên có thể kèm "Khoản 2 Điều 25" do người dùng gõ liền; phần đó không thuộc tên văn bản
+    name = CLAUSE_RE.sub("", ARTICLE_RE.sub("", ref)).strip(" ,.;:-")
+    prefix, contains = ctx.doc_ids_by_title(name)
+    if not prefix:
+        return contains, ""
+    live = [d for d in prefix if ctx.is_live(d)]
+    if len(live) == 1:
+        others = len(prefix) - 1
+        note = (
+            f"Chọn bản còn hiệu lực; còn {others} văn bản cùng tên đã hết hiệu lực."
+            if others
+            else ""
+        )
+        return live, note
+    return prefix, ""
 
 
 def _documents(session: Session, doc_ids: list[str]) -> list[Document]:
@@ -117,28 +149,26 @@ def _by_internal_id(session: Session, ref: str, params: GetDocumentInput) -> Get
         doc = session.get(Document, ref)
         if doc is None:
             return GetDocumentResult(found=False, message=f"Kho không có văn bản id {ref}.")
+        if params.article_number:
+            return _passages(session, doc, params.article_number, params.clause_number, params)
         return _document_overview(session, doc)
 
     clause = session.get(Clause, ref)
     if clause is not None:
         article = clause.article
         doc = article.document
-        provisions = [_clause_provision(article, clause, doc)]
+        passages = [Passage.from_clause(doc, article, clause)]
         if params.include_parent:
-            provisions.append(_article_provision(article, doc))
-        provisions += _neighbors(session, article, doc) if params.include_neighbors else []
-        return GetDocumentResult(
-            found=True, document=DocumentInfo.from_row(doc), provisions=provisions
-        )
+            passages.append(Passage.from_article(doc, article))
+        passages += _neighbors(session, article, doc) if params.include_neighbors else []
+        return GetDocumentResult(found=True, document=DocumentInfo.from_row(doc), passages=passages)
 
     article = session.get(Article, ref)
     if article is not None:
         doc = article.document
-        provisions = [_article_provision(article, doc)]
-        provisions += _neighbors(session, article, doc) if params.include_neighbors else []
-        return GetDocumentResult(
-            found=True, document=DocumentInfo.from_row(doc), provisions=provisions
-        )
+        passages = [Passage.from_article(doc, article)]
+        passages += _neighbors(session, article, doc) if params.include_neighbors else []
+        return GetDocumentResult(found=True, document=DocumentInfo.from_row(doc), passages=passages)
     return GetDocumentResult(
         found=False,
         message=f"Không có Điều/Khoản id {ref}. Phụ lục và đoạn tách nhỏ không tra theo id ở đây; "
@@ -146,27 +176,32 @@ def _by_internal_id(session: Session, ref: str, params: GetDocumentInput) -> Get
     )
 
 
-def _document_overview(session: Session, doc: Document) -> GetDocumentResult:
+def _outline(session: Session, doc: Document) -> tuple[list[OutlineItem], int]:
     articles = list(
         session.scalars(
             select(Article).where(Article.doc_id == doc.doc_id).order_by(Article.order_index)
         )
     )
-    outline = [
-        OutlineItem(article_id=a.article_id, number=a.number, title=a.title) for a in articles
+    items = [
+        OutlineItem(
+            article_id=a.article_id, number=a.number, title=a.title, eff_effect=a.eff_effect
+        )
+        for a in articles
     ]
-    message = "Chỉ trả mục lục; gọi lại kèm số Điều để lấy nguyên văn."
-    if len(outline) > MAX_OUTLINE:
-        message += f" Mục lục cắt ở {MAX_OUTLINE}/{len(outline)} Điều."
+    return items[:MAX_OUTLINE], len(items)
+
+
+def _document_overview(session: Session, doc: Document) -> GetDocumentResult:
+    outline, total = _outline(session, doc)
+    message = "Chỉ trả mục lục; gọi lại kèm article_number để lấy nguyên văn."
+    if total > MAX_OUTLINE:
+        message += f" Mục lục cắt ở {MAX_OUTLINE}/{total} Điều."
     return GetDocumentResult(
-        found=True,
-        message=message,
-        document=DocumentInfo.from_row(doc),
-        outline=outline[:MAX_OUTLINE],
+        found=True, message=message, document=DocumentInfo.from_row(doc), outline=outline
     )
 
 
-def _provisions(
+def _passages(
     session: Session,
     doc: Document,
     article_number: str,
@@ -183,36 +218,37 @@ def _provisions(
     )
     info = DocumentInfo.from_row(doc)
     if not articles:
+        outline, _ = _outline(session, doc)
         return GetDocumentResult(
             found=False,
             message=f"{doc.doc_num} không có Điều {article_number}. Xem mục lục để chọn Điều đúng.",
             document=info,
-            outline=_document_overview(session, doc).outline,
+            outline=outline,
         )
 
-    provisions: list[Provision] = []
+    passages: list[Passage] = []
     for article in articles:
         if clause_number is None:
-            provisions.append(_article_provision(article, doc))
+            passages.append(Passage.from_article(doc, article))
         else:
             clause = next((c for c in article.clauses if c.number == clause_number), None)
             if clause is not None:
-                provisions.append(_clause_provision(article, clause, doc))
+                passages.append(Passage.from_clause(doc, article, clause))
             if clause is None or params.include_parent:
                 # Điều không tách Khoản (hoặc người gọi muốn cả Điều): trả cả Điều để không mất chữ
-                provisions.append(_article_provision(article, doc))
+                passages.append(Passage.from_article(doc, article))
         if params.include_neighbors:
-            provisions += _neighbors(session, article, doc)
+            passages += _neighbors(session, article, doc)
 
     message = ""
-    if clause_number is not None and not any(p.clause_number for p in provisions):
+    if clause_number is not None and not any(p.clause_number for p in passages):
         message = (
             f"Không tách được Khoản {clause_number} riêng; trả nguyên văn cả Điều {article_number}."
         )
-    return GetDocumentResult(found=True, message=message, document=info, provisions=provisions)
+    return GetDocumentResult(found=True, message=message, document=info, passages=passages)
 
 
-def _neighbors(session: Session, article: Article, doc: Document) -> list[Provision]:
+def _neighbors(session: Session, article: Article, doc: Document) -> list[Passage]:
     before = session.scalars(
         select(Article)
         .where(Article.doc_id == doc.doc_id, Article.order_index < article.order_index)
@@ -225,33 +261,4 @@ def _neighbors(session: Session, article: Article, doc: Document) -> list[Provis
         .order_by(Article.order_index)
         .limit(1)
     ).first()
-    return [_article_provision(a, doc) for a in (before, after) if a is not None]
-
-
-def _article_provision(article: Article, doc: Document) -> Provision:
-    return Provision(
-        provision_id=article.article_id,
-        doc_id=doc.doc_id,
-        doc_num=doc.doc_num,
-        article_number=article.number,
-        article_title=article.title,
-        context_string=article.context_string,
-        text=article.text,
-        eff_effect=article.eff_effect,
-        repealed_by_doc_id=article.repealed_by_doc_id,
-    )
-
-
-def _clause_provision(article: Article, clause: Clause, doc: Document) -> Provision:
-    return Provision(
-        provision_id=clause.clause_id,
-        doc_id=doc.doc_id,
-        doc_num=doc.doc_num,
-        article_number=article.number,
-        article_title=article.title,
-        clause_number=clause.number,
-        context_string=article.context_string,
-        text=clause.text,
-        eff_effect=clause.eff_effect or article.eff_effect,
-        repealed_by_doc_id=article.repealed_by_doc_id,
-    )
+    return [Passage.from_article(doc, a) for a in (before, after) if a is not None]
