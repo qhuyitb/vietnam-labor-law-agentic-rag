@@ -5,7 +5,7 @@ from qdrant_client import QdrantClient
 from tests.retrieval.fakes import FakeEmbedder, corpus, seed
 
 from lawrag.retrieval.filters import RetrievalFilters
-from lawrag.retrieval.keyword import SparseSearch, keyword_search, parse_references
+from lawrag.retrieval.keyword import SparseSearch, keyword_lookup, keyword_search, parse_references
 
 COLLECTION = "test"
 
@@ -100,3 +100,31 @@ def test_unknown_document_number_falls_back_to_plain_sparse(sparse):
     plain = keyword_search(sparse, "tiền lương", top_k=10)
     hits = keyword_search(sparse, "tiền lương 999/2099/NĐ-CP", top_k=10)
     assert hits and {h.chunk_id for h in hits} == {h.chunk_id for h in plain}
+
+
+def test_named_document_hidden_by_validity_is_reported_not_silently_replaced(sparse):
+    """Văn bản hỏi đích danh đã hết hiệu lực: kết quả chính vẫn lọc, nhưng phải báo nó bị ẩn."""
+    result = keyword_lookup(sparse, "tiền lương đóng bảo hiểm theo 58/2014/QH13", top_k=10)
+    assert result.hidden_doc_nums == ["58/2014/QH13"]
+    assert result.hits and all(h.chunk.metadata.doc_num != "58/2014/QH13" for h in result.hits)
+
+
+def test_unknown_document_number_is_not_reported_as_hidden(sparse):
+    result = keyword_lookup(sparse, "tiền lương 999/2099/NĐ-CP", top_k=10)
+    assert result.hidden_doc_nums == []
+
+
+def test_live_named_document_is_not_reported_as_hidden(sparse):
+    result = keyword_lookup(sparse, "tiền lương theo 145/2020/NĐ-CP", top_k=10)
+    assert result.hidden_doc_nums == []
+
+
+def test_no_probe_when_the_caller_already_asks_for_every_validity(sparse):
+    result = keyword_lookup(
+        sparse,
+        "tiền lương đóng bảo hiểm theo 58/2014/QH13",
+        filters=RetrievalFilters(validity="all"),
+        top_k=10,
+    )
+    assert result.hidden_doc_nums == []
+    assert any(h.chunk.metadata.doc_num == "58/2014/QH13" for h in result.hits)

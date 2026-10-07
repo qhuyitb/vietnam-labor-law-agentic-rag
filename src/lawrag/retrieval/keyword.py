@@ -88,6 +88,44 @@ class SparseSearch:
         return ranked(hits)
 
 
+@dataclass(frozen=True)
+class KeywordResult:
+    """Kết quả sparse search kèm số hiệu được hỏi đích danh nhưng bị bộ lọc hiệu lực ẩn đi.
+
+    `hits` vẫn giữ nguyên bộ lọc, chunk đã chết không lọt vào ngữ cảnh. `hidden_doc_nums` chỉ là
+    tín hiệu để tool và Agent nói được "văn bản X có trong kho nhưng đã hết hiệu lực hoặc bị thay
+    thế", thay vì im lặng trả văn bản khác.
+    """
+
+    hits: list[Hit]
+    hidden_doc_nums: list[str] = field(default_factory=list)
+
+
+def keyword_lookup(
+    sparse: SparseSearch,
+    query: str,
+    *,
+    filters: RetrievalFilters | None = None,
+    top_k: int = 20,
+) -> KeywordResult:
+    """Sparse search có nhận biết số hiệu và số Điều trong câu hỏi, kèm số hiệu bị lọc vì hiệu lực."""
+    refs = parse_references(query)
+    base = filters or RetrievalFilters()
+    hits: list[Hit] = []
+    if refs.doc_nums and not base.doc_nums:
+        narrowed = base.model_copy(update={"doc_nums": refs.doc_nums})
+        hits = sparse.search(query, filters=narrowed, top_k=top_k)
+    hidden = _hidden_by_validity(sparse, query, refs.doc_nums, hits, base)
+    if not hits:
+        hits = sparse.search(query, filters=base, top_k=top_k)
+    if refs.articles:
+        wanted = set(refs.articles)
+        exact = [h for h in hits if h.chunk.metadata.article_number in wanted]
+        rest = [h for h in hits if h.chunk.metadata.article_number not in wanted]
+        hits = ranked(exact + rest)
+    return KeywordResult(hits=hits, hidden_doc_nums=hidden)
+
+
 def keyword_search(
     sparse: SparseSearch,
     query: str,
@@ -95,19 +133,31 @@ def keyword_search(
     filters: RetrievalFilters | None = None,
     top_k: int = 20,
 ) -> list[Hit]:
-    """Sparse search có nhận biết số hiệu và số Điều trong câu hỏi."""
-    refs = parse_references(query)
-    base = filters or RetrievalFilters()
-    hits: list[Hit] = []
-    if refs.doc_nums and not base.doc_nums:
-        narrowed = base.model_copy(update={"doc_nums": refs.doc_nums})
-        hits = sparse.search(query, filters=narrowed, top_k=top_k)
-    if not hits:
-        hits = sparse.search(query, filters=base, top_k=top_k)
-    if not refs.articles:
-        return hits
+    """Như `keyword_lookup` nhưng chỉ trả danh sách hit."""
+    return keyword_lookup(sparse, query, filters=filters, top_k=top_k).hits
 
-    wanted = set(refs.articles)
-    exact = [h for h in hits if h.chunk.metadata.article_number in wanted]
-    rest = [h for h in hits if h.chunk.metadata.article_number not in wanted]
-    return ranked(exact + rest)
+
+def _hidden_by_validity(
+    sparse: SparseSearch,
+    query: str,
+    doc_nums: list[str],
+    hits: list[Hit],
+    base: RetrievalFilters,
+) -> list[str]:
+    """Số hiệu được hỏi mà kết quả không có, nhưng tìm với `validity="all"` thì có.
+
+    Chỉ thăm dò khi người gọi đang lọc hiệu lực và không tự đặt `doc_nums`; mỗi số hiệu thiếu tốn
+    một lượt sparse search, nên chỉ chạy khi câu hỏi nêu số hiệu mà kết quả không có văn bản đó.
+    """
+    if base.validity == "all" or base.doc_nums:
+        return []
+    found = {h.chunk.metadata.doc_num for h in hits}
+    probe = base.model_copy(update={"validity": "all"})
+    hidden: list[str] = []
+    for doc_num in doc_nums:
+        if doc_num in found:
+            continue
+        only = probe.model_copy(update={"doc_nums": [doc_num]})
+        if sparse.search(query, filters=only, top_k=1):
+            hidden.append(doc_num)
+    return hidden

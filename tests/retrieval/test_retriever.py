@@ -94,3 +94,13 @@ def test_candidates_are_the_full_rrf_list_that_rerank_receives(parts):
     assert set(retriever.last_timings) == {"dense", "sparse"}
     retriever.search("trợ cấp thôi việc")
     assert reranker.calls[-1][1] == len(candidates)
+
+
+def test_last_hidden_doc_nums_names_documents_dropped_by_validity(parts):
+    dense, sparse, reranker = parts
+    retriever = Retriever(dense, sparse, reranker, top_k=5, keep=3)
+    hits = retriever.search("tiền lương đóng bảo hiểm theo 58/2014/QH13")
+    assert retriever.last_hidden_doc_nums == ["58/2014/QH13"]
+    assert all(h.chunk.metadata.doc_num != "58/2014/QH13" for h in hits)
+    retriever.search("trợ cấp thôi việc")
+    assert retriever.last_hidden_doc_nums == []
