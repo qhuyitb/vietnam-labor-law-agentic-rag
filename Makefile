@@ -69,6 +69,8 @@ migrate:          ## Apply Alembic migrations to POSTGRES_DSN (needs the databas
 	.venv/bin/alembic upgrade head
 
 migration:        ## Autogenerate a migration offline against SQLite: make migration M="add x"
+	rm -f .tmp-schema.sqlite
+	ALEMBIC_URL=sqlite:///.tmp-schema.sqlite .venv/bin/alembic upgrade head
 	ALEMBIC_URL=sqlite:///.tmp-schema.sqlite .venv/bin/alembic revision --autogenerate -m "$(M)"
 	rm -f .tmp-schema.sqlite
 

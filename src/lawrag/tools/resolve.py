@@ -1,0 +1,196 @@
+"""Tra cứu dùng chung cho các tool đọc PostgreSQL: chọn văn bản từ `ref`, và đọc cạnh quan hệ.
+
+`resolve_document` gom cách phân giải `ref` của mọi tool tra cứu (`get_document`,
+`get_document_status`, `get_related_documents`), để cùng một chữ người dùng gõ luôn ra cùng một văn
+bản ở mọi tool. Thứ tự chắc chắn giảm dần: id văn bản, số hiệu đủ, số hiệu thiếu ký hiệu, tên.
+
+`related_docs` đọc bảng `doc_relations`. Cạnh đã chuẩn hóa: văn bản tác động luôn là `source`, nên
+"văn bản bị ai thay thế" là cạnh chiều vào (`target` là văn bản đang xét).
+"""
+
+from __future__ import annotations
+
+import re
+import unicodedata
+from dataclasses import dataclass, field
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from lawrag.processing.chunker import VBPL_URL
+from lawrag.storage.models import DocRelation, Document
+from lawrag.tools.base import DocumentInfo, ToolContext
+from lawrag.tools.refs import ARTICLE_RE, CLAUSE_RE, ParsedRef, doc_num_prefix
+
+MAX_CANDIDATES = 5
+
+# Chữ đệm giữa số Điều và tên văn bản: "Điều 25 của Bộ luật Lao động", "theo Nghị định ..."
+_LEADING_FILLER_RE = re.compile(r"^(?:(?:của|theo|tại|trong|thuộc)\s+)+", re.IGNORECASE)
+# "Bộ luật Lao động năm 2019": tên trong kho không có "năm", năm dùng để lọc ứng viên
+_YEAR_RE = re.compile(r"\bnăm\s+(\d{4})\b", re.IGNORECASE)
+
+
+@dataclass
+class Resolution:
+    """Kết quả chọn văn bản: đúng một văn bản, hoặc danh sách ứng viên, hoặc không có gì."""
+
+    document: Document | None = None
+    candidates: list[DocumentInfo] = field(default_factory=list)
+    total_candidates: int = 0
+    note: str = ""
+    ref: str = ""
+
+    @property
+    def message(self) -> str:
+        """Thông báo cho Agent khi chưa chọn được văn bản."""
+        if self.candidates:
+            more = (
+                f" (hiện {len(self.candidates)}/{self.total_candidates})"
+                if self.total_candidates > len(self.candidates)
+                else ""
+            )
+            return (
+                f"{self.note} Nhiều văn bản khớp{more}; chọn một rồi gọi lại với doc_id hoặc số "
+                "hiệu đầy đủ."
+            ).strip()
+        return (
+            f"Kho không có văn bản khớp '{self.ref}'. Nếu đang tìm theo nội dung hoặc chỉ nhớ tên "
+            "gần đúng thì dùng search_legal; chỉ gọi check_source khi có số hiệu đủ mà kho không có."
+        )
+
+
+def resolve_document(ctx: ToolContext, session: Session, ref: str, parsed: ParsedRef) -> Resolution:
+    """Chọn văn bản cho `ref` (id nội bộ cấp văn bản đã được người gọi xử lý trước nếu cần)."""
+    ref = unicodedata.normalize("NFC", ref or "").strip()
+    if parsed.internal_id and ":" not in parsed.internal_id:
+        doc = session.get(Document, parsed.internal_id)
+        return Resolution(document=doc, ref=ref)
+
+    doc_ids, note = _match(ctx, session, ref, parsed)
+    if len(doc_ids) == 1:
+        return Resolution(document=session.get(Document, doc_ids[0]), note=note, ref=ref)
+    if not doc_ids:
+        return Resolution(ref=ref)
+    docs = sorted(
+        (
+            DocumentInfo.from_row(d)
+            for d in session.scalars(select(Document).where(Document.doc_id.in_(doc_ids)))
+        ),
+        key=lambda d: (not d.is_live, d.title),
+    )
+    return Resolution(
+        candidates=docs[:MAX_CANDIDATES], total_candidates=len(docs), note=note, ref=ref
+    )
+
+
+def _match(
+    ctx: ToolContext, session: Session, ref: str, parsed: ParsedRef
+) -> tuple[list[str], str]:
+    """Theo tên: chỉ một văn bản **còn hiệu lực** có tên bắt đầu bằng `ref` thì chọn nó, vì người
+    hỏi "Bộ luật Lao động" muốn bản đang áp dụng; các bản cũ cùng tên được nêu trong ghi chú."""
+    if parsed.doc_num:
+        ids = ctx.doc_ids_for(parsed.doc_num)
+        if ids:
+            return ids, ""
+        # Số hiệu đủ gõ lệch phần ký hiệu ("145/2020/NĐ"): lùi về "số/năm" và nói rõ đã lùi
+        prefix = doc_num_prefix(parsed.doc_num)
+        ids = [d for ids in ctx.doc_nums_starting(prefix).values() for d in ids]
+        note = f"Không có số hiệu {parsed.doc_num}; khớp theo {prefix}." if ids else ""
+        return ids, note
+    if parsed.partial_doc_num:
+        ids = [d for ids in ctx.doc_nums_starting(parsed.partial_doc_num).values() for d in ids]
+        return ids, ""
+    # Tên có thể kèm "Khoản 2 Điều 25 của ..." do người dùng gõ liền; phần đó không thuộc tên văn bản
+    name = CLAUSE_RE.sub("", ARTICLE_RE.sub("", ref)).strip(" ,.;:-")
+    name = _LEADING_FILLER_RE.sub("", name)
+    year = _YEAR_RE.search(name)
+    name = _YEAR_RE.sub("", name).strip(" ,.;:-")
+    prefix, contains = ctx.doc_ids_by_title(name)
+    if year:
+        prefix = _issued_in(session, prefix, year.group(1))
+        contains = _issued_in(session, contains, year.group(1))
+    if not prefix:
+        return contains, ""
+    live = [d for d in prefix if ctx.is_live(d)]
+    if len(live) == 1:
+        others = len(prefix) - 1
+        note = (
+            f"Chọn bản còn hiệu lực; còn {others} văn bản cùng tên đã hết hiệu lực."
+            if others
+            else ""
+        )
+        return live, note
+    return prefix, ""
+
+
+def _issued_in(session: Session, doc_ids: list[str], year: str) -> list[str]:
+    """Giữ văn bản có năm trong số hiệu hoặc ngày ban hành bằng `year`."""
+    if not doc_ids:
+        return []
+    rows = session.execute(
+        select(Document.doc_id, Document.doc_num, Document.issue_date).where(
+            Document.doc_id.in_(doc_ids)
+        )
+    )
+    keep = {
+        doc_id
+        for doc_id, doc_num, issued in rows
+        if f"/{year}/" in f"{doc_num or ''}/" or (issued and str(issued.year) == year)
+    }
+    return [d for d in doc_ids if d in keep]
+
+
+class RelatedDoc(BaseModel):
+    """Một văn bản ở đầu kia của cạnh quan hệ. Văn bản ngoài kho chỉ có id và link vbpl.vn."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    doc_id: str
+    reference_type: int
+    label: str
+    in_corpus: bool
+    doc_num: str | None = None
+    title: str | None = None
+    doc_type: str | None = None
+    eff_effect: str | None = None
+    eff_from: str | None = None
+    source_url: str
+
+
+def related_docs(
+    session: Session,
+    doc_id: str,
+    *,
+    codes: set[int] | None = None,
+    direction: Literal["in", "out"] = "in",
+) -> list[RelatedDoc]:
+    """Văn bản nối với `doc_id` theo các mã `codes`. `in`: văn bản tác động lên `doc_id`."""
+    mine = DocRelation.target_doc_id if direction == "in" else DocRelation.source_doc_id
+    stmt = select(DocRelation).where(mine == doc_id)
+    if codes:
+        stmt = stmt.where(DocRelation.reference_type.in_(codes))
+    edges = list(session.scalars(stmt.order_by(DocRelation.reference_type, DocRelation.id)))
+    other_ids = [e.source_doc_id if direction == "in" else e.target_doc_id for e in edges]
+    docs = {
+        d.doc_id: d for d in session.scalars(select(Document).where(Document.doc_id.in_(other_ids)))
+    }
+    out: list[RelatedDoc] = []
+    for edge, oid in zip(edges, other_ids, strict=True):
+        d = docs.get(oid)
+        out.append(
+            RelatedDoc(
+                doc_id=oid,
+                reference_type=edge.reference_type,
+                label=edge.label_vi,
+                in_corpus=d is not None,
+                doc_num=d.doc_num if d else None,
+                title=d.title if d else None,
+                doc_type=d.doc_type if d else None,
+                eff_effect=d.eff_effect if d else None,
+                eff_from=d.eff_from.isoformat() if d and d.eff_from else None,
+                source_url=(d.source_url if d and d.source_url else VBPL_URL.format(doc_id=oid)),
+            )
+        )
+    return out

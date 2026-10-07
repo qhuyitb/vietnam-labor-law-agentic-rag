@@ -1,0 +1,134 @@
+"""Tool get_document_status trên kho mẫu SQLite: ba lớp hiệu lực, sự kiện, văn bản tác động."""
+
+from __future__ import annotations
+
+from datetime import date
+
+import pytest
+from sqlalchemy.orm import Session
+from tests.tools.fakes import make_context
+
+from lawrag.storage.models import ArticleStatus, DocRelation
+from lawrag.tools import get_document_status as status_module
+from lawrag.tools.get_document_status import GetDocumentStatusInput, get_document_status
+
+
+@pytest.fixture(scope="module")
+def ctx():
+    return make_context()
+
+
+def call(ctx, ref, **kw):
+    return get_document_status(ctx, GetDocumentStatusInput(ref=ref, **kw))
+
+
+def test_superseded_document_keeps_the_source_status_but_says_who_replaced_it(ctx):
+    r = call(ctx, "27/2014/NĐ-CP")
+    assert r.found and r.status == "superseded"
+    assert r.document.eff_effect == "in_force"  # nguồn ghi, giữ nguyên
+    assert [d.doc_num for d in r.replaced_by] == ["145/2020/NĐ-CP"]
+    assert r.replaced_by[0].in_corpus
+    assert "145/2020/NĐ-CP (có hiệu lực từ 2021-02-01) thay thế" in r.message
+    assert "CHÚ Ý" in r.message  # nguồn mâu thuẫn thì phải nói ra
+
+
+def test_every_article_of_a_superseded_document_is_dead(ctx):
+    r = call(ctx, "27/2014/NĐ-CP", article_number="5")
+    assert r.provisions[0].effective_status == "superseded"
+
+
+def test_amending_document_outside_the_corpus_has_a_link_but_no_number(ctx):
+    r = call(ctx, "45/2019/QH14")
+    [amender] = r.amended_by
+    assert not amender.in_corpus and amender.doc_num is None
+    assert amender.source_url.endswith("179262")
+    assert r.replaced_by == [] and r.repealed_by == []
+    # cạnh hướng dẫn (mã 9) không phải cạnh hiệu lực
+    assert all(d.reference_type != 9 for d in r.amended_by + r.replaced_by + r.repealed_by)
+
+
+def test_article_status_reports_dead_clauses_and_events(ctx):
+    r = call(ctx, "Điều 35 45/2019/QH14")
+    [p] = r.provisions
+    assert p.expired_clauses == ["2"] and p.effective_status == "expired_partial"
+    [e] = r.events
+    assert e.provision_text == "Khoản 2, Điều 35" and e.effect == "expired_total"
+    assert e.event_date.isoformat() == "2022-01-01"
+
+
+def test_clause_status_follows_the_clause(ctx):
+    r = call(ctx, "45/2019/QH14", article_number="35", clause_number="2")
+    assert r.provisions[0].effective_status == "expired_total"
+
+
+def test_internal_clause_id_resolves_the_document_and_article(ctx):
+    r = call(ctx, "139264:35:2")
+    [p] = r.provisions
+    assert (p.article_number, p.clause_number, p.effective_status) == ("35", "2", "expired_total")
+
+
+def test_unknown_article_is_reported(ctx):
+    r = call(ctx, "Điều 999 45/2019/QH14")
+    assert r.found and r.provisions == [] and "không có Điều 999" in r.message
+
+
+def test_unknown_document_points_to_check_source(ctx):
+    r = call(ctx, "999/2099/NĐ-CP")
+    assert not r.found and "check_source" in r.message
+
+
+def test_partial_number_lists_candidates(ctx):
+    r = call(ctx, "145/2020")
+    assert not r.found and len(r.candidates) == 2
+
+
+def test_clause_that_does_not_exist_is_reported_with_the_article_status(ctx):
+    r = call(ctx, "45/2019/QH14", article_number="25", clause_number="9")
+    assert not r.found
+    [p] = r.provisions
+    assert p.clause_number is None and p.article_number == "25"
+    assert "không có Khoản 9" in r.message and "1, 2" in r.message
+
+
+def test_internal_clause_id_reads_the_clause_number_from_the_table_not_the_id(ctx):
+    [p] = call(ctx, "139264:24:idx1").provisions
+    assert (p.article_number, p.clause_number) == ("24", "1")
+
+
+def test_events_keep_the_newest_and_say_when_cut(monkeypatch):
+    ctx = make_context()
+    with Session(ctx.engine) as s, s.begin():
+        s.add(
+            ArticleStatus(
+                doc_id="139264",
+                article_id="139264:35",
+                provision_text="Khoản 1, Điều 35",
+                status_code="HHL1P3",
+                effect="expired_total",
+                event_date=date(2020, 1, 1),
+                source="history",
+            )
+        )
+    monkeypatch.setattr(status_module, "MAX_EVENTS", 1)
+    r = call(ctx, "Điều 35 45/2019/QH14")
+    [e] = r.events
+    assert e.event_date.isoformat() == "2022-01-01"
+    assert "1/2 sự kiện" in r.message
+
+
+def test_repeal_edge_without_superseded_is_still_spelled_out():
+    """Văn bản bãi bỏ nằm ngoài kho nên pipeline không suy ra superseded; message vẫn phải nói."""
+    ctx = make_context()
+    with Session(ctx.engine) as s, s.begin():
+        s.add(
+            DocRelation(
+                source_doc_id="888888",
+                target_doc_id="152668",
+                reference_type=1,
+                label_vi="Văn bản bị bãi bỏ",
+                group="genealogy",
+            )
+        )
+    r = call(ctx, "145/2020/NĐ-CP")
+    assert r.status == "expired_partial"
+    assert "bãi bỏ hoặc thay thế" in r.message and "ngoài kho" in r.message
