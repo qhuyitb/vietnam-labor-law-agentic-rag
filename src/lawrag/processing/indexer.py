@@ -49,6 +49,7 @@ from lawrag.schemas import Chunk
 from lawrag.storage.qdrant import (
     chunk_to_payload,
     ensure_collection,
+    ensure_payload_indexes,
     make_client,
     make_point,
     payload_to_chunk,
@@ -222,6 +223,9 @@ def main(argv: list[str] | None = None) -> int:
         except PayloadMismatchError as exc:
             raise SystemExit(str(exc)) from exc
         print(f"đã ghi lại payload cho {total} point, vector giữ nguyên <- {args.chunks}")
+        added = ensure_payload_indexes(client, settings.qdrant_collection)
+        if added:
+            print(f"tạo thêm payload index còn thiếu: {', '.join(added)}")
         return 0
 
     # Import nặng (kéo theo torch), chỉ nạp khi thật sự chạy chứ không lúc import module.

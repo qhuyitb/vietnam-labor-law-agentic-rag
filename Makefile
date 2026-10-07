@@ -1,4 +1,4 @@
-.PHONY: setup lint format test test-all up down gateway-check discover crawl coverage delta process knowledge migrate migration index index-payload load-db reindex llm-check data-pull data-pull-raw data-push index-pull index-push search rerank-check testset eval-retrieval eval-plots
+.PHONY: setup lint format test test-all up down gateway-check discover crawl coverage delta process knowledge migrate migration index index-payload load-db reindex llm-check data-pull data-pull-raw data-push index-pull index-ensure index-push search rerank-check testset eval-retrieval eval-plots
 
 PY ?= .venv/bin/python
 PIP ?= .venv/bin/pip
@@ -131,6 +131,10 @@ index-pull:       ## Download the Qdrant index $(INDEX_ID) from HF and restore i
 		-F "snapshot=@$(INDEX_DIR)/qdrant/$(INDEX_FILE)" >/dev/null
 	@curl -sf "$(QDRANT_URL)/collections/$(COLLECTION)" | $(PY) -c \
 		"import sys,json; r=json.load(sys.stdin)['result']; print('index:', r['points_count'], 'point,', r['status'])"
+	$(MAKE) index-ensure
+
+index-ensure:     ## Create payload indexes the running Qdrant collection is missing (after index-pull)
+	$(PY) -m lawrag.storage.qdrant
 
 index-push:       ## Snapshot the Qdrant collection, upload it to HF and tag index-$(INDEX_ID) (needs hf auth login)
 	@mkdir -p $(INDEX_DIR)/qdrant

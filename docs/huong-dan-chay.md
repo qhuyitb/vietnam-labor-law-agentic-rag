@@ -97,7 +97,9 @@ make data-pull SNAPSHOT=2026-10-01   # chọn snapshot khác
 - `make up`: bật Qdrant và PostgreSQL.
 - `make index-pull`: tải file snapshot của tag `index-<INDEX_ID>` vào `data/index/` rồi nạp vào
   Qdrant thành collection `labor_law`. Qdrant đã có collection đó thì lệnh dừng và in lệnh xóa,
-  không ghi đè ngầm.
+  không ghi đè ngầm. Cuối lệnh gọi `make index-ensure` tạo payload index còn thiếu (snapshot dựng
+  trước khi thêm trường lọc như `superseded_by_doc_id` không có index đó); in
+  `payload index tạo thêm: ...` hoặc `không có, đã đủ`.
 
 Mong đợi: `manifest: 2313 văn bản, snapshot 2026-10-01` và `index: 32731 point, green` (tag `index-2026-10-01-v5`). Sau đó
 `make migrate`, rồi mục 3 (`make process && make knowledge`), rồi mục 3.3 (`make load-db`). Không
