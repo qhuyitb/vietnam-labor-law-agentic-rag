@@ -82,7 +82,7 @@ Cả nhóm dùng cùng một snapshot thì số liệu đánh giá mới so đư
 | Trong dataset | Tag | Nội dung |
 |---|---|---|
 | `raw/` | `snapshot-YYYY-MM-DD` | `data/raw` đúng như lúc crawl (khoảng 440 MB, 7.299 file) |
-| `qdrant/labor_law-<INDEX_ID>.snapshot` | `index-<INDEX_ID>` | snapshot collection Qdrant đánh chỉ mục từ raw đó với một phiên bản code xử lý; `INDEX_ID` trong Makefile, ví dụ `2026-10-01` (bản đầu, bỏ bảng) và `2026-10-01-v2` (giữ bảng) |
+| `qdrant/labor_law-<INDEX_ID>.snapshot` | `index-<INDEX_ID>` | snapshot collection Qdrant đánh chỉ mục từ raw đó với một phiên bản code xử lý; `INDEX_ID` trong Makefile, ví dụ `2026-10-01` (bản đầu, bỏ bảng) và `2026-10-01-v2` (giữ bảng), `2026-10-01-v3` (cùng vector với v2, payload đã sửa hiệu lực cấp Điều). Từ 2026-10-07 trên HF chỉ còn v3, hai bản trước đã xóa |
 
 ```bash
 make data-pull                       # raw + make up + nạp index vào Qdrant, snapshot ghi trong Makefile
@@ -99,7 +99,7 @@ make data-pull SNAPSHOT=2026-10-01   # chọn snapshot khác
   Qdrant thành collection `labor_law`. Qdrant đã có collection đó thì lệnh dừng và in lệnh xóa,
   không ghi đè ngầm.
 
-Mong đợi: `manifest: 2313 văn bản, snapshot 2026-10-01` và `index: 32731 point, green` (tag `index-2026-10-01-v2`). Sau đó
+Mong đợi: `manifest: 2313 văn bản, snapshot 2026-10-01` và `index: 32731 point, green` (tag `index-2026-10-01-v3`). Sau đó
 `make migrate`, rồi mục 3 (`make process && make knowledge`), rồi mục 3.3 (`make load-db`). Không
 chạy `make index`. Đặt `SNAPSHOT_DATE` trong `.env` trùng ngày snapshot đã tải.
 
@@ -413,6 +413,19 @@ giao diện Qdrant tại `http://localhost:6333/dashboard`, collection phải c�
 Embedding đọc `EMBEDDING_MAX_LENGTH` (mặc định 8192, dòng `nạp … tối đa 8192 token…` khi chạy).
 Đừng hạ về 512: FlagEmbedding mặc định cắt ở 512 token, làm 18,5% chunk mất phần cuối mà không báo
 (index trước 05/10/2026 bị lỗi này). Bên embedding câu hỏi đọc cùng biến nên vector hai bên khớp.
+
+**Chỉ đổi metadata thì không cần embedding lại.** Khi sửa code xử lý mà chữ đem đi embedding
+(`context_string` + `text`) không đổi, ví dụ sửa hiệu lực cấp Điều, chạy:
+
+```bash
+make process && make knowledge && make load-db
+make index-payload        # ghi lại payload Qdrant, giữ vector, chạy CPU vài phút
+```
+
+Lệnh kiểm trước khi ghi: mọi chunk phải có sẵn point, `embedding_text` trùng từng ký tự với bản
+đã nạp, và số point bằng số chunk. Lệch thì dừng với dòng `thiếu … point, … chunk đổi chữ
+embedding, thừa … point`, không ghi gì; khi đó phải chạy `make index` (GPU). Chạy đúng thì in
+`đã ghi lại payload cho 32731 point, vector giữ nguyên`.
 
 **Chạy trên GPU thuê** (deviation #13, #19). CPU đo được khoảng 1 chunk/giây (50 chunk mất 51 s),
 32.715 chunk mất hơn 9 giờ, nên bước này lên GPU. Embedding câu hỏi lúc chạy Agent và reranker vẫn ở

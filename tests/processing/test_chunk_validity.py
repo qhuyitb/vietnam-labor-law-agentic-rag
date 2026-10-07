@@ -112,6 +112,43 @@ def test_article_level_repeal_covers_every_clause_of_that_article():
     assert article_validity(index, "60", "3").effect == "expired_total"
 
 
+def test_short_article_lists_its_expired_clauses_but_stays_live():
+    doc = raw_doc()
+    chunks = chunk_document(parse_document(doc), doc, validity=report(status("2", clause="1")))
+    by_article = {c.metadata.article_number: c.metadata for c in chunks}
+
+    assert by_article["2"].article_eff_effect is None  # Điều vẫn sống, chỉ một Khoản chết
+    assert by_article["2"].expired_clauses == ["1"]
+    assert by_article["1"].expired_clauses == []
+
+
+def test_real_partial_code_drops_the_named_article_from_default_search():
+    """Dữ liệu thật dùng mã HHL1P3, không phải HHL: Điều được nêu tên phải bị lọc mặc định."""
+    from lawrag.retrieval.filters import is_live
+
+    doc = raw_doc()
+    history = {
+        "id": "139264",
+        "history": [
+            {
+                "content": "HHL1P3",
+                "createdBy": "Job",
+                "createdDate": "2026-01-01T00:00:00",
+                "sourceDocumentName": "10/2024/NĐ-CP",
+                "expiryProvisions": ["Điều 3, Chương I"],
+            }
+        ],
+    }
+    chunks = chunk_document(
+        parse_document(doc), doc, validity=build_validity(doc, history, relations=[])
+    )
+    by_article = {c.metadata.article_number: c.metadata for c in chunks}
+
+    assert by_article["3"].article_eff_effect == "expired_total"
+    assert not is_live(by_article["3"])
+    assert is_live(by_article["1"])  # văn bản hết hiệu lực một phần, Điều khác vẫn sống
+
+
 def test_pipeline_path_from_raw_history_to_chunk_metadata():
     """Đi đúng đường mà make process đi: history thô -> build_validity -> chunk."""
     doc = raw_doc()
