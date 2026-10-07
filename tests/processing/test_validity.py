@@ -195,3 +195,12 @@ def test_build_validity_only_infers_superseded_when_given_the_corpus():
         doc(), history(), rel, corpus_effects={"1": "in_force", "2": "in_force"}
     )
     assert report.superseded_by_doc_id == "2"
+
+
+def test_document_the_source_already_marks_dead_is_not_given_a_replacer():
+    """Luật BHXH 41/2024: nguồn ghi hết hiệu lực và có cạnh mã 12 sai tới Luật Việc làm 2025."""
+    from lawrag.processing.validity import superseded_by
+
+    rel = edges(("2", "1", 12))
+    assert superseded_by(doc(), rel, {"1": "expired_total", "2": "in_force"}) is None
+    assert superseded_by(doc(), rel, {"2": "in_force"}) is None  # không biết trạng thái thì thôi
