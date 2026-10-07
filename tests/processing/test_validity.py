@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from datetime import date
 
+import pytest
+
 from lawrag.processing.relations import build_relations
 from lawrag.processing.validity import (
     article_statuses,
@@ -66,6 +68,32 @@ def test_partial_code_means_the_named_provision_itself_is_dead():
     rows = article_statuses("1", history(row("HHL1P3", provisions=["Điều 12, Chương III"])))
     assert rows[0].status_code == "HHL1P3"
     assert rows[0].effect == "expired_total"
+
+
+def test_partial_code_with_plain_prefix_also_promotes_the_named_article():
+    rows = article_statuses("1", history(row("HHL1P", provisions="Điều 12")))
+    assert rows[0].effect == "expired_total"
+
+
+@pytest.mark.parametrize("code", ["HHL1P1", "HHL1P2", "HHL1P4"])
+def test_unverified_suffix_keeps_the_partial_effect(code):
+    """Chữ số cuối HHL1P1/2/4 chưa kiểm chứng nghĩa, nên không coi Điều nêu tên là đã chết."""
+    rows = article_statuses("1", history(row(code, provisions="Khoản 2, Điều 12")))
+    assert rows[0].article_number == "12" and rows[0].clause_number == "2"
+    assert rows[0].effect == "expired_partial"
+
+
+def test_point_level_expiry_does_not_kill_the_whole_clause():
+    """Dữ liệu thật (113253): "Điểm c, Khoản 1, Điều 5" chỉ chết một Điểm, Khoản 1 vẫn sống."""
+    rows = article_statuses("1", history(row("HHL1P3", provisions="Điểm c, Khoản 1, Điều 5")))
+    assert rows[0].article_number == "5" and rows[0].clause_number == "1"
+    assert rows[0].effect == "expired_partial"
+
+
+def test_point_level_expiry_without_a_clause_does_not_kill_the_article():
+    rows = article_statuses("1", history(row("HHL1P3", provisions="Điểm a, Điều 5")))
+    assert rows[0].article_number == "5" and rows[0].clause_number is None
+    assert rows[0].effect == "expired_partial"
 
 
 def test_partial_code_without_a_named_provision_stays_document_level():
