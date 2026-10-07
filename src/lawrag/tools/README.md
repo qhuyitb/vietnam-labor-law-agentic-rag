@@ -16,7 +16,7 @@ những bước quan trọng nhất sẽ bị bỏ qua.
 | | `get_document_status(ref)` | Trạng thái hiệu lực, lịch sử sửa đổi, văn bản thay thế. |
 | | `get_related_documents(ref, relation, direction)` | Đi theo quan hệ văn bản. Là trục của multi-hop. |
 | | `lookup_definition(term, scope)` | Tra thuật ngữ trong điều "Giải thích từ ngữ". |
-| | `check_source(ref)` | **Chỉ gọi khi `get_document` không thấy.** Tìm trên vbpl.vn xem văn bản có tồn tại không, trả về link. Không tải, không nạp lúc chạy. |
+| | `check_source(ref)` | **Chỉ gọi khi `get_document` không thấy.** Tìm trên vbpl.vn xem văn bản có tồn tại không, trả về link. Không tải, không nạp lúc chạy. Không tự gửi request: gọi `vbpl/lookup.py`, test dùng fake của `vbpl/`. |
 | Tính toán | `calculate(expression, variables)` | Nhận biểu thức và tham số, tính bằng bộ đánh giá AST an toàn. **Không dùng `eval`.** |
 
 ## Vì sao chỉ 8 tool
