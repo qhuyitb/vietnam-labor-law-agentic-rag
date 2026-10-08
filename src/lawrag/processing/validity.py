@@ -278,6 +278,7 @@ def superseded_by(
     corpus_effects: dict[str, str | None],
     *,
     today: date | None = None,
+    issue_dates: dict[str, date | None] | None = None,
 ) -> str | None:
     """Văn bản đã thay thế `doc`, nếu cạnh đó đủ tin để loại `doc` khỏi tìm kiếm mặc định.
 
@@ -290,6 +291,10 @@ def superseded_by(
     Chỉ áp cho văn bản mà nguồn ghi còn sống. Văn bản nguồn đã ghi hết hiệu lực thì bộ lọc đã loại
     sẵn, gắn thêm "bị X thay thế" chỉ thêm rủi ro từ cạnh sai: Luật BHXH 41/2024 có cạnh mã 12 tới
     Luật Việc làm 2025, đúng là lỗi của nguồn.
+
+    Hai rào nữa cho cạnh mã 12 nhập sai: cặp văn bản có cạnh mã 12 trỏ vào nhau thì bỏ cả hai cạnh;
+    văn bản thay thế ban hành trước văn bản bị thay (`issue_dates`, ngày ban hành hoặc ngày có hiệu
+    lực) thì không tin. Thiếu ngày ở một bên thì vẫn tin cạnh như trước.
     """
     doc_id = str(doc.get("id") or "")
     if corpus_effects.get(doc_id) not in REPLACER_LIVE_EFFECTS:
@@ -297,10 +302,19 @@ def superseded_by(
     eff_to = _as_date(doc.get("effTo"))
     if eff_to and today and eff_to > today:
         return None
+    issued = _as_date(doc.get("issueDate")) or _as_date(doc.get("effFrom"))
+    dates = issue_dates or {}
+
+    def trusted(replacer: str) -> bool:
+        if corpus_effects.get(replacer) not in REPLACER_LIVE_EFFECTS:
+            return False
+        if any(r.source_doc_id == doc_id for r in incoming(relations, replacer, {12})):
+            return False  # hai văn bản thay thế lẫn nhau: nguồn nhập sai
+        replacer_issued = dates.get(replacer)
+        return not (issued and replacer_issued and replacer_issued < issued)
+
     replacers = sorted(
-        r.source_doc_id
-        for r in incoming(relations, doc_id, {12})
-        if corpus_effects.get(r.source_doc_id) in REPLACER_LIVE_EFFECTS
+        r.source_doc_id for r in incoming(relations, doc_id, {12}) if trusted(r.source_doc_id)
     )
     return replacers[0] if replacers else None
 
@@ -312,6 +326,7 @@ def build_validity(
     *,
     today: date | None = None,
     corpus_effects: dict[str, str | None] | None = None,
+    issue_dates: dict[str, date | None] | None = None,
 ) -> ValidityReport:
     """`corpus_effects` (doc_id -> eff_effect của mọi văn bản trong kho) để None thì không suy
     văn bản bị thay thế, chỉ gắn cờ mâu thuẫn như trước."""
@@ -324,7 +339,7 @@ def build_validity(
         statuses=article_statuses(doc_id, history),
         conflicts=check_conflicts(doc, history, relations, today=today),
         superseded_by_doc_id=(
-            superseded_by(doc, relations, corpus_effects, today=today)
+            superseded_by(doc, relations, corpus_effects, today=today, issue_dates=issue_dates)
             if corpus_effects is not None
             else None
         ),

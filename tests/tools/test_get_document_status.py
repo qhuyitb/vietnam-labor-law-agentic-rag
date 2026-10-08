@@ -8,7 +8,7 @@ import pytest
 from sqlalchemy.orm import Session
 from tests.tools.fakes import make_context
 
-from lawrag.storage.models import ArticleStatus, DocRelation
+from lawrag.storage.models import ArticleStatus, DocRelation, Document
 from lawrag.tools import get_document_status as status_module
 from lawrag.tools.get_document_status import GetDocumentStatusInput, get_document_status
 
@@ -132,3 +132,15 @@ def test_repeal_edge_without_superseded_is_still_spelled_out():
     r = call(ctx, "145/2020/NĐ-CP")
     assert r.status == "expired_partial"
     assert "bãi bỏ hoặc thay thế" in r.message and "ngoài kho" in r.message
+
+
+def test_replacer_that_was_itself_replaced_points_to_the_end_of_the_chain():
+    """73/2014 ← 29/2019 ← 145/2020: báo cả văn bản cuối chuỗi, không chỉ văn bản đã chết ở giữa."""
+    ctx = make_context()
+    with Session(ctx.engine) as s, s.begin():
+        s.add(Document(doc_id="500", doc_num="500/2013/NĐ-CP", title="Nghị định 500/2013"))
+        s.get(Document, "500").superseded_by_doc_id = "34095"  # 27/2014 đã bị 145/2020 thay
+    r = call(ctx, "500/2013/NĐ-CP")
+    assert r.status == "superseded"
+    assert "27/2014/NĐ-CP → 145/2020/NĐ-CP" in r.message
+    assert "đang áp dụng là 145/2020/NĐ-CP" in r.message

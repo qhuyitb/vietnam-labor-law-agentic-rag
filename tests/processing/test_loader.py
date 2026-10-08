@@ -312,3 +312,30 @@ def test_missing_raw_docs_stops(tmp_path, db):
     dsn, _ = db
     with pytest.raises(SystemExit):
         main(["--raw-dir", str(tmp_path / "empty"), "--dsn", dsn])
+
+
+def test_partial_load_still_sees_the_replacer_outside_doc_ids(tmp_path):
+    """`--doc-ids X` không kèm văn bản thay thế X vẫn phải ghi `superseded_by_doc_id`, để PostgreSQL
+    khớp Qdrant (`make process` tính trên cả kho)."""
+    store = seed(tmp_path)
+    for doc_id, issued in (("300", "2014-01-01"), ("301", "2020-01-01")):
+        store.write_json(
+            store.docs / f"{doc_id}.json",
+            {
+                "id": doc_id,
+                "docNum": f"{doc_id}/{issued[:4]}/NĐ-CP",
+                "title": f"Nghị định {doc_id}",
+                "docType": {"name": "Nghị định"},
+                "effStatus": {"code": "CHL"},
+                "issueDate": f"{issued}T00:00:00",
+                "documentContent": {"content": "<p>không có điều nào</p>"},
+            },
+        )
+    edges = store.read_jsonl(store.edges)
+    store.write_jsonl(
+        store.edges, [*edges, {"source": "301", "target": "300", "code": 12, "seen_on": "300"}]
+    )
+
+    rows = build_rows(store, snapshot_date=None, today=None, doc_ids={"300"})
+    [doc] = rows.documents
+    assert doc["doc_id"] == "300" and doc["superseded_by_doc_id"] == "301"

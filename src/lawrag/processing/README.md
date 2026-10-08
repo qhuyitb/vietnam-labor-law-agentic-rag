@@ -176,7 +176,10 @@ lực một phần, thì `make process` gắn `superseded_by_doc_id` cho mọi c
 bộ lọc mặc định loại chunk đó. `eff_status_code` và `eff_effect` vẫn giữ đúng nguồn, `validity="all"`
 vẫn thấy. Không dùng mã 1 ("bị bãi bỏ", có thể chỉ một phần), không dùng khi văn bản thay thế ngoài
 kho hoặc đã hết hiệu lực (cạnh của nguồn cũng có lúc sai, deviation #4), không dùng khi `effTo` ở
-tương lai. Các ca đó chỉ mang cờ mâu thuẫn. Snapshot 2026-10-01: 65 văn bản bị loại theo quy tắc này,
+tương lai, không dùng khi hai văn bản có cạnh mã 12 trỏ vào nhau, không dùng khi văn bản thay thế
+ban hành trước văn bản bị thay (ngày ban hành, thiếu thì ngày có hiệu lực; thiếu ở một bên thì vẫn
+tin cạnh). Các ca đó chỉ mang cờ mâu thuẫn. `make load-db --doc-ids` tính quy tắc này trên cả kho
+nên văn bản thay thế không cần nằm trong `--doc-ids`. Snapshot 2026-10-01: 65 văn bản bị loại theo quy tắc này,
 14 văn bản có cạnh mã 12 chỉ mang cờ. Lý do: eval 2026-10-07 thấy văn bản loại này chiếm ~18% chỗ
 trong top 8 (`docs/notes/retrieval-results.md`).
 

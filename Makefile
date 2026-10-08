@@ -1,4 +1,4 @@
-.PHONY: setup lint format test test-all up down gateway-check discover crawl coverage delta process knowledge migrate migration index index-payload load-db reindex llm-check data-pull data-pull-raw data-push index-pull index-push search rerank-check testset eval-retrieval eval-plots
+.PHONY: setup lint format test test-all up down gateway-check discover crawl coverage delta process knowledge migrate migration index index-payload load-db reindex llm-check data-pull data-pull-raw data-push index-pull index-ensure index-push search rerank-check testset eval-retrieval eval-plots
 
 PY ?= .venv/bin/python
 PIP ?= .venv/bin/pip
@@ -11,7 +11,7 @@ SNAPSHOT ?= 2026-10-01
 # chunks.jsonl đổi (cùng raw, code xử lý khác): `2026-10-01` là bản đầu, `2026-10-01-v2` sau khi giữ bảng,
 # `2026-10-01-v3` cùng vector với v2, payload sửa hiệu lực cấp Điều (make index-payload), `2026-10-01-v4`
 # cùng vector, payload thêm `superseded_by_doc_id`, `2026-10-01-v5` cùng vector, payload sửa hiệu lực cấp
-# Điều chỉ chết một Điểm hoặc mang mã chưa kiểm chứng (PR #49). Trên HF còn v4 và v5; v1–v3 đã xóa 2026-10-07.
+# Điều chỉ chết một Điểm hoặc mang mã chưa kiểm chứng (PR #49). Trên HF chỉ còn v5; v1–v4 đã xóa 2026-10-07.
 # COLLECTION là collection nhận index khi restore (đổi được để thử vào collection tạm).
 QDRANT_URL ?= http://localhost:6333
 COLLECTION ?= labor_law
@@ -131,6 +131,10 @@ index-pull:       ## Download the Qdrant index $(INDEX_ID) from HF and restore i
 		-F "snapshot=@$(INDEX_DIR)/qdrant/$(INDEX_FILE)" >/dev/null
 	@curl -sf "$(QDRANT_URL)/collections/$(COLLECTION)" | $(PY) -c \
 		"import sys,json; r=json.load(sys.stdin)['result']; print('index:', r['points_count'], 'point,', r['status'])"
+	$(MAKE) index-ensure
+
+index-ensure:     ## Create payload indexes the running Qdrant collection is missing (after index-pull)
+	$(PY) -m lawrag.storage.qdrant
 
 index-push:       ## Snapshot the Qdrant collection, upload it to HF and tag index-$(INDEX_ID) (needs hf auth login)
 	@mkdir -p $(INDEX_DIR)/qdrant

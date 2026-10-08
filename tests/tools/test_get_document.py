@@ -185,3 +185,9 @@ def test_document_name_written_the_usual_ways_resolves(ctx, ref):
 def test_year_in_the_name_filters_out_other_versions(ctx):
     r = call(ctx, "Bộ luật Lao động năm 2012")
     assert not r.found and "Bộ luật Lao động năm 2012" in r.message
+
+
+@pytest.mark.parametrize("ref", ["Điều 25 BLLĐ", "dieu 25 blld", "Điều 25 BLLĐ năm 2019"])
+def test_common_abbreviations_resolve_to_the_document(ctx, ref):
+    r = call(ctx, ref)
+    assert r.found and r.document.doc_id == "139264" and r.passages[0].article_number == "25"
