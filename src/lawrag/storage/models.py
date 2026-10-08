@@ -98,6 +98,9 @@ class Document(Base):
     # Đã gặp thật với Luật BHXH 41/2024, nên đây là dữ liệu chờ người duyệt, không phải lỗi hiếm.
     validity_conflict: Mapped[bool] = mapped_column(Boolean, default=False, index=True)
     validity_conflict_note: Mapped[str | None] = mapped_column(Text)
+    # Văn bản đã thay thế cả văn bản này (cạnh mã 12 kiểm được, processing/validity.superseded_by);
+    # cùng giá trị với trường `superseded_by_doc_id` của chunk trong Qdrant
+    superseded_by_doc_id: Mapped[str | None] = mapped_column(String(64))
 
     snapshot_date: Mapped[date | None] = mapped_column(ForeignKey("snapshots.snapshot_date"))
     updated_at: Mapped[datetime] = mapped_column(

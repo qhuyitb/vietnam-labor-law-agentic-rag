@@ -68,7 +68,9 @@ local.
    (uuid của thẻ `prov-*` không dùng được vì văn bản cũ đi đường regex không có uuid).
 2. **Hiệu lực lưu cả mã gốc lẫn nghĩa quy chuẩn** (`eff_status_code` và `eff_effect`), vì mã có
    hậu tố như `HHL1P3` chưa rõ nghĩa chữ số cuối, không được tự suy diễn. Cột `validity_conflict`
-   đánh dấu văn bản mà nguồn ghi mâu thuẫn, đã gặp thật với Luật Bảo hiểm xã hội 41/2024.
+   đánh dấu văn bản mà nguồn ghi mâu thuẫn, đã gặp thật với Luật Bảo hiểm xã hội 41/2024. Cột
+   `superseded_by_doc_id` (2026-10-07) ghi văn bản đã thay thế cả văn bản này, cùng quy tắc và cùng giá
+   trị với trường của chunk trong Qdrant (`processing/validity.superseded_by`).
 
 ## Cách chạy
 

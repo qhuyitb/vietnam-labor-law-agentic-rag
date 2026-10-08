@@ -17,6 +17,8 @@ Hai cái bẫy của `history` đã xử lý ở đây:
 - `createdDate` chỉ là ngày pháp lý khi `createdBy == "Job"`. Dòng do `Admin` nhập mang thời điểm
   gõ dữ liệu, có văn bản năm 2006 mà dòng ban hành ghi năm 2025. Cột `is_legal_date` đánh dấu.
 - Mã có hậu tố `HHL1P1..4` chưa rõ nghĩa chữ số cuối, chỉ tin phần tiền tố (xem `vbpl/vocab.py`).
+  Điều khoản nêu tên chỉ bị coi là chết hẳn với mã đã kiểm chứng (`PROMOTING_CODES`), và không
+  bao giờ khi chuỗi nêu tới Điểm: chết một Điểm không làm chết cả Khoản hay cả Điều.
 """
 
 from __future__ import annotations
@@ -105,10 +107,22 @@ def _as_date(value: Any) -> date | None:
 # Mã "một phần" nói về cả văn bản. Với chính điều khoản được nêu tên trong `expiryProvisions`,
 # sự kiện đó là trọn vẹn: "hết hiệu lực một phần" kèm "Điều 12" nghĩa là Điều 12 đã hết hiệu lực.
 _PROVISION_EFFECT = {"expired_partial": "expired_total", "suspended_partial": "suspended"}
+PARTIAL_EFFECTS = frozenset(_PROVISION_EFFECT)
+
+# Chỉ nâng lên "trọn vẹn" với mã đã kiểm chứng nghĩa. HHL1P1/2/4 chưa rõ chữ số cuối nói gì
+# (có 99 dòng HHL1P1 kèm số Điều), nên giữ hiệu lực "một phần" cho tới khi khảo sát xong.
+PROMOTING_CODES = frozenset({"HHL1P", "HHL1P3", "TNHL1P"})
 
 
-def provision_effect(document_effect: str) -> str:
-    """Hiệu lực của chính điều khoản được nêu tên, suy từ mã trạng thái ghi cho cả văn bản."""
+def provision_effect(document_effect: str, code: str, text: str) -> str:
+    """Hiệu lực của chính điều khoản được nêu tên, suy từ mã trạng thái ghi cho cả văn bản.
+
+    Chỉ nâng "một phần" thành "trọn vẹn" khi chuỗi nêu tới Điều, mã nằm trong `PROMOTING_CODES`,
+    và chuỗi không nêu Điểm: "Điểm c, Khoản 1, Điều 5" chỉ chết một Điểm, Khoản 1 vẫn sống.
+    """
+    article, _ = parse_provision(text)
+    if not article or code not in PROMOTING_CODES or names_point(text):
+        return document_effect
     return _PROVISION_EFFECT.get(document_effect, document_effect)
 
 
@@ -117,6 +131,11 @@ def parse_provision(text: str) -> tuple[str | None, str | None]:
     article = _ARTICLE_RE.search(text or "")
     clause = _CLAUSE_RE.search(text or "")
     return (article.group(1) if article else None, clause.group(1) if clause else None)
+
+
+def names_point(text: str) -> bool:
+    """Chuỗi điều khoản có nêu tới Điểm không, kiểu "Điểm c, Khoản 1, Điều 5"."""
+    return bool(_POINT_RE.search(text or ""))
 
 
 def _expiry_texts(row: JsonDict) -> list[str]:
@@ -172,7 +191,7 @@ def article_statuses(doc_id: str, history: JsonDict) -> list[ArticleStatusRow]:
                 ArticleStatusRow(
                     doc_id=doc_id,
                     status_code=code,
-                    effect=provision_effect(status.effect) if article else status.effect,
+                    effect=provision_effect(status.effect, code, text),
                     provision_text=text,
                     article_number=article,
                     clause_number=clause,
