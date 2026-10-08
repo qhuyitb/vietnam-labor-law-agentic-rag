@@ -234,7 +234,9 @@ Nên có câu cần **nhiều bước tính** (ví dụ làm thêm vào ban đê
 ### 8.5. Cách nộp đợt 2
 
 1. **Viết tiếp vào cùng file** `data/testset/questions_draft1.csv`, thêm dòng ở cuối, không sửa 50 dòng
-   cũ. Công cụ đo chỉ đọc một file này.
+   cũ. Công cụ đo chỉ đọc một file này. Nháp bằng gì cũng được (Google Sheet, Word, Markdown), nhưng
+   thứ nộp là các dòng CSV. Bản đọc `questions_draft1_reference.md` là tùy chọn: muốn có thì viết thêm
+   phần đợt 2 vào cuối file đó; công cụ không đọc nó, nên `.md` không thay được CSV.
 2. **Đánh số tiếp theo nhóm:** nhóm 1 bắt đầu từ `q1-16`, nhóm 2 từ `q2-11`, nhóm 3 từ `q3-11`, nhóm 4 từ
    `q4-09`, nhóm 5 từ `q5-08`. Không dùng lại id cũ: dev/test được chia theo id, đổi id là đổi tập.
 3. Tạo branch `data/testset-batch2` từ `main`, có thể nộp nhiều lần (ví dụ mỗi nhóm một PR) để người
@@ -243,4 +245,12 @@ Nên có câu cần **nhiều bước tính** (ví dụ làm thêm vào ban đê
 5. Người phụ trách dữ liệu chạy `make testset`: nhãn nào báo thiếu thì người viết sửa theo văn bản gốc.
 
 Không chạy `make search` hay `make eval-retrieval` khi đang viết hoặc duyệt (nguyên tắc ở đầu tài liệu).
+
+CSV đi qua các lệnh theo thứ tự này; `make search` không nằm trong đó:
+
+| Lệnh | Đọc | Làm gì | Khi nào |
+|---|---|---|---|
+| `make testset` | `questions_draft1.csv` | so từng nhãn với kho theo số hiệu và số Điều (tra chính xác, không truy xuất), ghi `questions.jsonl` | lúc nộp |
+| `make eval-retrieval` | `questions.jsonl` | đo Recall@k, MRR, nDCG | sau khi bộ câu hỏi đã chốt |
+| `make search Q="..."` | một câu gõ tay | chạy truy xuất thử một câu, không đọc CSV | không dùng khi viết hoặc duyệt |
 
