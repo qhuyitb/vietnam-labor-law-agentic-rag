@@ -226,3 +226,20 @@ Còn lại:
 - Rerank vẫn làm tệ nhóm 5 (R@5 0,43 so với 1,00 khi không rerank); nhóm 3 vẫn chọn sai thời điểm.
 - **Ngưỡng fine-tune:** R@5 `hybrid` trên dev 0,75, `no-rerank` 0,88, `semantic` 0,88 (dev 12 câu).
   Vẫn giữ quyết định hoãn tune tới khi bộ kiểm thử đủ 150–200 câu.
+
+### Chạy lại sau khi sửa hiệu lực cấp Điều (2026-10-07, 15:16)
+
+| | |
+|---|---|
+| Kết quả | `docs/results/retrieval/2026-10-07T1516-all.json` |
+| Khác lượt 11:57 | Điều/Khoản chỉ chết một Điểm hoặc mang mã chưa kiểm chứng (`HHL1P1/2/4`) giữ `expired_partial` (PR #49, deviation #33); bộ lọc không để hiệu lực cấp Điều làm sống lại văn bản hết hiệu lực toàn bộ (deviation #34). Payload nạp lại bằng `make index-payload`; cấu hình, bộ câu hỏi, cách tính giữ nguyên |
+
+| Cấu hình | R@1 | R@3 | R@5 | R@8 | MRR | nDCG@5 |
+|---|---|---|---|---|---|---|
+| semantic | 0,43 | 0,60 | 0,75 | 0,80 | 0,60 | 0,62 |
+| no-rerank | 0,46 | 0,65 | 0,73 | 0,76 | 0,64 | 0,64 |
+| hybrid | 0,49 | 0,65 | 0,76 | 0,85 | 0,67 | 0,66 |
+
+Không đổi so với lượt 11:57: cả 126 danh sách top 8 (42 câu × 3 cấu hình) giống hệt. 46 chunk trở lại
+và 32 chunk bị loại thêm (8 văn bản hết hiệu lực toàn bộ, ví dụ NĐ 92/2009) không nằm trong top 8 của
+câu nào. Bộ lọc mặc định trên snapshot 2026-10-01 giữ 18.534/32.731 chunk, Qdrant khớp vị từ Python.

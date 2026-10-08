@@ -82,7 +82,7 @@ Cả nhóm dùng cùng một snapshot thì số liệu đánh giá mới so đư
 | Trong dataset | Tag | Nội dung |
 |---|---|---|
 | `raw/` | `snapshot-YYYY-MM-DD` | `data/raw` đúng như lúc crawl (khoảng 440 MB, 7.299 file) |
-| `qdrant/labor_law-<INDEX_ID>.snapshot` | `index-<INDEX_ID>` | snapshot collection Qdrant đánh chỉ mục từ raw đó với một phiên bản code xử lý; `INDEX_ID` trong Makefile, ví dụ `2026-10-01` (bản đầu, bỏ bảng) và `2026-10-01-v2` (giữ bảng), `2026-10-01-v3` (cùng vector với v2, payload đã sửa hiệu lực cấp Điều), `2026-10-01-v4` (cùng vector, payload thêm văn bản bị thay thế). Từ 2026-10-07 trên HF chỉ còn v4, các bản trước đã xóa |
+| `qdrant/labor_law-<INDEX_ID>.snapshot` | `index-<INDEX_ID>` | snapshot collection Qdrant đánh chỉ mục từ raw đó với một phiên bản code xử lý; `INDEX_ID` trong Makefile, ví dụ `2026-10-01` (bản đầu, bỏ bảng) và `2026-10-01-v2` (giữ bảng), `2026-10-01-v3` (cùng vector với v2, payload đã sửa hiệu lực cấp Điều), `2026-10-01-v4` (cùng vector, payload thêm văn bản bị thay thế), `2026-10-01-v5` (cùng vector, payload không còn coi Điều chỉ chết một Điểm là chết cả Điều). Từ 2026-10-07 trên HF còn v4 và v5, các bản trước đã xóa |
 
 ```bash
 make data-pull                       # raw + make up + nạp index vào Qdrant, snapshot ghi trong Makefile
@@ -99,7 +99,7 @@ make data-pull SNAPSHOT=2026-10-01   # chọn snapshot khác
   Qdrant thành collection `labor_law`. Qdrant đã có collection đó thì lệnh dừng và in lệnh xóa,
   không ghi đè ngầm.
 
-Mong đợi: `manifest: 2313 văn bản, snapshot 2026-10-01` và `index: 32731 point, green` (tag `index-2026-10-01-v4`). Sau đó
+Mong đợi: `manifest: 2313 văn bản, snapshot 2026-10-01` và `index: 32731 point, green` (tag `index-2026-10-01-v5`). Sau đó
 `make migrate`, rồi mục 3 (`make process && make knowledge`), rồi mục 3.3 (`make load-db`). Không
 chạy `make index`. Đặt `SNAPSHOT_DATE` trong `.env` trùng ngày snapshot đã tải.
 
@@ -510,12 +510,14 @@ văn bản có mâu thuẫn hiệu lực: <bằng số văn bản trong validity
 ```
 
 Số Điều hoặc số Khoản lặp (luật sửa đổi trích lại nhiều Điều) không bị bỏ: khóa được thêm hậu tố
-`@<thứ tự>` giống hệt `chunk_id`. Chưa `make migrate` thì lệnh dừng và nhắc chạy.
+`@<thứ tự>` giống hệt `chunk_id`. Chưa `make migrate` thì lệnh dừng và nhắc chạy. Mỗi khi có migration
+mới (ví dụ cột `documents.superseded_by_doc_id` ngày 2026-10-07) chạy `make migrate` rồi `make load-db`
+lại để điền cột.
 Kiểm tra bằng psql:
 
 ```bash
 docker compose -f docker/docker-compose.yml exec postgres \
-  psql -U lawrag -c "SELECT doc_num, eff_status_code, validity_conflict FROM documents ORDER BY doc_num;"
+  psql -U lawrag -c "SELECT doc_num, eff_status_code, validity_conflict, superseded_by_doc_id FROM documents ORDER BY doc_num;"
 ```
 
 Sau một lần `make crawl` chỉ đổi vài văn bản (xem `make delta`), nạp lại riêng chúng:

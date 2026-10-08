@@ -17,7 +17,7 @@ from lawrag.config import Settings
 from lawrag.retrieval.filters import RetrievalFilters
 from lawrag.retrieval.hit import Hit
 from lawrag.retrieval.hybrid import rrf
-from lawrag.retrieval.keyword import SparseSearch, keyword_search
+from lawrag.retrieval.keyword import SparseSearch, keyword_lookup
 from lawrag.retrieval.rerank import Reranker, rerank
 from lawrag.retrieval.semantic import SemanticSearch
 
@@ -42,6 +42,9 @@ class Retriever:
         # Thời gian (giây) từng chặng của lần `search` gần nhất: dense, sparse, rerank. Mỗi nhánh
         # dense/sparse tính cả thời gian embedding câu hỏi của nó.
         self.last_timings: dict[str, float] = {}
+        # Số hiệu câu hỏi nêu đích danh mà bộ lọc hiệu lực đã ẩn ở lần `search` gần nhất, để tool
+        # `search_legal` báo cho Agent thay vì im lặng trả văn bản khác (`keyword.KeywordResult`)
+        self.last_hidden_doc_nums: list[str] = []
 
     def candidates(self, query: str, *, filters: RetrievalFilters | None = None) -> list[Hit]:
         """Toàn bộ ứng viên sau RRF (dense + sparse), đúng danh sách mà bước rerank nhận."""
@@ -51,10 +54,11 @@ class Retriever:
         dense_hits = self._dense.search(query, filters=filters, top_k=self.top_k)
         timings["dense"] = perf_counter() - start
         start = perf_counter()
-        sparse_hits = keyword_search(self._sparse, query, filters=filters, top_k=self.top_k)
+        sparse_result = keyword_lookup(self._sparse, query, filters=filters, top_k=self.top_k)
         timings["sparse"] = perf_counter() - start
         self.last_timings = timings
-        return rrf([dense_hits, sparse_hits], k=self.rrf_k)
+        self.last_hidden_doc_nums = sparse_result.hidden_doc_nums
+        return rrf([dense_hits, sparse_result.hits], k=self.rrf_k)
 
     def search(
         self, query: str, *, filters: RetrievalFilters | None = None, use_rerank: bool = True

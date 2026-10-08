@@ -185,3 +185,59 @@ def test_superseded_document_marks_every_chunk_and_leaves_source_status_alone():
     assert chunks and all(c.metadata.superseded_by_doc_id == "999" for c in chunks)
     assert all(c.metadata.eff_status_code == "HHL1P" for c in chunks)  # vẫn đúng mã của nguồn
     assert not any(is_live(c.metadata) for c in chunks)
+
+
+def _history(*provisions: str, code: str = "HHL1P3") -> dict:
+    return {
+        "id": "139264",
+        "history": [
+            {
+                "content": code,
+                "createdBy": "Job",
+                "createdDate": "2026-01-01T00:00:00",
+                "sourceDocumentName": "10/2024/NĐ-CP",
+                "expiryProvisions": list(provisions),
+            }
+        ],
+    }
+
+
+def test_point_level_expiry_keeps_the_short_article_and_its_clause_live():
+    """Chỉ một Điểm chết: Khoản không vào expired_clauses, Điều vẫn qua bộ lọc mặc định."""
+    from lawrag.retrieval.filters import is_live
+
+    doc = raw_doc()
+    validity = build_validity(doc, _history("Điểm a, Khoản 1, Điều 2", "Điểm a, Điều 3"), [])
+    chunks = chunk_document(parse_document(doc), doc, validity=validity)
+    by_article = {c.metadata.article_number: c.metadata for c in chunks}
+
+    assert by_article["2"].expired_clauses == []
+    assert is_live(by_article["2"])
+    assert is_live(by_article["3"])
+
+
+def test_point_level_expiry_keeps_the_split_clause_chunk_live():
+    """Điều dài tách xuống Khoản (đúng trường hợp 113253): chunk của Khoản đó không bị loại."""
+    from lawrag.retrieval.filters import is_live
+
+    doc = raw_doc()
+    validity = build_validity(doc, _history("Điểm a, Khoản 1, Điều 2"), [])
+    chunks = chunk_document(parse_document(doc), doc, validity=validity, max_article_chars=10)
+    clause_chunks = [
+        c for c in chunks if c.metadata.article_number == "2" and c.metadata.clause_number == "1"
+    ]
+
+    assert clause_chunks
+    assert all(is_live(c.metadata) for c in clause_chunks)
+
+
+def test_unverified_suffix_does_not_drop_the_named_article():
+    from lawrag.retrieval.filters import is_live
+
+    doc = raw_doc()
+    validity = build_validity(doc, _history("Điều 3, Chương I", code="HHL1P1"), [])
+    chunks = chunk_document(parse_document(doc), doc, validity=validity)
+    by_article = {c.metadata.article_number: c.metadata for c in chunks}
+
+    assert by_article["3"].article_eff_effect == "expired_partial"
+    assert is_live(by_article["3"])

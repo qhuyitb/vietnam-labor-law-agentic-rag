@@ -3,7 +3,7 @@
 Nhận câu truy vấn, trả về 5–8 chunk đã xếp hạng kèm điểm số. Không gọi LLM: mọi quyết định dùng
 LLM đều nằm ở `agent/nodes/`.
 
-**Trạng thái:** code và test xong. Kho snapshot 2026-10-01 đã đánh chỉ mục lại ngày 2026-10-05 (32.731 point, embedding đủ 8192 token, tag `index-2026-10-01-v2` trên HF; `index-2026-10-01-v4` từ 2026-10-07 là cùng vector, payload sửa hiệu lực cấp Điều và thêm văn bản bị thay thế; các bản trước đã xóa khỏi HF, chỉ còn v4); chạy
+**Trạng thái:** code và test xong. Kho snapshot 2026-10-01 đã đánh chỉ mục lại ngày 2026-10-05 (32.731 point, embedding đủ 8192 token, tag `index-2026-10-01-v2` trên HF; `index-2026-10-01-v4` từ 2026-10-07 là cùng vector, payload sửa hiệu lực cấp Điều và thêm văn bản bị thay thế; `index-2026-10-01-v5` cùng vector, payload sửa hiệu lực cấp Điều chỉ chết một Điểm; trên HF còn v4 và v5); chạy
 thật bằng `make search`; rerank trên CPU hiện mất khoảng 40 s mỗi câu (`docs/notes/retrieval-results.md`). Chưa
 đo Recall@k (chờ bộ kiểm thử).
 
@@ -15,7 +15,7 @@ thật bằng `make search`; rerank trên CPU hiện mất khoảng 40 s mỗi c
 | `embedder.py` | Protocol `Embedder` (dense + sparse) và `BGEM3Embedder` bọc FlagEmbedding, import lười; truyền `EMBEDDING_MAX_LENGTH` (8192) vì FlagEmbedding mặc định cắt ở 512 token. |
 | `filters.py` | `RetrievalFilters` và hai dạng của cùng một bộ lọc: vị từ thuần `matches()` và `to_qdrant()`. |
 | `semantic.py` | Tìm dense trên Qdrant. |
-| `keyword.py` | Tìm sparse trên Qdrant, cộng đọc số hiệu và số Điều trong câu hỏi: số hiệu thành lọc cứng, số Điều thành ưu tiên. Tool đã truyền `doc_nums` thì giữ của tool; lọc số hiệu ra rỗng thì tìm lại không lọc. |
+| `keyword.py` | Tìm sparse trên Qdrant, cộng đọc số hiệu và số Điều trong câu hỏi: số hiệu thành lọc cứng, số Điều thành ưu tiên. Tool đã truyền `doc_nums` thì giữ của tool; lọc số hiệu ra rỗng thì tìm lại không lọc. `keyword_lookup` trả thêm `hidden_doc_nums`: số hiệu hỏi đích danh mà bộ lọc hiệu lực đã ẩn (thăm dò lại với `validity="all"`), kết quả chính vẫn giữ bộ lọc; `Retriever.last_hidden_doc_nums` giữ giá trị của lần `search` gần nhất để tool `search_legal` báo cho Agent. |
 | `hybrid.py` | Reciprocal Rank Fusion, khử trùng lặp theo `chunk_id`. |
 | `rerank.py` | Protocol `Reranker` với hai backend chọn bằng `RERANKER_BACKEND`: `CrossEncoderReranker` bọc sentence-transformers trong tiến trình (mặc định; xếp cặp theo độ dài, chấm lô nhỏ để khỏi đệm theo chunk dài nhất) và `TEIReranker` gọi endpoint `/rerank` của một service TEI (dành cho GPU, deviation #30); hàm `rerank()` giữ `keep` chunk. |
 | `rerank_check.py` | `make rerank-check`: chấm cùng ứng viên thật bằng cả hai backend, so chênh điểm và thứ tự; phải in KHỚP trước khi bật `tei` (TEI dùng xấp xỉ GeLU khác sentence-transformers). |
@@ -41,7 +41,7 @@ không phải thêm hệ thống nào, và trọng số của BGE-M3 đã là d�
 
 | Chunk | Giữ hay loại |
 |---|---|
-| có `article_eff_effect` riêng | tin nó: Điều bị bãi bỏ trong văn bản còn hiệu lực bị loại; Điều còn sống trong văn bản hết hiệu lực một phần được giữ. Điều được nêu tên trong `expiryProvisions` mang `expired_total` (xem `processing/README.md`), nên bị loại |
+| có `article_eff_effect` riêng | tin nó: Điều bị bãi bỏ trong văn bản còn hiệu lực bị loại; Điều còn sống trong văn bản hết hiệu lực một phần được giữ. Điều được nêu tên trong `expiryProvisions` mang `expired_total` (xem `processing/README.md`), nên bị loại; trừ khi chuỗi chỉ nêu tới Điểm hoặc mã chưa kiểm chứng (`HHL1P1/2/4`), khi đó giữ `expired_partial` và chunk sống nếu văn bản còn sống. Hiệu lực cấp Điều chỉ làm chunk chết thêm, không làm sống lại văn bản hết hiệu lực toàn bộ |
 | không có hiệu lực riêng, văn bản còn hiệu lực hoặc hết hiệu lực một phần | giữ |
 | văn bản có `superseded_by_doc_id` (bị thay thế bởi văn bản đang còn hiệu lực trong kho, cạnh mã 12) | loại, dù nguồn ghi còn hiệu lực |
 | văn bản hết hiệu lực toàn bộ, chưa có hiệu lực, hoặc mã lạ | loại |

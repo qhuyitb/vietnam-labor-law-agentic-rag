@@ -156,6 +156,18 @@ hết hiệu lực, nên `effect` của dòng đó là `expired_total` (ngưng m
 `status_code` giữ nguyên mã gốc. Trước 2026-10-07 dòng này mang `expired_partial`, mà bộ lọc mặc
 định coi `expired_partial` là còn dùng được, nên 291 chunk đã chết vẫn lọt vào kết quả.
 
+Hai giới hạn của quy tắc trên (2026-10-07, `validity.provision_effect`), giữ `effect` "một phần"
+của cả văn bản thay vì nâng lên trọn vẹn:
+
+- Chuỗi nêu tới **Điểm** ("Điểm c, Khoản 1, Điều 5", văn bản 113253): chỉ một Điểm chết, Khoản 1
+  và Điều 5 vẫn sống. Dòng vẫn ghi số Điều, số Khoản, nhưng `effect` là `expired_partial`, nên chunk
+  vẫn qua bộ lọc mặc định và Khoản đó không vào `expired_clauses`.
+- Chỉ nâng với mã đã kiểm chứng (`PROMOTING_CODES`: `HHL1P`, `HHL1P3`, `TNHL1P`). `HHL1P1`, `HHL1P2`,
+  `HHL1P4` chưa rõ chữ số cuối nghĩa gì nên giữ `expired_partial` (deviation #33).
+
+Trên snapshot 2026-10-01 hai giới hạn này đưa 46 chunk (11 Điều, 35 Khoản, 14 văn bản) trở lại
+tìm kiếm mặc định và bỏ 51 mục sai khỏi `expired_clauses`.
+
 Bảy phép kiểm tra mâu thuẫn, **chỉ đánh dấu chứ không sửa dữ liệu**, vì nguồn là cơ quan nhà nước.
 
 Một ngoại lệ có kiểm soát (2026-10-07): văn bản nguồn ghi còn hiệu lực nhưng có cạnh **mã 12**

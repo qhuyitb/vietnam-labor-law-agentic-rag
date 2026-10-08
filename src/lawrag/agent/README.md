@@ -1,6 +1,6 @@
 # `agent` — điều phối bằng LangGraph
 
-**Trạng thái: mới có client LLM** (`llm.py`, `llm_check.py`, thuộc GĐ 1). Các node, state và graph
+**Trạng thái: có client LLM và State** (`llm.py`, `llm_check.py`, `state.py`). Các node và graph
 thuộc GĐ 4 trong `TODO.md` (tuần 7–10), chưa cài đặt.
 
 Một Agent duy nhất, lõi ReAct đặt bên trong một `StateGraph`. Cách kết hợp này giữ được sự linh
@@ -13,7 +13,7 @@ Self-RAG và CRAG, thay vì phó mặc toàn bộ quyết định cho LLM.
 |---|---|---|
 | `llm.py` | có | `chat_model` (Qwen3-14B) và `judge_model` (Qwen3-32B) dựng `ChatOpenAI` với temperature, seed, max_tokens, timeout cố định từ `config.py`; `thinking_body` gói cách tắt thinking cho vLLM (`chat_template_kwargs.enable_thinking`) và OpenRouter (`reasoning.enabled`) theo `LLM_PROVIDER_KIND`; `invoke_structured` lấy đối tượng pydantic qua `json_schema`, JSON hỏng thì gửi lại câu hỏng kèm lỗi để mô hình sửa rồi mới ném `StructuredOutputError`. |
 | `llm_check.py` | có | `make llm-check`: bốn phép thử (chat, thinking_off, structured, tool_call) lên endpoint trong `.env`, để chọn provider và thử lại trên vLLM tự host. |
-| `state.py` | chưa | `State` của graph. |
+| `state.py` | có | `State` (TypedDict) của graph. Đoạn văn tách hai danh sách: `retrieved` cộng dồn mọi đoạn tool trả về, `context` là danh sách sau lọc hiệu lực và rerank. `tool_trace` (`ToolCallRecord`) và `tool_cache` cho ngân sách, phát hiện gọi trùng và hàng đợi leo thang; `truncated` đánh dấu vòng bị cắt; `missing_kind` cho expand_or_rewrite; `related_docs` cho nhánh không đủ căn cứ; `Citation` (có `verified`), `Critique`. Nhãn route dùng chung bộ giá trị với bộ kiểm thử (`retrieve`/`refuse`/`clarify`). `new_state()` dựng state ban đầu và ghi đè mọi trường riêng của câu hỏi (danh sách cộng dồn nhận `None` để reducer xóa), để câu sau trên cùng thread checkpointer không mang theo đoạn văn, trace hay kết quả của câu trước. |
 | `nodes/` | chưa | 11 node, mỗi node một file. |
 | `prompts/` | chưa | Prompt để ngoài code, không viết inline trong node. |
 | `graph.py` | chưa | Lắp các node thành `StateGraph`, compile kèm checkpointer. |
@@ -72,4 +72,6 @@ provider ghi vào `docs/notes/llm-setup.md`.
 ```
 
 Test chạy offline bằng chat model giả (`ScriptedChat` trong `tests/agent/test_llm.py`), không
-gọi mạng, nằm trong tập `make test` của CI.
+gọi mạng, nằm trong tập `make test` của CI. `tests/agent/test_state.py` dựng một `StateGraph` hai node
+giả để kiểm reducer cộng dồn, ghép bản cập nhật từng phần và lưu checkpoint (`InMemorySaver`, cùng bộ
+tuần tự hóa với PostgresSaver) giữ nguyên `Passage`, `ToolCallRecord`, `Citation`, `Critique`.
