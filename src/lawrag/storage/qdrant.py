@@ -73,6 +73,7 @@ def ensure_collection(client: QdrantClient, name: str, *, recreate: bool = False
     if recreate and client.collection_exists(name):
         client.delete_collection(name)
     if client.collection_exists(name):
+        ensure_payload_indexes(client, name)
         return False
     client.create_collection(
         collection_name=name,
@@ -83,10 +84,25 @@ def ensure_collection(client: QdrantClient, name: str, *, recreate: bool = False
             SPARSE_VECTOR: models.SparseVectorParams(modifier=models.Modifier.IDF)
         },
     )
-    if not is_local(client):
-        for field, schema in PAYLOAD_INDEXES.items():
-            client.create_payload_index(collection_name=name, field_name=field, field_schema=schema)
+    ensure_payload_indexes(client, name)
     return True
+
+
+def ensure_payload_indexes(client: QdrantClient, name: str) -> list[str]:
+    """Tạo các payload index trong `PAYLOAD_INDEXES` mà collection chưa có. Trả về trường vừa tạo.
+
+    Collection tạo trước khi thêm một trường lọc (ví dụ `superseded_by_doc_id`), hoặc khôi phục từ
+    snapshot cũ, sẽ thiếu index đó: lọc vẫn đúng nhưng chậm, và lỗi nếu Qdrant bật strict mode.
+    """
+    if is_local(client):
+        return []
+    existing = set(client.get_collection(name).payload_schema or {})
+    created = [field for field in PAYLOAD_INDEXES if field not in existing]
+    for field in created:
+        client.create_payload_index(
+            collection_name=name, field_name=field, field_schema=PAYLOAD_INDEXES[field]
+        )
+    return created
 
 
 def point_id(chunk_id: str) -> str:
@@ -120,3 +136,28 @@ def make_point(
         },
         payload=chunk_to_payload(chunk),
     )
+
+
+def main(argv: list[str] | None = None) -> int:
+    """Tạo payload index còn thiếu trên collection đang chạy (`make index-ensure`).
+
+    Dùng sau `make index-pull`: snapshot dựng trước khi thêm một trường lọc sẽ thiếu index đó.
+    """
+    import argparse
+
+    from lawrag.config import get_settings
+
+    settings = get_settings()
+    parser = argparse.ArgumentParser(description=main.__doc__)
+    parser.add_argument("--collection", default=settings.qdrant_collection)
+    args = parser.parse_args(argv)
+    client = make_client(settings.qdrant_url)
+    if not client.collection_exists(args.collection):
+        raise SystemExit(f"Qdrant chưa có collection {args.collection}; chạy make index-pull trước")
+    added = ensure_payload_indexes(client, args.collection)
+    print(f"payload index tạo thêm: {', '.join(added) or 'không có, đã đủ'}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -232,3 +232,26 @@ def test_document_the_source_already_marks_dead_is_not_given_a_replacer():
     rel = edges(("2", "1", 12))
     assert superseded_by(doc(), rel, {"1": "expired_total", "2": "in_force"}) is None
     assert superseded_by(doc(), rel, {"2": "in_force"}) is None  # không biết trạng thái thì thôi
+
+
+def test_mutual_replacement_edges_cancel_out():
+    """Hai văn bản còn sống có cạnh mã 12 trỏ vào nhau là nguồn nhập sai: không loại bên nào."""
+    from lawrag.processing.validity import superseded_by
+
+    rel = edges(("2", "1", 12), ("1", "2", 12))
+    assert superseded_by(doc(), rel, {"1": "in_force", "2": "in_force"}) is None
+
+
+def test_replacer_issued_before_the_replaced_document_is_not_trusted():
+    from lawrag.processing.validity import superseded_by
+
+    rel = edges(("2", "1", 12))
+    effects = {"1": "in_force", "2": "in_force"}
+    mine = doc(issueDate="2020-01-01T00:00:00")
+    older = {"2": date(2015, 1, 1)}
+    newer = {"2": date(2021, 1, 1)}
+    assert superseded_by(mine, rel, effects, issue_dates=older) is None
+    assert superseded_by(mine, rel, effects, issue_dates=newer) == "2"
+    # thiếu ngày ở một bên thì giữ cách cũ: tin cạnh
+    assert superseded_by(doc(effFrom=None), rel, effects, issue_dates=older) == "2"
+    assert superseded_by(mine, rel, effects, issue_dates={}) == "2"

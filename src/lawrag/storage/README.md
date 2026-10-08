@@ -7,7 +7,7 @@
 | `raw.py` | Bố cục thư mục `data/raw` và các hàm đọc ghi json/jsonl. |
 | `models.py` | 10 bảng PostgreSQL (SQLAlchemy 2.0). `Base.metadata` là nguồn cho Alembic. |
 | `db.py` | Biến `POSTGRES_DSN` thành engine SQLAlchemy; đổi `postgresql://` sang driver psycopg 3 (dự án không cài psycopg2). Loader và Alembic cùng dùng. |
-| `qdrant.py` | Hình dạng collection Qdrant: hai named vector `dense` và `sparse`, payload là Chunk làm phẳng, id point là UUID5 của `chunk_id`. Dùng chung cho indexer và retrieval. |
+| `qdrant.py` | Hình dạng collection Qdrant: hai named vector `dense` và `sparse`, payload là Chunk làm phẳng, id point là UUID5 của `chunk_id`. Dùng chung cho indexer và retrieval. `ensure_payload_indexes` (và `make index-ensure`) bổ sung payload index còn thiếu cho collection đã có, ví dụ khôi phục từ snapshot cũ. |
 
 ## Bố cục `data/raw` (`raw.py`)
 
@@ -78,6 +78,7 @@ local.
 make up                       # PostgreSQL lên trước (cần Docker)
 make migrate                  # alembic upgrade head, tạo 10 bảng
 make migration M="add bang x" # sinh migration mới, autogenerate offline trên SQLite
+make index-ensure             # tạo payload index Qdrant còn thiếu (python -m lawrag.storage.qdrant)
 ```
 
 Cài Docker, sao lưu và các lệnh psql hay dùng: xem

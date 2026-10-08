@@ -62,6 +62,30 @@ def corpus_effects(store: RawStore, paths: list[Path]) -> dict[str, str | None]:
     return effects
 
 
+def corpus_issue_dates(store: RawStore, paths: list[Path]) -> dict[str, date | None]:
+    """Ngày ban hành (thiếu thì ngày có hiệu lực) của mọi văn bản sẽ vào kho, để `superseded_by`
+    không tin cạnh "được thay thế" từ một văn bản ban hành trước. Đọc như `corpus_effects`."""
+    wanted = {p.stem for p in paths}
+    dates: dict[str, date | None] = {}
+
+    def first_date(row: dict) -> date | None:
+        for key in ("issueDate", "effFrom"):
+            try:
+                return datetime.fromisoformat(str(row[key]).replace("Z", "")).date()
+            except (KeyError, TypeError, ValueError):
+                continue
+        return None
+
+    if store.manifest.exists():
+        for row in store.read_jsonl(store.manifest):
+            if str(row.get("id")) in wanted:
+                dates[str(row["id"])] = first_date(row)
+    for path in paths:
+        if path.stem not in dates:
+            dates[path.stem] = first_date(store.read_json(path) or {})
+    return dates
+
+
 def main(argv: list[str] | None = None) -> int:
     settings = get_settings()
     parser = argparse.ArgumentParser(
@@ -110,6 +134,7 @@ def main(argv: list[str] | None = None) -> int:
     # Văn bản bị thay thế chỉ suy được trong phạm vi kho đang chạy; chạy thử với --doc-ids/--limit
     # thì văn bản thay thế nằm ngoài tập đó sẽ không được tính.
     effects = corpus_effects(store, paths)
+    issue_dates = corpus_issue_dates(store, paths)
     try:
         today: date | None = datetime.fromisoformat(str(settings.snapshot_date)).date()
     except ValueError:
@@ -129,7 +154,14 @@ def main(argv: list[str] | None = None) -> int:
             doc = store.read_json(path) or {}
             parsed = parse_document(doc)
             history = store.read_json(store.history / f"{path.stem}.json") or {}
-            validity = build_validity(doc, history, relations, today=today, corpus_effects=effects)
+            validity = build_validity(
+                doc,
+                history,
+                relations,
+                today=today,
+                corpus_effects=effects,
+                issue_dates=issue_dates,
+            )
             chunks = chunk_document(
                 parsed,
                 doc,
