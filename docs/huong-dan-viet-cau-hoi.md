@@ -1,4 +1,7 @@
-# Hướng dẫn viết bộ câu hỏi kiểm thử (đợt 1: 50 câu)
+# Hướng dẫn viết bộ câu hỏi kiểm thử (đợt 1: 50 câu, đợt 2: thêm 110 câu)
+
+> **Người viết đợt 2:** đọc mục 1–7 (quy tắc chung, vẫn giữ nguyên), rồi đọc **mục 8** (số câu, ưu
+> tiên, gợi ý nguồn và cách nộp riêng cho đợt 2).
 
 Tài liệu cho người viết câu hỏi. Bộ câu hỏi dùng để đo hệ thống có **tìm đúng điều luật** và
 **trả lời đúng** không, nên mỗi câu phải có đáp án là điều khoản cụ thể nằm trong kho dữ liệu của
@@ -144,8 +147,110 @@ Xuất bảng tính ra CSV (UTF-8) giữ đúng tên cột của `data/testset/q
 tài liệu Word hay Markdown kèm theo chỉ để người đọc, không thay được CSV, và phải là file văn bản
 thật (không đổi đuôi `.docx` thành `.md`).
 
-Người phụ trách dữ liệu chạy `make testset` trên CSV (lệnh nằm ở branch `feature/retrieval-eval`, vào
-`main` cùng bước đo Recall): lệnh đối chiếu chính xác từng nhãn với kho và
+Người phụ trách dữ liệu chạy `make testset` trên CSV (lệnh đã có trên `main`): lệnh đối chiếu chính
+xác từng nhãn với kho và
 báo nhãn nào không có (sai số hiệu, sai số Điều). Nhãn báo thiếu thì người viết sửa theo văn bản
 gốc, không sửa theo kết quả `make search`. Đo Recall@k bằng `make search` / `make eval-retrieval`
 chỉ chạy sau khi bộ câu hỏi đã chốt.
+
+---
+
+## 8. Đợt 2: mở rộng lên 160 câu
+
+Đề cương mục 3.5 yêu cầu 150–200 câu. Đợt 1 có 50 câu; đợt 2 viết thêm **110 câu**, tổng 160. Bộ 50
+câu đầu giữ nguyên, không sửa.
+
+### 8.1. Vì sao cần đợt 2
+
+Kết quả đo trên 50 câu (`docs/notes/retrieval-results.md`) chưa đủ để kết luận: tập dev chỉ có 12 câu,
+nhóm 5 chỉ có 7 câu nên mỗi câu bằng 14 điểm phần trăm. Hai nhóm yếu nhất của hệ thống lại là hai
+nhóm ít câu nhất:
+
+- **Nhóm 3 (hiệu lực, thời điểm):** hệ thống tìm đúng loại văn bản nhưng chọn nhầm năm (hỏi lương
+  tối thiểu ngày 30/06/2022 thì ra nghị định có hiệu lực từ 01/07/2022).
+- **Nhóm 5 (tính toán):** có câu đúng khi không rerank, trượt khi có rerank.
+
+Vì vậy đợt 2 **ưu tiên nhóm 3 và nhóm 5**. Đừng vì biết điểm yếu này mà viết câu "dễ" hay "khó" cho
+hệ thống: viết câu người dùng thật sẽ hỏi, đúng như mục 4.
+
+### 8.2. Số câu
+
+| Nhóm | Đợt 1 | Thêm ở đợt 2 | Tổng | Ghi chú |
+|---|---|---|---|---|
+| 1 Một điều khoản | 15 | 25 | 40 | rải đều chủ đề ở mục 2, tránh trùng ý với 15 câu cũ |
+| 2 Nhiều bước | 10 | 20 | 30 | |
+| 3 Hiệu lực, thời điểm | 10 | **25** | 35 | ưu tiên |
+| 4 Không trả lời được | 8 | 17 | 25 | khoảng một nửa ngoài phạm vi, một nửa lao động mà kho không có căn cứ |
+| 5 Tính toán | 7 | **23** | 30 | ưu tiên |
+| **Tổng** | **50** | **110** | **160** | |
+
+Chia việc trong nhóm thì chia theo nhóm câu hỏi, mỗi người một vài nhóm, để người duyệt chéo (mục 6)
+là người khác.
+
+### 8.3. Gợi ý cho nhóm 3
+
+Câu nhóm 3 hỏi **quy định nào áp dụng tại một ngày cụ thể**. Nhãn là điều khoản của văn bản **có hiệu
+lực vào đúng ngày đó**, kể cả khi văn bản ấy nay đã hết hiệu lực. Điền cột `thoi_diem`.
+
+Các chuỗi văn bản thay thế nhau có trong kho, dùng làm chỗ bắt đầu đọc (**kiểm lại trên vbpl.vn**:
+quan hệ "thay thế" của nguồn có lúc sai hoặc chỉ thay một phần, ví dụ nguồn ghi Luật BHXH 41/2024 bị
+Luật Việc làm 2025 thay thế là sai):
+
+- Lương tối thiểu vùng: NĐ 103/2014 → 122/2015 → 153/2016 → 141/2017 → 157/2018 → 90/2019 →
+  38/2022 → 74/2024 → 293/2025. Đợt 1 đã hỏi mức vùng I; đợt 2 hỏi vùng II–IV, hoặc nội dung khác
+  của các nghị định này (đối tượng áp dụng, nguyên tắc áp dụng theo địa bàn).
+- Xử phạt vi phạm hành chính về lao động: NĐ 95/2013 → 28/2020 → 12/2022 → 283/2026 (mức phạt một
+  hành vi tại các thời điểm khác nhau).
+- Bộ luật Lao động 2012 (10/2012/QH13) → 2019 (45/2019/QH14), kèm nghị định hướng dẫn 05/2015 →
+  145/2020 (thời gian thử việc, giờ làm thêm tối đa, tuổi nghỉ hưu... trước và sau 01/01/2021).
+- Tuổi nghỉ hưu cao hơn: NĐ 53/2015, 104/2020 → 83/2022.
+- Mức đóng bảo hiểm xã hội vào quỹ tai nạn lao động: NĐ 44/2017, 143/2018 → 58/2020.
+- Luật Bảo hiểm xã hội 58/2014/QH13 → 41/2024/QH15 (có hiệu lực 01/07/2025); Luật Việc làm
+  38/2013/QH13 → 74/2025/QH15.
+- Điều chỉnh lương hưu: NĐ 75/2024 → 162/2026.
+
+Câu nhóm 3 tốt phải có mốc ngày làm thay đổi đáp án. Nên có cả câu mà mốc ngày nằm sát ngày chuyển
+giao (ngày trước và ngày sau khi văn bản mới có hiệu lực), vì đó là chỗ hệ thống hay sai. Viết thêm
+vài câu hỏi "văn bản X hiện còn hiệu lực không" mà đáp án là "đã bị văn bản Y thay thế từ ngày..."
+(nhãn là điều khoản của văn bản Y quy định việc thay thế, thường là điều "Hiệu lực thi hành").
+
+### 8.4. Gợi ý cho nhóm 5
+
+Mỗi câu một con số đúng, tự tính tay (mục 4, quy tắc 7). Các công thức có trong kho:
+
+- Tiền làm thêm giờ ngày thường, ngày nghỉ hằng tuần, ngày lễ, ban đêm: BLLĐ 45/2019 Điều 98, NĐ
+  145/2020 Điều 55–57.
+- Trợ cấp thôi việc, trợ cấp mất việc làm: BLLĐ Điều 46, 47; NĐ 145/2020 Điều 8.
+- Số ngày nghỉ hằng năm, tăng theo thâm niên, làm chưa đủ 12 tháng: BLLĐ Điều 113, 114; NĐ
+  145/2020 Điều 66.
+- Bồi thường khi chấm dứt hợp đồng trái pháp luật: BLLĐ Điều 40, 41.
+- Tiền lương ngừng việc: BLLĐ Điều 99.
+- Chế độ thai sản, ốm đau, lương hưu: Luật BHXH 41/2024/QH15 (đúng tại snapshot 2026-10-01).
+
+Nên có câu cần **nhiều bước tính** (ví dụ làm thêm vào ban đêm của ngày nghỉ hằng tuần: Điều 98 Khoản
+1 và Khoản 3). Hai Khoản của cùng một Điều ghi thành hai nhãn riêng: `45/2019/QH14 Điều 98 Khoản 1;
+45/2019/QH14 Điều 98 Khoản 3`. Giả thiết (mức lương, số giờ, số năm) phải đủ để chỉ có một đáp án.
+
+### 8.5. Cách nộp đợt 2
+
+1. **Viết tiếp vào cùng file** `data/testset/questions_draft1.csv`, thêm dòng ở cuối, không sửa 50 dòng
+   cũ. Công cụ đo chỉ đọc một file này. Nháp bằng gì cũng được (Google Sheet, Word, Markdown), nhưng
+   thứ nộp là các dòng CSV. Bản đọc `questions_draft1_reference.md` là tùy chọn: muốn có thì viết thêm
+   phần đợt 2 vào cuối file đó; công cụ không đọc nó, nên `.md` không thay được CSV.
+2. **Đánh số tiếp theo nhóm:** nhóm 1 bắt đầu từ `q1-16`, nhóm 2 từ `q2-11`, nhóm 3 từ `q3-11`, nhóm 4 từ
+   `q4-09`, nhóm 5 từ `q5-08`. Không dùng lại id cũ: dev/test được chia theo id, đổi id là đổi tập.
+3. Tạo branch `data/testset-batch2` từ `main`, có thể nộp nhiều lần (ví dụ mỗi nhóm một PR) để người
+   duyệt đọc vừa sức.
+4. Trong mô tả PR ghi: số câu theo nhóm, ai viết, ai duyệt, **tỷ lệ đồng thuận** khi duyệt chéo (mục 6).
+5. Người phụ trách dữ liệu chạy `make testset`: nhãn nào báo thiếu thì người viết sửa theo văn bản gốc.
+
+Không chạy `make search` hay `make eval-retrieval` khi đang viết hoặc duyệt (nguyên tắc ở đầu tài liệu).
+
+CSV đi qua các lệnh theo thứ tự này; `make search` không nằm trong đó:
+
+| Lệnh | Đọc | Làm gì | Khi nào |
+|---|---|---|---|
+| `make testset` | `questions_draft1.csv` | so từng nhãn với kho theo số hiệu và số Điều (tra chính xác, không truy xuất), ghi `questions.jsonl` | lúc nộp |
+| `make eval-retrieval` | `questions.jsonl` | đo Recall@k, MRR, nDCG | sau khi bộ câu hỏi đã chốt |
+| `make search Q="..."` | một câu gõ tay | chạy truy xuất thử một câu, không đọc CSV | không dùng khi viết hoặc duyệt |
+
