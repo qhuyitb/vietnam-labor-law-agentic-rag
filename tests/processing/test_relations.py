@@ -43,9 +43,7 @@ def test_incoming_and_outgoing_read_the_same_edge_from_both_sides():
 
 
 def test_false_law_74_replacement_edge_to_social_insurance_law_is_excluded():
-    relations = build_relations(
-        [edge("179273", "175027", 12), edge("999", "175027", 12)]
-    )
+    relations = build_relations([edge("179273", "175027", 12), edge("999", "175027", 12)])
 
     assert [(r.source_doc_id, r.target_doc_id, r.reference_type) for r in relations] == [
         ("999", "175027", 12)
