@@ -36,6 +36,8 @@ CORRECTED = {6}  # được đính chính
 
 # Giữ các sự kiện mới nhất: văn bản bị sửa nhiều lần thì sự kiện mới mới là sự kiện còn tác dụng
 MAX_EVENTS = 30
+# Chuỗi thay thế dài nhất đi theo (A → B → C ...), chặn vòng do dữ liệu nguồn lỗi
+MAX_CHAIN = 5
 
 
 class GetDocumentStatusInput(BaseModel):
@@ -188,7 +190,7 @@ def _status(
         part
         for part in (
             note,
-            _summary(doc, status, result),
+            _summary(doc, status, result, _replacement_chain(session, doc)),
             f"{name} không có Điều {article_number}." if article_number and not provisions else "",
             f"Điều {article_number} {name} không có Khoản {params_clause}; các Khoản hiện có: "
             f"{', '.join(dict.fromkeys(missing_clause))}; trả hiệu lực cấp Điều."
@@ -244,7 +246,24 @@ def _event(session: Session, row: ArticleStatus) -> StatusEvent:
     )
 
 
-def _summary(doc: Document, status: str, result: GetDocumentStatusResult) -> str:
+def _replacement_chain(session: Session, doc: Document) -> list[Document]:
+    """Văn bản thay thế nối tiếp: A bị B thay, B lại bị C thay... Dừng khi gặp vòng hoặc quá dài."""
+    chain: list[Document] = []
+    seen = {doc.doc_id}
+    current = doc
+    while current.superseded_by_doc_id and current.superseded_by_doc_id not in seen:
+        nxt = session.get(Document, current.superseded_by_doc_id)
+        if nxt is None or len(chain) >= MAX_CHAIN:
+            break
+        chain.append(nxt)
+        seen.add(nxt.doc_id)
+        current = nxt
+    return chain
+
+
+def _summary(
+    doc: Document, status: str, result: GetDocumentStatusResult, chain: list[Document]
+) -> str:
     """Một câu tóm tắt để Agent đọc nhanh, kèm cảnh báo khi dữ liệu nguồn mâu thuẫn."""
     source_says = doc.eff_status_name or doc.eff_effect or "không rõ"
     parts = [f"Nguồn ghi: {source_says}."]
@@ -255,6 +274,14 @@ def _summary(doc: Document, status: str, result: GetDocumentStatusResult) -> str
         name = replacer.doc_num if replacer and replacer.doc_num else doc.superseded_by_doc_id
         when = f" (có hiệu lực từ {replacer.eff_from})" if replacer and replacer.eff_from else ""
         parts.append(f"Đã bị {name}{when} thay thế; dùng văn bản thay thế.")
+        if len(chain) > 1:
+            # Văn bản thay thế trực tiếp cũng đã bị thay: chỉ tới văn bản cuối chuỗi
+            last = chain[-1]
+            path = " → ".join(d.doc_num or d.doc_id for d in chain)
+            parts.append(
+                f"{name} cũng đã bị thay thế ({path}); văn bản đang áp dụng là "
+                f"{last.doc_num or last.doc_id}."
+            )
     else:
         # Có cạnh bãi bỏ/thay thế mà pipeline không suy ra `superseded` (văn bản tác động nằm ngoài
         # kho, chưa có hiệu lực, hoặc chính nó cũng đã chết): nói ra để Agent không bỏ sót

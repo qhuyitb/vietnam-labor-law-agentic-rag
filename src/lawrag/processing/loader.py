@@ -56,7 +56,7 @@ from lawrag.processing.chunker import (
 )
 from lawrag.processing.definitions import extract_definitions
 from lawrag.processing.parser import parse_document
-from lawrag.processing.pipeline import corpus_effects
+from lawrag.processing.pipeline import corpus_effects, corpus_issue_dates
 from lawrag.processing.relations import Relation, build_relations
 from lawrag.processing.scope import ScopeDecision, scope_for_store
 from lawrag.processing.validity import build_validity
@@ -202,18 +202,27 @@ def build_rows(
     }
 
     paths = sorted(store.docs.glob("*.json"))
-    if doc_ids is not None:
-        paths = [p for p in paths if p.stem in doc_ids]
     if scope is not None:
         paths = [p for p in paths if p.stem not in scope or scope[p.stem].keep]
-    # Cùng cách suy văn bản bị thay thế với `make process`, để PostgreSQL và Qdrant không lệch nhau
+    # Cùng cách suy văn bản bị thay thế với `make process`, để PostgreSQL và Qdrant không lệch nhau.
+    # Tính trên cả kho trước khi lọc `doc_ids`: nạp riêng văn bản X vẫn phải thấy văn bản thay thế X
     effects = corpus_effects(store, paths)
+    issue_dates = corpus_issue_dates(store, paths)
+    if doc_ids is not None:
+        paths = [p for p in paths if p.stem in doc_ids]
     for path in paths:
         doc = store.read_json(path) or {}
         doc_id = str(doc.get("id") or path.stem)
         doc = {**doc, "id": doc_id}
         history = store.read_json(store.history / f"{doc_id}.json") or {}
-        report = build_validity(doc, history, relations, today=today, corpus_effects=effects)
+        report = build_validity(
+            doc,
+            history,
+            relations,
+            today=today,
+            corpus_effects=effects,
+            issue_dates=issue_dates,
+        )
         index = validity_index(report)
         doc_snapshot = manifest_dates.get(doc_id) or snapshot_date
 

@@ -94,3 +94,32 @@ def test_recreate_drops_old_points():
     )
     assert ensure_collection(client, "c", recreate=True) is True
     assert client.count("c").count == 0
+
+
+class _ServerStub:
+    """Giả client Qdrant server: chỉ đủ để kiểm payload index nào được tạo thêm."""
+
+    def __init__(self, existing: set[str]):
+        self.created: list[str] = []
+        self._existing = existing
+
+    def get_collection(self, name):
+        from types import SimpleNamespace
+
+        return SimpleNamespace(payload_schema={f: object() for f in self._existing})
+
+    def create_payload_index(self, collection_name, field_name, field_schema):
+        self.created.append(field_name)
+
+
+def test_missing_payload_indexes_are_added_to_an_existing_collection():
+    """Collection tạo trước khi thêm trường (`superseded_by_doc_id`) hoặc khôi phục từ snapshot cũ
+    vẫn phải có đủ index, không chỉ collection vừa tạo."""
+    from lawrag.storage.qdrant import PAYLOAD_INDEXES, ensure_payload_indexes
+
+    stub = _ServerStub(set(PAYLOAD_INDEXES) - {"superseded_by_doc_id"})
+    assert ensure_payload_indexes(stub, "labor_law") == ["superseded_by_doc_id"]
+    assert stub.created == ["superseded_by_doc_id"]
+
+    full = _ServerStub(set(PAYLOAD_INDEXES))
+    assert ensure_payload_indexes(full, "labor_law") == [] and full.created == []

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from lawrag.tools.refs import normalize_doc_num, parse_ref
+from lawrag.tools.refs import expand_abbreviations, normalize_doc_num, parse_ref
 
 
 @pytest.mark.parametrize(
@@ -21,6 +21,7 @@ from lawrag.tools.refs import normalize_doc_num, parse_ref
         ("ĐIỀU 25 KHOẢN 2 45/2019/QH14", None, "45/2019/QH14", None, "25", "2"),
         ("nghị định 145/2020/nđ-cp", None, "145/2020/nđ-cp", None, None, None),
         ("điều chỉnh tiền lương", None, None, None, None, None),
+        ("dieu 25 khoan 2 45/2019/QH14", None, "45/2019/QH14", None, "25", "2"),
         ("thời gian thử việc", None, None, None, None, None),
     ],
 )
@@ -46,3 +47,19 @@ def test_normalize_doc_num_matches_how_the_source_and_users_write_numbers():
     assert normalize_doc_num("34/2012/qđ-ttg") == normalize_doc_num("34/2012/QĐ-TTg")
     # người gõ không dấu: chỉ dùng để so, số hiệu hiển thị lấy từ cơ sở dữ liệu
     assert normalize_doc_num("145/2020/ND-CP") == normalize_doc_num("145/2020/NĐ-CP")
+
+
+@pytest.mark.parametrize(
+    "text, expanded",
+    [
+        ("BLLĐ", "Bộ luật Lao động"),
+        ("blld", "Bộ luật Lao động"),  # gõ không dấu, chữ thường
+        ("Luật BHXH", "Luật Bảo hiểm xã hội"),
+        ("Luật ATVSLĐ", "Luật An toàn, vệ sinh lao động"),
+        ("NĐ hướng dẫn BLLĐ", "Nghị định hướng dẫn Bộ luật Lao động"),
+        ("Bộ luật Lao động", "Bộ luật Lao động"),  # không có viết tắt thì giữ nguyên
+        ("BLLĐX", "BLLĐX"),  # chỉ thay cả từ
+    ],
+)
+def test_expand_abbreviations(text, expanded):
+    assert expand_abbreviations(text) == expanded
