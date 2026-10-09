@@ -183,6 +183,11 @@ nên văn bản thay thế không cần nằm trong `--doc-ids`. Snapshot 2026-1
 14 văn bản có cạnh mã 12 chỉ mang cờ. Lý do: eval 2026-10-07 thấy văn bản loại này chiếm ~18% chỗ
 trong top 8 (`docs/notes/retrieval-results.md`).
 
+Ngoại lệ đã đối chiếu: cạnh thay thế `179273 -> 175027` và metadata HHL/effTo của Luật BHXH
+41/2024 bị gateway gán sai phạm vi. Điều 54 Luật Việc làm 74/2025 chỉ làm hết hiệu lực Luật Việc
+làm 38/2013 đã được sửa đổi theo Luật 41/2024. Raw giữ nguyên; `processing/validity_overrides.py`
+điều chỉnh trạng thái/cạnh trong bước diễn giải và giữ các dòng Admin sai khỏi sự kiện hiệu lực.
+
 `make process` gọi `build_validity` cho từng văn bản rồi truyền kết quả vào `chunk_document`, nên
 bốn trường sau có sẵn trong payload Qdrant, không phải tra bảng lúc truy xuất:
 

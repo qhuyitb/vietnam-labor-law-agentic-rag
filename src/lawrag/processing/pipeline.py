@@ -35,6 +35,7 @@ from lawrag.processing.parser import parse_document
 from lawrag.processing.relations import build_relations
 from lawrag.processing.scope import scope_for_store
 from lawrag.processing.validity import build_validity
+from lawrag.processing.validity_overrides import override_corpus_effect
 from lawrag.storage.raw import RawStore
 from lawrag.vbpl.vocab import UnknownCodeError, eff_status
 
@@ -59,6 +60,8 @@ def corpus_effects(store: RawStore, paths: list[Path]) -> dict[str, str | None]:
             effects[path.stem] = eff_status(code).effect if code else None
         except UnknownCodeError:
             effects[path.stem] = None
+    for doc_id, effect in list(effects.items()):
+        effects[doc_id] = override_corpus_effect(doc_id, effect)
     return effects
 
 

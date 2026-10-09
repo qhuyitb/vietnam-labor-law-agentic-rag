@@ -43,6 +43,7 @@ from typing import Any
 
 from lawrag.processing.parser import ATTACHED_LABEL, ParsedAppendix, ParsedArticle, ParsedDocument
 from lawrag.processing.validity import PARTIAL_EFFECTS, ArticleStatusRow, ValidityReport
+from lawrag.processing.validity_overrides import override_document_validity
 from lawrag.schemas import Chunk, ChunkMetadata
 from lawrag.vbpl.vocab import UnknownCodeError, eff_status
 
@@ -70,6 +71,7 @@ def _as_date(value: Any) -> date | None:
 
 def build_metadata(doc: JsonDict, snapshot_date: str | date | None = None) -> ChunkMetadata:
     """Dựng phần metadata dùng chung cho mọi chunk của một văn bản."""
+    doc = override_document_validity(doc)
     status = doc.get("effStatus") or {}
     code = status.get("code") if isinstance(status, dict) else None
     try:
