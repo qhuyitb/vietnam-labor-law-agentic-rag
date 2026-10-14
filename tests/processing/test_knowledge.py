@@ -82,7 +82,6 @@ def test_knowledge_writes_all_four_outputs(tmp_path, capsys):
     assert {(r["source_doc_id"], r["reference_type"]) for r in relations} == {
         ("152668", 9),
         ("179262", 10),
-        ("179273", 12),
     }
 
     statuses = read(out / "article_status.jsonl")
@@ -94,9 +93,9 @@ def test_knowledge_writes_all_four_outputs(tmp_path, capsys):
     assert definitions[0]["doc_id"] == "139264"
 
     conflicts = (out / "validity_conflicts.txt").read_text(encoding="utf-8")
-    assert "175027" in conflicts and "nghi nhập sai loại quan hệ" in conflicts
+    assert not conflicts.strip()
     assert "139264" not in conflicts
-    assert "văn bản có mâu thuẫn hiệu lực: 1" in capsys.readouterr().out
+    assert "văn bản có mâu thuẫn hiệu lực: 0" in capsys.readouterr().out
 
 
 def test_knowledge_can_limit_to_given_ids(tmp_path):

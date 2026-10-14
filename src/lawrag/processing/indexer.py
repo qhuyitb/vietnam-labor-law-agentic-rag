@@ -195,6 +195,10 @@ def main(argv: list[str] | None = None) -> int:
         help="số chunk mỗi lượt embedding; giảm xuống nếu máy thiếu RAM",
     )
     parser.add_argument("--limit", type=int, default=0, help="chỉ nạp N chunk đầu, để chạy thử")
+    parser.add_argument(
+        "--chunk-id",
+        help="chỉ embedding và upsert một chunk_id cụ thể (ví dụ: 37876:5)",
+    )
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument(
         "--recreate", action="store_true", help="xóa collection cũ rồi tạo lại từ đầu"
@@ -211,6 +215,10 @@ def main(argv: list[str] | None = None) -> int:
 
     if not args.chunks.exists():
         raise SystemExit(f"không thấy {args.chunks}; chạy `make process` trước")
+    if args.chunk_id and (args.limit or args.resume or args.recreate or args.payload_only):
+        raise SystemExit(
+            "--chunk-id dùng riêng, không kết hợp với --limit/--resume/--recreate/--payload-only"
+        )
     if settings.qdrant_url == ":memory:":
         print("chú ý: QDRANT_URL=':memory:', chỉ mục mất khi tiến trình kết thúc")
 
@@ -243,11 +251,18 @@ def main(argv: list[str] | None = None) -> int:
     )
 
     client = make_client(settings.qdrant_url)
+    chunks = iter_chunks(args.chunks, args.limit)
+    if args.chunk_id:
+        chunks = [chunk for chunk in chunks if chunk.chunk_id == args.chunk_id]
+        if not chunks:
+            raise SystemExit(f"không tìm thấy chunk_id {args.chunk_id!r} trong {args.chunks}")
+        print(f"chỉ nạp chunk {args.chunk_id}")
+
     total = index_chunks(
         client,
         settings.qdrant_collection,
         embedder,
-        iter_chunks(args.chunks, args.limit),
+        chunks,
         batch_size=args.batch_size,
         recreate=args.recreate,
         resume=args.resume,

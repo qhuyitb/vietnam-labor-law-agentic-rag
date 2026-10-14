@@ -15,6 +15,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import Any
 
+from lawrag.processing.validity_overrides import is_false_replacement_edge
 from lawrag.vbpl.vocab import reference_type
 
 JsonDict = dict[str, Any]
@@ -49,6 +50,8 @@ def build_relations(edges: Iterable[JsonDict]) -> list[Relation]:
         if not source or not target or source == target:
             continue
         info = reference_type(edge.get("code"))  # ném UnknownCodeError nếu mã lạ
+        if is_false_replacement_edge(source, target, info.code):
+            continue  # ngoại lệ đã đối chiếu văn bản: Luật 74 chỉ thay Luật Việc làm 38
         key = (source, target, info.code)
         if key in seen:
             continue
