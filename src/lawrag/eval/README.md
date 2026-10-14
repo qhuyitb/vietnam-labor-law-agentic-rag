@@ -27,6 +27,7 @@ tinh chỉnh trên dev; báo cáo kết quả trên test, chạy một lần.
 |---|---|---|
 | `testset.py` | có | `make testset`: đọc bảng câu hỏi (CSV, cột theo `docs/huong-dan-viet-cau-hoi.md`), chuẩn hóa thành `Question`, chia dev/test tất định theo id, kiểm từng nhãn có trong kho, ghi `data/testset/questions.jsonl`. Cũng chứa cách nối nhãn với chunk (`CorpusIndex`, `chunk_matches`). |
 | `retrieval_eval.py` | có | `make eval-retrieval`: Recall@1/3/5/8, MRR, nDCG@5 theo nhóm và theo dev/test, trên ba cấu hình `semantic`, `no-rerank`, `hybrid`; ghi `docs/results/retrieval/<thời điểm>-<split>.json` kèm kết quả từng câu. |
+| `retrieval_tune.py` | có | `make eval-tune`: lưới `top_k` × `rrf_k` × có/không rerank, chọn theo (R@5, MRR) trên dev, in bảng kèm số test; cache điểm rerank ở `data/processed/rerank_scores.json` để chạy lại không cần GPU (`--cache-only`); ghi `docs/results/retrieval/<thời điểm>-tune.json`. |
 | `plots.py` | có | `make eval-plots`: hình Recall@5 theo nhóm và Recall@k cho báo cáo, ghi `docs/results/figures/`. |
 | `answer_eval.py` | chưa | RAGAS (Faithfulness, Answer Relevancy, Context Precision/Recall) và Answer Correctness. |
 | `citation_eval.py` | chưa | Precision/recall trích dẫn, phân bố 4 loại kết quả, tỷ lệ từ chối đúng, độ chính xác kết quả số; độ chính xác phân loại của node `route` so với nhãn route kỳ vọng, ma trận nhầm lẫn, tỷ lệ câu nhóm (2) được tách ≥ 2 câu con (đề cương 3.5). |
@@ -37,6 +38,8 @@ tinh chỉnh trên dev; báo cáo kết quả trên test, chạy một lần.
 make testset                                     # CSV -> questions.jsonl, kiểm nhãn với kho
 make eval-retrieval                              # ba cấu hình, cả 42 câu; hybrid mất ~40 s/câu trên CPU
 make eval-retrieval ARGS="--modes semantic,no-rerank --split dev"
+RERANKER_BACKEND=tei RERANKER_URL=http://<ip>:<port> make eval-tune   # chấm rerank trên GPU, cache điểm
+make eval-tune ARGS=--cache-only                 # chạy lại lưới từ điểm đã cache, không cần reranker
 .venv/bin/pip install -e ".[eval]"               # matplotlib cho bước vẽ
 make eval-plots                                  # vẽ từ hai file kết quả mới nhất
 make eval-plots FILES="docs/results/retrieval/A.json docs/results/retrieval/B.json"

@@ -1,4 +1,4 @@
-.PHONY: setup lint format test test-all up down gateway-check discover crawl coverage delta process knowledge migrate migration index index-payload load-db reindex llm-check data-pull data-pull-raw data-push index-pull index-ensure index-push search rerank-check testset eval-retrieval eval-plots
+.PHONY: setup lint format test test-all up down gateway-check discover crawl coverage delta process knowledge migrate migration index index-payload load-db reindex llm-check data-pull data-pull-raw data-push index-pull index-ensure index-push search rerank-check testset eval-retrieval eval-tune eval-plots
 
 PY ?= .venv/bin/python
 PIP ?= .venv/bin/pip
@@ -97,6 +97,9 @@ testset:          ## Phase 3: question sheet (CSV) -> data/testset/questions.jso
 
 eval-retrieval:   ## Phase 3: Recall@k, MRR, nDCG on the test set (semantic, no-rerank, hybrid) -> docs/results/retrieval
 	$(PY) -m lawrag.eval.retrieval_eval $(ARGS)
+
+eval-tune:        ## Phase 3: grid over top_k, rrf_k, rerank on/off; pick by dev -> docs/results/retrieval/*-tune.json
+	$(PY) -m lawrag.eval.retrieval_tune $(ARGS)
 
 eval-plots:       ## Phase 3: charts from retrieval results -> docs/results/figures (needs the eval extra)
 	$(PY) -m lawrag.eval.plots $(or $(FILES),$$(ls -t docs/results/retrieval/*.json | head -2)) $(ARGS)
