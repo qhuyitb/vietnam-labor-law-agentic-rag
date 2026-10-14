@@ -261,3 +261,39 @@ Nhóm 5 (30 câu): semantic R@5 0,87; no-rerank R@5 0,88. q5-24 đến q5-29 l�
 cả hai cấu hình; q5-23 lấy hai căn cứ ở hạng 3 (semantic) và 4 (no-rerank). Riêng q5-24 được
 xác nhận bằng truy vấn trực tiếp `--validity in_force`: Điều 66 Luật 41/2024 xuất hiện hạng 1,
 trạng thái `in_force`. Kết quả `hybrid` chưa chạy xong và không nằm trong báo cáo này.
+
+## Tinh chỉnh top_k, rrf_k, có/không rerank trên dev (2026-10-14, 12:54)
+
+| | |
+|---|---|
+| Kết quả | `docs/results/retrieval/2026-10-14T1254-tune.json` (độ đo của cả 32 cấu hình, kết quả từng câu của cấu hình được chọn và cấu hình mặc định) |
+| Lệnh | `RERANKER_BACKEND=tei RERANKER_URL=... make eval-tune`; TEI `86-1.8` trên Vast.ai RTX 3060 ($0,068/giờ), `rerank-check` KHỚP (chênh 0,0038) |
+| Lưới | `top_k` 10/20/30/40 × `rrf_k` 10/30/60/100 × có/không rerank; `RERANK_KEEP` = 8 |
+| Chọn | R@5 trên dev cao nhất, hòa thì MRR dev; dev 38 câu, test 97 câu, cùng kho và bộ câu với lượt 11:16 |
+| Cache | 8.655 cặp (câu hỏi, chunk) chấm một lần, lưu `data/processed/rerank_scores.json`; chạy lại bằng `make eval-tune ARGS=--cache-only` không cần GPU |
+
+Đại diện mỗi nhóm cấu hình (`rrf_k` gần như không đổi kết quả, xem dưới):
+
+| Cấu hình | dev R@5 | dev MRR | dev R@8 | test R@5 | test MRR |
+|---|---:|---:|---:|---:|---:|
+| top20-rrf60-norerank (**chọn theo dev**) | **0,811** | 0,796 | 0,864 | 0,754 | 0,678 |
+| top10-rrf60-norerank | 0,798 | 0,784 | 0,851 | 0,780 | 0,695 |
+| top10-rrf60-rerank | 0,785 | **0,841** | **0,890** | **0,826** | **0,734** |
+| top20-rrf60-rerank (mặc định hiện tại) | 0,759 | 0,836 | 0,890 | 0,796 | 0,726 |
+| top30-rrf60-rerank | 0,746 | 0,835 | 0,890 | 0,790 | 0,720 |
+| top40-rrf60-rerank | 0,746 | 0,827 | 0,838 | 0,790 | 0,727 |
+
+Nhận xét:
+
+- **Dev và test chọn ngược nhau.** Theo khóa đã đặt trước (R@5 dev), cấu hình được chọn là bỏ rerank,
+  `top_k` 20. Nhưng trên test cấu hình đó kém nhất nhóm (R@5 0,754), còn `top10 + rerank` tốt nhất cả
+  lưới (R@5 0,826, MRR 0,734). Trên dev, khoảng cách R@5 0,811 với 0,785 chỉ là khoảng 1 nhãn trong
+  38 câu, trong khi rerank thắng rõ ở MRR dev (0,841 so với 0,796) và R@8 dev (0,890 so với 0,864).
+  Dev 38 câu quá nhỏ để R@5 một mình phân định; **chưa đổi mặc định** trong `config.py`, chờ quyết
+  định khóa chọn. Đổi khóa chọn sau khi đã thấy số test là rò rỉ, phải ghi rõ trong báo cáo nếu làm.
+- **Rerank: ít ứng viên tốt hơn nhiều ứng viên.** Có rerank, `top_k` 10 hơn 20/30/40 ở cả dev và test.
+  Khớp phân tích lượt 11:16: ứng viên càng nhiều thì càng có thêm văn bản cũ mang hiệu lực sai từ nguồn
+  và văn bản hướng dẫn chi tiết, reranker hay đẩy chúng lên trên nhãn.
+- **`rrf_k` không có tác dụng.** Có rerank thì tập ứng viên chỉ phụ thuộc `top_k` nên `rrf_k` không đổi
+  gì, đúng như thiết kế. Không rerank thì `rrf_k` chỉ đổi thứ tự vài chunk hòa điểm (chênh ≤ 0,013).
+  Giữ 60.
