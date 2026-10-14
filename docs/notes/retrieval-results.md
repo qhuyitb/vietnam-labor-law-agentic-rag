@@ -339,6 +339,22 @@ Nhận xét:
   khoảng 1 nhãn. Vì quyết định được đưa ra **sau khi đã thấy số test của mọi cấu hình**, số test
   0,826 / 0,734 không còn là số đo mù; báo cáo phải ghi rõ điều này (deviation #35). Lượt tune sau
   nên đặt khóa chọn bằng nDCG@5 hoặc MRR trên dev từ trước, và chỉ xem số test của cấu hình đã chọn.
+- **Mức cải thiện so với mặc định cũ** (`top20-rrf60-rerank` → `top10-rrf60-rerank`, cùng 135 câu):
+
+  | Phần | R@1 | R@5 | R@8 | MRR |
+  |---|---:|---:|---:|---:|
+  | tất cả (135) | 0,554 → 0,554 | **0,785 → 0,815** | 0,867 → 0,885 | 0,757 → 0,764 |
+  | nhóm 1 (40) | 0,800 → 0,800 | 0,975 → 0,975 | 0,975 → 0,975 | 0,869 → 0,871 |
+  | nhóm 2 (30) | 0,361 → 0,361 | 0,817 → 0,817 | 0,867 → 0,850 | 0,828 → 0,828 |
+  | nhóm 3 (35) | 0,543 → 0,543 | 0,671 → 0,686 | 0,714 → 0,771 | 0,671 → 0,682 |
+  | nhóm 5 (30) | 0,433 → 0,433 | **0,633 → 0,750** | 0,900 → 0,933 | 0,638 → 0,654 |
+
+  Phần tăng gần như chỉ đến từ nhóm 5: bớt ứng viên thì bớt văn bản cũ và văn bản hướng dẫn chen
+  lên trên Điều luật gốc. R@1 không đổi ở mọi nhóm, tức tune chỉ kéo nhãn từ hạng 6–8 vào top 5, không
+  làm kết quả đứng đầu tốt hơn. Nhóm 2 mất khoảng 1 nhãn ở R@8 vì câu nhiều bước đôi khi cần ứng viên
+  xa hơn hạng 10. Số cặp đưa vào rerank giảm khoảng một nửa nên rerank nhanh hơn. Phần thiếu còn lại
+  không nằm ở tham số: nhóm 3 cần `filter_validity` chọn văn bản theo thời điểm, nhóm 5 cần xem lại nhãn
+  (vd NĐ 145/2020 Điều 55 cho câu làm thêm giờ, lượt 11:16).
 - **Rerank: ít ứng viên tốt hơn nhiều ứng viên.** Có rerank, `top_k` 10 hơn 20/30/40 ở cả dev và test.
   Khớp phân tích lượt 11:16: ứng viên càng nhiều thì càng có thêm văn bản cũ mang hiệu lực sai từ nguồn
   và văn bản hướng dẫn chi tiết, reranker hay đẩy chúng lên trên nhãn.
