@@ -305,3 +305,59 @@ Nhận xét:
   `no-rerank` dev 0,81. Dưới ngưỡng, nhưng phần thiếu tập trung ở nhóm 3 (thời điểm) và nhóm 5
   (rerank), không phải lỗi embedding; nên tune `RERANK_KEEP`/RRF và thử bỏ rerank cho câu tính
   toán trên dev trước khi tính tới fine-tune.
+
+## Tinh chỉnh top_k, rrf_k, có/không rerank trên dev (2026-10-14, 12:54)
+
+| | |
+|---|---|
+| Kết quả | `docs/results/retrieval/2026-10-14T1254-tune.json` (độ đo của cả 32 cấu hình, kết quả từng câu của cấu hình được chọn và cấu hình mặc định) |
+| Lệnh | `RERANKER_BACKEND=tei RERANKER_URL=... make eval-tune`; TEI `86-1.8` trên Vast.ai RTX 3060 ($0,068/giờ), `rerank-check` KHỚP (chênh 0,0038) |
+| Lưới | `top_k` 10/20/30/40 × `rrf_k` 10/30/60/100 × có/không rerank; `RERANK_KEEP` = 8 |
+| Chọn | R@5 trên dev cao nhất, hòa thì MRR dev; dev 38 câu, test 97 câu, cùng kho và bộ câu với lượt 11:16 |
+| Cache | 8.655 cặp (câu hỏi, chunk) chấm một lần, lưu `data/processed/rerank_scores.json`; chạy lại bằng `make eval-tune ARGS=--cache-only` không cần GPU |
+
+Đại diện mỗi nhóm cấu hình (`rrf_k` gần như không đổi kết quả, xem dưới):
+
+| Cấu hình | dev R@5 | dev MRR | dev R@8 | test R@5 | test MRR |
+|---|---:|---:|---:|---:|---:|
+| top20-rrf60-norerank (**chọn theo dev**) | **0,811** | 0,796 | 0,864 | 0,754 | 0,678 |
+| top10-rrf60-norerank | 0,798 | 0,784 | 0,851 | 0,780 | 0,695 |
+| top10-rrf60-rerank | 0,785 | **0,841** | **0,890** | **0,826** | **0,734** |
+| top20-rrf60-rerank (mặc định hiện tại) | 0,759 | 0,836 | 0,890 | 0,796 | 0,726 |
+| top30-rrf60-rerank | 0,746 | 0,835 | 0,890 | 0,790 | 0,720 |
+| top40-rrf60-rerank | 0,746 | 0,827 | 0,838 | 0,790 | 0,727 |
+
+Nhận xét:
+
+- **Dev và test chọn ngược nhau.** Theo khóa đã đặt trước (R@5 dev), cấu hình được chọn là bỏ rerank,
+  `top_k` 20. Nhưng trên test cấu hình đó kém nhất nhóm (R@5 0,754), còn `top10 + rerank` tốt nhất cả
+  lưới (R@5 0,826, MRR 0,734). Trên dev, khoảng cách R@5 0,811 với 0,785 chỉ là khoảng 1 nhãn trong
+  38 câu, trong khi rerank thắng rõ ở MRR dev (0,841 so với 0,796) và R@8 dev (0,890 so với 0,864).
+  Dev 38 câu quá nhỏ để R@5 một mình phân định.
+- **Quyết định (2026-10-14, người dùng chốt):** dùng `top10-rrf60-rerank`, đổi `retrieval_top_k`
+  mặc định 20 → 10, giữ rerank và `rrf_k` 60. Cấu hình này thắng MRR dev và R@8 dev, thua R@5 dev
+  khoảng 1 nhãn. Vì quyết định được đưa ra **sau khi đã thấy số test của mọi cấu hình**, số test
+  0,826 / 0,734 không còn là số đo mù; báo cáo phải ghi rõ điều này (deviation #35). Lượt tune sau
+  nên đặt khóa chọn bằng nDCG@5 hoặc MRR trên dev từ trước, và chỉ xem số test của cấu hình đã chọn.
+- **Mức cải thiện so với mặc định cũ** (`top20-rrf60-rerank` → `top10-rrf60-rerank`, cùng 135 câu):
+
+  | Phần | R@1 | R@5 | R@8 | MRR |
+  |---|---:|---:|---:|---:|
+  | tất cả (135) | 0,554 → 0,554 | **0,785 → 0,815** | 0,867 → 0,885 | 0,757 → 0,764 |
+  | nhóm 1 (40) | 0,800 → 0,800 | 0,975 → 0,975 | 0,975 → 0,975 | 0,869 → 0,871 |
+  | nhóm 2 (30) | 0,361 → 0,361 | 0,817 → 0,817 | 0,867 → 0,850 | 0,828 → 0,828 |
+  | nhóm 3 (35) | 0,543 → 0,543 | 0,671 → 0,686 | 0,714 → 0,771 | 0,671 → 0,682 |
+  | nhóm 5 (30) | 0,433 → 0,433 | **0,633 → 0,750** | 0,900 → 0,933 | 0,638 → 0,654 |
+
+  Phần tăng gần như chỉ đến từ nhóm 5: bớt ứng viên thì bớt văn bản cũ và văn bản hướng dẫn chen
+  lên trên Điều luật gốc. R@1 không đổi ở mọi nhóm, tức tune chỉ kéo nhãn từ hạng 6–8 vào top 5, không
+  làm kết quả đứng đầu tốt hơn. Nhóm 2 mất khoảng 1 nhãn ở R@8 vì câu nhiều bước đôi khi cần ứng viên
+  xa hơn hạng 10. Số cặp đưa vào rerank giảm khoảng một nửa nên rerank nhanh hơn. Phần thiếu còn lại
+  không nằm ở tham số: nhóm 3 cần `filter_validity` chọn văn bản theo thời điểm, nhóm 5 cần xem lại nhãn
+  (vd NĐ 145/2020 Điều 55 cho câu làm thêm giờ, lượt 11:16).
+- **Rerank: ít ứng viên tốt hơn nhiều ứng viên.** Có rerank, `top_k` 10 hơn 20/30/40 ở cả dev và test.
+  Khớp phân tích lượt 11:16: ứng viên càng nhiều thì càng có thêm văn bản cũ mang hiệu lực sai từ nguồn
+  và văn bản hướng dẫn chi tiết, reranker hay đẩy chúng lên trên nhãn.
+- **`rrf_k` không có tác dụng.** Có rerank thì tập ứng viên chỉ phụ thuộc `top_k` nên `rrf_k` không đổi
+  gì, đúng như thiết kế. Không rerank thì `rrf_k` chỉ đổi thứ tự vài chunk hòa điểm (chênh ≤ 0,013).
+  Giữ 60.
