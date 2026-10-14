@@ -29,7 +29,7 @@ class Retriever:
         sparse: SparseSearch,
         reranker: Reranker | None = None,
         *,
-        top_k: int = 20,
+        top_k: int = 10,
         rrf_k: int = 60,
         keep: int = 8,
     ):
