@@ -193,11 +193,11 @@ Thứ tự ưu tiên giảm dần. Mỗi bước phải chạy được và có 
 - [ ] Câu trả lời ở nhánh "thiếu văn bản" nêu rõ kho còn thiếu và kèm link vbpl.vn
 
 ### Tool calculate
-- [ ] `tools/calculate.py`: bộ đánh giá biểu thức số học an toàn (AST whitelist: + − × ÷, %, lũy thừa, min/max/round), nhận `expression` và `variables`, trả kết quả kèm các bước; **không dùng eval**
-- [ ] Kết quả trả về kèm doc_id điều luật chứa công thức để verify_citations kiểm tra
+- [x] `tools/calculate.py`: bộ đánh giá biểu thức số học an toàn (AST whitelist: + − × ÷, %, lũy thừa, min/max/round), nhận `expression` và `variables`, trả kết quả kèm các bước; **không dùng eval** → `calculate(ctx, CalculateInput)` (2026-10-14): tính bằng `Decimal`, `%` là phần trăm (không có chia lấy dư), thêm `floor` cho Điều 114, bắt buộc `passage_id` của đoạn chứa công thức; 27 test trong `tests/tools/test_calculate.py`
+- [x] Kết quả trả về kèm doc_id điều luật chứa công thức để verify_citations kiểm tra
 - [ ] Công thức bị thiếu ngay trong nguồn: gateway trả "…tính như sau:" rồi tới luôn "Trong đó:", không có ảnh hay bảng (43 chunk ở 28 văn bản, gồm NĐ 145/2020/NĐ-CP Điều 56, 57; kiểm 2026-10-05). Quyết định cách xử lý trước khi làm calculate: ghi tay công thức vào một bảng bổ sung có trích nguồn (văn bản gốc PDF trên vbpl.vn/congbao), hay để LLM dựng công thức từ phần "Trong đó" và khoản luật gốc (BLLĐ Điều 98)
 - [ ] Prompt hướng dẫn LLM trích công thức và tham số từ điều luật rồi gọi calculate
-- [ ] Test với 3 tình huống: làm thêm giờ (Điều 98), trợ cấp thôi việc (Điều 46), phép năm theo thâm niên (Điều 114)
+- [x] Test với 3 tình huống: làm thêm giờ (Điều 98), trợ cấp thôi việc (Điều 46), phép năm theo thâm niên (Điều 114)
 
 ### Node đầu vào
 - [ ] contextualize + route + plan gộp thành 1 lượt gọi LLM, trả structured output (standalone_question, route_label, sub_questions ≤ 3)
