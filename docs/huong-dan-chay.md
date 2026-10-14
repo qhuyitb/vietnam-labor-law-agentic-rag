@@ -574,6 +574,7 @@ embedding và rerank trên CPU vào `docs/notes/retrieval-results.md`.
 ```bash
 make testset            # data/testset/questions_draft1.csv -> questions.jsonl, kiểm từng nhãn với kho
 make eval-retrieval     # Recall@k, MRR, nDCG theo nhóm, ba cấu hình -> docs/results/retrieval/*.json
+make eval-tune          # lưới top_k × rrf_k × có/không rerank, chọn theo dev -> docs/results/retrieval/*-tune.json
 .venv/bin/pip install -e ".[eval]" && make eval-plots   # hình cho báo cáo -> docs/results/figures/
 ```
 
@@ -582,6 +583,13 @@ câu`; nhãn nào không có trong kho thì in `lỗi:` và không ghi file. `ma
 có index và nhóm `models`; cấu hình `hybrid` có rerank nên mất khoảng 40 giây mỗi câu trên CPU, chạy
 riêng hai cấu hình nhanh bằng `ARGS="--modes semantic,no-rerank"`. Ghi kết quả và nhận xét vào
 `docs/notes/retrieval-results.md`.
+
+`make eval-tune` chạy 32 cấu hình (`top_k` 10/20/30/40 × `rrf_k` 10/30/60/100 × có/không rerank) trên
+mọi câu có nhãn, chọn cấu hình có R@5 dev cao nhất (hòa thì MRR dev), in bảng xếp theo dev và dòng
+`chọn <cấu hình>`. Rerank nên chạy trên GPU (`RERANKER_BACKEND=tei RERANKER_URL=...`, chạy
+`make rerank-check` trước); điểm rerank được cache ở `data/processed/rerank_scores.json`, nên lần sau
+chạy lại bằng `make eval-tune ARGS=--cache-only` không cần reranker. Thiếu điểm trong cache thì lệnh
+báo `thiếu N điểm rerank` và dừng.
 
 ---
 
