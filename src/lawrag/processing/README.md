@@ -14,10 +14,11 @@
 | `pipeline.py` | Lệnh chạy cả ba bước trên cho các văn bản trong phạm vi (`make process`). |
 | `relations.py` | Chuẩn hóa cạnh quan hệ văn bản, gắn nhãn từ bảng mã, tra được hai chiều. |
 | `validity.py` | Suy hiệu lực cấp Điều và phát hiện mâu thuẫn trong dữ liệu hiệu lực của nguồn. |
+| `validity_overrides.py` | Ngoại lệ duyệt tay cho lỗi metadata hiệu lực đã đối chiếu văn bản (hiện chỉ Luật BHXH 41/2024), áp lúc đọc, raw giữ nguyên. |
 | `definitions.py` | Trích bảng thuật ngữ từ điều "Giải thích từ ngữ". |
 | `abbreviations.py` | Bảng khai triển từ viết tắt lao động, dùng khi chuẩn hóa truy vấn. |
 | `knowledge.py` | Lệnh dựng ba bảng tra cứu trên (`make knowledge`). |
-| `indexer.py` | Đọc `chunks.jsonl`, sắp theo độ dài, embedding BGE-M3 dense + sparse theo lô, upsert vào Qdrant (`make index`); `--resume` nạp tiếp sau khi dừng; `--payload-only` (`make index-payload`) chỉ ghi lại payload khi metadata đổi mà chữ embedding không đổi, kiểm khớp trước khi ghi. Hình dạng collection lấy từ `storage/qdrant.py`, mô hình qua protocol `Embedder` của `retrieval/embedder.py`. |
+| `indexer.py` | Đọc `chunks.jsonl`, sắp theo độ dài, embedding BGE-M3 dense + sparse theo lô, upsert vào Qdrant (`make index`); `--resume` nạp tiếp sau khi dừng; `--payload-only` (`make index-payload`) chỉ ghi lại payload khi metadata đổi mà chữ embedding không đổi, kiểm khớp trước khi ghi. `--chunk-id <id>` chỉ embedding và upsert một chunk. Hình dạng collection lấy từ `storage/qdrant.py`, mô hình qua protocol `Embedder` của `retrieval/embedder.py`. |
 | `loader.py` | Dựng lại từ `data/raw` bằng đúng các hàm của `pipeline` và `knowledge`, rồi thay sáu bảng kho tri thức trong PostgreSQL trong một transaction (`make load-db`). `article_id` = `{doc_id}:{số Điều}` (số lặp thì thêm `@<thứ tự>`), trùng `chunk_id` trong Qdrant; cùng bộ lọc phạm vi với `pipeline`. |
 
 ## Phạm vi kho
