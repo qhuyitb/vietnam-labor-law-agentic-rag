@@ -262,6 +262,50 @@ cả hai cấu hình; q5-23 lấy hai căn cứ ở hạng 3 (semantic) và 4 (n
 xác nhận bằng truy vấn trực tiếp `--validity in_force`: Điều 66 Luật 41/2024 xuất hiện hạng 1,
 trạng thái `in_force`. Kết quả `hybrid` chưa chạy xong và không nằm trong báo cáo này.
 
+## Bộ 160 câu, đủ ba cấu hình, rerank trên GPU (2026-10-14, 11:16)
+
+| | |
+|---|---|
+| Kết quả | `docs/results/retrieval/2026-10-14T1116-all.json` |
+| Bộ câu | 160 câu (PR #53), 135 câu có nhãn truy xuất (nhóm 1/2/3/5 = 40/30/35/30; 25 câu nhóm 4 không tính); dev 38, test 97 |
+| Kho | snapshot 2026-10-01 sau PR #55 (Luật BHXH 41/2024 còn hiệu lực), payload nạp bằng `make process && make index-payload` |
+| Reranker | TEI `86-1.8` trên Vast.ai RTX 3060 12 GB ($0,081/giờ), `RERANKER_BACKEND=tei`. `make rerank-check` KHỚP: chênh điểm lớn nhất 0,0010–0,0038, thứ tự 8 đầu trùng; TEI 0,7–1,0 s/câu so với 41–156 s trên CPU. Embedding câu hỏi và Qdrant vẫn chạy máy cá nhân |
+
+| Cấu hình | R@1 | R@3 | R@5 | R@8 | MRR | nDCG@5 | s/câu |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| semantic | 0,45 | 0,63 | 0,75 | 0,85 | 0,66 | 0,64 | 0,37 |
+| no-rerank | 0,51 | 0,70 | 0,77 | 0,81 | 0,71 | 0,70 | 0,76 |
+| hybrid | **0,55** | **0,71** | **0,79** | **0,87** | **0,76** | **0,72** | 1,50 |
+
+`semantic` và `no-rerank` trùng số của lượt 2026-10-09 19:13 (cùng kho, cùng bộ câu), nên dữ liệu và
+index trên hai máy khớp nhau.
+
+Recall@5 theo nhóm:
+
+| Nhóm | semantic | no-rerank | hybrid |
+|---|---:|---:|---:|
+| 1 (40) | 0,90 | 0,95 | **0,98** |
+| 2 (30) | 0,70 | 0,70 | **0,82** |
+| 3 (35) | 0,53 | 0,53 | **0,67** |
+| 5 (30) | 0,87 | **0,88** | 0,63 |
+| dev (38) | 0,72 | **0,81** | 0,76 |
+| test (97) | 0,77 | 0,75 | **0,80** |
+
+Nhận xét:
+
+- Rerank giúp nhóm 2 (+0,12) và nhóm 3 (+0,14 R@5, MRR 0,40 → 0,67) nhưng vẫn làm tệ nhóm 5:
+  R@5 0,88 → 0,63, dù R@8 còn 0,90. Căn cứ của câu tính toán bị đẩy xuống hạng 6–8, không mất hẳn.
+  Chỉ 2 câu rerank đẩy hết nhãn khỏi top 8 (q5-07, q3-18).
+- 7/135 câu trượt ở cả ba cấu hình: q3-03, q3-05, q3-07, q3-08 (lương tối thiểu vùng theo thời
+  điểm, nhãn là Điều 3 của NĐ 90/2019, 38/2022, 74/2024, 293/2025, truy xuất ra nghị định khác thời
+  điểm), q3-09, q3-30 (điều kiện hưởng lương hưu theo mốc 01/07/2025) và q1-39 (tuổi lao động, nhãn
+  BLLĐ Điều 3 Khoản 1, truy xuất ra Điều 143/145 về lao động chưa thành niên). Nhóm 3 cần chọn
+  văn bản theo `as_of`, việc của `filter_validity`.
+- **Ngưỡng fine-tune** (`docs/fine-tune-embedding.md`, R@5 < 0,85): hybrid toàn bộ 0,79, dev 0,76;
+  `no-rerank` dev 0,81. Dưới ngưỡng, nhưng phần thiếu tập trung ở nhóm 3 (thời điểm) và nhóm 5
+  (rerank), không phải lỗi embedding; nên tune `RERANK_KEEP`/RRF và thử bỏ rerank cho câu tính
+  toán trên dev trước khi tính tới fine-tune.
+
 ## Tinh chỉnh top_k, rrf_k, có/không rerank trên dev (2026-10-14, 12:54)
 
 | | |
