@@ -7,8 +7,8 @@ Một câu hỏi đi qua graph như sau, mỗi bước ghi vào trường tươn
     filter_validity, rerank        context (lọc và xếp lại từ retrieved), warnings
     grade_context                  retrieval_eval, missing_kind
     expand_or_rewrite              iteration (mỗi vòng truy xuất ngoài cộng 1)
-    generate                       draft_answer, citations
-    verify_citations               citations, rejected_citations, regenerations
+    generate                       draft_answer, citations, regenerations (mỗi lần sinh lại cộng 1)
+    verify_citations               citations, rejected_citations, warnings
     self_critique                  critique, final_answer
     mọi nhánh kết thúc             outcome, escalation_reason, related_docs
 
@@ -73,7 +73,8 @@ class Citation(BaseModel):
     """Một trích dẫn trong câu trả lời, trỏ về đúng đoạn đã đưa cho LLM.
 
     `quote` là đoạn nguyên văn câu trả lời dựa vào; node verify_citations kiểm `passage_id` có
-    trong ngữ cảnh và `quote` có nằm trong đoạn đó, không cần LLM, rồi đặt `verified`.
+    trong ngữ cảnh và `quote` có nằm trong đoạn đó, không cần LLM, rồi đặt `verified`. Trích dẫn bị
+    loại mang `reject_reason` để lượt sinh lại biết phải sửa gì.
     """
 
     model_config = ConfigDict(extra="forbid")
@@ -90,6 +91,7 @@ class Citation(BaseModel):
     quote: str = ""
     source_url: str | None = None
     verified: bool = False
+    reject_reason: str | None = None
 
 
 class Critique(BaseModel):
