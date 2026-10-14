@@ -46,8 +46,9 @@ class Settings(BaseSettings):
     qdrant_url: str = "http://localhost:6333"
     qdrant_collection: str = "labor_law"
 
-    # Truy xuất. Ba số này chỉ được tinh chỉnh trên tập dev (TODO GĐ 3).
-    retrieval_top_k: int = Field(default=20, ge=1, description="mỗi nhánh lấy bao nhiêu trước RRF")
+    # Truy xuất. Ba số này chỉ được tinh chỉnh trên tập dev (TODO GĐ 3). top_k 10 chọn ở lượt
+    # `make eval-tune` 2026-10-14 (docs/notes/retrieval-results.md, deviation #35); rrf_k không có tác dụng.
+    retrieval_top_k: int = Field(default=10, ge=1, description="mỗi nhánh lấy bao nhiêu trước RRF")
     rrf_k: int = Field(default=60, ge=1)
     rerank_keep: int = Field(
         default=8, ge=1, le=20, description="giữ lại bao nhiêu chunk sau rerank"

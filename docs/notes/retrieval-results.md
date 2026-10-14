@@ -289,8 +289,12 @@ Nhận xét:
   `top_k` 20. Nhưng trên test cấu hình đó kém nhất nhóm (R@5 0,754), còn `top10 + rerank` tốt nhất cả
   lưới (R@5 0,826, MRR 0,734). Trên dev, khoảng cách R@5 0,811 với 0,785 chỉ là khoảng 1 nhãn trong
   38 câu, trong khi rerank thắng rõ ở MRR dev (0,841 so với 0,796) và R@8 dev (0,890 so với 0,864).
-  Dev 38 câu quá nhỏ để R@5 một mình phân định; **chưa đổi mặc định** trong `config.py`, chờ quyết
-  định khóa chọn. Đổi khóa chọn sau khi đã thấy số test là rò rỉ, phải ghi rõ trong báo cáo nếu làm.
+  Dev 38 câu quá nhỏ để R@5 một mình phân định.
+- **Quyết định (2026-10-14, người dùng chốt):** dùng `top10-rrf60-rerank`, đổi `retrieval_top_k`
+  mặc định 20 → 10, giữ rerank và `rrf_k` 60. Cấu hình này thắng MRR dev và R@8 dev, thua R@5 dev
+  khoảng 1 nhãn. Vì quyết định được đưa ra **sau khi đã thấy số test của mọi cấu hình**, số test
+  0,826 / 0,734 không còn là số đo mù; báo cáo phải ghi rõ điều này (deviation #35). Lượt tune sau
+  nên đặt khóa chọn bằng nDCG@5 hoặc MRR trên dev từ trước, và chỉ xem số test của cấu hình đã chọn.
 - **Rerank: ít ứng viên tốt hơn nhiều ứng viên.** Có rerank, `top_k` 10 hơn 20/30/40 ở cả dev và test.
   Khớp phân tích lượt 11:16: ứng viên càng nhiều thì càng có thêm văn bản cũ mang hiệu lực sai từ nguồn
   và văn bản hướng dẫn chi tiết, reranker hay đẩy chúng lên trên nhãn.
