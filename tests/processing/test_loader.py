@@ -136,8 +136,8 @@ def test_loads_all_knowledge_tables(tmp_path, db, capsys):
         assert blld.origin == "seed"
         assert blld.snapshot_date.isoformat() == "2026-09-14"
         assert docs["175027"].origin_via_code == 12
-        assert docs["175027"].validity_conflict is True
-        assert docs["175027"].validity_conflict_note
+        assert docs["175027"].validity_conflict is False
+        assert docs["175027"].validity_conflict_note is None
         # cạnh mã 12 tới văn bản không có trong kho: chỉ gắn cờ, không suy "bị thay thế"
         assert docs["175027"].superseded_by_doc_id is None
         assert blld.superseded_by_doc_id is None
@@ -166,7 +166,7 @@ def test_loads_all_knowledge_tables(tmp_path, db, capsys):
 
     out = capsys.readouterr().out
     assert "documents: 2" in out
-    assert "văn bản có mâu thuẫn hiệu lực: 1" in out
+    assert "văn bản có mâu thuẫn hiệu lực: 0" in out
 
 
 def test_article_and_clause_ids_match_qdrant_chunk_ids(tmp_path):
@@ -217,7 +217,7 @@ def test_doc_ids_replaces_only_those_documents(tmp_path, db, capsys):
     with Session(engine) as s:
         assert "(đã sửa)" in s.get(Article, "139264:35").title
         assert s.get(Document, "175027") is not None  # văn bản ngoài phạm vi giữ nguyên
-        assert len(s.scalars(select(DocRelation)).all()) == 3  # quan hệ không bị xóa
+        assert len(s.scalars(select(DocRelation)).all()) == 2  # cạnh thay thế sai đã bị loại
         assert len(s.scalars(select(Article)).all()) == 2
         counts = {
             x.snapshot_date.isoformat(): x.document_count for x in s.scalars(select(Snapshot))

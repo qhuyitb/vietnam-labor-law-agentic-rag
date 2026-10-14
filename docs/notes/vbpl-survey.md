@@ -138,11 +138,14 @@ Diagram của Bộ luật Lao động (139264) chiều vào: mã 3 có hơn 380 
 
 ## 7. Lỗi dữ liệu hiệu lực đã bắt gặp
 
-1. **Luật BHXH 41/2024/QH15** bị gateway ghi `effStatus = HHL`, `effTo = 2026-01-01`. Diagram
-   chiều vào mã 12 ghi văn bản thay thế là **Luật Việc làm 74/2025/QH15**, điều này sai về nội
-   dung: Luật Việc làm 2025 thay Luật Việc làm 2013 và chỉ sửa một số điều về bảo hiểm thất
-   nghiệp của Luật BHXH. Khả năng cao người nhập chọn nhầm mã 12 thay vì 10, kéo theo trạng thái
-   toàn văn bản sai.
+1. **Luật BHXH 41/2024/QH15** bị gateway ghi `effStatus = HHL`, `effTo = 2026-01-01`; history
+   có ba dòng Admin ghi hết hiệu lực toàn văn bản ngày 30/03, 01/04 và 02/04/2026. Diagram cũng
+   gắn cạnh mã 12 từ **Luật Việc làm 74/2025/QH15** đến Luật BHXH. Đối chiếu Điều 54 Luật 74/2025
+   với bản Công báo cho thấy đối tượng hết hiệu lực là **Luật Việc làm 38/2013/QH13 đã được sửa
+   đổi theo Luật 41/2024/QH15**, không phải toàn bộ Luật BHXH 41/2024. Bản lược đồ VBPL gán cạnh
+   thay thế cho 41/2024 không khớp phạm vi của điều khoản. Pipeline áp dụng ngoại lệ có kiểm soát
+   trong `processing/validity_overrides.py`: giữ raw nguyên trạng, khôi phục trạng thái văn bản
+   còn hiệu lực và loại riêng cạnh thay thế sai; các dòng Admin sai không trở thành sự kiện hiệu lực.
 2. **Bộ luật Lao động 2019**: `history` có hai dòng `HHL` "Toàn bộ văn bản" (Admin, 01/2026 và
    03/2026) và `DATE_HHL 2025-07-01` (Job), rồi một dòng System Scheduler 05/2026 đổi lại trạng
    thái. `effStatus` hiện là HHL1P và diagram không có chiều vào mã 1/12. Tức dữ liệu từng bị

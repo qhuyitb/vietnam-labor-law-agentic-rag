@@ -234,6 +234,31 @@ def test_document_the_source_already_marks_dead_is_not_given_a_replacer():
     assert superseded_by(doc(), rel, {"2": "in_force"}) is None  # không biết trạng thái thì thôi
 
 
+def test_law_41_gateway_full_expiry_is_overridden_but_scoped_article_event_survives():
+    raw_doc = doc(
+        id="175027",
+        docNum="41/2024/QH15",
+        effStatus={"code": "HHL", "name": "Hết hiệu lực toàn bộ", "id": "bad-status-id"},
+        effFrom="2025-07-01T00:00:00",
+        effTo="2026-01-01T00:00:00",
+    )
+    history_rows = history(
+        row("HHL", created_by="Admin", provisions="Toàn bộ văn bản"),
+        row("HHL", created_by="Admin", provisions=["Toàn bộ văn bản"]),
+        row("HHL1P3", provisions="Điều 12"),
+    )
+
+    report = build_validity(raw_doc, history_rows, edges(("179273", "175027", 12)))
+
+    assert report.eff_status_code == "CHL"
+    assert report.superseded_by_doc_id is None
+    assert len(report.statuses) == 1
+    assert report.statuses[0].article_number == "12"
+    assert report.statuses[0].effect == "expired_total"
+    assert raw_doc["effStatus"]["code"] == "HHL"  # không sửa raw tại chỗ
+    assert raw_doc["effTo"] == "2026-01-01T00:00:00"
+
+
 def test_mutual_replacement_edges_cancel_out():
     """Hai văn bản còn sống có cạnh mã 12 trỏ vào nhau là nguồn nhập sai: không loại bên nào."""
     from lawrag.processing.validity import superseded_by

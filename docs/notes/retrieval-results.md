@@ -243,3 +243,21 @@ Còn lại:
 Không đổi so với lượt 11:57: cả 126 danh sách top 8 (42 câu × 3 cấu hình) giống hệt. 46 chunk trở lại
 và 32 chunk bị loại thêm (8 văn bản hết hiệu lực toàn bộ, ví dụ NĐ 92/2009) không nằm trong top 8 của
 câu nào. Bộ lọc mặc định trên snapshot 2026-10-01 giữ 18.534/32.731 chunk, Qdrant khớp vị từ Python.
+
+### Chạy lại sau khi sửa metadata Luật BHXH 41/2024 (2026-10-09, 19:13)
+
+| | |
+|---|---|
+| Kết quả | `docs/results/retrieval/2026-10-09T1913-all.json` |
+| Thay đổi | Ngoại lệ validity cho doc `175027`: loại cạnh thay thế sai từ Luật 74/2025, bỏ các dòng Admin hết hiệu lực toàn văn, cập nhật payload Qdrant; giữ các sự kiện hiệu lực phạm vi Điều/Khoản |
+| Cấu hình | Chạy `semantic,no-rerank`; bỏ `hybrid` vì rerank CPU trên 135 câu có thể kéo dài hàng giờ |
+
+| Cấu hình | R@1 | R@3 | R@5 | R@8 | MRR | nDCG@5 |
+|---|---:|---:|---:|---:|---:|---:|
+| semantic | 0,45 | 0,63 | 0,75 | 0,85 | 0,66 | 0,64 |
+| no-rerank | 0,51 | 0,70 | 0,77 | 0,81 | 0,71 | 0,70 |
+
+Nhóm 5 (30 câu): semantic R@5 0,87; no-rerank R@5 0,88. q5-24 đến q5-29 lấy căn cứ hạng 1 ở
+cả hai cấu hình; q5-23 lấy hai căn cứ ở hạng 3 (semantic) và 4 (no-rerank). Riêng q5-24 được
+xác nhận bằng truy vấn trực tiếp `--validity in_force`: Điều 66 Luật 41/2024 xuất hiện hạng 1,
+trạng thái `in_force`. Kết quả `hybrid` chưa chạy xong và không nằm trong báo cáo này.

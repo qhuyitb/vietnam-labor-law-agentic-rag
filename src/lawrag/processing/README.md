@@ -14,10 +14,11 @@
 | `pipeline.py` | Lệnh chạy cả ba bước trên cho các văn bản trong phạm vi (`make process`). |
 | `relations.py` | Chuẩn hóa cạnh quan hệ văn bản, gắn nhãn từ bảng mã, tra được hai chiều. |
 | `validity.py` | Suy hiệu lực cấp Điều và phát hiện mâu thuẫn trong dữ liệu hiệu lực của nguồn. |
+| `validity_overrides.py` | Ngoại lệ duyệt tay cho lỗi metadata hiệu lực đã đối chiếu văn bản (hiện chỉ Luật BHXH 41/2024), áp lúc đọc, raw giữ nguyên. |
 | `definitions.py` | Trích bảng thuật ngữ từ điều "Giải thích từ ngữ". |
 | `abbreviations.py` | Bảng khai triển từ viết tắt lao động, dùng khi chuẩn hóa truy vấn. |
 | `knowledge.py` | Lệnh dựng ba bảng tra cứu trên (`make knowledge`). |
-| `indexer.py` | Đọc `chunks.jsonl`, sắp theo độ dài, embedding BGE-M3 dense + sparse theo lô, upsert vào Qdrant (`make index`); `--resume` nạp tiếp sau khi dừng; `--payload-only` (`make index-payload`) chỉ ghi lại payload khi metadata đổi mà chữ embedding không đổi, kiểm khớp trước khi ghi. Hình dạng collection lấy từ `storage/qdrant.py`, mô hình qua protocol `Embedder` của `retrieval/embedder.py`. |
+| `indexer.py` | Đọc `chunks.jsonl`, sắp theo độ dài, embedding BGE-M3 dense + sparse theo lô, upsert vào Qdrant (`make index`); `--resume` nạp tiếp sau khi dừng; `--payload-only` (`make index-payload`) chỉ ghi lại payload khi metadata đổi mà chữ embedding không đổi, kiểm khớp trước khi ghi. `--chunk-id <id>` chỉ embedding và upsert một chunk. Hình dạng collection lấy từ `storage/qdrant.py`, mô hình qua protocol `Embedder` của `retrieval/embedder.py`. |
 | `loader.py` | Dựng lại từ `data/raw` bằng đúng các hàm của `pipeline` và `knowledge`, rồi thay sáu bảng kho tri thức trong PostgreSQL trong một transaction (`make load-db`). `article_id` = `{doc_id}:{số Điều}` (số lặp thì thêm `@<thứ tự>`), trùng `chunk_id` trong Qdrant; cùng bộ lọc phạm vi với `pipeline`. |
 
 ## Phạm vi kho
@@ -182,6 +183,11 @@ tin cạnh). Các ca đó chỉ mang cờ mâu thuẫn. `make load-db --doc-ids`
 nên văn bản thay thế không cần nằm trong `--doc-ids`. Snapshot 2026-10-01: 65 văn bản bị loại theo quy tắc này,
 14 văn bản có cạnh mã 12 chỉ mang cờ. Lý do: eval 2026-10-07 thấy văn bản loại này chiếm ~18% chỗ
 trong top 8 (`docs/notes/retrieval-results.md`).
+
+Ngoại lệ đã đối chiếu: cạnh thay thế `179273 -> 175027` và metadata HHL/effTo của Luật BHXH
+41/2024 bị gateway gán sai phạm vi. Điều 54 Luật Việc làm 74/2025 chỉ làm hết hiệu lực Luật Việc
+làm 38/2013 đã được sửa đổi theo Luật 41/2024. Raw giữ nguyên; `processing/validity_overrides.py`
+điều chỉnh trạng thái/cạnh trong bước diễn giải và giữ các dòng Admin sai khỏi sự kiện hiệu lực.
 
 `make process` gọi `build_validity` cho từng văn bản rồi truyền kết quả vào `chunk_document`, nên
 bốn trường sau có sẵn trong payload Qdrant, không phải tra bảng lúc truy xuất:

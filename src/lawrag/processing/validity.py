@@ -29,6 +29,10 @@ from datetime import date, datetime
 from typing import Any
 
 from lawrag.processing.relations import Relation, incoming
+from lawrag.processing.validity_overrides import (
+    is_overridden_admin_expiry,
+    override_document_validity,
+)
 from lawrag.vbpl.vocab import (
     HISTORY_DATE_CODES,
     VALIDITY_CODES,
@@ -161,6 +165,8 @@ def article_statuses(doc_id: str, history: JsonDict) -> list[ArticleStatusRow]:
     """Đọc history của một văn bản thành các sự kiện hiệu lực cấp Điều."""
     rows: list[ArticleStatusRow] = []
     for row in history.get("history") or []:
+        if is_overridden_admin_expiry(doc_id, row):
+            continue
         code = (row.get("content") or "").strip()
         if not code or code in HISTORY_DATE_CODES:
             continue  # mốc ngày, không phải sự kiện hiệu lực
@@ -330,6 +336,7 @@ def build_validity(
 ) -> ValidityReport:
     """`corpus_effects` (doc_id -> eff_effect của mọi văn bản trong kho) để None thì không suy
     văn bản bị thay thế, chỉ gắn cờ mâu thuẫn như trước."""
+    doc = override_document_validity(doc)
     doc_id = str(doc.get("id") or "")
     status = doc.get("effStatus") or {}
     report = ValidityReport(

@@ -70,6 +70,22 @@ def test_no_validity_means_every_article_follows_the_document_level_status():
     assert not any(c.metadata.validity_conflict for c in chunks)
 
 
+def test_law_41_override_marks_chunks_in_force_at_document_level():
+    doc = raw_doc(
+        id="175027",
+        docNum="41/2024/QH15",
+        effStatus={"code": "HHL", "name": "Hết hiệu lực toàn bộ"},
+        effTo="2026-01-01T00:00:00",
+    )
+
+    chunks = chunk_document(parse_document(doc), doc)
+
+    assert chunks
+    assert all(c.metadata.eff_status_code == "CHL" for c in chunks)
+    assert all(c.metadata.eff_effect == "in_force" for c in chunks)
+    assert all(c.metadata.eff_to is None for c in chunks)
+
+
 def test_conflict_flag_is_document_wide():
     doc = raw_doc()
     chunks = chunk_document(
