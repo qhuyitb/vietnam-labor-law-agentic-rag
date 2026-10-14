@@ -1,6 +1,6 @@
 # `tools` — 8 tool của Agent
 
-**Trạng thái: đang cài đặt** (GĐ 4 trong `TODO.md`). Đã có: `get_document`, `get_document_status`. Chưa có: 6 tool còn lại.
+**Trạng thái: đang cài đặt** (GĐ 4 trong `TODO.md`). Đã có: `get_document`, `get_document_status`, `calculate`. Chưa có: 5 tool còn lại.
 
 Tool là thứ Agent **tự quyết định** gọi hay không. Khác với node, là bước bắt buộc của graph.
 Mọi bước bảo đảm độ tin cậy phải là node, không được cài thành tool: nếu để LLM tự chọn thì chính
@@ -14,6 +14,7 @@ những bước quan trọng nhất sẽ bị bỏ qua.
 | `refs.py` | có | Tách `ref`: id nội bộ (`139264:25:2`), số hiệu đầy đủ, số hiệu thiếu ký hiệu (`145/2020`), số Điều (cả La Mã), số Khoản; `normalize_doc_num` cho số hiệu viết lệch (`Ð`, dấu cách, gạch dài, gõ không dấu `ND-CP`, chữ thường); số hiệu và chữ "Điều"/"Khoản" không phân biệt hoa thường, nhận cả gõ không dấu; `expand_abbreviations` bung viết tắt hay gặp (BLLĐ, BHXH, ATVSLĐ, NĐ, TT...) thành phần đầu tên văn bản. |
 | `get_document.py` | có | Tra theo số hiệu, tên văn bản (không dấu; tên trùng nhiều phiên bản thì chọn bản duy nhất còn hiệu lực và ghi chú bản cũ) hoặc id; số Điều/Khoản truyền ở tham số riêng hoặc trong `ref`. Tên đọc được cả khi kèm "của", "năm 2019" (năm dùng để lọc) hoặc gõ dạng NFD; số hiệu đủ không khớp thì lùi về `số/năm` và ghi chú. Điều/Khoản trả nguyên văn (tùy chọn kèm Điều cha, Điều liền kề); hỏi Khoản không có trong Điều thì `found=False` kèm danh sách Khoản hiện có (chỉ Điều không tách Khoản mới trả cả Điều); chỉ văn bản thì trả mục lục kèm hiệu lực từng Điều (tối đa 80); khớp nhiều văn bản thì trả tối đa 5 ứng viên, còn hiệu lực xếp trước; không có thì gợi ý `check_source`. |
 | `resolve.py` | có | Dùng chung cho tool đọc PostgreSQL: `resolve_document` (chọn văn bản từ `ref`: id, số hiệu đủ/thiếu, tên; một kết quả, danh sách ứng viên hoặc không có) để cùng một chữ ra cùng một văn bản ở mọi tool; `related_docs` đọc `doc_relations` theo chiều và mã, văn bản ngoài kho trả id kèm link vbpl.vn. |
+| `calculate.py` | có | Tính biểu thức bằng bộ đánh giá AST theo danh sách trắng (số, biến, `+ - * / **`, ngoặc, `min`, `max`, `round`, `floor`), **không dùng `eval`**. `%` sau số hoặc biến là phần trăm (`150%` = 1,5), không có chia lấy dư; nhận `×`, `÷`, `−`. Tính bằng `Decimal` (0,1 + 0,2 = 0,3; `round` làm tròn nửa lên). Chặn số mũ, độ lớn kết quả, độ dài và độ phức tạp biểu thức. Bắt buộc `passage_id` của đoạn chứa công thức, trả kèm `doc_id`, kết quả dạng số và dạng chữ, các bước thay số. Lỗi trả trong `error` để Agent sửa và gọi lại. |
 | `get_document_status.py` | có | Ba lớp hiệu lực: nguồn ghi, pipeline suy ra (`superseded_by_doc_id`, hiệu lực riêng Điều/Khoản), và nhãn tổng hợp `status` (`superseded` thắng nguồn). Hiệu lực một Điều/Khoản (Khoản đã chết, `effective_status`), sự kiện trong history, văn bản sửa đổi (10), thay thế (12), bãi bỏ (1), đình chỉ (5, 11), đính chính (6). Cờ mâu thuẫn nguồn đưa vào thông báo để Agent nói rõ, không tự phân xử; có cạnh bãi bỏ/thay thế mà không suy ra `superseded` (văn bản tác động ngoài kho...) thì thông báo cũng nêu ra. Sự kiện giữ 30 cái mới nhất, cắt thì báo `x/y`; id Khoản tra thẳng bảng `clauses`; Khoản không tồn tại thì `found=False` và trả hiệu lực cấp Điều. |
 
 Mỗi tool là hàm thuần `tool(ctx, input) -> output` với input/output là pydantic model. Node
@@ -79,6 +80,6 @@ get_document_status(ctx, GetDocumentStatusInput(ref="27/2014/NĐ-CP"))
 .venv/bin/pytest tests/tools -q
 ```
 
-Chạy offline trên SQLite trong bộ nhớ, kho mẫu dựng bằng ORM ở `tests/tools/fakes.py` (gồm số hiệu
+`test_calculate.py` không cần cơ sở dữ liệu: ba tình huống làm thêm giờ (Điều 98), trợ cấp thôi việc (Điều 46, tháng lẻ theo NĐ 145/2020), phép năm theo thâm niên (Điều 114), và các biểu thức phải bị từ chối. Các tool còn lại chạy offline trên SQLite trong bộ nhớ, kho mẫu dựng bằng ORM ở `tests/tools/fakes.py` (gồm số hiệu
 viết lệch như nguồn, văn bản bị thay thế, Khoản đã hết hiệu lực).
 
