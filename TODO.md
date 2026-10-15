@@ -91,7 +91,7 @@ Ký hiệu: `(GPU)` = cần bật GPU thuê; `(tùy chọn)` = bỏ được n�
 - [ ] Kiểm tra thủ công 5 văn bản mẫu (1 luật, 2 nghị định, 2 thông tư) sau khi chạy `make process` trên dữ liệu thật, ghi lỗi vào `docs/notes/parser-issues.md` (đã có soát tự động toàn kho: số "Điều N." trong HTML so với số Điều trong chunk; còn kiểm tay)
 - [x] Test pytest cho parser với fixture HTML kiểu mới và kiểu cũ → `tests/processing/fixtures/`, `test_parser.py`
 - [ ] Bổ sung fixture từ HTML thật sau khi crawl (1 luật, 2 nghị định, 2 thông tư) để thay fixture tự dựng
-- [ ] Sinh tiêu đề bằng LLM cho các Điều parser báo "không có tiêu đề", lưu ở trường riêng đánh dấu do máy sinh, chỉ dùng cho embedding và hiển thị, không dùng làm nội dung trích dẫn
+- [x] Sinh tiêu đề/tóm tắt cho 664 Điều parser báo "không có tiêu đề"; cache ở `data/processed/generated_article_metadata.jsonl`, đã ghép vào chunks. Chỉ dùng cho embedding/hiển thị, không dùng làm nội dung trích dẫn (nên tiếp tục soát chất lượng mẫu)
 - [x] Thêm trường `generated_title` và `generated_summary` vào `ChunkMetadata` và bảng `articles`; `embedding_text` dùng chúng khi Điều không có tiêu đề, `text` và `citation` thì không
 
 ### Chunking và metadata

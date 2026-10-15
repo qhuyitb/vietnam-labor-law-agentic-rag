@@ -4,7 +4,7 @@
 và demo gọi vLLM tự host. Code không đổi, chỉ đổi `.env`. File này ghi provider đã chọn và bằng
 chứng nó dùng được cho Agent. Endpoint host sẵn cũng là dự phòng khẩn cấp ngày demo (deviation #23).
 
-**Trạng thái:** chưa đăng ký provider. Các ô "điền" chờ kết quả thật.
+**Trạng thái:** self-host vLLM trên Vast.ai đã được kiểm tra ngày 2026-10-15; `make llm-check` đạt 4/4. OpenRouter và DeepInfra chưa được kiểm tra trong lần này.
 
 ## Cách chọn
 
@@ -40,10 +40,13 @@ Model id và URL lấy theo tài liệu của từng provider, cần xác nhận
 |---|---|---|---|---|---|---|---|---|
 | OpenRouter | | | | | | | | |
 | DeepInfra | | | | | | | | |
+| vLLM tự host (Vast.ai) | 2026-10-15 | PASS | PASS | PASS | PASS | 0.57 s | GPU thuê; chưa ghi nhận | Chưa ghi nhận |
 
 ## Provider đã chọn
 
-- Provider: (điền)
-- Model id: (điền)
-- Lý do chọn: (điền)
-- Số dư đã nạp: (điền)
+- Provider: vLLM tự host trên Vast.ai
+- Model id: `Qwen/Qwen3-14B-AWQ`
+- Endpoint kiểm tra: `http://localhost:8080/v1` qua SSH tunnel tới GPU port 8000
+- Cấu hình kiểm tra: RTX 3090 24 GB; `--max-model-len 16384`, Hermes tool parser, prefix caching
+- Kết quả: `make llm-check` đạt 4/4; chat 0.57 s, thinking_off PASS, structured 1.13 s, tool_call 0.55 s
+- Ghi chú: lần chạy không dùng `--out`, nên không tạo file JSON kết quả riêng. Chi phí thuê GPU chưa được ghi nhận.

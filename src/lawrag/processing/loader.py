@@ -54,6 +54,7 @@ from lawrag.processing.chunker import (
     unique_key,
     validity_index,
 )
+from lawrag.processing.generated_metadata import matching_metadata, read_generated_metadata
 from lawrag.processing.definitions import extract_definitions
 from lawrag.processing.parser import parse_document
 from lawrag.processing.pipeline import corpus_effects, corpus_issue_dates
@@ -196,6 +197,9 @@ def build_rows(
         rows.relations = [r.as_row() for r in relations]
 
     origins = {str(r.get("id")): r for r in store.read_jsonl(store.discovered)}
+    generated = read_generated_metadata(
+        settings.data_dir / "processed" / "generated_article_metadata.jsonl"
+    )
     # Ngày snapshot của từng văn bản lấy từ manifest (ngày crawl thật); thiếu thì dùng config.
     manifest_dates = {
         str(r.get("id")): _as_date(r.get("snapshot_date")) for r in store.read_jsonl(store.manifest)
@@ -245,6 +249,11 @@ def build_rows(
         for article in parsed.articles:
             key = unique_key(article.number, article.order_index, used_articles)
             article_id = f"{doc_id}:{key}"
+            generated_fields = (
+                matching_metadata(generated, article_id, article.text)
+                if article.unit == "article" and not article.title.strip()
+                else None
+            ) or {}
             status = article_validity(index, article.number)
             rows.articles.append(
                 {
@@ -261,6 +270,7 @@ def build_rows(
                     "eff_effect": status.effect if status else None,
                     "repealed_by_doc_id": status.source_doc_id if status else None,
                     "from_fallback_parser": article.from_fallback_parser,
+                    **generated_fields,
                 }
             )
             used_clauses: set[str] = set()

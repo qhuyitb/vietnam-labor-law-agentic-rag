@@ -1,4 +1,4 @@
-.PHONY: setup lint format test test-all up down gateway-check discover crawl coverage delta process knowledge migrate migration index index-payload load-db reindex llm-check data-pull data-pull-raw data-push index-pull index-ensure index-push search rerank-check testset eval-retrieval eval-tune eval-plots
+.PHONY: setup lint format test test-all up down gateway-check discover crawl coverage delta process generate-article-metadata knowledge migrate migration index index-payload load-db reindex llm-check data-pull data-pull-raw data-push index-pull index-ensure index-push search rerank-check testset eval-retrieval eval-tune eval-plots
 
 PY ?= .venv/bin/python
 PIP ?= .venv/bin/pip
@@ -61,6 +61,9 @@ delta:            ## Phase 2: report what changed upstream since the last crawl;
 
 process:          ## Phase 2: clean, parse and chunk data/raw -> data/processed/chunks.jsonl
 	$(PY) -m lawrag.processing.pipeline
+
+generate-article-metadata: ## Phase 2: generate resumable titles/summaries for untitled Articles via configured LLM
+	$(PY) -m lawrag.processing.generate_article_metadata $(ARGS)
 
 knowledge:        ## Phase 2: relations, article-level validity and definitions -> data/processed
 	$(PY) -m lawrag.processing.knowledge

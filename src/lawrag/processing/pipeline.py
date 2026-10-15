@@ -30,7 +30,8 @@ from datetime import date, datetime
 from pathlib import Path
 
 from lawrag.config import get_settings
-from lawrag.processing.chunker import MAX_ARTICLE_CHARS, chunk_document
+from lawrag.processing.chunker import MAX_ARTICLE_CHARS, chunk_document, unique_key
+from lawrag.processing.generated_metadata import matching_metadata, read_generated_metadata
 from lawrag.processing.parser import parse_document
 from lawrag.processing.relations import build_relations
 from lawrag.processing.scope import scope_for_store
@@ -146,6 +147,10 @@ def main(argv: list[str] | None = None) -> int:
     chunks_path = args.out_dir / "chunks.jsonl"
     report_path = args.out_dir / "parser_report.jsonl"
     issues_path = args.out_dir / "parser_issues.txt"
+    generated_path = args.out_dir / "generated_article_metadata.jsonl"
+    generated = read_generated_metadata(generated_path)
+    generated_applied: set[str] = set()
+    generated_stale: set[str] = set()
 
     total_chunks = fallback_docs = docs_with_warnings = appendix_chunks = 0
     docs_with_conflict = dated_chunks = superseded_docs = 0
@@ -172,7 +177,25 @@ def main(argv: list[str] | None = None) -> int:
                 max_article_chars=args.max_article_chars,
                 validity=validity,
             )
+            used_articles: set[str] = set()
+            article_texts = {
+                f"{parsed.doc_id}:{unique_key(article.number, article.order_index, used_articles)}": article.text
+                for article in parsed.articles
+            }
             for chunk in chunks:
+                article_id = chunk.parent_id or chunk.chunk_id.split("~", 1)[0]
+                metadata = None
+                if chunk.metadata.unit == "article" and not chunk.metadata.article_title:
+                    metadata = matching_metadata(
+                        generated, article_id, article_texts.get(article_id, "")
+                    )
+                if metadata:
+                    chunk = chunk.model_copy(
+                        update={"metadata": chunk.metadata.model_copy(update=metadata)}
+                    )
+                    generated_applied.add(article_id)
+                elif article_id in generated:
+                    generated_stale.add(article_id)
                 out.write(chunk.model_dump_json() + "\n")
 
             total_chunks += len(chunks)
@@ -214,6 +237,10 @@ def main(argv: list[str] | None = None) -> int:
         reasons = ", ".join(f"{k} {v}" for k, v in out_reasons.most_common())
         print(f"văn bản xử lý: {len(paths)}/{total_raw} (loại: {reasons or 'không'})")
     print(f"chunk sinh ra: {total_chunks} -> {chunks_path}, trong đó phụ lục: {appendix_chunks}")
+    print(
+        f"metadata Điều do máy sinh đã áp dụng: {len(generated_applied)}; "
+        f"cache cũ/không khớp: {len(generated_stale)}"
+    )
     print(f"dùng parser dự phòng (HTML cũ): {fallback_docs}")
     print(f"văn bản có cảnh báo: {docs_with_warnings} -> {issues_path}")
     print(f"văn bản có mâu thuẫn hiệu lực: {docs_with_conflict}")

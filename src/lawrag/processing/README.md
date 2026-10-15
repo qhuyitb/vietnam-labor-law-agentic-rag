@@ -288,3 +288,23 @@ Dòng trùng khóa (số Điều hoặc số Khoản lặp trong một văn bả
 Fixture ở `tests/processing/fixtures/`: `modern_law.html` (kiểu mới, có class `prov-*`) và
 `legacy_doc.html` (kiểu cũ, dùng `div`, có đoạn trùng và số Điều nhảy cóc). Sau khi crawl dữ liệu
 thật thì thay hai fixture này bằng HTML thật của 1 luật, 2 nghị định, 2 thông tư.
+
+## Metadata LLM cho Điều thiếu tiêu đề
+
+Các Điều `unit="article"` có số Điều, nội dung nhưng parser không tìm thấy tiêu đề có thể được
+đề xuất `generated_title` và `generated_summary`. Kết quả nằm riêng ở
+`data/processed/generated_article_metadata.jsonl`, kèm hash nguyên văn để không dùng cache lỗi
+thời; lệnh không sửa `data/raw`. Bắt đầu bằng lô nhỏ để xem mẫu, sau đó bỏ `--limit` để chạy tiếp:
+
+```bash
+make generate-article-metadata ARGS="--limit 10"
+make generate-article-metadata
+make process
+make index
+make load-db
+```
+
+Mỗi kết quả được checkpoint ngay nên chạy lại sẽ tiếp tục phần còn thiếu. `make process` ghép
+metadata khớp hash vào chunk; cần chạy lại `make index` đầy đủ vì nội dung embedding đã thay đổi.
+`make load-db` lưu metadata vào bảng articles. Tiêu đề/tóm tắt chỉ hỗ trợ tìm kiếm và hiển thị,
+không phải nội dung luật hay căn cứ trích dẫn; hãy soát lô mẫu trước khi chạy cả corpus.
