@@ -54,7 +54,6 @@ from lawrag.processing.chunker import (
     unique_key,
     validity_index,
 )
-from lawrag.processing.generated_metadata import matching_metadata, read_generated_metadata
 from lawrag.processing.definitions import extract_definitions
 from lawrag.processing.generated_metadata import matching_metadata, read_generated_metadata
 from lawrag.processing.parser import parse_document
