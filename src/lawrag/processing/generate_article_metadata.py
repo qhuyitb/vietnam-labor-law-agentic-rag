@@ -11,7 +11,6 @@ import json
 import sys
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import UTC, datetime
-import json
 from pathlib import Path
 
 from pydantic import BaseModel, Field
@@ -54,7 +53,9 @@ def candidates(store: RawStore, chunks_path: Path) -> list[dict[str, str]]:
                 and meta.get("article_number")
                 and not meta.get("article_title")
             ):
-                article_id = chunk.get("parent_id") or str(chunk.get("chunk_id", "")).split("~", 1)[0]
+                article_id = (
+                    chunk.get("parent_id") or str(chunk.get("chunk_id", "")).split("~", 1)[0]
+                )
                 if article_id:
                     wanted.add(article_id)
     doc_ids = {article_id.split(":", 1)[0] for article_id in wanted}
@@ -71,8 +72,7 @@ def candidates(store: RawStore, chunks_path: Path) -> list[dict[str, str]]:
             article_id = f"{doc_id}:{key}"
             if (
                 article_id not in wanted
-                or
-                article.unit != "article"
+                or article.unit != "article"
                 or not article.number
                 or article.title.strip()
                 or not article.text.strip()
@@ -98,7 +98,9 @@ def main(argv: list[str] | None = None) -> int:
         type=Path,
         default=settings.data_dir / "processed" / "generated_article_metadata.jsonl",
     )
-    parser.add_argument("--limit", type=int, default=0, help="chỉ xử lý N Điều đầu tiên chưa có cache khớp")
+    parser.add_argument(
+        "--limit", type=int, default=0, help="chỉ xử lý N Điều đầu tiên chưa có cache khớp"
+    )
     parser.add_argument("--concurrency", type=int, default=2, help="số yêu cầu LLM đồng thời")
     parser.add_argument("--max-source-chars", type=int, default=24000)
     args = parser.parse_args(argv)
@@ -157,10 +159,16 @@ def main(argv: list[str] | None = None) -> int:
                     output.write(json.dumps(row, ensure_ascii=False) + "\n")
                     output.flush()
                     succeeded += 1
-                    print(f"[OK] {row['article_id']} Điều {row['number']}: {row['generated_title']}")
-                except Exception as exc:  # keep completed work checkpointed; retry failures next run
+                    print(
+                        f"[OK] {row['article_id']} Điều {row['number']}: {row['generated_title']}"
+                    )
+                except (
+                    Exception
+                ) as exc:  # keep completed work checkpointed; retry failures next run
                     failed += 1
-                    print(f"[FAIL] {item['article_id']}: {type(exc).__name__}: {exc}", file=sys.stderr)
+                    print(
+                        f"[FAIL] {item['article_id']}: {type(exc).__name__}: {exc}", file=sys.stderr
+                    )
     print(f"Hoàn tất: {succeeded} thành công, {failed} lỗi; cache: {args.out}")
     return 1 if failed else 0
 
@@ -176,5 +184,3 @@ def _cache_matches(cached: dict[str, dict], item: dict[str, str]) -> bool:
 
 if __name__ == "__main__":
     sys.exit(main())
-
-\n

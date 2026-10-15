@@ -56,6 +56,7 @@ from lawrag.processing.chunker import (
 )
 from lawrag.processing.generated_metadata import matching_metadata, read_generated_metadata
 from lawrag.processing.definitions import extract_definitions
+from lawrag.processing.generated_metadata import matching_metadata, read_generated_metadata
 from lawrag.processing.parser import parse_document
 from lawrag.processing.pipeline import corpus_effects, corpus_issue_dates
 from lawrag.processing.relations import Relation, build_relations
@@ -191,6 +192,7 @@ def build_rows(
     `doc_ids` giới hạn văn bản được dựng. Quan hệ vẫn đọc từ toàn bộ `edges.jsonl` vì hiệu lực
     cấp Điều của một văn bản phụ thuộc cạnh từ văn bản khác, nhưng chỉ đem nạp khi chạy cả kho.
     """
+    settings = get_settings()
     rows = KnowledgeRows(doc_ids=doc_ids)
     relations: list[Relation] = build_relations(store.read_jsonl(store.edges))
     if doc_ids is None:

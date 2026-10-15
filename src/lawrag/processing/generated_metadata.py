@@ -30,7 +30,9 @@ def read_generated_metadata(path: Path) -> dict[str, dict[str, Any]]:
                 if row.get("article_id") and row.get("source_sha256"):
                     rows[str(row["article_id"])] = row
             except (json.JSONDecodeError, AttributeError) as exc:
-                raise ValueError(f"{path}:{line_number}: cache metadata không hợp lệ: {exc}") from exc
+                raise ValueError(
+                    f"{path}:{line_number}: cache metadata không hợp lệ: {exc}"
+                ) from exc
     return rows
 
 
@@ -41,8 +43,11 @@ def matching_metadata(
     if not row or row.get("source_sha256") != source_hash(text):
         return None
     title, summary = row.get("generated_title"), row.get("generated_summary")
-    if not isinstance(title, str) or not title.strip() or not isinstance(summary, str) or not summary.strip():
+    if (
+        not isinstance(title, str)
+        or not title.strip()
+        or not isinstance(summary, str)
+        or not summary.strip()
+    ):
         return None
     return {"generated_title": title.strip(), "generated_summary": summary.strip()}
-
-\n
