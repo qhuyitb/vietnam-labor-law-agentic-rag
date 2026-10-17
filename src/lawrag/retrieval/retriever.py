@@ -61,17 +61,31 @@ class Retriever:
         return rrf([dense_hits, sparse_result.hits], k=self.rrf_k)
 
     def search(
-        self, query: str, *, filters: RetrievalFilters | None = None, use_rerank: bool = True
+        self,
+        query: str,
+        *,
+        filters: RetrievalFilters | None = None,
+        use_rerank: bool = True,
+        keep: int | None = None,
     ) -> list[Hit]:
         """Hybrid + rerank. Không có reranker hoặc `use_rerank=False` thì trả `keep` chunk đầu sau
         RRF, để đo riêng tác dụng của rerank."""
         merged = self.candidates(query, filters=filters)
+        result_size = keep if keep is not None else self.keep
         if self._reranker is None or not use_rerank:
-            return merged[: self.keep]
+            return merged[:result_size]
         start = perf_counter()
-        hits = rerank(query, merged, self._reranker, keep=self.keep)
+        hits = rerank(query, merged, self._reranker, keep=result_size)
         self.last_timings["rerank"] = perf_counter() - start
         return hits
+
+    def keyword_only(
+        self, query: str, *, filters: RetrievalFilters | None = None, top_k: int = 10
+    ) -> list[Hit]:
+        """Tìm sparse thuần, giữ lọc số hiệu/Điều và cảnh báo văn bản bị lọc hiệu lực."""
+        result = keyword_lookup(self._sparse, query, filters=filters, top_k=top_k)
+        self.last_hidden_doc_nums = result.hidden_doc_nums
+        return result.hits[:top_k]
 
     def semantic_only(self, query: str, *, filters: RetrievalFilters | None = None) -> list[Hit]:
         """Cấu hình so sánh số 2 trong đề cương: chỉ dense, không sparse, không rerank."""
