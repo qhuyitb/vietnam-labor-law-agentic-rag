@@ -19,7 +19,7 @@ thật bằng `make search`; rerank trên CPU hiện mất khoảng 40 s mỗi c
 | `hybrid.py` | Reciprocal Rank Fusion, khử trùng lặp theo `chunk_id`. |
 | `rerank.py` | Protocol `Reranker` với hai backend chọn bằng `RERANKER_BACKEND`: `CrossEncoderReranker` bọc sentence-transformers trong tiến trình (mặc định; xếp cặp theo độ dài, chấm lô nhỏ để khỏi đệm theo chunk dài nhất) và `TEIReranker` gọi endpoint `/rerank` của một service TEI (dành cho GPU, deviation #30); hàm `rerank()` giữ `keep` chunk. |
 | `rerank_check.py` | `make rerank-check`: chấm cùng ứng viên thật bằng cả hai backend, so chênh điểm và thứ tự; phải in KHỚP trước khi bật `tei` (TEI dùng xấp xỉ GeLU khác sentence-transformers). |
-| `retriever.py` | Facade `Retriever`: dense + sparse → RRF (`candidates()`) → rerank. Tool `search_legal` gọi vào đây. `semantic_only()` là cấu hình so sánh số 2; `use_rerank=False` bỏ rerank; `last_timings` giữ thời gian từng chặng của lần tìm gần nhất. |
+| `retriever.py` | Facade `Retriever`: dense + sparse → RRF (`candidates()`) → rerank. Tool `search_legal` gọi `search()`; có thể giới hạn số kết quả bằng `keep`. `keyword_only()` gọi nhánh sparse cho tool `keyword_search`. `semantic_only()` là cấu hình so sánh số 2; `use_rerank=False` bỏ rerank; `last_timings` giữ thời gian từng chặng của lần tìm gần nhất. |
 | `search.py` | Lệnh `make search`: chạy truy xuất thật với mô hình thật trên Qdrant, in chunk tìm được (số hiệu, Điều/Khoản, hiệu lực, độ dài, đoạn đầu hoặc toàn văn với `--full`) và thời gian từng chặng. |
 
 Hình dạng collection (hai named vector `dense` và `sparse`, payload là Chunk làm phẳng) nằm ở

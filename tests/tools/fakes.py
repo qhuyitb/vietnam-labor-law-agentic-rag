@@ -7,7 +7,15 @@ from datetime import date
 from sqlalchemy import Engine, create_engine
 from sqlalchemy.orm import Session
 
-from lawrag.storage.models import Article, ArticleStatus, Base, Clause, DocRelation, Document
+from lawrag.storage.models import (
+    Article,
+    ArticleStatus,
+    Base,
+    Clause,
+    Definition,
+    DocRelation,
+    Document,
+)
 from lawrag.tools.base import ToolContext
 
 
@@ -149,6 +157,22 @@ def make_engine_with_corpus() -> Engine:
     with Session(engine) as s, s.begin():
         s.add_all(
             [
+                Definition(
+                    term="người lao động",
+                    term_normalized="nguoi lao dong",
+                    definition="Là người làm việc cho người sử dụng lao động theo thỏa thuận.",
+                    doc_id="139264",
+                    article_id="139264:24",
+                    clause_number="1",
+                ),
+                Definition(
+                    term="thử việc",
+                    term_normalized="thu viec",
+                    definition="Là việc làm thử công việc trong thời gian do hai bên thỏa thuận.",
+                    doc_id="139264",
+                    article_id="139264:24",
+                    clause_number="1",
+                ),
                 # NĐ 145/2020 thay thế NĐ 27/2014 (mã 12); một luật ngoài kho sửa đổi BLLĐ (mã 10)
                 DocRelation(
                     source_doc_id="152668",

@@ -9,7 +9,7 @@ trả lời một câu hỏi khác nhau.
 | `processing/` | Biến đổi dữ liệu thế nào | không | [processing/README.md](processing/README.md) |
 | `storage/` | Dữ liệu nằm ở đâu, hình dạng gì | không | [storage/README.md](storage/README.md) |
 | `retrieval/` | Tìm điều luật liên quan thế nào | không | [retrieval/README.md](retrieval/README.md) |
-| `tools/` | Agent gọi được những gì | qua `vbpl/` (`check_source`) | [tools/README.md](tools/README.md) |
+| `tools/` | Agent gọi được những gì | `check_source` chưa cài trên `main` | [tools/README.md](tools/README.md) |
 | `agent/` | Điều phối ra sao | không | [agent/README.md](agent/README.md) |
 | `eval/` | Đo chất lượng thế nào | không | [eval/README.md](eval/README.md) |
 | `api/` | Phục vụ qua HTTP thế nào | không | [api/README.md](api/README.md) |

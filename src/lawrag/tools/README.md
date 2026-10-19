@@ -1,6 +1,9 @@
 # `tools` — 8 tool của Agent
 
-**Trạng thái: đang cài đặt** (GĐ 4 trong `TODO.md`). Đã có: `get_document`, `get_document_status`, `calculate`. Chưa có: 5 tool còn lại.
+**Trạng thái: sáu tool truy xuất đã có** (GĐ 4 trong `TODO.md`): `search_legal`, `keyword_search`,
+`get_document`, `get_document_status`, `get_related_documents`, `lookup_definition`. `calculate`
+cũng đã có. `check_source` chưa được cài đặt trên `main`; không gọi tool này cho đến khi module
+được thêm và đăng ký.
 
 Tool là thứ Agent **tự quyết định** gọi hay không. Khác với node, là bước bắt buộc của graph.
 Mọi bước bảo đảm độ tin cậy phải là node, không được cài thành tool: nếu để LLM tự chọn thì chính
@@ -16,6 +19,11 @@ những bước quan trọng nhất sẽ bị bỏ qua.
 | `resolve.py` | có | Dùng chung cho tool đọc PostgreSQL: `resolve_document` (chọn văn bản từ `ref`: id, số hiệu đủ/thiếu, tên; một kết quả, danh sách ứng viên hoặc không có) để cùng một chữ ra cùng một văn bản ở mọi tool; `related_docs` đọc `doc_relations` theo chiều và mã, văn bản ngoài kho trả id kèm link vbpl.vn. |
 | `calculate.py` | có | Tính biểu thức bằng bộ đánh giá AST theo danh sách trắng (số, biến, `+ - * / **`, ngoặc, `min`, `max`, `round`, `floor`), **không dùng `eval`**. `%` sau số hoặc biến là phần trăm (`150%` = 1,5), không có chia lấy dư; nhận `×`, `÷`, `−`. Tính bằng `Decimal` (0,1 + 0,2 = 0,3; `round` làm tròn nửa lên). Chặn số mũ, độ lớn kết quả, độ dài và độ phức tạp biểu thức. Bắt buộc `passage_id` của đoạn chứa công thức, trả kèm `doc_id`, kết quả dạng số và dạng chữ, các bước thay số. Lỗi trả trong `error` để Agent sửa và gọi lại. |
 | `get_document_status.py` | có | Ba lớp hiệu lực: nguồn ghi, pipeline suy ra (`superseded_by_doc_id`, hiệu lực riêng Điều/Khoản), và nhãn tổng hợp `status` (`superseded` thắng nguồn). Hiệu lực một Điều/Khoản (Khoản đã chết, `effective_status`), sự kiện trong history, văn bản sửa đổi (10), thay thế (12), bãi bỏ (1), đình chỉ (5, 11), đính chính (6). Cờ mâu thuẫn nguồn đưa vào thông báo để Agent nói rõ, không tự phân xử; có cạnh bãi bỏ/thay thế mà không suy ra `superseded` (văn bản tác động ngoài kho...) thì thông báo cũng nêu ra. Sự kiện giữ 30 cái mới nhất, cắt thì báo `x/y`; id Khoản tra thẳng bảng `clauses`; Khoản không tồn tại thì `found=False` và trả hiệu lực cấp Điều. |
+| `search_legal.py` | có | Tìm hybrid dense+sparse, RRF và rerank qua `Retriever`; nối dạng đầy đủ của viết tắt lao động vào truy vấn; trả `Passage` và cảnh báo số hiệu bị lọc theo hiệu lực. |
+| `keyword_search.py` | có | Tìm sparse để khớp số hiệu, số Điều và thuật ngữ; giữ bộ lọc hiệu lực và báo số hiệu bị ẩn. |
+| `get_related_documents.py` | có | Đi theo cạnh `doc_relations`, lọc nhóm quan hệ và chiều `in`/`out`/`both`; trả ứng viên khi `ref` mơ hồ, link cho văn bản ngoài kho. |
+| `lookup_definition.py` | có | Tra bảng `definitions`, ưu tiên khớp chính xác sau chuẩn hóa, chỉ dò chuỗi con khi không có khớp chính xác; mọi kết quả kèm `Passage` nguồn. |
+| `check_source.py` | chưa | Chỉ tra vbpl.vn sau khi `get_document` không thấy. Chưa có module trong `main`; không dùng prompt để giả lập chức năng này. |
 
 Mỗi tool là hàm thuần `tool(ctx, input) -> output` với input/output là pydantic model. Node
 `agent_retrieve` sẽ bọc chúng thành tool của LangChain.
@@ -25,12 +33,12 @@ Mỗi tool là hàm thuần `tool(ctx, input) -> output` với input/output là 
 | Nhóm | Tool | Việc |
 |---|---|---|
 | Tìm kiếm | `search_legal(query, filters, top_k)` | Hybrid + rerank + lọc metadata. Mặc định cho phần lớn câu hỏi. |
-| | `keyword_search(query, top_k)` | BM25 thuần, dùng khi cần khớp chính xác số hiệu hoặc thuật ngữ. |
+| | `keyword_search(query, filters, top_k)` | Sparse thuần, dùng khi cần khớp chính xác số hiệu, số Điều hoặc thuật ngữ. |
 | Tra cứu | `get_document(ref, include_parent, include_neighbors)` | Lấy nguyên văn. `ref` nhận cả id nội bộ lẫn số hiệu người dùng nhập. |
 | | `get_document_status(ref)` | Trạng thái hiệu lực, lịch sử sửa đổi, văn bản thay thế. |
 | | `get_related_documents(ref, relation, direction)` | Đi theo quan hệ văn bản. Là trục của multi-hop. |
 | | `lookup_definition(term, scope)` | Tra thuật ngữ trong điều "Giải thích từ ngữ". |
-| | `check_source(ref)` | **Chỉ gọi khi `get_document` không thấy.** Tìm trên vbpl.vn xem văn bản có tồn tại không, trả về link. Không tải, không nạp lúc chạy. Không tự gửi request: gọi `vbpl/lookup.py`, test dùng fake của `vbpl/`. |
+| | `check_source(ref)` | **Chưa có trong `main`.** Khi cài đặt, chỉ gọi sau khi `get_document` không thấy; tra qua `vbpl/`, không tải/nạp văn bản lúc chạy. |
 | Tính toán | `calculate(expression, variables)` | Nhận biểu thức và tham số, tính bằng bộ đánh giá AST an toàn. **Không dùng `eval`.** |
 
 ## Vì sao chỉ 8 tool
@@ -68,11 +76,27 @@ from lawrag.storage.db import make_engine
 from lawrag.tools.base import ToolContext
 from lawrag.tools.get_document import GetDocumentInput, get_document
 from lawrag.tools.get_document_status import GetDocumentStatusInput, get_document_status
+from lawrag.retrieval.retriever import Retriever
+from lawrag.tools.search_legal import SearchLegalInput, search_legal
+from lawrag.tools.keyword_search import KeywordSearchInput, keyword_search
+from lawrag.tools.get_related_documents import GetRelatedDocumentsInput, get_related_documents
+from lawrag.tools.lookup_definition import LookupDefinitionInput, lookup_definition
 
-ctx = ToolContext(engine=make_engine(get_settings().postgres_dsn))
+settings = get_settings()
+ctx = ToolContext(
+    engine=make_engine(settings.postgres_dsn),
+    retriever=Retriever.from_settings(settings),
+)
 get_document(ctx, GetDocumentInput(ref="Điều 25 khoản 2 45/2019/QH14"))
 get_document_status(ctx, GetDocumentStatusInput(ref="27/2014/NĐ-CP"))
+search_legal(ctx, SearchLegalInput(query="làm thêm giờ vào ban đêm"))
+keyword_search(ctx, KeywordSearchInput(query="Điều 98 Bộ luật Lao động"))
+get_related_documents(ctx, GetRelatedDocumentsInput(ref="45/2019/QH14", relation="guidance"))
+lookup_definition(ctx, LookupDefinitionInput(term="người lao động"))
 ```
+
+Prompt chọn tool và ví dụ few-shot theo tình huống lao động: `../agent/prompts/tool_selection.md`.
+Prompt là tài liệu cho node ReAct ở bước sau; hiện `main` chưa có graph gọi các tool này.
 
 ## Test
 
@@ -80,6 +104,5 @@ get_document_status(ctx, GetDocumentStatusInput(ref="27/2014/NĐ-CP"))
 .venv/bin/pytest tests/tools -q
 ```
 
-`test_calculate.py` không cần cơ sở dữ liệu: ba tình huống làm thêm giờ (Điều 98), trợ cấp thôi việc (Điều 46, tháng lẻ theo NĐ 145/2020), phép năm theo thâm niên (Điều 114), và các biểu thức phải bị từ chối. Các tool còn lại chạy offline trên SQLite trong bộ nhớ, kho mẫu dựng bằng ORM ở `tests/tools/fakes.py` (gồm số hiệu
-viết lệch như nguồn, văn bản bị thay thế, Khoản đã hết hiệu lực).
+`test_calculate.py` không cần cơ sở dữ liệu: ba tình huống làm thêm giờ (Điều 98), trợ cấp thôi việc (Điều 46, tháng lẻ theo NĐ 145/2020), phép năm theo thâm niên (Điều 114), và các biểu thức phải bị từ chối. Các tool PostgreSQL chạy offline trên SQLite trong bộ nhớ, dữ liệu tổng hợp ở `tests/tools/fakes.py`; truy xuất chạy trên Qdrant in-memory với embedder/reranker giả. Không test nào sửa hay chạy trên nguyên văn luật trong kho thật.
 
