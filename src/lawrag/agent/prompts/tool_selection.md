@@ -7,7 +7,8 @@ tool; các bước lọc hiệu lực, rerank, kiểm tra trích dẫn và sinh 
 ## Chọn tool theo ý định
 
 - `search_legal`: mặc định khi cần tìm căn cứ theo tình huống, quyền, nghĩa vụ, điều kiện hoặc
-  cách xử lý. Tool chạy hybrid retrieval và rerank; truyền nguyên câu hỏi đã làm rõ.
+  cách xử lý. Tool chạy hybrid retrieval + RRF, trả ứng viên;
+  graph rerank một lần; truyền nguyên câu hỏi đã làm rõ.
 - `keyword_search`: khi người hỏi đưa số hiệu, số Điều, thuật ngữ chính xác hoặc muốn dò cách viết
   cụ thể. Tool tìm sparse và nhận diện số hiệu/số Điều.
 - `get_document`: khi cần đọc nguyên văn văn bản, Điều hoặc Khoản đã biết. Truyền số hiệu/tên và

@@ -1,10 +1,8 @@
-"""Facade của tầng truy xuất: dense + sparse -> RRF -> rerank. Đây là thứ tool `search_legal` gọi.
+"""Facade truy xuất dense+sparse, RRF và rerank. Tool `search_legal` lấy ứng viên hybrid; graph rerank chúng một lần. `search()` cung cấp luồng truy xuất đầy đủ cho eval và các caller khác.
 
-Bộ lọc metadata được áp ngay trong hai nhánh tìm (Qdrant lọc trước khi tính top-k), không lọc
-sau, để một bộ lọc chặt không làm rỗng danh sách top-k đã lấy về.
+Bộ lọc metadata được áp ngay trong hai nhánh tìm (Qdrant lọc trước khi tính top-k). Viết tắt lao động được mở rộng tại đây để tool và retrieval eval dùng chung một hành vi.
 
-`Retriever` không giữ cấu hình nào ngoài ba tham số tinh chỉnh được; mọi thứ khác (mô hình,
-collection, client) được tiêm vào để test chạy trên Qdrant in-memory với mô hình giả.
+Mô hình, collection và client được tiêm vào để test chạy trên Qdrant in-memory với mô hình giả.
 """
 
 from __future__ import annotations
@@ -14,10 +12,11 @@ from time import perf_counter
 from qdrant_client import QdrantClient
 
 from lawrag.config import Settings
+from lawrag.processing.abbreviations import expand_query
 from lawrag.retrieval.filters import RetrievalFilters
 from lawrag.retrieval.hit import Hit
 from lawrag.retrieval.hybrid import rrf
-from lawrag.retrieval.keyword import SparseSearch, keyword_lookup
+from lawrag.retrieval.keyword import HybridResult, KeywordResult, SparseSearch, keyword_lookup
 from lawrag.retrieval.rerank import Reranker, rerank
 from lawrag.retrieval.semantic import SemanticSearch
 
@@ -42,23 +41,39 @@ class Retriever:
         # Thời gian (giây) từng chặng của lần `search` gần nhất: dense, sparse, rerank. Mỗi nhánh
         # dense/sparse tính cả thời gian embedding câu hỏi của nó.
         self.last_timings: dict[str, float] = {}
-        # Số hiệu câu hỏi nêu đích danh mà bộ lọc hiệu lực đã ẩn ở lần `search` gần nhất, để tool
-        # `search_legal` báo cho Agent thay vì im lặng trả văn bản khác (`keyword.KeywordResult`)
-        self.last_hidden_doc_nums: list[str] = []
 
-    def candidates(self, query: str, *, filters: RetrievalFilters | None = None) -> list[Hit]:
-        """Toàn bộ ứng viên sau RRF (dense + sparse), đúng danh sách mà bước rerank nhận."""
+    def candidates(self, query: str, *, filters: RetrievalFilters | None = None) -> HybridResult:
+        """Ứng viên sau RRF kèm số hiệu bị lọc hiệu lực phát hiện trong nhánh sparse."""
         filters = filters or RetrievalFilters()
+        expanded = expand_query(query)
         timings: dict[str, float] = {}
         start = perf_counter()
-        dense_hits = self._dense.search(query, filters=filters, top_k=self.top_k)
+        dense_hits = self._dense.search(expanded, filters=filters, top_k=self.top_k)
         timings["dense"] = perf_counter() - start
         start = perf_counter()
-        sparse_result = keyword_lookup(self._sparse, query, filters=filters, top_k=self.top_k)
+        sparse_result = keyword_lookup(self._sparse, expanded, filters=filters, top_k=self.top_k)
         timings["sparse"] = perf_counter() - start
         self.last_timings = timings
-        self.last_hidden_doc_nums = sparse_result.hidden_doc_nums
-        return rrf([dense_hits, sparse_result.hits], k=self.rrf_k)
+        return HybridResult(
+            hits=rrf([dense_hits, sparse_result.hits], k=self.rrf_k),
+            expanded_query=expanded,
+            hidden_doc_nums=sparse_result.hidden_doc_nums,
+        )
+
+    def hybrid_candidates(
+        self,
+        query: str,
+        *,
+        filters: RetrievalFilters | None = None,
+        top_k: int | None = None,
+    ) -> HybridResult:
+        """Cắt ứng viên hybrid theo số lượng yêu cầu; để node rerank xử lý sau đó."""
+        result = self.candidates(query, filters=filters)
+        return HybridResult(
+            hits=result.hits[: self.keep if top_k is None else top_k],
+            expanded_query=result.expanded_query,
+            hidden_doc_nums=result.hidden_doc_nums,
+        )
 
     def search(
         self,
@@ -70,12 +85,13 @@ class Retriever:
     ) -> list[Hit]:
         """Hybrid + rerank. Không có reranker hoặc `use_rerank=False` thì trả `keep` chunk đầu sau
         RRF, để đo riêng tác dụng của rerank."""
-        merged = self.candidates(query, filters=filters)
+        candidate_result = self.candidates(query, filters=filters)
+        merged = candidate_result.hits
         result_size = self.keep if keep is None else keep
         if self._reranker is None or not use_rerank:
             return merged[:result_size]
         start = perf_counter()
-        hits = rerank(query, merged, self._reranker, keep=result_size)
+        hits = rerank(candidate_result.expanded_query, merged, self._reranker, keep=result_size)
         self.last_timings["rerank"] = perf_counter() - start
         return hits
 
@@ -85,20 +101,21 @@ class Retriever:
         *,
         filters: RetrievalFilters | None = None,
         top_k: int | None = None,
-    ) -> list[Hit]:
+    ) -> KeywordResult:
         """Sparse search có nhận biết số hiệu/số Điều và ghi số hiệu bị lọc vì hiệu lực."""
         result = keyword_lookup(
             self._sparse,
-            query,
+            expand_query(query),
             filters=filters,
             top_k=self.top_k if top_k is None else top_k,
         )
-        self.last_hidden_doc_nums = result.hidden_doc_nums
-        return result.hits
+        return result
 
     def semantic_only(self, query: str, *, filters: RetrievalFilters | None = None) -> list[Hit]:
         """Cấu hình so sánh số 2 trong đề cương: chỉ dense, không sparse, không rerank."""
-        return self._dense.search(query, filters=filters or RetrievalFilters(), top_k=self.keep)
+        return self._dense.search(
+            expand_query(query), filters=filters or RetrievalFilters(), top_k=self.keep
+        )
 
     @classmethod
     def from_settings(cls, settings: Settings, client: QdrantClient | None = None) -> Retriever:

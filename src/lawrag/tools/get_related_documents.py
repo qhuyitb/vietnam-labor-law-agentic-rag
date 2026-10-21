@@ -10,6 +10,11 @@ from sqlalchemy.orm import Session
 from lawrag.tools.base import DocumentInfo, ToolContext
 from lawrag.tools.refs import parse_ref
 from lawrag.tools.resolve import RelatedDoc, related_docs, resolve_document
+from lawrag.vbpl.vocab import (
+    CONSOLIDATION_CODE,
+    GUIDANCE_CODE,
+    REFERENCE_TYPES,
+)
 
 Relation = Literal[
     "guidance",
@@ -23,14 +28,18 @@ Relation = Literal[
 ]
 Direction = Literal["in", "out", "both"]
 
+_CODES_BY_LABEL = {value.label_vi: code for code, value in REFERENCE_TYPES.items()}
 RELATION_CODES: dict[str, set[int] | None] = {
-    "guidance": {9},
-    "amendment": {10},
-    "replacement": {12},
-    "repeal": {1},
-    "suspension": {5, 11},
-    "consolidation": {7},
-    "citation": {3, 4, 8, 14},
+    "guidance": {GUIDANCE_CODE},
+    "amendment": {_CODES_BY_LABEL["Văn bản được sửa đổi bổ sung"]},
+    "replacement": {_CODES_BY_LABEL["Văn bản được thay thế"]},
+    "repeal": {_CODES_BY_LABEL["Văn bản bị bãi bỏ"]},
+    "suspension": {
+        _CODES_BY_LABEL["Văn bản bị đình chỉ thi hành"],
+        _CODES_BY_LABEL["Văn bản bị tạm ngưng hiệu lực"],
+    },
+    "consolidation": {CONSOLIDATION_CODE},
+    "citation": {code for code, value in REFERENCE_TYPES.items() if value.group == "open_citation"},
     "all": None,
 }
 
@@ -42,7 +51,7 @@ class GetRelatedDocumentsInput(BaseModel):
     relation: Relation = Field(
         default="all",
         description="Nhóm quan hệ: guidance, amendment, replacement, repeal, suspension, "
-        "consolidation, citation hoặc all.",
+        "consolidation, citation hoặc all. Mã 2 (công bố) và 6 (đính chính) chỉ có trong all.",
     )
     direction: Direction = Field(
         default="both", description="in: cạnh đi vào văn bản; out: cạnh đi ra; both: cả hai."
@@ -57,6 +66,8 @@ class GetRelatedDocumentsResult(BaseModel):
     document: DocumentInfo | None = None
     related: list[RelatedDoc] = Field(default_factory=list)
     candidates: list[DocumentInfo] = Field(default_factory=list)
+    total: int = 0
+    truncated: bool = False
     message: str
 
 
@@ -74,7 +85,7 @@ def get_related_documents(
                 message=resolution.message,
             )
 
-        related = related_docs(
+        related, total, truncated = related_docs(
             session,
             resolution.document.doc_id,
             codes=RELATION_CODES[params.relation],
@@ -82,12 +93,16 @@ def get_related_documents(
             limit=params.limit,
         )
         missing = sum(not item.in_corpus for item in related)
-        message = f"{len(related)} văn bản liên quan"
+        message = f"{len(related)}/{total} văn bản liên quan"
+        if truncated:
+            message += ", đã cắt theo giới hạn"
         if missing:
             message += f", {missing} chưa nạp vào kho (chỉ có id và link nguồn)"
         return GetRelatedDocumentsResult(
             found=True,
             document=DocumentInfo.from_row(resolution.document),
             related=related,
+            total=total,
+            truncated=truncated,
             message=message,
         )

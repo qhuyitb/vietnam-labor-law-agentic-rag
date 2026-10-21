@@ -30,8 +30,9 @@ class KeywordSearchResult(BaseModel):
 def keyword_search(ctx: ToolContext, params: KeywordSearchInput) -> KeywordSearchResult:
     """Tìm sparse không rerank; giữ nhận diện số hiệu và cảnh báo hiệu lực."""
     retriever = ctx.require_retriever()
-    hits = retriever.keyword_only(params.query, filters=params.filters, top_k=params.top_k)
-    hidden = list(retriever.last_hidden_doc_nums)
+    result = retriever.keyword_only(params.query, filters=params.filters, top_k=params.top_k)
+    hits = result.hits
+    hidden = result.hidden_doc_nums
     if hidden:
         message = (
             "Số hiệu được hỏi không có đoạn còn dùng được trong kết quả: "

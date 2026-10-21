@@ -1,10 +1,9 @@
-"""Tool tìm kiếm pháp luật lao động bằng hybrid retrieval và rerank."""
+"""Tool tìm ứng viên hybrid pháp lý lao động để node rerank chấm một lần."""
 
 from __future__ import annotations
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from lawrag.processing.abbreviations import expand_query
 from lawrag.retrieval.filters import RetrievalFilters
 from lawrag.tools.base import Passage, ToolContext
 
@@ -17,7 +16,7 @@ class SearchLegalInput(BaseModel):
         default_factory=RetrievalFilters,
         description="Bộ lọc hiệu lực, loại văn bản, số hiệu, lĩnh vực và cấp chunk.",
     )
-    top_k: int = Field(default=8, ge=1, le=30, description="Số đoạn tối đa cần trả về.")
+    top_k: int = Field(default=10, ge=1, le=30, description="Số ứng viên hybrid tối đa cần trả về.")
 
 
 class SearchLegalResult(BaseModel):
@@ -31,11 +30,11 @@ class SearchLegalResult(BaseModel):
 
 
 def search_legal(ctx: ToolContext, params: SearchLegalInput) -> SearchLegalResult:
-    """Tìm hybrid, mở rộng viết tắt lao động và cảnh báo số hiệu bị lọc hiệu lực."""
+    """Tìm ứng viên hybrid, mở rộng viết tắt lao động và cảnh báo số hiệu bị lọc hiệu lực."""
     retriever = ctx.require_retriever()
-    expanded = expand_query(params.query)
-    hits = retriever.search(expanded, filters=params.filters, keep=params.top_k)
-    hidden = list(retriever.last_hidden_doc_nums)
+    result = retriever.hybrid_candidates(params.query, filters=params.filters, top_k=params.top_k)
+    hits = result.hits
+    hidden = result.hidden_doc_nums
     if hidden:
         message = (
             "Không có kết quả còn dùng được cho số hiệu được hỏi: "
@@ -48,7 +47,7 @@ def search_legal(ctx: ToolContext, params: SearchLegalInput) -> SearchLegalResul
         message = ""
     return SearchLegalResult(
         query=params.query,
-        expanded_query=expanded,
+        expanded_query=result.expanded_query,
         passages=[Passage.from_hit(hit) for hit in hits],
         hidden_doc_nums=hidden,
         message=message,

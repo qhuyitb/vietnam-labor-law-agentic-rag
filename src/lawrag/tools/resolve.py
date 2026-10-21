@@ -29,6 +29,7 @@ from lawrag.tools.refs import (
     doc_num_prefix,
     expand_abbreviations,
 )
+from lawrag.vbpl.vocab import GUIDANCE_CODE, VALIDITY_CODES
 
 MAX_CANDIDATES = 5
 
@@ -173,8 +174,8 @@ def related_docs(
     codes: set[int] | None = None,
     direction: Literal["in", "out", "both"] = "in",
     limit: int | None = None,
-) -> list[RelatedDoc]:
-    """Văn bản nối với `doc_id`; `in` là cạnh tác động lên nó, `out` là cạnh đi ra từ nó."""
+) -> tuple[list[RelatedDoc], int, bool]:
+    """Trả quan hệ, tổng số trước giới hạn và cờ cho biết danh sách đã bị cắt."""
     directions: tuple[Literal["in", "out"], ...] = (
         ("in", "out") if direction == "both" else (direction,)
     )
@@ -184,7 +185,7 @@ def related_docs(
         stmt = select(DocRelation).where(mine == doc_id)
         if codes:
             stmt = stmt.where(DocRelation.reference_type.in_(codes))
-        edges = list(session.scalars(stmt.order_by(DocRelation.reference_type, DocRelation.id)))
+        edges = list(session.scalars(stmt.order_by(DocRelation.id)))
         other_ids = [
             edge.source_doc_id if current_direction == "in" else edge.target_doc_id
             for edge in edges
@@ -214,6 +215,13 @@ def related_docs(
                     direction=current_direction,
                 )
             )
-            if limit is not None and len(out) >= limit:
-                return out
-    return out
+    priority_codes = set(VALIDITY_CODES) | {GUIDANCE_CODE}
+    out.sort(
+        key=lambda item: (
+            item.reference_type not in priority_codes,
+            item.direction != "in",
+        )
+    )
+    total = len(out)
+    truncated = limit is not None and total > limit
+    return (out[:limit] if limit is not None else out), total, truncated

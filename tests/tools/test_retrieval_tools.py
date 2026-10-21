@@ -4,12 +4,14 @@ from __future__ import annotations
 
 import pytest
 from qdrant_client import QdrantClient
+from sqlalchemy.orm import Session
 from tests.retrieval.fakes import FakeEmbedder, FakeReranker, corpus, seed
 from tests.tools.fakes import make_context
 
 from lawrag.retrieval.keyword import SparseSearch
 from lawrag.retrieval.retriever import Retriever
 from lawrag.retrieval.semantic import SemanticSearch
+from lawrag.storage.models import DocRelation
 from lawrag.tools.base import ToolContext, ToolUnavailableError
 from lawrag.tools.get_related_documents import (
     GetRelatedDocumentsInput,
@@ -41,6 +43,7 @@ def test_search_legal_returns_passages_and_expands_labor_abbreviations(ctx):
     result = search_legal(ctx, SearchLegalInput(query="TCTV tính theo tiền lương"))
 
     assert result.passages
+    assert not ctx.retriever._reranker.calls
     assert "trợ cấp thôi việc" in result.expanded_query
     assert all(passage.doc_id and passage.citation and passage.text for passage in result.passages)
 
@@ -92,6 +95,46 @@ def test_related_documents_reports_external_documents_and_filters_relation(ctx):
     assert "chưa nạp" in result.message
 
 
+def test_related_documents_prioritizes_genealogy_and_reports_both_directions_and_limit(ctx):
+    with Session(ctx.engine) as session, session.begin():
+        session.add_all(
+            [
+                DocRelation(
+                    source_doc_id="139264",
+                    target_doc_id="external-out",
+                    reference_type=12,
+                    label_vi="x",
+                    group="genealogy",
+                ),
+                DocRelation(
+                    source_doc_id="external-in",
+                    target_doc_id="139264",
+                    reference_type=3,
+                    label_vi="x",
+                    group="open_citation",
+                ),
+                DocRelation(
+                    source_doc_id="139264",
+                    target_doc_id="external-citation",
+                    reference_type=4,
+                    label_vi="x",
+                    group="open_citation",
+                ),
+            ]
+        )
+
+    result = get_related_documents(
+        ctx,
+        GetRelatedDocumentsInput(ref="45/2019/QH14", direction="both", limit=3),
+    )
+
+    assert result.found and len(result.related) == 3
+    assert result.total == 5 and result.truncated
+    assert {item.direction for item in result.related} == {"in", "out"}
+    assert all(item.reference_type in {9, 10, 12} for item in result.related)
+    assert "3/5" in result.message and "\u0111\u00e3 c\u1eaft" in result.message
+
+
 def test_related_documents_returns_candidates_for_ambiguous_reference(ctx):
     result = get_related_documents(ctx, GetRelatedDocumentsInput(ref="145/2020"))
     assert not result.found and len(result.candidates) == 2 and not result.related
@@ -118,6 +161,16 @@ def test_lookup_definition_can_be_scoped_to_a_document(ctx):
         LookupDefinitionInput(term="người lao động", scope="45/2019/QH14"),
     )
     assert result.found and all(item.passage.doc_id == "139264" for item in result.definitions)
+
+
+def test_lookup_definition_returns_candidates_for_unresolved_scope(ctx):
+    result = lookup_definition(
+        ctx,
+        LookupDefinitionInput(term="nguoi lao dong", scope="145/2020"),
+    )
+    assert not result.found and not result.definitions
+    assert len(result.candidates) == 2
+    assert "Nhi\u1ec1u v\u0103n b\u1ea3n kh\u1edbp" in result.message
 
 
 def test_retrieval_tools_report_missing_dependencies():

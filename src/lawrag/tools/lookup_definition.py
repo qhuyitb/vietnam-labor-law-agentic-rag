@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import select
+from sqlalchemy import and_, case, select
 from sqlalchemy.orm import Session
 
 from lawrag.processing.definitions import normalize_term
@@ -63,53 +63,63 @@ def lookup_definition(ctx: ToolContext, params: LookupDefinitionInput) -> Lookup
                 )
             doc_id = resolution.document.doc_id
 
-        base = select(Definition)
+        base = (
+            select(Definition, Document, Article, Clause)
+            .join(Document, Document.doc_id == Definition.doc_id)
+            .join(Article, Article.article_id == Definition.article_id)
+            .outerjoin(
+                Clause,
+                and_(
+                    Definition.clause_number.is_not(None),
+                    Clause.article_id == Definition.article_id,
+                    Clause.number == Definition.clause_number,
+                ),
+            )
+        )
         if doc_id is not None:
             base = base.where(Definition.doc_id == doc_id)
-        exact_rows = list(session.scalars(base.where(Definition.term_normalized == needle)))
+        live_first = case(
+            (
+                and_(
+                    Document.eff_effect.in_(("in_force", "expired_partial")),
+                    Document.superseded_by_doc_id.is_(None),
+                ),
+                0,
+            ),
+            else_=1,
+        )
+        ordering = (live_first, Document.doc_id, Definition.term)
+        exact_rows = list(
+            session.execute(
+                base.where(Definition.term_normalized == needle)
+                .order_by(*ordering)
+                .limit(params.limit)
+            )
+        )
         exact = bool(exact_rows)
         rows = exact_rows or list(
-            session.scalars(
+            session.execute(
                 base.where(Definition.term_normalized.contains(needle, autoescape=True))
+                .order_by(*ordering)
+                .limit(params.limit)
             )
         )
 
-        found: list[tuple[DefinitionInfo, bool, str]] = []
-        for row in rows:
-            doc = session.get(Document, row.doc_id)
-            article = session.get(Article, row.article_id) if row.article_id else None
-            if doc is None or article is None:
-                continue
-            clause = None
-            if row.clause_number:
-                clause = session.scalar(
-                    select(Clause).where(
-                        Clause.article_id == article.article_id,
-                        Clause.number == row.clause_number,
-                    )
-                )
+        definitions: list[DefinitionInfo] = []
+        for row, doc, article, clause in rows:
             passage = (
                 Passage.from_clause(doc, article, clause)
                 if clause is not None
                 else Passage.from_article(doc, article)
             )
-            info = DefinitionInfo(
-                term=row.term,
-                definition=row.definition,
-                passage=passage,
-                exact=exact,
-            )
-            found.append(
-                (
-                    info,
-                    doc.eff_effect in ("in_force", "expired_partial")
-                    and not doc.superseded_by_doc_id,
-                    doc.doc_id,
+            definitions.append(
+                DefinitionInfo(
+                    term=row.term,
+                    definition=row.definition,
+                    passage=passage,
+                    exact=exact,
                 )
             )
-
-        found.sort(key=lambda item: (not item[1], item[2], item[0].term))
-        definitions = [item[0] for item in found[: params.limit]]
 
     if not definitions:
         message = f"Không tìm thấy định nghĩa cho {params.term!r}; thử search_legal."

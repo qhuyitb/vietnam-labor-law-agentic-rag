@@ -70,7 +70,7 @@ def main(argv: list[str] | None = None) -> int:
 
     ok = True
     for query in args.queries:
-        texts = [h.chunk.embedding_text for h in retriever.candidates(query)]
+        texts = [h.chunk.embedding_text for h in retriever.candidates(query).hits]
         keep = retriever.keep
         row = compare(query, texts, local, tei, keep)
         ok &= bool(row["same_order"]) and float(row["max_diff"]) <= args.max_diff
