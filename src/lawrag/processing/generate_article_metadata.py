@@ -1,7 +1,7 @@
-"""Generate resumable generated_title/generated_summary metadata for untitled Articles.
+"""Sinh metadata generated_title/generated_summary có thể tiếp tục cho Điều thiếu tiêu đề.
 
-Run `make generate-article-metadata ARGS="--limit 10"` first and inspect the examples. Remove
-`--limit` to process the remaining corpus; completed rows are checkpointed for resume.
+Chạy `make generate-article-metadata ARGS="--limit 10"` trước để xem mẫu. Bỏ `--limit` để chạy
+phần còn lại; mỗi dòng hoàn tất được ghi làm checkpoint để lần sau tiếp tục.
 """
 
 from __future__ import annotations
@@ -11,6 +11,7 @@ import json
 import sys
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import UTC, datetime
+from importlib.resources import files
 from pathlib import Path
 
 from pydantic import BaseModel, Field
@@ -27,15 +28,8 @@ class ArticleMetadata(BaseModel):
     generated_summary: str = Field(min_length=20, max_length=500)
 
 
-SYSTEM_PROMPT = """Bạn là công cụ tạo metadata tìm kiếm cho văn bản pháp luật Việt Nam.
-Chỉ dùng thông tin có trong nguyên văn Điều. Không thêm căn cứ, điều kiện, đối tượng hay hệ quả
-pháp lý không được nêu. Tiêu đề là một cụm ngắn mô tả chủ đề, không giả làm tiêu đề chính thức.
-Tóm tắt 1–2 câu, trung tính, giữ đúng phạm vi và thuật ngữ trong nguồn. Đây chỉ là metadata hỗ trợ
-tìm kiếm, tuyệt đối không thay thế nguyên văn hoặc được dùng làm trích dẫn."""
-
-
 def candidates(store: RawStore, chunks_path: Path) -> list[dict[str, str]]:
-    """Use processed chunks to identify in-scope Articles, then parse only their raw documents."""
+    """Dùng chunks để tìm Điều thiếu tiêu đề trong phạm vi, rồi chỉ phân tích raw liên quan."""
     if not chunks_path.exists():
         raise SystemExit(f"không thấy {chunks_path}; chạy `make process` trước")
     wanted: set[str] = set()
@@ -90,6 +84,7 @@ def candidates(store: RawStore, chunks_path: Path) -> list[dict[str, str]]:
 
 
 def main(argv: list[str] | None = None) -> int:
+    """Sinh metadata cho các Điều chưa có cache khớp hash và checkpoint từng kết quả."""
     settings = get_settings()
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--raw-dir", type=Path, default=settings.raw_dir)
@@ -97,6 +92,12 @@ def main(argv: list[str] | None = None) -> int:
         "--out",
         type=Path,
         default=settings.data_dir / "processed" / "generated_article_metadata.jsonl",
+    )
+    parser.add_argument(
+        "--chunks",
+        type=Path,
+        default=settings.data_dir / "processed" / "chunks.jsonl",
+        help="chunks đã xử lý dùng để giới hạn Điều cần sinh",
     )
     parser.add_argument(
         "--limit", type=int, default=0, help="chỉ xử lý N Điều đầu tiên chưa có cache khớp"
@@ -108,7 +109,7 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("--concurrency phải >= 1 và --max-source-chars phải >= 1000")
 
     store = RawStore(args.raw_dir)
-    found = candidates(store, settings.data_dir / "processed" / "chunks.jsonl")
+    found = candidates(store, args.chunks)
     cached = read_generated_metadata(args.out)
     pending = [item for item in found if not _cache_matches(cached, item)]
     if args.limit:
@@ -124,17 +125,15 @@ def main(argv: list[str] | None = None) -> int:
 
     llm = chat_model(settings, thinking=False)
     args.out.parent.mkdir(parents=True, exist_ok=True)
+    system_prompt, user_template = _load_prompts()
 
     def generate(item: dict[str, str]) -> dict[str, str]:
         source = item["text"][: args.max_source_chars]
-        prompt = (
-            f"Hãy tạo metadata cho Điều {item['number']} chỉ dựa trên nguyên văn dưới đây.\n\n"
-            f"NGUYÊN VĂN:\n{source}"
-        )
+        prompt = user_template.format(number=item["number"], source=source)
         result = invoke_structured(
             llm,
             ArticleMetadata,
-            [SystemMessage(content=SYSTEM_PROMPT), HumanMessage(content=prompt)],
+            [SystemMessage(content=system_prompt), HumanMessage(content=prompt)],
             retries=1,
         )
         return {
@@ -162,9 +161,8 @@ def main(argv: list[str] | None = None) -> int:
                     print(
                         f"[OK] {row['article_id']} Điều {row['number']}: {row['generated_title']}"
                     )
-                except (
-                    Exception
-                ) as exc:  # keep completed work checkpointed; retry failures next run
+                # Giữ checkpoint đã xong; lần chạy sau sẽ thử lại các Điều lỗi.
+                except Exception as exc:
                     failed += 1
                     print(
                         f"[FAIL] {item['article_id']}: {type(exc).__name__}: {exc}", file=sys.stderr
@@ -174,12 +172,23 @@ def main(argv: list[str] | None = None) -> int:
 
 
 def _cache_matches(cached: dict[str, dict], item: dict[str, str]) -> bool:
+    """Kiểm tra bản cache có đúng hash và đủ hai trường metadata hay không."""
     row = cached.get(item["article_id"], {})
     return (
         row.get("source_sha256") == source_hash(item["text"])
         and bool(row.get("generated_title", "").strip())
         and bool(row.get("generated_summary", "").strip())
     )
+
+
+def _load_prompts() -> tuple[str, str]:
+    """Đọc system prompt và mẫu user prompt từ tài nguyên đóng gói cùng ứng dụng."""
+    text = files("lawrag.agent").joinpath("prompts/article_metadata.md").read_text(encoding="utf-8")
+    system_marker = "## System prompt\n"
+    user_marker = "\n## User prompt\n"
+    system_start = text.index(system_marker) + len(system_marker)
+    user_start = text.index(user_marker, system_start)
+    return text[system_start:user_start].strip(), text[user_start + len(user_marker) :].strip()
 
 
 if __name__ == "__main__":

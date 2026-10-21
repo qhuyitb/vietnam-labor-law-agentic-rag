@@ -183,6 +183,7 @@ def build_rows(
     domain: str = "labor",
     doc_ids: set[str] | None = None,
     scope: Mapping[str, ScopeDecision] | None = None,
+    generated_metadata_path: Path | None = None,
 ) -> KnowledgeRows:
     """Dựng mọi dòng cần nạp từ data/raw. Hàm thuần: chỉ đọc file, không chạm cơ sở dữ liệu.
 
@@ -190,17 +191,15 @@ def build_rows(
 
     `doc_ids` giới hạn văn bản được dựng. Quan hệ vẫn đọc từ toàn bộ `edges.jsonl` vì hiệu lực
     cấp Điều của một văn bản phụ thuộc cạnh từ văn bản khác, nhưng chỉ đem nạp khi chạy cả kho.
+    `generated_metadata_path` chỉ rõ cache cần ghép; None thì không đọc cache nào, thuận tiện cho test.
     """
-    settings = get_settings()
     rows = KnowledgeRows(doc_ids=doc_ids)
     relations: list[Relation] = build_relations(store.read_jsonl(store.edges))
     if doc_ids is None:
         rows.relations = [r.as_row() for r in relations]
 
     origins = {str(r.get("id")): r for r in store.read_jsonl(store.discovered)}
-    generated = read_generated_metadata(
-        settings.data_dir / "processed" / "generated_article_metadata.jsonl"
-    )
+    generated = read_generated_metadata(generated_metadata_path) if generated_metadata_path else {}
     # Ngày snapshot của từng văn bản lấy từ manifest (ngày crawl thật); thiếu thì dùng config.
     manifest_dates = {
         str(r.get("id")): _as_date(r.get("snapshot_date")) for r in store.read_jsonl(store.manifest)
@@ -398,6 +397,7 @@ def load_corpus(
     domain: str = "labor",
     doc_ids: set[str] | None = None,
     scope: Mapping[str, ScopeDecision] | None = None,
+    generated_metadata_path: Path | None = None,
 ) -> KnowledgeRows:
     """Dựng từ data/raw rồi nạp vào `engine` trong một transaction; trả về các dòng đã nạp.
 
@@ -412,6 +412,7 @@ def load_corpus(
         domain=domain,
         doc_ids=doc_ids,
         scope=scope,
+        generated_metadata_path=generated_metadata_path,
     )
     with Session(engine) as session, session.begin():
         load(session, rows)
@@ -451,6 +452,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--all-docs", action="store_true", help="bỏ bộ lọc phạm vi, nạp mọi văn bản trong raw"
     )
+    parser.add_argument(
+        "--generated-metadata",
+        type=Path,
+        default=settings.data_dir / "processed" / "generated_article_metadata.jsonl",
+        help="cache metadata Điều do máy sinh (mặc định trong data/processed)",
+    )
     args = parser.parse_args(argv)
 
     store = RawStore(args.raw_dir)
@@ -477,6 +484,7 @@ def main(argv: list[str] | None = None) -> int:
         domain=settings.domain,
         doc_ids=doc_ids,
         scope=scope,
+        generated_metadata_path=args.generated_metadata,
     )
     with Session(engine) as session:
         counts = table_counts(session)

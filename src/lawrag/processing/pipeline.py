@@ -30,8 +30,8 @@ from datetime import date, datetime
 from pathlib import Path
 
 from lawrag.config import get_settings
-from lawrag.processing.chunker import MAX_ARTICLE_CHARS, chunk_document, unique_key
-from lawrag.processing.generated_metadata import matching_metadata, read_generated_metadata
+from lawrag.processing.chunker import MAX_ARTICLE_CHARS, chunk_document
+from lawrag.processing.generated_metadata import read_generated_metadata
 from lawrag.processing.parser import parse_document
 from lawrag.processing.relations import build_relations
 from lawrag.processing.scope import scope_for_store
@@ -176,26 +176,21 @@ def main(argv: list[str] | None = None) -> int:
                 snapshot_date=settings.snapshot_date,
                 max_article_chars=args.max_article_chars,
                 validity=validity,
+                generated_metadata=generated,
             )
-            used_articles: set[str] = set()
-            article_texts = {
-                f"{parsed.doc_id}:{unique_key(article.number, article.order_index, used_articles)}": article.text
-                for article in parsed.articles
+            eligible_article_ids = {
+                chunk.parent_id or chunk.chunk_id
+                for chunk in chunks
+                if chunk.metadata.unit == "article" and not chunk.metadata.article_title
             }
+            applied_in_document = {
+                chunk.parent_id or chunk.chunk_id
+                for chunk in chunks
+                if chunk.metadata.generated_title
+            }
+            generated_applied.update(applied_in_document)
+            generated_stale.update((eligible_article_ids & generated.keys()) - applied_in_document)
             for chunk in chunks:
-                article_id = chunk.parent_id or chunk.chunk_id.split("~", 1)[0]
-                metadata = None
-                if chunk.metadata.unit == "article" and not chunk.metadata.article_title:
-                    metadata = matching_metadata(
-                        generated, article_id, article_texts.get(article_id, "")
-                    )
-                if metadata:
-                    chunk = chunk.model_copy(
-                        update={"metadata": chunk.metadata.model_copy(update=metadata)}
-                    )
-                    generated_applied.add(article_id)
-                elif article_id in generated:
-                    generated_stale.add(article_id)
                 out.write(chunk.model_dump_json() + "\n")
 
             total_chunks += len(chunks)

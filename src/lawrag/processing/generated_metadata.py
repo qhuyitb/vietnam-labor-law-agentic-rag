@@ -1,7 +1,6 @@
-"""Read and validate machine generated metadata for parsed Articles.
+"""Đọc và kiểm tra metadata do máy sinh cho các Điều đã phân tích.
 
-The cache is deliberately separate from raw source documents. Source hashes prevent generated
-text from being reused after an Article changes upstream.
+Cache tách khỏi văn bản nguồn. Hash nguyên văn ngăn dùng lại metadata cũ khi Điều thay đổi.
 """
 
 from __future__ import annotations
@@ -13,11 +12,12 @@ from typing import Any
 
 
 def source_hash(text: str) -> str:
+    """Tạo SHA-256 ổn định từ nguyên văn một Điều."""
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
 def read_generated_metadata(path: Path) -> dict[str, dict[str, Any]]:
-    """Return latest cache rows keyed by article_id; malformed lines fail with line context."""
+    """Trả các dòng cache mới nhất theo article_id; báo số dòng nếu JSON bị lỗi."""
     rows: dict[str, dict[str, Any]] = {}
     if not path.exists():
         return rows
@@ -39,6 +39,7 @@ def read_generated_metadata(path: Path) -> dict[str, dict[str, Any]]:
 def matching_metadata(
     rows: dict[str, dict[str, Any]], article_id: str, text: str
 ) -> dict[str, str] | None:
+    """Trả metadata chỉ khi hash khớp và cả tiêu đề lẫn tóm tắt đều có nội dung."""
     row = rows.get(article_id)
     if not row or row.get("source_sha256") != source_hash(text):
         return None

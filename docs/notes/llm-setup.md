@@ -1,10 +1,9 @@
 # LLM cho môi trường dev: chọn provider và kết quả kiểm tra
 
 Đề cương mục 4.3, 4.5: lúc dev gọi Qwen3-14B host sẵn qua API tương thích OpenAI, lúc đánh giá
-và demo gọi vLLM tự host. Code không đổi, chỉ đổi `.env`. File này ghi provider đã chọn và bằng
-chứng nó dùng được cho Agent. Endpoint host sẵn cũng là dự phòng khẩn cấp ngày demo (deviation #23).
+và demo gọi vLLM tự host. Code không đổi, chỉ đổi `.env`. File này ghi trạng thái chọn provider host sẵn cho dev/dự phòng ngày demo và kết quả kiểm tra self-host riêng (deviation #23).
 
-**Trạng thái:** self-host vLLM trên Vast.ai đã được kiểm tra ngày 2026-10-15; `make llm-check` đạt 4/4. OpenRouter và DeepInfra chưa được kiểm tra trong lần này.
+**Trạng thái:** provider host sẵn cho dev và dự phòng ngày demo chưa được chọn. OpenRouter và DeepInfra chưa được kiểm tra.
 
 ## Cách chọn
 
@@ -34,7 +33,7 @@ make llm-check ARGS="--out docs/notes/llm-check-<provider>.json"
 
 Model id và URL lấy theo tài liệu của từng provider, cần xác nhận lại khi đăng ký.
 
-## Kết quả (điền sau khi chạy)
+## Kết quả kiểm tra provider
 
 | Provider | Ngày | chat | thinking_off | structured | tool_call | Độ trễ `chat` | Giá vào / ra (USD / 1M token) | Giới hạn rate |
 |---|---|---|---|---|---|---|---|---|
@@ -44,9 +43,9 @@ Model id và URL lấy theo tài liệu của từng provider, cần xác nhận
 
 ## Provider đã chọn
 
-- Provider: vLLM tự host trên Vast.ai
-- Model id: `Qwen/Qwen3-14B-AWQ`
-- Endpoint kiểm tra: `http://localhost:8080/v1` qua SSH tunnel tới GPU port 8000
-- Cấu hình kiểm tra: RTX 3090 24 GB; `--max-model-len 16384`, Hermes tool parser, prefix caching
-- Kết quả: `make llm-check` đạt 4/4; chat 0.57 s, thinking_off PASS, structured 1.13 s, tool_call 0.55 s
-- Ghi chú: lần chạy không dùng `--out`, nên không tạo file JSON kết quả riêng. Chi phí thuê GPU chưa được ghi nhận.
+- Provider: chưa chọn
+
+## Kết quả self-host trên Vast.ai
+
+- Ngày 2026-10-15: `Qwen/Qwen3-14B-AWQ` chạy trên RTX 3090 24 GB; `make llm-check` đạt 4/4. Chat 0.57 s, structured 1.13 s, tool_call 0.55 s; cấu hình `--max-model-len 16384`, Hermes tool parser và prefix caching.
+- Kết quả self-host không chọn provider host sẵn cho dev/dự phòng. Lần chạy 15/10 không dùng `--out`, nên file JSON kết quả không được lưu; chi phí thuê GPU chưa ghi nhận.
