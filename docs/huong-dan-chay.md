@@ -755,6 +755,17 @@ cuối `4/4 phép thử đạt`; mã thoát 1 nếu có phép thử trượt. `t
 `LLM_PROVIDER_KIND` không khớp nơi chạy; `tool_call` trượt trên vLLM thường do thiếu cờ
 `--enable-auto-tool-choice --tool-call-parser hermes`. Ghi kết quả vào `docs/notes/llm-setup.md`.
 
+Khóa Langfuse Cloud (`LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`, `LANGFUSE_HOST` theo vùng EU hoặc US
+của project) kiểm bằng:
+
+```bash
+make langfuse-check
+```
+
+Mong đợi `host: ...` rồi `OK: khóa Langfuse hợp lệ`; thiếu khóa thì mã 1 (graph vẫn chạy, không trace),
+khóa sai hoặc nhầm vùng thì mã 2. Lệnh không in khóa. Chạy trước mỗi buổi GPU để trace của
+`make baseline-dev` lên được Cloud.
+
 Các biến khác đáng chú ý: `SNAPSHOT_DATE` (ngày chụp kho, đi vào mọi chunk),
 `HITL_ENABLED` (tắt khi chạy đánh giá tự động), `MAX_ITERATIONS` và `MAX_TOOL_CALLS_TOTAL`
 (ngân sách gọi tool), `POSTGRES_DSN`, `QDRANT_URL`.
