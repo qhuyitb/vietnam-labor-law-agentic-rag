@@ -124,3 +124,38 @@ def test_canh_bao_truy_xuat_di_vao_prompt() -> None:
 def test_khong_co_canh_bao_thi_prompt_khong_co_khoi_canh_bao() -> None:
     _, llm = run([answer_json("x", [("139264:98:1", "150%")])], [P98])
     assert "CẢNH BÁO" not in llm.seen[0][-1].content
+
+
+def test_nhan_doan_co_loai_van_ban_va_ngay_ban_hanh() -> None:
+    from datetime import date
+
+    p = P98.model_copy(update={"doc_type": "Bộ luật", "issue_date": date(2019, 11, 20)})
+    assert "(Bộ luật, ban hành 20/11/2019; còn hiệu lực)" in format_passage(p)
+
+
+def test_nhan_doan_thieu_ngay_ban_hanh_van_dung() -> None:
+    p = P98.model_copy(update={"doc_type": None, "issue_date": None})
+    assert "(còn hiệu lực)" in format_passage(p)
+
+
+def test_thoi_diem_ap_dung_va_canh_bao_hieu_luc_vao_prompt() -> None:
+    from datetime import date
+
+    _, llm = run(
+        [answer_json("x", [("139264:98:1", "150%")])],
+        [P98],
+        as_of=date(2024, 7, 1),
+        warnings=[
+            "quy định tại thời điểm 01/07/2024: 74/2024/NĐ-CP nay đã hết hiệu lực",
+            "bỏ 5 đoạn cuối vì vượt ngân sách token ngữ cảnh",
+        ],
+    )
+    prompt = llm.seen[0][-1].content
+    assert "THỜI ĐIỂM ÁP DỤNG: 01/07/2024" in prompt
+    assert "74/2024/NĐ-CP nay đã hết hiệu lực" in prompt
+    assert "vượt ngân sách" not in prompt
+
+
+def test_khong_as_of_thi_khong_co_khoi_thoi_diem() -> None:
+    _, llm = run([answer_json("x", [("139264:98:1", "150%")])], [P98])
+    assert "THỜI ĐIỂM ÁP DỤNG" not in llm.seen[0][-1].content

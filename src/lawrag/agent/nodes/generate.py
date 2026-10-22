@@ -17,6 +17,7 @@ from pydantic import BaseModel, ConfigDict
 from lawrag.agent.deps import AgentDeps
 from lawrag.agent.llm import invoke_structured, load_prompt
 from lawrag.agent.nodes.retrieve import query_of
+from lawrag.agent.nodes.validity import PROMPT_WARNING_PREFIXES
 from lawrag.agent.state import Citation, State
 from lawrag.tools.base import Passage
 
@@ -37,8 +38,8 @@ _ARTICLE_VALIDITY = {
     "expired_partial": "điều này hết hiệu lực một phần",
     "suspended": "điều này đang bị đình chỉ hoặc tạm ngưng",
 }
-# Chỉ cảnh báo của bước truy xuất mới đưa vào prompt; cảnh báo về ngân sách token hay trích dẫn thì không.
-_RETRIEVAL_WARNING_PREFIXES = ("văn bản được hỏi bị bộ lọc hiệu lực ẩn",)
+# Chỉ cảnh báo của bước truy xuất và lọc hiệu lực mới đưa vào prompt; cảnh báo về ngân sách token hay trích dẫn thì không.
+_RETRIEVAL_WARNING_PREFIXES = ("văn bản được hỏi bị bộ lọc hiệu lực ẩn", *PROMPT_WARNING_PREFIXES)
 
 
 class GeneratedCitation(BaseModel):
@@ -85,12 +86,30 @@ def retrieval_warnings(state: State) -> str:
     )
 
 
+def _doc_label(passage: Passage) -> str:
+    parts = []
+    if passage.doc_type:
+        parts.append(passage.doc_type)
+    if passage.issue_date:
+        parts.append(f"ban hành {passage.issue_date:%d/%m/%Y}")
+    head = ", ".join(parts)
+    return f"{head}; {validity_label(passage)}" if head else validity_label(passage)
+
+
 def format_passage(passage: Passage) -> str:
-    """Một đoạn trong prompt: mã, trích dẫn hiển thị, hiệu lực, nguyên văn. Không có phần máy sinh."""
+    """Một đoạn trong prompt: mã, trích dẫn, loại văn bản, ngày ban hành, hiệu lực, nguyên văn."""
     return (
-        f"[passage_id={passage.passage_id}] {passage.citation} ({validity_label(passage)})\n"
+        f"[passage_id={passage.passage_id}] {passage.citation} ({_doc_label(passage)})\n"
         f"{passage.text.strip()}"
     )
+
+
+def as_of_block(state: State) -> str:
+    """Dòng thời điểm áp dụng cho prompt; rỗng nếu câu hỏi không nêu thời điểm."""
+    as_of = state.get("as_of")
+    if as_of is None:
+        return ""
+    return f"THỜI ĐIỂM ÁP DỤNG: {as_of:%d/%m/%Y} (trả lời theo văn bản có hiệu lực vào ngày này)"
 
 
 def fit_context(
@@ -156,6 +175,7 @@ def generate(state: State, deps: AgentDeps) -> dict[str, Any]:
         context="\n\n".join(format_passage(p) for p in kept),
         question=query_of(state),
         warnings=retrieval_warnings(state),
+        as_of=as_of_block(state),
         feedback=_feedback(state),
     )
     result = invoke_structured(

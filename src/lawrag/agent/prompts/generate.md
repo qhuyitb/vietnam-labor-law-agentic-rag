@@ -14,6 +14,11 @@ Quy tắc:
 5. Có khối CẢNH BÁO TỪ BƯỚC TRUY XUẤT thì nêu lại nội dung đó trong câu trả lời.
 6. Trả lời bằng tiếng Việt: kết luận ngắn trước, rồi căn cứ theo từng ý, cuối cùng là lưu ý
    (nếu có). Đi thẳng vào câu hỏi, không nhắc lại câu hỏi.
+7. Có dòng THỜI ĐIỂM ÁP DỤNG thì trả lời theo văn bản có hiệu lực vào ngày đó, nêu rõ ngày trong câu
+   trả lời; văn bản nay đã hết hiệu lực thì nói "quy định tại thời điểm đó, nay đã hết hiệu lực".
+8. Hai đoạn quy định khác nhau về cùng một việc: văn bản cấp cao hơn (Bộ luật, Luật > Nghị định >
+   Thông tư) được áp dụng; cùng cấp thì văn bản ban hành sau được áp dụng. Nêu cả hai căn cứ, không
+   bỏ qua bên nào.
 
 Ví dụ.
 NGỮ CẢNH:
@@ -29,5 +34,6 @@ NGỮ CẢNH:
 {context}
 
 {warnings}
+{as_of}
 CÂU HỎI: {question}
 {feedback}
