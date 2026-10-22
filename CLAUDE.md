@@ -23,14 +23,15 @@ là chuẩn. Xem `TODO.md` để biết việc kế tiếp.
 ## Quyết định đã chốt (không mở lại trừ khi người dùng yêu cầu)
 
 - **LLM:** Qwen3-14B ở mọi môi trường, chỉ khác nơi chạy.
-  - Dev: gọi Qwen3-14B host sẵn (OpenRouter/DeepInfra hoặc tương đương) qua API tương thích
-    OpenAI. Máy cá nhân yếu, **không self-host khi dev**.
-  - Eval và demo: self-host Qwen3-14B AWQ int4 bằng vLLM trên GPU thuê theo buổi, 1 card 24GB.
+  - Dev, test, eval và demo: **đều self-host** Qwen3-14B AWQ int4 bằng vLLM trên GPU thuê theo
+    buổi, 1 card 24GB (máy cá nhân yếu nên không chạy LLM trên máy). Không dùng API host sẵn
+    khi dev hay test (deviation #38).
     Bật tool calling (parser hermes), structured output theo JSON schema, tắt thinking mode
     ở node phân loại, context 16k. **Mọi số liệu đánh giá đo trên bản self-host.**
   - Code không đổi giữa hai chế độ. Chỉ đổi `LLM_BASE_URL`, `LLM_MODEL`, `LLM_API_KEY` trong `.env`.
-  - **Không dùng API thương mại (Gemini/GPT/Claude) ở bất kỳ khâu nào.** Provider host mô hình
-    mã nguồn mở dùng lúc dev, và giữ trong `.env` làm **dự phòng khẩn cấp ngày demo** nếu pod GPU lỗi.
+  - **Không dùng API thương mại (Gemini/GPT/Claude) ở bất kỳ khâu nào.** Provider host Qwen3-14B
+    (OpenRouter/DeepInfra hoặc tương đương) **chỉ** là **dự phòng khẩn cấp ngày demo** khi pod GPU
+    lỗi (`make demo-fallback`, #23), không dùng lúc dev, test hay eval.
   - LLM-as-judge: Qwen3-32B AWQ tự host bằng vLLM trên card 48GB thuê vài giờ. Độ đo tất định
     (Recall@k, trích dẫn, kết quả số) là bằng chứng chính, judge chỉ bổ trợ.
 - **GPU thuê theo buổi, không dài hạn:** RunPod với network volume (trọng số + cache biên dịch)

@@ -12,7 +12,7 @@ Self-RAG và CRAG, thay vì phó mặc toàn bộ quyết định cho LLM.
 | Module | Trạng thái | Việc |
 |---|---|---|
 | `llm.py` | có | `chat_model` (Qwen3-14B) và `judge_model` (Qwen3-32B) dựng `ChatOpenAI` với temperature, seed, max_tokens, timeout cố định từ `config.py`; `thinking_body` gói cách tắt thinking cho vLLM (`chat_template_kwargs.enable_thinking`) và OpenRouter (`reasoning.enabled`) theo `LLM_PROVIDER_KIND`; `invoke_structured` lấy đối tượng pydantic qua `json_schema`, JSON hỏng thì gửi lại câu hỏng kèm lỗi để mô hình sửa rồi mới ném `StructuredOutputError`. |
-| `llm_check.py` | có | `make llm-check`: bốn phép thử (chat, thinking_off, structured, tool_call) lên endpoint trong `.env`, để chọn provider và thử lại trên vLLM tự host. |
+| `llm_check.py` | có | `make llm-check`: bốn phép thử (chat, thinking_off, structured, tool_call) lên endpoint trong `.env`: kiểm vLLM tự host mỗi lần bật pod, và kiểm provider dự phòng ngày demo. |
 | `state.py` | có | `State` (TypedDict) của graph. Đoạn văn tách hai danh sách: `retrieved` cộng dồn mọi đoạn tool trả về, `context` là danh sách sau lọc hiệu lực và rerank. `tool_trace` (`ToolCallRecord`) và `tool_cache` cho ngân sách, phát hiện gọi trùng và hàng đợi leo thang; `truncated` đánh dấu vòng bị cắt; `missing_kind` cho expand_or_rewrite; `related_docs` cho nhánh không đủ căn cứ; `Citation` (có `verified`), `Critique`. Nhãn route dùng chung bộ giá trị với bộ kiểm thử (`retrieve`/`refuse`/`clarify`). `new_state()` dựng state ban đầu và ghi đè mọi trường riêng của câu hỏi (danh sách cộng dồn nhận `None` để reducer xóa), để câu sau trên cùng thread checkpointer không mang theo đoạn văn, trace hay kết quả của câu trước. |
 | `nodes/verify_citations.py` | có | Node tất định, không dùng LLM. Giữ trích dẫn khi `passage_id` có trong `context`, `doc_id`, Điều, Khoản khớp đoạn (đoạn cấp Điều thì Khoản phải có trong nguyên văn), `quote` không rỗng và nằm trong nguyên văn (chuẩn hóa NFC, chữ thường, dấu nháy, khoảng trắng; `...` là chỗ lược, giữ thứ tự; quote dài cho lệch chữ nhưng mọi chỗ lệch không được chạm chữ số). Trích dẫn đúng lấy số hiệu, chuỗi trích dẫn, link từ ngữ cảnh; trích dẫn sai vào `rejected_citations` kèm `reject_reason`. "Điều N" nhắc trong câu trả lời mà không có trong ngữ cảnh chỉ cảnh báo. `route_after_verify` gửi về `generate` khi có trích dẫn bị loại hoặc câu trả lời không có trích dẫn nào và `regenerations` < 1; `generate` tăng `regenerations` mỗi lần sinh lại. |
 | `nodes/` (còn lại) | chưa | 10 node còn lại, mỗi node một file. |
@@ -64,8 +64,8 @@ make llm-check ARGS="--out docs/notes/llm-check.json"   # ghi thêm kết quả 
 ```
 
 Đổi nơi chạy chỉ bằng `.env` (`LLM_BASE_URL`, `LLM_MODEL`, `LLM_API_KEY`, `LLM_PROVIDER_KIND`),
-xem `docs/huong-dan-chay.md` mục 5. Lệnh trả mã thoát 1 nếu có phép thử không đạt. Kết quả chọn
-provider ghi vào `docs/notes/llm-setup.md`.
+xem `docs/huong-dan-chay.md` mục 5. Lệnh trả mã thoát 1 nếu có phép thử không đạt. Kết quả kiểm
+vLLM tự host và provider dự phòng ghi vào `docs/notes/llm-setup.md`.
 
 ## Test
 

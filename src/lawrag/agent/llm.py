@@ -1,8 +1,8 @@
 """Client LLM dùng chung cho mọi node và cho LLM-as-judge.
 
-Một mô hình Qwen3-14B ở mọi môi trường, chỉ khác nơi chạy (đề cương mục 4.3, 4.5): lúc dev gọi
-provider host sẵn, lúc đánh giá và demo gọi vLLM tự host. Node không được biết mình đang nói
-chuyện với ai, nên mọi khác biệt giữa hai nơi chạy gói ở module này:
+Một mô hình Qwen3-14B ở mọi môi trường (đề cương mục 4.3, 4.5; deviation #38): dev, test, đánh
+giá và demo đều gọi vLLM tự host, provider host sẵn chỉ là dự phòng khẩn cấp ngày demo. Node không
+được biết mình đang nói chuyện với ai, nên mọi khác biệt giữa hai nơi chạy gói ở module này:
 
 - **Tắt thinking mode.** Qwen3 mặc định suy luận dài trong khối `<think>`, vừa tốn token vừa làm
   hỏng JSON. vLLM tắt bằng `chat_template_kwargs.enable_thinking`, OpenRouter tắt bằng
