@@ -604,7 +604,7 @@ cũng là cấu hình so sánh số 3. Cần Qdrant có index và PostgreSQL có
 (embedding, reranker), và LLM đang chạy.
 
 ```bash
-# 1. Bật vLLM (hoặc provider) rồi điền LLM_BASE_URL, LLM_MODEL, LLM_API_KEY trong .env
+# 1. Bật vLLM trên GPU thuê (mục 3.7.1) hoặc trỏ .env tới endpoint đang có
 make llm-check                                   # phải đạt 4/4
 # 2. Chạy 10 câu dev
 make baseline-dev
@@ -612,6 +612,62 @@ make baseline-dev ARGS="--verify"                # thử bật verify_citations 
 make baseline-dev ARGS="--no-checkpoint"         # không ghi checkpoint vào PostgreSQL
 make baseline-dev ARGS="--limit 0 --ids q1-01,q1-02"
 ```
+
+#### 3.7.1. Bật vLLM trên GPU thuê theo buổi (Vast.ai)
+
+Mọi khâu cần LLM đều chạy Qwen3-14B-AWQ tự host (deviation #38). Máy thuê chỉ chạy vLLM; Qdrant,
+PostgreSQL, embedding câu hỏi và reranker vẫn ở máy cá nhân. Mạng công ty chặn cổng SSH của Vast,
+dùng mạng nhà hoặc phát 4G/5G; cả buổi chỉ tốn vài MB vì trọng số mô hình do máy thuê tự tải.
+
+```bash
+# Máy cá nhân: tìm RTX 3090 24 GB rẻ nhất đạt tiêu chí (độ tin cậy, CUDA, mạng, đĩa cho ~10 GB trọng số)
+vastai search offers 'num_gpus=1 gpu_name=RTX_3090 reliability>=0.995 cuda_vers>=12.8 inet_down>=300 disk_space>=60 cpu_arch=amd64 rentable=true verified=true' -o 'dph+'
+# Tránh máy ở Trung Quốc đại lục (Hugging Face bị chặn, không tải được trọng số). Bảng giá nằm ở phần dưới của output.
+vastai create instance <ID> --image vllm/vllm-openai:v0.11.0 --disk 60 --ssh --direct --raw
+vastai show instance <INSTANCE> --raw | grep -E '"actual_status"|"intended_status"|"public_ipaddr"|"HostPort"'
+```
+
+`intended_status` là `stopped` ngay sau khi tạo nghĩa là máy vừa bị người khác thuê: `vastai destroy
+instance <INSTANCE> -y` rồi chọn ID khác. `actual_status` là `loading` vài phút đầu (tải image vLLM),
+chờ tới `running` và có `HostPort`.
+
+```bash
+# Máy cá nhân: SSH kèm tunnel; cổng 8000 của máy thuê hiện ra ở localhost:8000. Giữ phiên này mở suốt buổi.
+ssh -o ServerAliveInterval=30 -p <PORT> -L 8000:localhost:8000 root@<IP>
+
+# Trên máy thuê
+nvidia-smi --query-gpu=name,memory.total --format=csv        # RTX 3090, 24576 MiB
+python3 -c "import vllm; print(vllm.__version__)"             # 0.11.0
+nohup python3 -m vllm.entrypoints.openai.api_server \
+  --model Qwen/Qwen3-14B-AWQ --max-model-len 16384 \
+  --enable-auto-tool-choice --tool-call-parser hermes \
+  --enable-prefix-caching --gpu-memory-utilization 0.9 \
+  --host 0.0.0.0 --port 8000 > /root/vllm.log 2>&1 &
+tail -f /root/vllm.log            # chờ "Application startup complete" (3–5 phút tải trọng số), Ctrl+C
+curl -s localhost:8000/v1/models | head -c 300                 # thấy Qwen/Qwen3-14B-AWQ
+```
+
+Ở máy cá nhân, mở terminal thứ hai. Đặt biến môi trường ngay trước lệnh để đè lên `.env`, không
+phải sửa file:
+
+```bash
+make up
+curl -s localhost:8000/v1/models | head -c 100                 # tunnel thông thì thấy tên mô hình
+export LLM_BASE_URL=http://localhost:8000/v1 LLM_MODEL=Qwen/Qwen3-14B-AWQ LLM_API_KEY=EMPTY LLM_PROVIDER_KIND=vllm
+make llm-check                                                 # 4/4 phép thử đạt
+make baseline-dev
+make baseline-dev ARGS="--verify"
+```
+
+`thinking_off` trượt là thiếu `LLM_PROVIDER_KIND=vllm`; `tool_call` trượt là thiếu
+`--enable-auto-tool-choice --tool-call-parser hermes`. Xong thì hủy máy ngay (Stop vẫn tính tiền ổ đĩa):
+
+```bash
+vastai destroy instance <INSTANCE> -y
+vastai show instances                                          # phải ra "No instances found"
+```
+
+Chi phí: RTX 3090 khoảng 0,2–0,3 USD/giờ; một buổi `llm-check` + hai lượt 10 câu dev chừng 40 phút.
 
 Lần chạy đầu, `PostgresSaver.setup()` tự tạo các bảng checkpoint trong PostgreSQL của dự án (bỏ qua
 bằng `--no-checkpoint`). Rerank mặc định chạy CPU (~40 s mỗi câu), muốn nhanh thì bật `tei` trên GPU
