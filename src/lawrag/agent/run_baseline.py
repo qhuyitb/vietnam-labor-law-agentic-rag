@@ -93,6 +93,7 @@ def record(
         "citations_in_context": sum(c.passage_id in context_ids for c in citations),
         "warnings": state.get("warnings") or [],
         "regenerations": state.get("regenerations", 0),
+        "has_basis": state.get("has_basis"),
         "gold": [g.model_dump() for g in question.gold],
         "numeric_answer": (
             question.numeric_answer.model_dump() if question.numeric_answer else None

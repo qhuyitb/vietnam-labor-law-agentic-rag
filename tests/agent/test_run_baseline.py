@@ -201,4 +201,7 @@ def test_record_luu_nguyen_van_ngu_canh_va_dap_an_so() -> None:
     assert len(row["context"][0]["text"]) == 1500
     assert row["context"][0]["doc_num"] == "45/2019/QH14"
     assert row["numeric_answer"] == {"value": 60.0, "unit": "ngày"}
+    assert row["has_basis"] is None
+    state["has_basis"] = False
+    assert record(question, state, latency_s=1.0, error=None, config={})["has_basis"] is False
     assert record(q("q1-01"), state, latency_s=1.0, error=None, config={})["numeric_answer"] is None
