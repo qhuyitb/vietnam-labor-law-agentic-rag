@@ -1,0 +1,120 @@
+"""CLI chạy bản cơ sở trên câu dev."""
+
+from __future__ import annotations
+
+import json
+
+import httpx
+from openai import APIConnectionError
+from tests.agent.fakes import ScriptedChat, answer_json, make_retriever, settings
+from tests.retrieval.fakes import make_chunk
+
+from lawrag.agent.deps import AgentDeps
+from lawrag.agent.run_baseline import gold_hit, main, select_questions
+from lawrag.agent.state import Citation
+from lawrag.eval.testset import Question
+
+CHUNK = make_chunk("139264", "98", "Vào ngày thường, ít nhất bằng 150%.", doc_num="45/2019/QH14")
+
+
+def q(qid, split="dev", route="retrieve", group=1, gold=None) -> Question:
+    return Question(
+        id=qid,
+        group=group,
+        question="Làm thêm giờ ngày thường trả bao nhiêu?",
+        gold=gold if gold is not None else [{"doc_num": "45/2019/QH14", "article": "98"}],
+        expected_route=route,
+        split=split,
+        snapshot_date="2026-10-01",
+        drafted_by="t",
+        has_basis=route == "retrieve",
+    )
+
+
+def write(tmp_path, questions):
+    path = tmp_path / "q.jsonl"
+    path.write_text("\n".join(x.model_dump_json() for x in questions), encoding="utf-8")
+    return path
+
+
+def test_select_questions_loc_split_route_limit_ids() -> None:
+    qs = [
+        q("q1-01"),
+        q("q1-02", split="test"),
+        q("q4-01", route="refuse", group=4, gold=[]),
+        q("q1-03"),
+    ]
+    assert [x.id for x in select_questions(qs, split="dev", limit=10, ids=None)] == [
+        "q1-01",
+        "q1-03",
+    ]
+    assert [x.id for x in select_questions(qs, split="dev", limit=1, ids=None)] == ["q1-01"]
+    assert [x.id for x in select_questions(qs, split="dev", limit=10, ids={"q1-03"})] == ["q1-03"]
+
+
+def test_gold_hit_so_so_hieu_va_dieu() -> None:
+    hit = Citation(
+        passage_id="139264:98",
+        doc_id="139264",
+        doc_num="45/2019/QH14",
+        article_number="98",
+        quote="x",
+    )
+    miss = hit.model_copy(update={"article_number": "99"})
+    assert gold_hit(q("q1-01"), [hit], []) and not gold_hit(q("q1-01"), [miss], [])
+
+
+def test_gold_hit_tra_so_hieu_tu_context_khi_chua_verify() -> None:
+    from lawrag.tools.base import Passage
+
+    unchecked = Citation(passage_id="139264:98", doc_id="139264", article_number="98", quote="x")
+    assert gold_hit(q("q1-01"), [unchecked], [Passage.from_chunk(CHUNK)])
+
+
+def test_main_ghi_jsonl_va_loi_mot_cau_khong_dung(tmp_path) -> None:
+    llm = ScriptedChat(
+        replies=[
+            answer_json("Ít nhất 150%.", [("139264:98", "ít nhất bằng 150%")]),
+            answer_json("x", []).model_copy(update={"content": "không phải json"}),
+            answer_json("x", []).model_copy(update={"content": "vẫn không phải json"}),
+        ]
+    )
+    d = AgentDeps(settings=settings(), retriever=make_retriever([CHUNK]), llm=llm)
+    out = tmp_path / "out.jsonl"
+    code = main(
+        [
+            "--file",
+            str(write(tmp_path, [q("q1-01"), q("q1-02")])),
+            "--out",
+            str(out),
+            "--no-checkpoint",
+        ],
+        deps=d,
+    )
+    rows = [json.loads(line) for line in out.read_text(encoding="utf-8").splitlines()]
+    assert code == 0 and [r["id"] for r in rows] == ["q1-01", "q1-02"]
+    assert rows[0]["outcome"] == "answered" and rows[0]["error"] is None
+    assert rows[1]["error"] and rows[1]["outcome"] is None
+    assert rows[0]["config"]["verify"] is False
+
+
+class DownChat(ScriptedChat):
+    def with_structured_output(self, schema, **kwargs):  # noqa: ANN001
+        raise APIConnectionError(request=httpx.Request("POST", "http://x"))
+
+
+def test_main_llm_tat_thi_dung_ngay(tmp_path) -> None:
+    d = AgentDeps(settings=settings(), retriever=make_retriever([CHUNK]), llm=DownChat())
+    out = tmp_path / "out.jsonl"
+    code = main(
+        [
+            "--file",
+            str(write(tmp_path, [q("q1-01"), q("q1-02")])),
+            "--out",
+            str(out),
+            "--no-checkpoint",
+        ],
+        deps=d,
+    )
+    assert code == 2
+    assert len(out.read_text(encoding="utf-8").splitlines()) <= 1
