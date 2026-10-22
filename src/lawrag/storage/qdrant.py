@@ -47,11 +47,14 @@ _METADATA_FIELDS = frozenset(ChunkMetadata.model_fields)
 _CHUNK_FIELDS = frozenset(Chunk.model_fields) - {"metadata"}
 
 
-def make_client(url: str) -> QdrantClient:
-    """Client Qdrant. `":memory:"` chạy trong tiến trình, dùng cho test và máy không có Docker."""
+def make_client(url: str, timeout: int | None = None) -> QdrantClient:
+    """Client Qdrant. `":memory:"` chạy trong tiến trình, dùng cho test và máy không có Docker.
+
+    `timeout` (giây) áp cho mọi request tới server; None thì dùng mặc định của qdrant-client.
+    """
     if url == ":memory:":
         return QdrantClient(":memory:")
-    return QdrantClient(url=url)
+    return QdrantClient(url=url, timeout=timeout)
 
 
 def is_local(client: QdrantClient) -> bool:
@@ -151,7 +154,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=main.__doc__)
     parser.add_argument("--collection", default=settings.qdrant_collection)
     args = parser.parse_args(argv)
-    client = make_client(settings.qdrant_url)
+    client = make_client(settings.qdrant_url, settings.qdrant_timeout_s)
     if not client.collection_exists(args.collection):
         raise SystemExit(f"Qdrant chưa có collection {args.collection}; chạy make index-pull trước")
     added = ensure_payload_indexes(client, args.collection)

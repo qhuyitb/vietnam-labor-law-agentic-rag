@@ -45,6 +45,9 @@ class Settings(BaseSettings):
     # Nơi lưu trữ. QDRANT_URL=":memory:" chạy Qdrant trong tiến trình, cho máy không có Docker.
     qdrant_url: str = "http://localhost:6333"
     qdrant_collection: str = "labor_law"
+    # Thời gian chờ mỗi request tới Qdrant (giây). Mặc định của qdrant-client chỉ vài giây, không đủ
+    # khi máy GPU thuê ghi về Qdrant máy cá nhân qua SSH tunnel trên mạng yếu (lần index 2026-10-22).
+    qdrant_timeout_s: int = 60
 
     # Truy xuất. Ba số này chỉ được tinh chỉnh trên tập dev (TODO GĐ 3). top_k 10 chọn ở lượt
     # `make eval-tune` 2026-10-14 (docs/notes/retrieval-results.md, deviation #35); rrf_k không có tác dụng.
