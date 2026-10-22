@@ -24,7 +24,7 @@ Self-RAG và CRAG, thay vì phó mặc toàn bộ quyết định cho LLM.
 | `prompts/generate.md` | có | Prompt của `generate`: quy tắc trích dẫn, `has_basis`, nhắc hiệu lực, kèm ví dụ few-shot lao động. |
 | `deps.py` | có | `AgentDeps` (settings, chat model, `Retriever`, reranker, bộ đếm token) dựng bằng `AgentDeps.from_settings`; `approx_tokens` (ước lượng theo ký tự) và `tokenizer_counter` (tokenizer thật, dùng khi có nhóm `models`). |
 | `nodes/finalize.py` | có | Node tất định, điểm hội tụ của mọi nhánh kết thúc (không nằm trong 11 node của đề cương). Ghi `outcome`: `answered` khi có ngữ cảnh, mô hình báo đủ căn cứ và còn trích dẫn đã kiểm; ngược lại `no_basis` với `NO_BASIS_NOTE`, câu nháp của mô hình, danh sách văn bản liên quan (`related_docs`) và `escalation_reason`. Không trả lời bằng kiến thức nội tại. |
-| `run_baseline.py` | có | `make baseline-dev`: chạy graph bản cơ sở trên câu dev cần truy xuất (mặc định 10 câu; `ARGS="--verify --limit 0 --ids q1-01,q1-02 --no-checkpoint"`), in bảng outcome / trích dẫn giữ-loại / `gold_hit` / thời gian và ghi `docs/results/baseline/<split>-<giờ>.jsonl`. LLM tắt thì dừng ngay với mã 2. `gold_hit` chỉ để soát nhanh, độ đo chính thức thuộc `eval/`. |
+| `run_baseline.py` | có | `make baseline-dev`: chạy graph bản cơ sở trên câu dev cần truy xuất (mặc định 10 câu; `ARGS="--verify --limit 0 --ids q1-01,q1-02 --no-checkpoint"`), in bảng outcome / trích dẫn giữ-loại / `gold_hit` / thời gian và ghi `docs/results/baseline/<split>-<giờ>.jsonl`. Timeout là lỗi của riêng câu đó (ghi vào `error`, chạy tiếp); chỉ lỗi kết nối LLM mới dừng ngay với mã 2. `gold_hit` chỉ để soát nhanh, độ đo chính thức thuộc `eval/`. |
 | `nodes/` (còn lại) | chưa | 8 node còn lại của đề cương (`contextualize`, `route`, `plan`, `agent_retrieve`, `filter_validity`, `grade_context`, `expand_or_rewrite`, `self_critique`), mỗi node một file. |
 | `prompts/tool_selection.md` | có | Quy tắc chọn sáu tool truy xuất và sáu ví dụ few-shot từ tình huống lao động. Chưa được graph gọi; sẽ nối vào node ReAct khi triển khai graph. |
 | `prompts/` (các prompt còn lại) | chưa | Prompt cho những node khác, đặt ngoài code, không viết inline trong node. |
@@ -97,7 +97,7 @@ Chi tiết đầu ra ở `docs/huong-dan-chay.md` mục 3.7.
 .venv/bin/pytest tests/agent -q
 ```
 
-Test chạy offline bằng chat model giả (`ScriptedChat` trong `tests/agent/test_llm.py`), không
+Test chạy offline bằng chat model giả (`ScriptedChat` trong `tests/agent/fakes.py`), không
 gọi mạng, nằm trong tập `make test` của CI. `tests/agent/test_state.py` dựng một `StateGraph` hai node
 giả để kiểm reducer cộng dồn, ghép bản cập nhật từng phần và lưu checkpoint (`InMemorySaver`, cùng bộ
 tuần tự hóa với PostgresSaver) giữ nguyên `Passage`, `ToolCallRecord`, `Citation`, `Critique`.

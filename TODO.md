@@ -215,7 +215,7 @@ Thứ tự ưu tiên giảm dần. Mỗi bước phải chạy được và có 
 - [ ] `self_critique`: chấm bám ngữ cảnh và đầy đủ; thiếu ngữ cảnh → truy xuất lại nếu còn vòng; chưa bám ngữ cảnh → chỉ sinh lại
 
 ### Hoàn thiện
-- [ ] Checkpointer PostgresSaver dùng lại PostgreSQL sẵn có (deviations #20); đã thêm dependency `langgraph-checkpoint-postgres` và `postgres_checkpointer` trong `agent/graph.py` (dùng ở `run_baseline`), còn nối vào API; thêm dependency `langgraph-checkpoint-postgres` lúc cài (bản sqlite đã bỏ khỏi `pyproject.toml`)
+- [ ] Checkpointer PostgresSaver dùng lại PostgreSQL sẵn có (deviations #20); đã thêm dependency `langgraph-checkpoint-postgres` và `postgres_checkpointer` trong `agent/graph.py` (dùng ở `run_baseline`), còn nối vào API (bản sqlite đã bỏ khỏi `pyproject.toml`)
 - [ ] Đo phân vị 95 số lượt tool qua Langfuse trên dev, hiệu chỉnh ngân sách
 - [ ] (GPU, 2–3 h) Chạy thử toàn bộ graph trên vLLM self-host Qwen3-14B-AWQ để phát hiện lỗi tool-call parser hermes khi chạy cả graph; sửa prompt nếu cần
 - [ ] Bộ kiểm thử đủ 150–200 câu, gán nhãn chéo toàn bộ, tính Cohen's kappa, ghi vào `docs/notes/testset.md`

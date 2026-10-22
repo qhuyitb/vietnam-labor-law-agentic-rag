@@ -46,6 +46,7 @@ class GeneratedAnswer(BaseModel):
 
 
 def validity_label(passage: Passage) -> str:
+    """Nhãn hiệu lực tiếng Việt của đoạn để đưa vào prompt (đã bị thay thế được ưu tiên)."""
     if passage.superseded_by_doc_id:
         return "đã bị thay thế"
     return _VALIDITY.get(passage.effective_status or "", "chưa rõ hiệu lực")
@@ -101,6 +102,7 @@ def _to_citation(generated: GeneratedCitation, by_id: dict[str, Passage]) -> Cit
 
 
 def generate(state: State, deps: AgentDeps) -> dict[str, Any]:
+    """Sinh câu trả lời và trích dẫn từ `context`; ngữ cảnh rỗng thì không gọi LLM, `has_basis=False`."""
     is_retry = state.get("draft_answer") is not None
     regenerations = state.get("regenerations", 0) + (1 if is_retry else 0)
     context = state.get("context") or []

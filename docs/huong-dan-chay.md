@@ -629,9 +629,10 @@ kết quả: docs/results/baseline/dev-20261022-101500.jsonl
 
 Cách đọc: `outcome` là `answered` hoặc `no_basis` (`LỖI` là câu bị exception, xem trường `error` trong
 jsonl); `giữ/loại` là số trích dẫn được giữ / bị `verify_citations` loại (không bật `--verify` thì cột
-loại luôn 0 và trích dẫn chưa được kiểm); `gold` là `có` khi trích dẫn hoặc ngữ cảnh chứa điều luật
-chuẩn của bộ kiểm thử, chỉ để soát nhanh, độ đo chính thức thuộc `eval/`. Mỗi dòng jsonl ghi câu trả
-lời, trích dẫn, ngữ cảnh, cấu hình chạy và thời gian. Không gọi được LLM thì lệnh dừng với mã 2: kiểm
+loại luôn 0 và trích dẫn chưa được kiểm); `gold` là `có` khi có ít nhất một trích dẫn (citation) trùng
+số hiệu và số Điều của nhãn (ngữ cảnh chỉ dùng để tra số hiệu), chỉ để soát nhanh, không phải độ đo;
+độ đo chính thức thuộc `eval/`. Mỗi dòng jsonl ghi câu trả
+lời, trích dẫn, `citations_in_context` (số trích dẫn có `passage_id` nằm trong ngữ cảnh), ngữ cảnh, cấu hình chạy và thời gian. Không gọi được LLM thì lệnh dừng với mã 2: kiểm
 `LLM_BASE_URL` rồi `make llm-check`. Nếu có khóa Langfuse trong `.env` thì mỗi câu có một trace, thiếu
 khóa thì chạy không trace.
 

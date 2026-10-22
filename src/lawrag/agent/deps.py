@@ -39,6 +39,8 @@ def tokenizer_counter(model_name: str) -> Callable[[str], int]:
 
 @dataclass
 class AgentDeps:
+    """Gói phụ thuộc ngoài của node: settings, retriever, LLM, reranker (tùy chọn), bộ đếm token."""
+
     settings: Settings
     retriever: Retriever
     llm: BaseChatModel
