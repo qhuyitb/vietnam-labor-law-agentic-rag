@@ -1,4 +1,4 @@
-.PHONY: setup lint format test test-all up down gateway-check discover crawl coverage delta process knowledge migrate migration index index-payload load-db reindex llm-check data-pull data-pull-raw data-push index-pull index-ensure index-push search rerank-check testset eval-retrieval eval-tune eval-plots
+.PHONY: setup lint format test test-all up down gateway-check discover crawl coverage delta process generate-article-metadata metadata-pull metadata-push knowledge migrate migration index index-payload load-db reindex llm-check data-pull data-pull-raw data-push index-pull index-ensure index-push search rerank-check testset eval-retrieval eval-tune eval-plots
 
 PY ?= .venv/bin/python
 PIP ?= .venv/bin/pip
@@ -61,6 +61,19 @@ delta:            ## Phase 2: report what changed upstream since the last crawl;
 
 process:          ## Phase 2: clean, parse and chunk data/raw -> data/processed/chunks.jsonl
 	$(PY) -m lawrag.processing.pipeline
+
+generate-article-metadata: ## Phase 2: generate resumable titles/summaries for untitled Articles via configured LLM
+	$(PY) -m lawrag.processing.generate_article_metadata $(ARGS)
+
+metadata-pull:  ## Download shared generated Article metadata from the HF dataset
+	@if [ -f data/processed/generated_article_metadata.jsonl ]; then \
+		echo "Cache đã tồn tại; hãy sao lưu hoặc dời file rồi chạy lại để tránh ghi đè"; exit 1; fi
+	$(HF) download $(HF_DATASET) processed/generated_article_metadata.jsonl --repo-type dataset --local-dir data
+
+metadata-push:  ## Upload generated Article metadata cache to the shared HF dataset
+	@test -s data/processed/generated_article_metadata.jsonl || \
+		(echo "không thấy cache; chạy make generate-article-metadata trước"; exit 1)
+	$(HF) upload $(HF_DATASET) data/processed/generated_article_metadata.jsonl processed/generated_article_metadata.jsonl --repo-type dataset --commit-message "Update generated Article metadata"
 
 knowledge:        ## Phase 2: relations, article-level validity and definitions -> data/processed
 	$(PY) -m lawrag.processing.knowledge
