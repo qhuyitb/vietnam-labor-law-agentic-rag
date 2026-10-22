@@ -94,36 +94,10 @@ Kiểm tra ở máy cá nhân: số point bằng 32.731, trạng thái `green`. 
 ... is incompatible with server version 1.12.4` không làm hỏng việc ghi. Sau đó đẩy chỉ mục cho
 nhóm bằng `make index-push` (tag hiện hành là `INDEX_ID` trong Makefile).
 
-## 6. Luồng B: vLLM cho Agent (mục 3.7.1)
+## 6. Luồng B: vLLM cho Agent
 
-```bash
-# Máy cá nhân: giữ phiên này mở suốt buổi
-ssh -o ServerAliveInterval=30 -p <PORT> -L 8000:localhost:8000 root@<IP>
-
-# Trên máy thuê
-nvidia-smi --query-gpu=name,memory.total --format=csv        # RTX 3090, 24576 MiB
-python3 -c "import vllm; print(vllm.__version__)"             # 0.11.0
-nohup python3 -m vllm.entrypoints.openai.api_server \
-  --model Qwen/Qwen3-14B-AWQ --max-model-len 16384 \
-  --enable-auto-tool-choice --tool-call-parser hermes \
-  --enable-prefix-caching --gpu-memory-utilization 0.9 \
-  --host 0.0.0.0 --port 8000 > /root/vllm.log 2>&1 &
-tail -f /root/vllm.log            # chờ "Application startup complete" (3–5 phút tải trọng số), Ctrl+C
-curl -s localhost:8000/v1/models | head -c 300                 # thấy Qwen/Qwen3-14B-AWQ
-```
-
-Ở máy cá nhân, terminal thứ hai:
-
-```bash
-make up
-curl -s localhost:8000/v1/models | head -c 100
-export LLM_BASE_URL=http://localhost:8000/v1 LLM_MODEL=Qwen/Qwen3-14B-AWQ LLM_API_KEY=EMPTY LLM_PROVIDER_KIND=vllm
-make llm-check                                                 # 4/4 phép thử đạt
-make baseline-dev
-make baseline-dev ARGS="--verify"
-```
-
-Biến `export` đè lên `.env`, không phải sửa file.
+Tách riêng thành `docs/notes/vllm-on-gpu.md`: tìm máy, tạo máy, tra IP/cổng, SSH tunnel `-L`,
+lệnh bật vLLM, `export` biến LLM, `make llm-check`, hủy máy, sự cố hay gặp, số liệu đã đo.
 
 ## 7. Tùy chọn: TEI reranker cạnh vLLM
 

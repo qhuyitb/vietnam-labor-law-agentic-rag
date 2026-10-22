@@ -615,7 +615,7 @@ make baseline-dev ARGS="--limit 0 --ids q1-01,q1-02"
 
 #### 3.7.1. Bật vLLM trên GPU thuê theo buổi (Vast.ai)
 
-Runbook gộp (chọn máy, hủy máy, sự cố hay gặp) nằm ở `docs/notes/gpu-setup.md`.
+Runbook gộp (chọn máy, hủy máy, sự cố hay gặp) nằm ở `docs/notes/vllm-on-gpu.md`.
 
 Mọi khâu cần LLM đều chạy Qwen3-14B-AWQ tự host (deviation #38). Máy thuê chỉ chạy vLLM; Qdrant,
 PostgreSQL, embedding câu hỏi và reranker vẫn ở máy cá nhân. Mạng công ty chặn cổng SSH của Vast,

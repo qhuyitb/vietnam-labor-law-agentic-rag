@@ -237,7 +237,7 @@ Thứ tự ưu tiên giảm dần. Mỗi bước phải chạy được và có 
 - [ ] (GPU) Thêm reranker vào pod: TEI bản CUDA chạy `BAAI/bge-reranker-v2-m3` cạnh vLLM trên cùng card (deviation #30), mở cổng cho API; API đặt `RERANKER_BACKEND=tei` và `RERANKER_URL` trỏ pod; chạy `make rerank-check` trên pod (điểm chênh ≤ 0,01, thứ tự trùng) trước khi dùng cho eval/demo; ghi thời gian rerank mỗi câu vào `docs/notes/retrieval-results.md`
   - 2026-10-14: TEI `86-1.8` (bản CUDA) chạy riêng trên Vast.ai RTX 3060, `make rerank-check` KHỚP (chênh ≤ 0,0038), 0,7–1,0 s/câu; TEI 1.5 không tải được mô hình từ HF (lỗi `relative URL without a base`), dùng ≥ 1.8. Còn lại phần chạy cạnh vLLM trên cùng pod
 - [ ] Script `scripts/gpu-up.sh` / `gpu-down.sh` gọi RunPod API: tạo pod từ template + volume, thử lần lượt 4090 → 3090 → A5000 → L4, in endpoint; terminate khi xong
-- [ ] Đo thời gian từ lúc bật đến lúc endpoint trả lời, ghi vào `docs/notes/gpu-setup.md` (file đã có khung và các luồng; còn điền thời gian bật vLLM)
+- [ ] Đo thời gian từ lúc bật đến lúc endpoint trả lời, ghi vào `docs/notes/vllm-on-gpu.md` (hướng dẫn host vLLM đã có đủ các bước; còn điền thời gian bật vLLM và số liệu `baseline-dev`)
 - [x] GitHub Actions CI: ruff + pytest khi push (file đã có, xác nhận chạy xanh ở lần push đầu)
 - [x] CI: marker `models` / `integration` / `llm` cho test cần mô hình, dịch vụ thật hoặc LLM (CI và `make test` bỏ qua, `make test-all` chạy hết), `--strict-markers`, `timeout-minutes`, hủy run cũ, báo coverage; Python tối thiểu nâng lên 3.12 cho khớp máy dev và CI
 - [ ] Bật branch protection cho `main` trên GitHub: bắt buộc check `lint-and-test` xanh trước khi merge
