@@ -41,6 +41,7 @@ import re
 from datetime import date, datetime
 from typing import Any
 
+from lawrag.processing.generated_metadata import matching_metadata
 from lawrag.processing.parser import ATTACHED_LABEL, ParsedAppendix, ParsedArticle, ParsedDocument
 from lawrag.processing.validity import PARTIAL_EFFECTS, ArticleStatusRow, ValidityReport
 from lawrag.processing.validity_overrides import override_document_validity
@@ -396,12 +397,13 @@ def chunk_document(
     snapshot_date: str | date | None = None,
     max_article_chars: int = MAX_ARTICLE_CHARS,
     validity: ValidityReport | None = None,
+    generated_metadata: dict[str, dict[str, Any]] | None = None,
 ) -> list[Chunk]:
     """Sinh danh sách chunk cho một văn bản đã phân tích cấu trúc.
 
     Truyền `validity` (kết quả `processing.validity.build_validity`) thì mỗi chunk được gắn thêm
     hiệu lực cấp Điều và cờ mâu thuẫn; để None thì các trường đó giữ nguyên mặc định, nghĩa là
-    "theo cấp văn bản".
+    "theo cấp văn bản". `generated_metadata` chỉ được ghép khi hash khớp với nguyên văn Điều.
     """
     base = build_metadata(doc, snapshot_date)
     if validity is not None:
@@ -433,6 +435,13 @@ def chunk_document(
                 "expired_clauses": expired_clauses(index, article.number),
             }
         )
+        generated = (
+            matching_metadata(generated_metadata or {}, article_id, article.text)
+            if article.unit == "article" and not article.title.strip()
+            else None
+        )
+        if generated:
+            meta = meta.model_copy(update=generated)
 
         # Điều ngắn hoặc không tách được thành Khoản: giữ nguyên một chunk cho cả Điều
         if len(article.text) <= max_article_chars or not article.clauses:

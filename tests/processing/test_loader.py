@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import pytest
@@ -9,6 +10,7 @@ from sqlalchemy import Engine, create_engine, event, select
 from sqlalchemy.orm import Session
 
 from lawrag.processing.chunker import chunk_document
+from lawrag.processing.generated_metadata import source_hash
 from lawrag.processing.loader import build_rows, check_lengths, load, load_corpus, main
 from lawrag.processing.parser import parse_document
 from lawrag.processing.scope import ScopeDecision
@@ -180,6 +182,37 @@ def test_article_and_clause_ids_match_qdrant_chunk_ids(tmp_path):
         assert chunk.chunk_id in db_ids
         if chunk.parent_id:
             assert chunk.parent_id in db_ids
+
+
+def test_build_rows_uses_explicit_generated_metadata_cache(tmp_path):
+    store = seed(tmp_path)
+    doc_path = store.docs / "139264.json"
+    doc = store.read_json(doc_path)
+    doc["documentContent"]["content"] = doc["documentContent"]["content"].replace(
+        "Điều 3. Giải thích từ ngữ", "Điều 3."
+    )
+    store.write_json(doc_path, doc)
+    article = next(a for a in parse_document(doc).articles if a.number == "3")
+    cache = tmp_path / "metadata.jsonl"
+    cache.write_text(
+        json.dumps(
+            {
+                "article_id": "139264:3",
+                "source_sha256": source_hash(article.text),
+                "generated_title": "Khái niệm người lao động",
+                "generated_summary": "Điều giải thích khái niệm người lao động.",
+            },
+            ensure_ascii=False,
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+
+    rows = build_rows(store, snapshot_date=None, generated_metadata_path=cache)
+
+    generated_article = next(row for row in rows.articles if row["article_id"] == "139264:3")
+    assert generated_article["generated_title"] == "Khái niệm người lao động"
+    assert generated_article["generated_summary"] == "Điều giải thích khái niệm người lao động."
 
 
 def test_rerun_replaces_content_and_keeps_operational_tables(tmp_path, db):

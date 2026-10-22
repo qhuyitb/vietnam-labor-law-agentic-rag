@@ -55,6 +55,7 @@ from lawrag.processing.chunker import (
     validity_index,
 )
 from lawrag.processing.definitions import extract_definitions
+from lawrag.processing.generated_metadata import matching_metadata, read_generated_metadata
 from lawrag.processing.parser import parse_document
 from lawrag.processing.pipeline import corpus_effects, corpus_issue_dates
 from lawrag.processing.relations import Relation, build_relations
@@ -182,6 +183,7 @@ def build_rows(
     domain: str = "labor",
     doc_ids: set[str] | None = None,
     scope: Mapping[str, ScopeDecision] | None = None,
+    generated_metadata_path: Path | None = None,
 ) -> KnowledgeRows:
     """Dựng mọi dòng cần nạp từ data/raw. Hàm thuần: chỉ đọc file, không chạm cơ sở dữ liệu.
 
@@ -189,6 +191,7 @@ def build_rows(
 
     `doc_ids` giới hạn văn bản được dựng. Quan hệ vẫn đọc từ toàn bộ `edges.jsonl` vì hiệu lực
     cấp Điều của một văn bản phụ thuộc cạnh từ văn bản khác, nhưng chỉ đem nạp khi chạy cả kho.
+    `generated_metadata_path` chỉ rõ cache cần ghép; None thì không đọc cache nào, thuận tiện cho test.
     """
     rows = KnowledgeRows(doc_ids=doc_ids)
     relations: list[Relation] = build_relations(store.read_jsonl(store.edges))
@@ -196,6 +199,7 @@ def build_rows(
         rows.relations = [r.as_row() for r in relations]
 
     origins = {str(r.get("id")): r for r in store.read_jsonl(store.discovered)}
+    generated = read_generated_metadata(generated_metadata_path) if generated_metadata_path else {}
     # Ngày snapshot của từng văn bản lấy từ manifest (ngày crawl thật); thiếu thì dùng config.
     manifest_dates = {
         str(r.get("id")): _as_date(r.get("snapshot_date")) for r in store.read_jsonl(store.manifest)
@@ -245,6 +249,11 @@ def build_rows(
         for article in parsed.articles:
             key = unique_key(article.number, article.order_index, used_articles)
             article_id = f"{doc_id}:{key}"
+            generated_fields = (
+                matching_metadata(generated, article_id, article.text)
+                if article.unit == "article" and not article.title.strip()
+                else None
+            ) or {}
             status = article_validity(index, article.number)
             rows.articles.append(
                 {
@@ -261,6 +270,7 @@ def build_rows(
                     "eff_effect": status.effect if status else None,
                     "repealed_by_doc_id": status.source_doc_id if status else None,
                     "from_fallback_parser": article.from_fallback_parser,
+                    **generated_fields,
                 }
             )
             used_clauses: set[str] = set()
@@ -387,6 +397,7 @@ def load_corpus(
     domain: str = "labor",
     doc_ids: set[str] | None = None,
     scope: Mapping[str, ScopeDecision] | None = None,
+    generated_metadata_path: Path | None = None,
 ) -> KnowledgeRows:
     """Dựng từ data/raw rồi nạp vào `engine` trong một transaction; trả về các dòng đã nạp.
 
@@ -401,6 +412,7 @@ def load_corpus(
         domain=domain,
         doc_ids=doc_ids,
         scope=scope,
+        generated_metadata_path=generated_metadata_path,
     )
     with Session(engine) as session, session.begin():
         load(session, rows)
@@ -440,6 +452,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--all-docs", action="store_true", help="bỏ bộ lọc phạm vi, nạp mọi văn bản trong raw"
     )
+    parser.add_argument(
+        "--generated-metadata",
+        type=Path,
+        default=settings.data_dir / "processed" / "generated_article_metadata.jsonl",
+        help="cache metadata Điều do máy sinh (mặc định trong data/processed)",
+    )
     args = parser.parse_args(argv)
 
     store = RawStore(args.raw_dir)
@@ -466,6 +484,7 @@ def main(argv: list[str] | None = None) -> int:
         domain=settings.domain,
         doc_ids=doc_ids,
         scope=scope,
+        generated_metadata_path=args.generated_metadata,
     )
     with Session(engine) as session:
         counts = table_counts(session)

@@ -1,7 +1,8 @@
-# `processing` — biến đổi dữ liệu offline
+# `processing` — biến đổi dữ liệu và chỉ mục
 
-Đọc `data/raw`, sinh ra `data/processed`. **Không gọi mạng, không ghi vào `data/raw`.** Nhờ vậy
-đổi logic là chạy lại, không phải crawl lại, và test chạy được ở bất cứ đâu.
+Các bước làm sạch, phân tích cấu trúc, chunking và nạp tri thức đọc `data/raw`, ghi `data/processed`
+và không sửa dữ liệu nguồn. Riêng lệnh `generate_article_metadata.py` gọi LLM cấu hình trong `.env`
+để sinh metadata; kết quả được lưu riêng, có hash và có thể chạy tiếp sau gián đoạn.
 
 ## Các module
 
@@ -12,6 +13,8 @@
 | `chunker.py` | Chunking phân cấp parent-child, gắn chuỗi ngữ cảnh, metadata và hiệu lực cấp Điều. |
 | `scope.py` | Luật lọc phạm vi kho lúc đọc: loại văn bản địa phương và văn bản trôi sang lĩnh vực khác theo đường đi trong `discovered.jsonl`. Raw giữ nguyên. |
 | `pipeline.py` | Lệnh chạy cả ba bước trên cho các văn bản trong phạm vi (`make process`). |
+| `generated_metadata.py` | Đọc cache metadata, kiểm tra hash nguyên văn và bỏ qua dữ liệu lỗi thời. |
+| `generate_article_metadata.py` | Lệnh gọi LLM sinh tiêu đề/tóm tắt cho Điều thiếu tiêu đề (`make generate-article-metadata`). Prompt nằm ở `agent/prompts/article_metadata.md`. |
 | `relations.py` | Chuẩn hóa cạnh quan hệ văn bản, gắn nhãn từ bảng mã, tra được hai chiều. |
 | `validity.py` | Suy hiệu lực cấp Điều và phát hiện mâu thuẫn trong dữ liệu hiệu lực của nguồn. |
 | `validity_overrides.py` | Ngoại lệ duyệt tay cho lỗi metadata hiệu lực đã đối chiếu văn bản (hiện chỉ Luật BHXH 41/2024), áp lúc đọc, raw giữ nguyên. |
@@ -19,7 +22,7 @@
 | `abbreviations.py` | Bảng khai triển từ viết tắt lao động, dùng khi chuẩn hóa truy vấn. |
 | `knowledge.py` | Lệnh dựng ba bảng tra cứu trên (`make knowledge`). |
 | `indexer.py` | Đọc `chunks.jsonl`, sắp theo độ dài, embedding BGE-M3 dense + sparse theo lô, upsert vào Qdrant (`make index`); `--resume` nạp tiếp sau khi dừng; `--payload-only` (`make index-payload`) chỉ ghi lại payload khi metadata đổi mà chữ embedding không đổi, kiểm khớp trước khi ghi. `--chunk-id <id>` chỉ embedding và upsert một chunk. Hình dạng collection lấy từ `storage/qdrant.py`, mô hình qua protocol `Embedder` của `retrieval/embedder.py`. |
-| `loader.py` | Dựng lại từ `data/raw` bằng đúng các hàm của `pipeline` và `knowledge`, rồi thay sáu bảng kho tri thức trong PostgreSQL trong một transaction (`make load-db`). `article_id` = `{doc_id}:{số Điều}` (số lặp thì thêm `@<thứ tự>`), trùng `chunk_id` trong Qdrant; cùng bộ lọc phạm vi với `pipeline`. |
+| `loader.py` | Dựng lại từ `data/raw` bằng đúng các hàm của `pipeline` và `knowledge`, rồi thay sáu bảng kho tri thức trong PostgreSQL trong một transaction (`make load-db`). Có thể nhận đường dẫn cache metadata qua `--generated-metadata`; mặc định dùng cache trong `data/processed`. `article_id` = `{doc_id}:{số Điều}` (số lặp thì thêm `@<thứ tự>`), trùng `chunk_id` trong Qdrant; cùng bộ lọc phạm vi với `pipeline`. |
 
 ## Phạm vi kho
 
@@ -288,3 +291,31 @@ Dòng trùng khóa (số Điều hoặc số Khoản lặp trong một văn bả
 Fixture ở `tests/processing/fixtures/`: `modern_law.html` (kiểu mới, có class `prov-*`) và
 `legacy_doc.html` (kiểu cũ, dùng `div`, có đoạn trùng và số Điều nhảy cóc). Sau khi crawl dữ liệu
 thật thì thay hai fixture này bằng HTML thật của 1 luật, 2 nghị định, 2 thông tư.
+
+## Metadata LLM cho Điều thiếu tiêu đề
+
+Các Điều `unit="article"` có số Điều, nội dung nhưng parser không tìm thấy tiêu đề có thể được
+đề xuất `generated_title` và `generated_summary`. Kết quả nằm riêng ở
+`data/processed/generated_article_metadata.jsonl`, kèm hash nguyên văn để không dùng cache lỗi
+thời; lệnh không sửa `data/raw`. Bắt đầu bằng lô nhỏ để xem mẫu, sau đó bỏ `--limit` để chạy tiếp:
+
+```bash
+# Nếu đã có cache trên HF và máy này chưa có file cache local:
+make metadata-pull
+
+# Nếu chưa có cache local, chạy lô nhỏ để kiểm mẫu rồi chạy tiếp phần còn lại:
+make generate-article-metadata ARGS="--limit 10"
+# kiểm tra mẫu trước khi chạy tiếp
+make generate-article-metadata
+make metadata-push
+make process
+make index
+make load-db
+```
+
+Mỗi kết quả được checkpoint ngay nên chạy lại sẽ tiếp tục phần còn thiếu. Cache không commit vào Git;
+`make metadata-push` tải cache lên HF dataset, máy khác dùng `make metadata-pull` để nhận cache.
+`metadata-pull` dừng nếu file local đã tồn tại để tránh ghi đè. `make process` ghép
+metadata khớp hash vào chunk; cần chạy lại `make index` đầy đủ vì nội dung embedding đã thay đổi.
+`make load-db` lưu metadata vào bảng articles. Tiêu đề/tóm tắt chỉ hỗ trợ tìm kiếm và hiển thị,
+không phải nội dung luật hay căn cứ trích dẫn; hãy soát lô mẫu trước khi chạy cả corpus.
