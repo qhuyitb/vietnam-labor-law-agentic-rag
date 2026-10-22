@@ -15,7 +15,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from openai import APIConnectionError
+from openai import APIConnectionError, APITimeoutError
 
 from lawrag.agent.deps import AgentDeps
 from lawrag.agent.graph import (
@@ -104,7 +104,7 @@ def main(argv: list[str] | None = None, *, deps: AgentDeps | None = None) -> int
     questions = select_questions(
         read_questions(args.file), split=args.split, limit=args.limit, ids=ids
     )
-    stamp = datetime.now().strftime("%Y%m%d-%H%M")
+    stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
     out = args.out or Path("docs/results/baseline") / f"{args.split}-{stamp}.jsonl"
     out.parent.mkdir(parents=True, exist_ok=True)
     config = {
@@ -124,34 +124,42 @@ def main(argv: list[str] | None = None, *, deps: AgentDeps | None = None) -> int
     code = 0
     with saver_cm as saver, out.open("w", encoding="utf-8") as stream:
         graph = build_baseline_graph(deps, verify=args.verify, checkpointer=saver)
-        for question in questions:
-            start = time.perf_counter()
-            state, error = None, None
-            try:
-                state = run_question(
-                    graph,
-                    question.question,
-                    thread_id=f"baseline-{stamp}-{question.id}",
-                    callbacks=callbacks,
-                    tags=tags,
+        try:
+            for question in questions:
+                start = time.perf_counter()
+                state, error = None, None
+                try:
+                    state = run_question(
+                        graph,
+                        question.question,
+                        thread_id=f"baseline-{stamp}-{question.id}",
+                        callbacks=callbacks,
+                        tags=tags,
+                    )
+                except APITimeoutError as exc:  # quá hạn một câu là lỗi của câu đó
+                    error = f"{type(exc).__name__}: {exc}"
+                except APIConnectionError as exc:
+                    print(
+                        f"không gọi được LLM ({exc}); kiểm LLM_BASE_URL rồi chạy make llm-check",
+                        file=sys.stderr,
+                    )
+                    code = 2
+                    break
+                except Exception as exc:  # lỗi một câu không dừng cả lượt
+                    error = f"{type(exc).__name__}: {exc}"
+                row = record(
+                    question,
+                    state,
+                    latency_s=time.perf_counter() - start,
+                    error=error,
+                    config=config,
                 )
-            except APIConnectionError as exc:
-                print(
-                    f"không gọi được LLM ({exc}); kiểm LLM_BASE_URL rồi chạy make llm-check",
-                    file=sys.stderr,
-                )
-                code = 2
-                break
-            except Exception as exc:  # lỗi một câu không dừng cả lượt
-                error = f"{type(exc).__name__}: {exc}"
-            row = record(
-                question, state, latency_s=time.perf_counter() - start, error=error, config=config
-            )
-            rows.append(row)
-            stream.write(json.dumps(row, ensure_ascii=False, default=str) + "\n")
-            stream.flush()
-    flush_langfuse()
-    _print_table(rows)
+                rows.append(row)
+                stream.write(json.dumps(row, ensure_ascii=False, default=str) + "\n")
+                stream.flush()
+        finally:
+            flush_langfuse()
+            _print_table(rows)
     print(f"kết quả: {out}")
     return code
 

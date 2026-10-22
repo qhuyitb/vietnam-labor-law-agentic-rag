@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 
 import httpx
-from openai import APIConnectionError
+from openai import APIConnectionError, APITimeoutError
 from tests.agent.fakes import ScriptedChat, answer_json, make_retriever, settings
 from tests.retrieval.fakes import make_chunk
 
@@ -117,4 +117,27 @@ def test_main_llm_tat_thi_dung_ngay(tmp_path) -> None:
         deps=d,
     )
     assert code == 2
-    assert len(out.read_text(encoding="utf-8").splitlines()) <= 1
+    assert out.read_text(encoding="utf-8").splitlines() == []
+
+
+class SlowChat(ScriptedChat):
+    def with_structured_output(self, schema, **kwargs):  # noqa: ANN001
+        raise APITimeoutError(request=httpx.Request("POST", "http://x"))
+
+
+def test_main_timeout_la_loi_cua_tung_cau(tmp_path) -> None:
+    d = AgentDeps(settings=settings(), retriever=make_retriever([CHUNK]), llm=SlowChat())
+    out = tmp_path / "out.jsonl"
+    code = main(
+        [
+            "--file",
+            str(write(tmp_path, [q("q1-01"), q("q1-02")])),
+            "--out",
+            str(out),
+            "--no-checkpoint",
+        ],
+        deps=d,
+    )
+    rows = [json.loads(line) for line in out.read_text(encoding="utf-8").splitlines()]
+    assert code == 0 and len(rows) == 2
+    assert all("APITimeoutError" in r["error"] for r in rows)
