@@ -46,12 +46,14 @@ def test_retrieve_once_ghi_retrieved_va_trace() -> None:
 
 
 class StubRetriever:
-    """Retriever giả trả một `HybridResult` viết sẵn, để kiểm nhánh rỗng và nhánh bị lọc."""
+    """Retriever giả trả một `HybridResult` viết sẵn và ghi lại bộ lọc mỗi lần gọi."""
 
     def __init__(self, result: HybridResult) -> None:
         self._result = result
+        self.filters: list[object] = []
 
-    def candidates(self, query: str, **_: object) -> HybridResult:
+    def candidates(self, query: str, *, filters=None, **_: object) -> HybridResult:
+        self.filters.append(filters)
         return self._result
 
 
@@ -107,3 +109,30 @@ def test_rerank_rong_thi_context_rong() -> None:
     state = new_state("bất kỳ")
     state["retrieved"] = []
     assert rerank(state, deps(reranker=FakeReranker()))["context"] == []
+
+
+def test_retrieve_once_co_as_of_thi_tim_ca_van_ban_het_hieu_luc() -> None:
+    from datetime import date
+
+    d = stub_deps(HybridResult(hits=[], expanded_query="q", hidden_doc_nums=[]))
+    state = new_state("Ngày 01/07/2024 lương tối thiểu?")
+    state["as_of"] = date(2024, 7, 1)
+    out = retrieve_once(state, d)
+    assert d.retriever.filters[-1].validity == "all"
+    assert out["tool_trace"][0].args["as_of"] == "2024-07-01"
+
+
+def test_retrieve_once_khong_as_of_thi_giu_bo_loc_mac_dinh() -> None:
+    d = stub_deps(HybridResult(hits=[], expanded_query="q", hidden_doc_nums=[]))
+    out = retrieve_once(new_state("Lương làm thêm giờ?"), d)
+    assert d.retriever.filters[-1] is None
+    assert "as_of" not in out["tool_trace"][0].args
+
+
+def test_rerank_doc_tu_validated_khi_duoc_chi_dinh() -> None:
+    d = deps(reranker=None, rerank_keep=5)
+    state = new_state("bất kỳ")
+    state["retrieved"] = [Passage.from_chunk(c) for c in CHUNKS]
+    state["validated"] = [Passage.from_chunk(CHUNKS[2])]
+    assert [p.passage_id for p in rerank(state, d, source="validated")["context"]] == ["139264:113"]
+    assert len(rerank(state, d)["context"]) == 4
