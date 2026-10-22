@@ -5,12 +5,15 @@ nhận). `outcome` chỉ ghi ở đây, sau khi sinh và kiểm xong. Không đ�
 kiến thức nội tại: đưa cảnh báo, phần mô hình nói ngữ cảnh thiếu gì, và văn bản liên quan.
 Khi không còn trích dẫn nào kiểm chứng được, bản nháp không có căn cứ nên không đưa vào
 `final_answer`; chỉ có cảnh báo và văn bản liên quan.
+Nhánh `refuse` → `refused` (lời từ chối cố định), nhánh `clarify` → `clarify` (câu hỏi lại); bản cơ sở
+không có `route_label` nên không đi hai nhánh này.
 """
 
 from __future__ import annotations
 
 from typing import Any
 
+from lawrag.agent.nodes.intake import refusal_message
 from lawrag.agent.state import State
 
 NO_BASIS_NOTE = "Chưa đủ căn cứ trong kho văn bản hiện có để trả lời chắc chắn câu hỏi này."
@@ -29,6 +32,20 @@ def _no_basis_reason(state: State, *, verify: bool) -> str | None:
 
 def finalize(state: State, *, verify: bool) -> dict[str, Any]:
     """Ghi `outcome`, `final_answer`, `related_docs`, `escalation_reason` (tất định, không gọi LLM)."""
+    route = state.get("route_label")
+    if route == "refuse":
+        kind = state.get("refuse_kind") or "out_of_scope"
+        return {
+            "outcome": "refused",
+            "final_answer": refusal_message(kind),
+            "related_docs": [],
+            "escalation_reason": "out_of_scope" if kind == "out_of_scope" else None,
+        }
+    if route == "clarify":
+        return {
+            "outcome": "clarify",
+            "final_answer": state.get("clarify_question") or refusal_message("clarify_default"),
+        }
     draft = (state.get("draft_answer") or "").strip()
     reason = _no_basis_reason(state, verify=verify)
     if reason is None:

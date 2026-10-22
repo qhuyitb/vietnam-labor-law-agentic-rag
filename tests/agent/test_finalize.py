@@ -5,6 +5,7 @@ from __future__ import annotations
 from tests.retrieval.fakes import make_chunk
 
 from lawrag.agent.nodes.finalize import NO_BASIS_NOTE, finalize
+from lawrag.agent.nodes.intake import refusal_message
 from lawrag.agent.state import Citation, new_state
 from lawrag.tools.base import Passage
 
@@ -48,3 +49,22 @@ def test_no_basis_khi_verify_khong_con_trich_dan_nao() -> None:
     assert out["escalation_reason"] == "không còn trích dẫn nào kiểm chứng được"
     assert "Ít nhất 150%." not in out["final_answer"]
     assert out["final_answer"].startswith(NO_BASIS_NOTE) and "45/2019/QH14" in out["final_answer"]
+
+
+def test_refused_out_of_scope_va_chitchat() -> None:
+    s = new_state("Mua đất?")
+    s.update({"route_label": "refuse", "refuse_kind": "out_of_scope"})
+    out = finalize(s, verify=True)
+    assert out["outcome"] == "refused" and out["final_answer"] == refusal_message("out_of_scope")
+    assert out["escalation_reason"] == "out_of_scope" and out["related_docs"] == []
+    s.update({"refuse_kind": "chitchat"})
+    out = finalize(s, verify=True)
+    assert out["final_answer"] == refusal_message("chitchat") and out["escalation_reason"] is None
+
+
+def test_clarify_tra_cau_hoi_lai() -> None:
+    s = new_state("Bị đuổi việc?")
+    s.update({"route_label": "clarify", "clarify_question": "Bạn bị sa thải hay hết hạn hợp đồng?"})
+    out = finalize(s, verify=True)
+    assert out["outcome"] == "clarify"
+    assert out["final_answer"] == "Bạn bị sa thải hay hết hạn hợp đồng?"
