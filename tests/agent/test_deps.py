@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import sys
+
 from tests.agent.fakes import settings
 
 from lawrag.agent.deps import approx_tokens, tokenizer_counter
@@ -15,12 +17,8 @@ def test_approx_tokens_uoc_luong_ba_ky_tu_mot_token() -> None:
 
 
 def test_tokenizer_khong_nap_duoc_thi_lui_ve_uoc_luong(monkeypatch) -> None:
-    import transformers
-
-    def boom(*a, **kw):
-        raise OSError("không có mạng")
-
-    monkeypatch.setattr(transformers.AutoTokenizer, "from_pretrained", boom)
+    # None trong sys.modules làm `from transformers import ...` ném ImportError, không cần cài thật
+    monkeypatch.setitem(sys.modules, "transformers", None)
     count = tokenizer_counter("Qwen/Qwen3-14B-AWQ")
     assert count("a" * 30) == 10
 
