@@ -11,8 +11,9 @@ SNAPSHOT ?= 2026-10-01
 # chunks.jsonl đổi (cùng raw, code xử lý khác): `2026-10-01` là bản đầu, `2026-10-01-v2` sau khi giữ bảng,
 # `2026-10-01-v3` cùng vector với v2, payload sửa hiệu lực cấp Điều (make index-payload), `2026-10-01-v4`
 # cùng vector, payload thêm `superseded_by_doc_id`, `2026-10-01-v5` cùng vector, payload sửa hiệu lực cấp
-# Điều chỉ chết một Điểm hoặc mang mã chưa kiểm chứng (PR #49). Trên HF chỉ còn v5; v1–v4 đã xóa 2026-10-07.
+# Điều chỉ chết một Điểm hoặc mang mã chưa kiểm chứng (PR #49). v1–v4 đã xóa 2026-10-07.
 # `2026-10-01-v6` embedding lại toàn bộ 2026-10-22 (GPU), 664 Điều không tiêu đề có tiêu đề máy sinh (PR #60).
+# Trên HF chỉ còn v6; v5 đã xóa 2026-10-22.
 # COLLECTION là collection nhận index khi restore (đổi được để thử vào collection tạm).
 QDRANT_URL ?= http://localhost:6333
 COLLECTION ?= labor_law
