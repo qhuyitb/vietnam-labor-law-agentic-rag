@@ -23,6 +23,7 @@ Quy tắc hiệu lực mặc định, là lý do `processing/` phải gắn hi�
 
 from __future__ import annotations
 
+from datetime import date
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict
@@ -61,6 +62,18 @@ def is_live(meta: ChunkMetadata) -> bool:
     return meta.eff_effect in LIVE_EFFECTS and (
         meta.article_eff_effect is None or meta.article_eff_effect in LIVE_EFFECTS
     )
+
+
+def valid_on(eff_from: date | None, eff_to: date | None, as_of: date) -> bool:
+    """Văn bản có hiệu lực vào ngày `as_of`: `eff_from <= as_of < eff_to`; ngày rỗng coi là mở.
+
+    `eff_to` là ngày văn bản hết hiệu lực, nên văn bản hết đúng ngày hỏi thì không còn áp dụng ngày đó.
+    """
+    if eff_from is not None and eff_from > as_of:
+        return False
+    if eff_to is not None and eff_to <= as_of:
+        return False
+    return True
 
 
 def matches(

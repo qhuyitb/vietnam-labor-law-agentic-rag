@@ -4,6 +4,7 @@ Một câu hỏi đi qua graph như sau, mỗi bước ghi vào trường tươn
 
     contextualize / route / plan   standalone_question, route_label, sub_questions, clarify_question
     agent_retrieve (ReAct)         retrieved, tool_trace, tool_cache, tool_call_count, truncated
+    filter_validity                validated, warnings
     filter_validity, rerank        context (lọc và xếp lại từ retrieved), warnings
     grade_context                  retrieval_eval, missing_kind
     expand_or_rewrite              iteration (mỗi vòng truy xuất ngoài cộng 1)
@@ -27,6 +28,7 @@ pydantic model. Ngân sách gọi tool (4 / 3 vòng / 12) nằm trong `config.py
 
 from __future__ import annotations
 
+from datetime import date
 from typing import Annotated, Any, Literal, TypedDict
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -125,6 +127,8 @@ class State(TypedDict, total=False):
     # Truy xuất
     retrieved: Annotated[list[Passage], _extend]
     context: list[Passage]
+    as_of: date | None  # thời điểm áp dụng câu hỏi nêu (agent/as_of.py)
+    validated: list[Passage]  # filter_validity ghi, rerank của graph agentic đọc
     tool_trace: Annotated[list[ToolCallRecord], _extend]
     tool_cache: dict[str, str]
     tool_call_count: int
@@ -167,6 +171,8 @@ def new_state(question: str, chat_history: list[ChatTurn] | None = None) -> Stat
         clarify_question=None,
         retrieved=None,  # type: ignore[typeddict-item]
         context=[],
+        as_of=None,
+        validated=[],
         tool_trace=None,  # type: ignore[typeddict-item]
         tool_cache={},
         tool_call_count=0,

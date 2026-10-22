@@ -225,6 +225,7 @@ class Passage(BaseModel):
     superseded_by_doc_id: str | None = None
     expired_clauses: list[str] = Field(default_factory=list)
     validity_conflict: bool = False
+    issue_date: date | None = None
     eff_from: date | None = None
     eff_to: date | None = None
     source_url: str | None = None
@@ -276,6 +277,7 @@ class Passage(BaseModel):
             superseded_by_doc_id=meta.superseded_by_doc_id,
             expired_clauses=list(meta.expired_clauses),
             validity_conflict=meta.validity_conflict,
+            issue_date=meta.issue_date,
             eff_from=meta.eff_from,
             eff_to=meta.eff_to,
             source_url=meta.source_url,
@@ -343,6 +345,7 @@ def _doc_fields(doc: Document) -> dict:
         "eff_effect": doc.eff_effect,
         "superseded_by_doc_id": doc.superseded_by_doc_id,
         "validity_conflict": doc.validity_conflict,
+        "issue_date": doc.issue_date,
         "eff_from": doc.eff_from,
         "eff_to": doc.eff_to,
         "source_url": doc.source_url,
