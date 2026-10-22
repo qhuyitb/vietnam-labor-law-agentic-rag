@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import contextlib
 import json
 
 import httpx
+import psycopg
 from openai import APIConnectionError, APITimeoutError
 from tests.agent.fakes import ScriptedChat, answer_json, make_retriever, settings
 from tests.retrieval.fakes import make_chunk
@@ -71,6 +73,39 @@ def test_gold_hit_tra_so_hieu_tu_context_khi_chua_verify() -> None:
     assert gold_hit(q("q1-01"), [unchecked], [Passage.from_chunk(CHUNK)])
 
 
+def test_main_khong_co_cau_nao_khop_thi_tra_1_khong_tao_file(tmp_path, capsys) -> None:
+    d = AgentDeps(settings=settings(), retriever=make_retriever([CHUNK]), llm=ScriptedChat())
+    out = tmp_path / "out.jsonl"
+    code = main(
+        [
+            "--file",
+            str(write(tmp_path, [q("q1-01")])),
+            "--split",
+            "test",
+            "--out",
+            str(out),
+            "--no-checkpoint",
+        ],
+        deps=d,
+    )
+    assert code == 1 and not out.exists()
+    assert "không có câu nào khớp --split/--ids" in capsys.readouterr().err
+
+
+def test_main_postgres_tat_thi_tra_2(tmp_path, monkeypatch, capsys) -> None:
+    @contextlib.contextmanager
+    def down(_settings):
+        raise psycopg.OperationalError("refused")
+        yield
+
+    monkeypatch.setattr("lawrag.agent.run_baseline.postgres_checkpointer", down)
+    d = AgentDeps(settings=settings(), retriever=make_retriever([CHUNK]), llm=ScriptedChat())
+    out = tmp_path / "out.jsonl"
+    code = main(["--file", str(write(tmp_path, [q("q1-01")])), "--out", str(out)], deps=d)
+    assert code == 2
+    assert "không kết nối được PostgreSQL" in capsys.readouterr().err
+
+
 def test_main_ghi_jsonl_va_loi_mot_cau_khong_dung(tmp_path) -> None:
     llm = ScriptedChat(
         replies=[
@@ -96,6 +131,7 @@ def test_main_ghi_jsonl_va_loi_mot_cau_khong_dung(tmp_path) -> None:
     assert rows[0]["outcome"] == "answered" and rows[0]["error"] is None
     assert rows[1]["error"] and rows[1]["outcome"] is None
     assert rows[0]["config"]["verify"] is False
+    assert rows[0]["citations_in_context"] == 1
 
 
 class DownChat(ScriptedChat):

@@ -15,6 +15,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+import psycopg
 from openai import APIConnectionError, APITimeoutError
 
 from lawrag.agent.deps import AgentDeps
@@ -44,8 +45,8 @@ def select_questions(
 
 
 def gold_hit(question: Question, citations: list[Citation], context: list[Passage]) -> bool:
-    """Có trích dẫn nào trùng số hiệu + số Điều của nhãn. `verify=False` thì `Citation.doc_num`
-    còn rỗng (chỉ verify điền trường hiển thị), nên tra số hiệu theo `passage_id` trong `context`."""
+    """Có trích dẫn nào trùng số hiệu + số Điều của nhãn. `Citation.doc_num` thường đã được
+    `generate` điền; tra theo `passage_id` trong `context` chỉ là đường dự phòng khi còn rỗng."""
     gold = {(norm_doc_num(g.doc_num), g.article) for g in question.gold}
     doc_num_of = {p.passage_id: p.doc_num for p in context}
     return any(
@@ -65,6 +66,7 @@ def record(
     """Một dòng jsonl kết quả của một câu."""
     state = state or {}
     citations = state.get("citations") or []
+    context_ids = {p.passage_id for p in state.get("context") or []}
     return {
         "id": question.id,
         "group": question.group,
@@ -77,6 +79,7 @@ def record(
             {"passage_id": p.passage_id, "citation": p.citation, "score": p.score}
             for p in state.get("context") or []
         ],
+        "citations_in_context": sum(c.passage_id in context_ids for c in citations),
         "warnings": state.get("warnings") or [],
         "regenerations": state.get("regenerations", 0),
         "gold": [g.model_dump() for g in question.gold],
@@ -88,6 +91,8 @@ def record(
 
 
 def main(argv: list[str] | None = None, *, deps: AgentDeps | None = None) -> int:
+    """CLI: chọn câu, chạy graph, in bảng, ghi jsonl. Trả 0 nếu xong, 1 nếu không chọn được câu
+    nào, 2 nếu LLM hoặc PostgreSQL không kết nối được."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--file", type=Path, default=Path("data/testset/questions.jsonl"))
     parser.add_argument("--split", default="dev", choices=["dev", "test"])
@@ -104,6 +109,9 @@ def main(argv: list[str] | None = None, *, deps: AgentDeps | None = None) -> int
     questions = select_questions(
         read_questions(args.file), split=args.split, limit=args.limit, ids=ids
     )
+    if not questions:
+        print("không có câu nào khớp --split/--ids", file=sys.stderr)
+        return 1
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
     out = args.out or Path("docs/results/baseline") / f"{args.split}-{stamp}.jsonl"
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -122,7 +130,16 @@ def main(argv: list[str] | None = None, *, deps: AgentDeps | None = None) -> int
     )
     rows: list[dict[str, Any]] = []
     code = 0
-    with saver_cm as saver, out.open("w", encoding="utf-8") as stream:
+    with contextlib.ExitStack() as stack:
+        try:
+            saver = stack.enter_context(saver_cm)
+        except psycopg.OperationalError:
+            print(
+                "không kết nối được PostgreSQL; chạy make up hoặc thêm --no-checkpoint",
+                file=sys.stderr,
+            )
+            return 2
+        stream = stack.enter_context(out.open("w", encoding="utf-8"))
         graph = build_baseline_graph(deps, verify=args.verify, checkpointer=saver)
         try:
             for question in questions:
@@ -135,6 +152,7 @@ def main(argv: list[str] | None = None, *, deps: AgentDeps | None = None) -> int
                         thread_id=f"baseline-{stamp}-{question.id}",
                         callbacks=callbacks,
                         tags=tags,
+                        session_id=f"baseline-{stamp}",
                     )
                 except APITimeoutError as exc:  # quá hạn một câu là lỗi của câu đó
                     error = f"{type(exc).__name__}: {exc}"
