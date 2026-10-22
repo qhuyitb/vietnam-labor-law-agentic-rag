@@ -477,6 +477,12 @@ time EMBEDDING_DEVICE=cuda QDRANT_URL=http://localhost:6333 \
   .venv/bin/python -m lawrag.processing.indexer --chunks /root/chunks.jsonl --resume --batch-size 32
 ```
 
+Mỗi lô upsert đi qua tunnel về máy cá nhân. Mạng yếu (phát 5G) có thể làm một request quá hạn:
+indexer chờ tối đa `QDRANT_TIMEOUT_S` giây (mặc định 60) và thử lại 3 lần, chờ 5/10/15 s, rồi mới
+dừng. Lần 2026-10-22 trên 5G, bản cũ dùng timeout mặc định vài giây của qdrant-client và dừng ở
+7.328 chunk với `ResponseHandlingException: timed out`; khi đó đặt cao hơn, ví dụ
+`QDRANT_TIMEOUT_S=120`, rồi chạy tiếp bằng `--resume`.
+
 Ở chế độ `--resume`, phần chunk đã có được bỏ qua mà không in gì, nên màn hình có thể im lặng một
 lúc; theo dõi số point tăng ở máy cá nhân bằng
 `curl -s localhost:6333/collections/labor_law`. Cảnh báo `Qdrant client version ... is incompatible

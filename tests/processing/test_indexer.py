@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import pytest
 from qdrant_client import QdrantClient
+from qdrant_client.http.exceptions import ResponseHandlingException
 from tests.retrieval.fakes import FakeEmbedder, corpus, make_chunk
 
 from lawrag.processing.indexer import (
@@ -12,7 +13,8 @@ from lawrag.processing.indexer import (
     iter_chunks,
     refresh_payloads,
 )
-from lawrag.storage.qdrant import payload_to_chunk, point_id
+from lawrag.storage import qdrant as qdrant_storage
+from lawrag.storage.qdrant import make_client, payload_to_chunk, point_id
 
 COLLECTION = "test_index"
 
@@ -163,3 +165,47 @@ def test_payload_only_tu_choi_khi_thieu_hoac_thua_point(client: QdrantClient) ->
     index_chunks(client, COLLECTION, FakeEmbedder(), chunks)
     with pytest.raises(PayloadMismatchError, match="thừa 1 point"):
         refresh_payloads(client, COLLECTION, chunks[:-1])
+
+
+class FlakyClient:
+    """Bọc client thật, `upsert` lỗi mạng `failures` lần đầu như khi tunnel trên 5G chập chờn."""
+
+    def __init__(self, inner: QdrantClient, failures: int) -> None:
+        self._inner = inner
+        self.failures = failures
+        self.upsert_calls = 0
+
+    def upsert(self, **kwargs):
+        self.upsert_calls += 1
+        if self.failures > 0:
+            self.failures -= 1
+            raise ResponseHandlingException(TimeoutError("timed out"))
+        return self._inner.upsert(**kwargs)
+
+    def __getattr__(self, name):
+        return getattr(self._inner, name)
+
+
+def test_loi_mang_khi_upsert_thi_thu_lai_va_van_nap_du(client: QdrantClient) -> None:
+    chunks = corpus()
+    flaky = FlakyClient(client, failures=2)
+    waits: list[float] = []
+    done = index_chunks(flaky, COLLECTION, FakeEmbedder(), chunks, retries=3, sleep=waits.append)
+    assert done == len(chunks)
+    assert client.get_collection(COLLECTION).points_count == len(chunks)
+    assert waits == [5.0, 10.0]
+
+
+def test_loi_mang_qua_so_lan_thu_thi_dung(client: QdrantClient) -> None:
+    flaky = FlakyClient(client, failures=10)
+    with pytest.raises(ResponseHandlingException):
+        index_chunks(flaky, COLLECTION, FakeEmbedder(), corpus(), retries=2, sleep=lambda _: None)
+    assert flaky.upsert_calls == 3
+
+
+def test_make_client_truyen_timeout_cho_server(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Thay QdrantClient bằng đồ giả: tạo client thật sẽ gọi server để kiểm phiên bản."""
+    seen: dict = {}
+    monkeypatch.setattr(qdrant_storage, "QdrantClient", lambda **kw: seen.update(kw))
+    make_client("http://localhost:6333", timeout=90)
+    assert seen == {"url": "http://localhost:6333", "timeout": 90}

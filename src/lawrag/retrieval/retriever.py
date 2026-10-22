@@ -124,7 +124,7 @@ class Retriever:
         from lawrag.retrieval.rerank import make_reranker
         from lawrag.storage.qdrant import make_client
 
-        client = client or make_client(settings.qdrant_url)
+        client = client or make_client(settings.qdrant_url, settings.qdrant_timeout_s)
         embedder = BGEM3Embedder(
             settings.embedding_model,
             settings.embedding_device,

@@ -162,7 +162,7 @@ def build_retriever(settings: Settings, reranker: Reranker) -> Retriever:
     from lawrag.retrieval.semantic import SemanticSearch
     from lawrag.storage.qdrant import make_client
 
-    client = make_client(settings.qdrant_url)
+    client = make_client(settings.qdrant_url, settings.qdrant_timeout_s)
     embedder = CachedEmbedder(
         BGEM3Embedder(
             settings.embedding_model,
