@@ -1,4 +1,4 @@
-.PHONY: setup lint format test test-all up down gateway-check discover crawl coverage delta process generate-article-metadata metadata-pull metadata-push knowledge migrate migration index index-payload load-db reindex llm-check data-pull data-pull-raw data-push index-pull index-ensure index-push search rerank-check testset eval-retrieval eval-tune eval-plots baseline-dev
+.PHONY: setup lint format test test-all up down gateway-check discover crawl coverage delta process generate-article-metadata metadata-pull metadata-push knowledge migrate migration index index-payload load-db reindex llm-check langfuse-check data-pull data-pull-raw data-push index-pull index-ensure index-push search rerank-check testset eval-retrieval eval-tune eval-plots baseline-dev
 
 PY ?= .venv/bin/python
 PIP ?= .venv/bin/pip
@@ -127,6 +127,9 @@ rerank-check:     ## Phase 3: TEI reranker must match the in-process one before 
 
 llm-check:        ## Phase 1: test chat, thinking off, structured output and tool calling on LLM_BASE_URL (needs network)
 	$(PY) -m lawrag.agent.llm_check $(ARGS)
+
+langfuse-check:   ## Phase 1: verify the Langfuse Cloud keys in .env (prints OK/host only, never the keys)
+	$(PY) -m lawrag.agent.langfuse_check
 
 data-pull:        ## Raw data + Qdrant index of snapshot $(SNAPSHOT) from HF, then make up (public, no token)
 	$(MAKE) data-pull-raw
