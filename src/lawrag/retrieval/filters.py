@@ -23,7 +23,8 @@ Quy tắc hiệu lực mặc định, là lý do `processing/` phải gắn hi�
 
 from __future__ import annotations
 
-from typing import Literal
+from datetime import date
+from typing import Literal, Protocol
 
 from pydantic import BaseModel, ConfigDict
 from qdrant_client import models
@@ -47,8 +48,20 @@ class RetrievalFilters(BaseModel):
     level: ChunkLevel | None = None
 
 
-def effective_status(meta: ChunkMetadata) -> str | None:
-    """Hiệu lực áp dụng cho chunk này: văn bản đã chết thì theo văn bản, không thì cấp Điều nếu có."""
+class HasEffect(Protocol):
+    """Thứ mang hiệu lực hai cấp: `ChunkMetadata` hoặc `Passage` của tool."""
+
+    @property
+    def eff_effect(self) -> str | None: ...
+
+    @property
+    def article_eff_effect(self) -> str | None: ...
+
+
+def effective_status(meta: HasEffect) -> str | None:
+    """Hiệu lực áp dụng cho chunk này: văn bản đã chết thì theo văn bản, không thì cấp Điều nếu có.
+
+    Nhận cả `ChunkMetadata` lẫn `Passage`, để `filter_validity` dùng đúng quy tắc của bộ lọc."""
     if meta.eff_effect not in LIVE_EFFECTS:
         return meta.eff_effect
     return meta.article_eff_effect or meta.eff_effect
@@ -61,6 +74,18 @@ def is_live(meta: ChunkMetadata) -> bool:
     return meta.eff_effect in LIVE_EFFECTS and (
         meta.article_eff_effect is None or meta.article_eff_effect in LIVE_EFFECTS
     )
+
+
+def valid_on(eff_from: date | None, eff_to: date | None, as_of: date) -> bool:
+    """Văn bản có hiệu lực vào ngày `as_of`: `eff_from <= as_of < eff_to`; ngày rỗng coi là mở.
+
+    `eff_to` là ngày văn bản hết hiệu lực, nên văn bản hết đúng ngày hỏi thì không còn áp dụng ngày đó.
+    """
+    if eff_from is not None and eff_from > as_of:
+        return False
+    if eff_to is not None and eff_to <= as_of:
+        return False
+    return True
 
 
 def matches(

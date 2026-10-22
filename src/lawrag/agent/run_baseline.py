@@ -20,6 +20,7 @@ from openai import APIConnectionError, APITimeoutError
 
 from lawrag.agent.deps import AgentDeps
 from lawrag.agent.graph import (
+    build_agent_graph,
     build_baseline_graph,
     flush_langfuse,
     langfuse_callbacks,
@@ -92,8 +93,10 @@ def record(
         ],
         "citations_in_context": sum(c.passage_id in context_ids for c in citations),
         "warnings": state.get("warnings") or [],
+        "validity_notes": state.get("validity_notes") or {},
         "regenerations": state.get("regenerations", 0),
         "has_basis": state.get("has_basis"),
+        "as_of": state["as_of"].isoformat() if state.get("as_of") else None,
         "gold": [g.model_dump() for g in question.gold],
         "numeric_answer": (
             question.numeric_answer.model_dump() if question.numeric_answer else None
@@ -113,7 +116,17 @@ def main(argv: list[str] | None = None, *, deps: AgentDeps | None = None) -> int
     parser.add_argument("--split", default="dev", choices=["dev", "test"])
     parser.add_argument("--limit", type=int, default=10, help="0 là chạy hết")
     parser.add_argument("--ids", default="", help="danh sách id, phân cách bằng dấu phẩy")
-    parser.add_argument("--verify", action="store_true", help="bật verify_citations + sinh lại")
+    parser.add_argument(
+        "--graph",
+        default="baseline",
+        choices=["baseline", "agent"],
+        help="baseline = cấu hình 3; agent = graph agentic đang dựng",
+    )
+    parser.add_argument(
+        "--verify",
+        action="store_true",
+        help="bật verify_citations + sinh lại (với --graph agent thì verify luôn bật)",
+    )
     parser.add_argument("--out", type=Path, default=None)
     parser.add_argument("--no-checkpoint", action="store_true", help="không dùng PostgreSQL")
     args = parser.parse_args(argv)
@@ -128,17 +141,20 @@ def main(argv: list[str] | None = None, *, deps: AgentDeps | None = None) -> int
         print("không có câu nào khớp --split/--ids", file=sys.stderr)
         return 1
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
-    out = args.out or Path("docs/results/baseline") / f"{args.split}-{stamp}.jsonl"
+    prefix = "agent-" if args.graph == "agent" else ""
+    out = args.out or Path("docs/results/baseline") / f"{prefix}{args.split}-{stamp}.jsonl"
     out.parent.mkdir(parents=True, exist_ok=True)
+    verify = True if args.graph == "agent" else args.verify
     config = {
+        "graph": args.graph,
         "model": settings.llm_model,
-        "verify": args.verify,
+        "verify": verify,
         "top_k": settings.retrieval_top_k,
         "rerank_keep": settings.rerank_keep,
         "context_budget_tokens": settings.generate_context_budget_tokens,
         "reranker_backend": settings.reranker_backend if deps.reranker else None,
     }
-    tags = ["baseline", *(["verify"] if args.verify else [])]
+    tags = [args.graph, *(["verify"] if verify else [])]
     callbacks = langfuse_callbacks(settings)
     saver_cm = (
         contextlib.nullcontext(None) if args.no_checkpoint else postgres_checkpointer(settings)
@@ -155,7 +171,11 @@ def main(argv: list[str] | None = None, *, deps: AgentDeps | None = None) -> int
             )
             return 2
         stream = stack.enter_context(out.open("w", encoding="utf-8"))
-        graph = build_baseline_graph(deps, verify=args.verify, checkpointer=saver)
+        graph = (
+            build_agent_graph(deps, checkpointer=saver)
+            if args.graph == "agent"
+            else build_baseline_graph(deps, verify=args.verify, checkpointer=saver)
+        )
         try:
             for question in questions:
                 start = time.perf_counter()
@@ -164,10 +184,10 @@ def main(argv: list[str] | None = None, *, deps: AgentDeps | None = None) -> int
                     state = run_question(
                         graph,
                         question.question,
-                        thread_id=f"baseline-{stamp}-{question.id}",
+                        thread_id=f"{args.graph}-{stamp}-{question.id}",
                         callbacks=callbacks,
                         tags=tags,
-                        session_id=f"baseline-{stamp}",
+                        session_id=f"{args.graph}-{stamp}",
                     )
                 except APITimeoutError as exc:  # quá hạn một câu là lỗi của câu đó
                     error = f"{type(exc).__name__}: {exc}"

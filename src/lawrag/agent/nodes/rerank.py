@@ -1,12 +1,13 @@
 """Node `rerank` (tất định): khử trùng lặp, chấm lại bằng cross-encoder, giữ `RERANK_KEEP` đoạn.
 
 Chấm trên `Passage.rerank_text` với câu hỏi đã mở rộng viết tắt, đúng như `Retriever.search` lúc
-tune (#57). Không có reranker (cấu hình chỉ semantic) thì giữ thứ tự RRF.
+tune (#57). Không có reranker (cấu hình chỉ semantic) thì giữ thứ tự RRF. Graph agentic đọc
+`validated` (đã lọc hiệu lực), bản cơ sở đọc `retrieved`.
 """
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Literal
 
 from lawrag.agent.deps import AgentDeps
 from lawrag.agent.nodes.retrieve import query_of
@@ -26,12 +27,15 @@ def unique_passages(passages: list[Passage]) -> list[Passage]:
     return out
 
 
-def rerank(state: State, deps: AgentDeps) -> dict[str, Any]:
+def rerank(
+    state: State, deps: AgentDeps, *, source: Literal["retrieved", "validated"] = "retrieved"
+) -> dict[str, Any]:
     """Khử trùng, chấm lại và giữ `rerank_keep` đoạn đầu cho `context`.
 
-    Không có reranker thì `score` giữ điểm RRF của retriever, không phải điểm cross-encoder.
+    Đọc đoạn từ khóa `source`. Không có reranker thì `score` giữ điểm RRF của retriever,
+    không phải điểm cross-encoder.
     """
-    passages = unique_passages(state.get("retrieved") or [])
+    passages = unique_passages(state.get(source) or [])
     keep = deps.settings.rerank_keep
     if deps.reranker is None or not passages:
         return {"context": passages[:keep]}

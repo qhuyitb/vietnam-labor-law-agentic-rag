@@ -6,6 +6,11 @@
 Với `verify=True`, nhánh "đạt" của `route_after_verify` (tên `self_critique` trong graph đầy đủ)
 được ánh xạ sang `finalize`, vì bản cơ sở không có self_critique. Mô hình báo `has_basis=False`
 thì đi thẳng tới `finalize`, không sinh lại.
+
+Graph agentic v0 (`build_agent_graph`, đang dựng dần theo đề cương):
+
+    detect_as_of → retrieve_once → filter_validity → rerank → generate
+                                                    → verify_citations ⇄ generate → finalize
 """
 
 from __future__ import annotations
@@ -24,6 +29,7 @@ from lawrag.agent.nodes.finalize import finalize
 from lawrag.agent.nodes.generate import generate
 from lawrag.agent.nodes.rerank import rerank
 from lawrag.agent.nodes.retrieve import retrieve_once
+from lawrag.agent.nodes.validity import detect_as_of, filter_validity
 from lawrag.agent.nodes.verify_citations import (
     NEXT_AFTER_PASS,
     NEXT_AFTER_REGENERATE,
@@ -63,6 +69,32 @@ def build_baseline_graph(
         )
     else:
         graph.add_edge("generate", "finalize")
+    graph.add_edge("finalize", END)
+    return graph.compile(checkpointer=checkpointer)
+
+
+def build_agent_graph(deps: AgentDeps, *, checkpointer: Any = None) -> CompiledStateGraph:
+    """Graph agentic v0 (cấu hình 4 đang dựng dần): thêm thời điểm áp dụng và filter_validity
+    trước rerank, verify_citations luôn bật. Các node tiếp theo của đề cương gắn vào đây."""
+    graph = StateGraph(State)
+    graph.add_node("detect_as_of", detect_as_of)
+    graph.add_node("retrieve_once", partial(retrieve_once, deps=deps))
+    graph.add_node("filter_validity", partial(filter_validity, deps=deps))
+    graph.add_node("rerank", partial(rerank, deps=deps, source="validated"))
+    graph.add_node("generate", partial(generate, deps=deps))
+    graph.add_node("verify_citations", verify_citations)
+    graph.add_node("finalize", partial(finalize, verify=True))
+    graph.add_edge(START, "detect_as_of")
+    graph.add_edge("detect_as_of", "retrieve_once")
+    graph.add_edge("retrieve_once", "filter_validity")
+    graph.add_edge("filter_validity", "rerank")
+    graph.add_edge("rerank", "generate")
+    graph.add_edge("generate", "verify_citations")
+    graph.add_conditional_edges(
+        "verify_citations",
+        route_after_verify_baseline,
+        {NEXT_AFTER_REGENERATE: "generate", NEXT_AFTER_PASS: "finalize"},
+    )
     graph.add_edge("finalize", END)
     return graph.compile(checkpointer=checkpointer)
 

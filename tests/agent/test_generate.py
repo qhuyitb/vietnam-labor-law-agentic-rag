@@ -124,3 +124,84 @@ def test_canh_bao_truy_xuat_di_vao_prompt() -> None:
 def test_khong_co_canh_bao_thi_prompt_khong_co_khoi_canh_bao() -> None:
     _, llm = run([answer_json("x", [("139264:98:1", "150%")])], [P98])
     assert "CẢNH BÁO" not in llm.seen[0][-1].content
+
+
+def test_nhan_doan_co_loai_van_ban_va_ngay_ban_hanh() -> None:
+    from datetime import date
+
+    p = P98.model_copy(update={"doc_type": "Bộ luật", "issue_date": date(2019, 11, 20)})
+    assert "(Bộ luật, ban hành 20/11/2019; còn hiệu lực)" in format_passage(p)
+
+
+def test_nhan_doan_thieu_ngay_ban_hanh_van_dung() -> None:
+    p = P98.model_copy(update={"doc_type": None, "issue_date": None})
+    assert "(còn hiệu lực)" in format_passage(p)
+
+
+def test_thoi_diem_ap_dung_va_canh_bao_hieu_luc_vao_prompt() -> None:
+    from datetime import date
+
+    _, llm = run(
+        [answer_json("x", [("139264:98:1", "150%")])],
+        [P98],
+        as_of=date(2024, 7, 1),
+        warnings=[
+            "Câu hỏi chỉ nêu tháng 7/2024; hệ thống áp dụng quy định có hiệu lực ngày 01/07/2024.",
+            "bỏ 5 đoạn cuối vì vượt ngân sách token ngữ cảnh",
+        ],
+        validity_notes={"139264": "quy định tại thời điểm 01/07/2024: 45/2019 nay đã hết hiệu lực"},
+    )
+    prompt = llm.seen[0][-1].content
+    assert "THỜI ĐIỂM ÁP DỤNG: 01/07/2024" in prompt
+    assert "Câu hỏi chỉ nêu tháng 7/2024" in prompt
+    assert "45/2019 nay đã hết hiệu lực" in prompt
+    assert "vượt ngân sách" not in prompt
+
+
+def test_ghi_chu_hieu_luc_chi_cua_doan_trong_ngu_canh() -> None:
+    _, llm = run(
+        [answer_json("x", [("139264:98:1", "150%")])],
+        [P98, P113],
+        validity_notes={
+            "999": "dữ liệu hiệu lực của 41/2024/QH15 trên nguồn mâu thuẫn",
+            "139264:113": "Điều 113 về sau đã bị sửa đổi",
+            "139264:98": "Điều 98 về sau đã bị sửa đổi",
+            "139264": "dữ liệu hiệu lực của 45/2019/QH14 trên nguồn mâu thuẫn",
+            "139264:7": "Điều 7 đã bị bãi bỏ",
+        },
+    )
+    prompt = llm.seen[0][-1].content
+    assert "41/2024/QH15" not in prompt and "Điều 7 đã bị bãi bỏ" not in prompt
+    block = prompt[prompt.index("CẢNH BÁO") :]
+    assert block.count("45/2019/QH14") == 1  # hai đoạn cùng văn bản chỉ một dòng
+    # Theo thứ tự xuất hiện trong ngữ cảnh: đoạn đầu (Điều 98) trước Điều 113
+    assert block.index("Điều 98 về sau") < block.index("Điều 113 về sau")
+
+
+def test_ghi_chu_cua_doan_bi_cat_vi_ngan_sach_khong_vao_prompt() -> None:
+    notes = {"139264:113": "Điều 113 đã bị bãi bỏ"}
+    _, llm = run([answer_json("x", [("139264:98:1", "150%")])], [P98, P113], validity_notes=notes)
+    assert "Điều 113 đã bị bãi bỏ" in llm.seen[0][-1].content
+    tight = ScriptedChat(replies=[answer_json("x", [("139264:98:1", "150%")])])
+    deps = AgentDeps(
+        settings=settings(generate_context_budget_tokens=1000),
+        retriever=make_retriever([]),
+        llm=tight,
+        count_tokens=lambda s: 600,
+    )
+    state = new_state("q")
+    state["context"], state["validity_notes"] = [P98, P113], notes
+    generate(state, deps)
+    assert "Điều 113 đã bị bãi bỏ" not in tight.seen[0][-1].content
+
+
+def test_khong_co_validity_notes_thi_prompt_nhu_ban_co_so() -> None:
+    llm = ScriptedChat(replies=[answer_json("x", [("139264:98:1", "150%")])])
+    deps = AgentDeps(settings=settings(), retriever=make_retriever([]), llm=llm)
+    state = new_state("Làm thêm giờ ngày thường được trả bao nhiêu?")
+    state.pop("validity_notes")
+    state["context"] = [P98]
+    generate(state, deps)
+    _, llm_empty = run([answer_json("x", [("139264:98:1", "150%")])], [P98])
+    assert "CẢNH BÁO" not in llm.seen[0][-1].content
+    assert llm.seen[0][-1].content == llm_empty.seen[0][-1].content
