@@ -138,6 +138,6 @@ Destroy, không Stop: Stop vẫn bị tính tiền ổ đĩa. Sau đó chuyển 
 | 2026-10-05 | Index lại 32.731 chunk, `EMBEDDING_MAX_LENGTH=8192` | RTX 3090 | 18 phút 51 giây |
 | 2026-10-15 | `make llm-check` vLLM Qwen3-14B-AWQ | RTX 3090 | 4/4; chat 0,57 s, structured 1,13 s, tool_call 0,55 s |
 | 2026-10-22 | Embedding lại (`--recreate`, timeout ở 7.328 chunk trên 5G, rồi `--resume`) | RTX 3090 | khoảng 34 phút kể cả một lần timeout; khoảng 0,30 USD cả buổi |
-| 2026-10-22 | Buổi vLLM | RTX 3090 | thời gian bật: đang chạy, điền sau; chi phí: đang chạy, điền sau |
+| 2026-10-22 | Buổi vLLM | RTX 3090 (0,27 USD/giờ) | vLLM bật trong 4 phút 05 giây; 10 + 10 + 43 câu dev; cả buổi ~50 phút, 0,23 USD (chi tiết ở `vllm-on-gpu.md`) |
 
 Mốc tham chiếu: CPU máy cá nhân khoảng 1 chunk/giây (hơn 9 giờ cho cả kho).

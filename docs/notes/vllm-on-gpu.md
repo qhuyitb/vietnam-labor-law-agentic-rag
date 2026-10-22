@@ -138,4 +138,7 @@ vastai show instances                   # phải ra "No instances found"
 |---|---|---|---|
 | 2026-10-15 | RTX 3090 (Vast) | `make llm-check` | 4/4; chat 0,57 s, structured 1,13 s, tool_call 0,55 s |
 | 2026-10-22 | RTX 3090 (Vast, 0,27 USD/giờ) | `make llm-check` qua tunnel | 4/4; chat 2,23 s, structured 2,05 s, tool_call 0,70 s |
-| 2026-10-22 | RTX 3090 (Vast) | `make baseline-dev` ×2 | điền sau khi chạy xong |
+| 2026-10-22 | RTX 3090 (Vast, 0,27 USD/giờ) | bật vLLM | tạo máy 13:49, vLLM khởi động 23:53:15 → sẵn sàng 23:57:20 giờ máy thuê (**4 phút 05 giây**, tải trọng số ~10 GB) |
+| 2026-10-22 | RTX 3090 (Vast) | `make baseline-dev` ×2 (10 câu) | 10/10 answered, 9/10 gold; 17–43 s/câu (rerank CPU chiếm phần lớn) |
+| 2026-10-22 | RTX 3090 (Vast) | `make baseline-dev ARGS="--limit 0"` (43 câu dev) | 42 answered, 34/43 gold, 0 lỗi, 22 phút, 30,8 s/câu |
+| 2026-10-22 | cả buổi (~50 phút) | | credit 2,732 → 2,506 USD, tức **0,23 USD** |

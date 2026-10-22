@@ -170,7 +170,10 @@ Thứ tự ưu tiên giảm dần. Mỗi bước phải chạy được và có 
 
 ### Bản cơ sở (baseline RAG, cũng là cấu hình so sánh số 3)
 - [x] Graph: truy xuất 1 lần → rerank → generate (structured output: answer + citations) → trả về → `agent/graph.py` (`build_baseline_graph`, thêm bước `finalize` cho 4 outcome, cờ `verify`), `agent/nodes/{retrieve,rerank,generate,finalize}.py`, `agent/prompts/generate.md`, `agent/run_baseline.py` (`make baseline-dev`); test offline trong `tests/agent` (2026-10-22)
-- [ ] Chạy được end-to-end trên 10 câu dev, log ra Langfuse
+- [x] Chạy được end-to-end trên 10 câu dev (2026-10-22, vLLM Qwen3-14B-AWQ trên Vast RTX 3090 qua tunnel, rerank CPU): 10/10 `answered`, 9/10 trúng văn bản+Điều của nhãn, ~30 s/câu; lượt `--verify` loại 1 trích dẫn chép sai ở q3-06 và sinh lại thành công. Chạy luôn cả 43 câu dev: 42 `answered`, 34/43 trúng nhãn, 0 lỗi, 22 phút → `docs/results/baseline/dev-20261022-{135931,140715,141447}.jsonl`. Chưa có khóa Langfuse trong `.env` nên chạy không trace (việc GĐ 5)
+  - Nhóm 3 (hiệu lực theo thời điểm) chỉ trúng 3/6: bộ lọc hiệu lực mặc định ẩn văn bản bị thay thế nên câu hỏi về quá khứ (q3-06 ngày 01/07/2024 lương tối thiểu) được trả lời bằng văn bản mới (293/2025), con số sai. Cần `as_of` ở `filter_validity`/`intake` (cấu hình 4)
+  - Nhóm 4 (không có căn cứ trong kho) 4/5 câu vẫn `answered`: bản cơ sở không có `route`/`grade_context` nên trả lời bằng văn bản gần nghĩa. Dùng làm bằng chứng so sánh với cấu hình 4
+  - q5-01 trích NĐ 145/2020 Điều 57 thay vì BLLĐ Điều 98 của nhãn: soát tay xem có phải căn cứ hợp lệ thay thế không, nếu có thì bổ sung nhãn
 
 ### Các node bảo đảm độ tin cậy
 - [x] `verify_citations`: đối chiếu doc_id và số Điều/Khoản với ngữ cảnh, loại trích dẫn sai, yêu cầu sinh lại tối đa 1 lần; test → `agent/nodes/verify_citations.py` + `route_after_verify` (2026-10-14): kiểm passage_id trong `context`, doc_id, Điều, Khoản (cả Khoản nằm trong đoạn cấp Điều), quote khớp nguyên văn (NFC, chữ thường, `...` là chỗ lược; quote dài cho lệch chữ nhưng không cho lệch chữ số); trích dẫn đúng lấy trường hiển thị từ ngữ cảnh, trích dẫn sai mang `reject_reason`; `generate` tăng `regenerations` khi sinh lại. Đo trên 2.000 đoạn trích ngẫu nhiên từ kho: trích đúng khớp 2000/2000, đổi một chữ số bị loại 699/700; 11 test
