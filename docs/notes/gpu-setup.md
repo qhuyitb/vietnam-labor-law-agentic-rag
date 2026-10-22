@@ -152,7 +152,7 @@ Destroy, không Stop: Stop vẫn bị tính tiền ổ đĩa. Sau đó chuyển 
 | `llm-check`: `thinking_off` trượt | Thiếu `LLM_PROVIDER_KIND=vllm` |
 | `llm-check`: `tool_call` trượt | Thiếu `--enable-auto-tool-choice --tool-call-parser hermes` |
 | `create instance` trả `success: false` hoặc `intended_status: stopped` | Máy bị thuê mất; destroy, chọn ID khác |
-| Image không có `vllm` | Cài tay bằng uv trong máy thuê (chưa có lệnh chuẩn trong hướng dẫn) |
+| Image không có `vllm` | Cài tay trên máy thuê: `curl -LsSf https://astral.sh/uv/install.sh \| sh && source $HOME/.local/bin/env`, rồi `uv venv --python 3.12 /root/venv && uv pip install --python /root/venv/bin/python vllm`; chạy lại lệnh `nohup` ở luồng B với `/root/venv/bin/python` thay cho `python3` |
 | Không tải được trọng số | Máy ở Trung Quốc đại lục, Hugging Face bị chặn; chọn máy khác |
 | Schema chunk báo lỗi ở chunk đầu | Code trên máy thuê cũ hơn file chunk; clone lại từ `main` |
 
