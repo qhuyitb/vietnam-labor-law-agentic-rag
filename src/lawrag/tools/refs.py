@@ -16,10 +16,18 @@ import re
 import unicodedata
 from dataclasses import dataclass
 
-from lawrag.retrieval.keyword import DOC_NUM_RE
+from lawrag.docnum import DOC_NUM_ANYCASE_RE, DOC_NUM_PREFIX_RE, normalize_doc_num
 
-# Số hiệu như `DOC_NUM_RE` nhưng nhận cả chữ thường: người dùng và LLM hay gõ "145/2020/nđ-cp"
-DOC_NUM_ANYCASE_RE = re.compile(DOC_NUM_RE.pattern, re.IGNORECASE)
+__all__ = [
+    "ARTICLE_RE",
+    "CLAUSE_RE",
+    "ParsedRef",
+    "doc_num_prefix",
+    "expand_abbreviations",
+    "normalize_doc_num",
+    "parse_ref",
+]
+
 # Điều đánh số Ả Rập ("35", "35a") hoặc La Mã ở văn bản cũ chia mục ("II"); chữ "Điều" không phân
 # biệt hoa thường ("ĐIỀU 25") và nhận cả gõ không dấu ("dieu 25 khoan 2"), còn số La Mã vẫn phải
 # viết hoa để "điều chỉnh" không bị bắt nhầm
@@ -45,19 +53,9 @@ ABBREVIATIONS = {
 _ABBREVIATION_RE = re.compile(r"(?<![\w/-])([A-Za-zĐđ]{2,8})(?![\w/-])")
 # Số hiệu thiếu ký hiệu: "Nghị định 145/2020" — chỉ đủ để gợi ý, không đủ để khớp chắc. Cũng là
 # tiền tố để lùi về khi số hiệu đủ không khớp văn bản nào ("145/2020/NĐ" gõ thiếu "-CP")
-PARTIAL_DOC_NUM_RE = re.compile(r"(?<![\w/])(\d{1,4}/\d{4})(?![\w/])")
+PARTIAL_DOC_NUM_RE = DOC_NUM_PREFIX_RE
 # id nội bộ: doc_id hoặc article_id/clause_id dạng "139264:25:2", "159189:pl1:3", "34095:5@12"
 INTERNAL_ID_RE = re.compile(r"^\s*([0-9a-fA-F-]{3,40})((?::[\w@~]+)*)\s*$")
-
-
-def normalize_doc_num(value: str) -> str:
-    """Dạng so khớp của số hiệu: NFC, chữ hoa, Đ/Ð→D, gạch dài→gạch, bỏ mọi dấu cách.
-
-    Chỉ dùng để so; số hiệu hiển thị vẫn lấy nguyên từ cơ sở dữ liệu.
-    """
-    text = unicodedata.normalize("NFC", value or "").upper()
-    text = text.replace("Đ", "D").replace("Ð", "D").replace("–", "-").replace("—", "-")
-    return re.sub(r"\s+", "", text)
 
 
 def doc_num_prefix(doc_num: str) -> str:
