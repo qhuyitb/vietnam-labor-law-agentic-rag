@@ -1,0 +1,50 @@
+"""Bước kết thúc: answered / no_basis."""
+
+from __future__ import annotations
+
+from tests.retrieval.fakes import make_chunk
+
+from lawrag.agent.nodes.finalize import NO_BASIS_NOTE, finalize
+from lawrag.agent.state import Citation, new_state
+from lawrag.tools.base import Passage
+
+P = Passage.from_chunk(make_chunk("139264", "98", "150%", doc_num="45/2019/QH14"))
+OK = Citation(passage_id=P.passage_id, doc_id="139264", quote="150%", verified=True)
+UNCHECKED = Citation(passage_id=P.passage_id, doc_id="139264", quote="150%")
+
+
+def state(**kw):
+    s = new_state("q")
+    s.update({"context": [P], "draft_answer": "Ít nhất 150%.", "has_basis": True, **kw})
+    return s
+
+
+def test_answered_khi_co_can_cu() -> None:
+    out = finalize(state(citations=[OK]), verify=True)
+    assert out["outcome"] == "answered" and out["final_answer"] == "Ít nhất 150%."
+
+
+def test_khong_verify_thi_trich_dan_chua_kiem_van_answered() -> None:
+    assert finalize(state(citations=[UNCHECKED]), verify=False)["outcome"] == "answered"
+
+
+def test_no_basis_khi_context_rong() -> None:
+    out = finalize(state(context=[], draft_answer=""), verify=False)
+    assert out["outcome"] == "no_basis" and out["final_answer"].startswith(NO_BASIS_NOTE)
+    assert out["escalation_reason"] == "không truy xuất được đoạn nào"
+    assert out["related_docs"] == []
+
+
+def test_no_basis_khi_mo_hinh_bao_khong_du_can_cu() -> None:
+    out = finalize(state(has_basis=False, draft_answer="Ngữ cảnh không nói về X."), verify=False)
+    assert out["outcome"] == "no_basis"
+    assert out["related_docs"] == ["45/2019/QH14"]
+    assert "Ngữ cảnh không nói về X." in out["final_answer"]
+
+
+def test_no_basis_khi_verify_khong_con_trich_dan_nao() -> None:
+    out = finalize(state(citations=[]), verify=True)
+    assert out["outcome"] == "no_basis"
+    assert out["escalation_reason"] == "không còn trích dẫn nào kiểm chứng được"
+    assert "Ít nhất 150%." not in out["final_answer"]
+    assert out["final_answer"].startswith(NO_BASIS_NOTE) and "45/2019/QH14" in out["final_answer"]

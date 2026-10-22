@@ -1,0 +1,207 @@
+"""CLI chạy bản cơ sở trên câu dev."""
+
+from __future__ import annotations
+
+import contextlib
+import json
+
+import httpx
+import psycopg
+from openai import APIConnectionError, APITimeoutError
+from tests.agent.fakes import ScriptedChat, answer_json, make_retriever, settings
+from tests.retrieval.fakes import make_chunk
+
+from lawrag.agent.deps import AgentDeps
+from lawrag.agent.run_baseline import gold_hit, main, select_questions
+from lawrag.agent.state import Citation
+from lawrag.eval.testset import Question
+
+CHUNK = make_chunk("139264", "98", "Vào ngày thường, ít nhất bằng 150%.", doc_num="45/2019/QH14")
+
+
+def q(qid, split="dev", route="retrieve", group=1, gold=None) -> Question:
+    return Question(
+        id=qid,
+        group=group,
+        question="Làm thêm giờ ngày thường trả bao nhiêu?",
+        gold=gold if gold is not None else [{"doc_num": "45/2019/QH14", "article": "98"}],
+        expected_route=route,
+        split=split,
+        snapshot_date="2026-10-01",
+        drafted_by="t",
+        has_basis=route == "retrieve",
+    )
+
+
+def write(tmp_path, questions):
+    path = tmp_path / "q.jsonl"
+    path.write_text("\n".join(x.model_dump_json() for x in questions), encoding="utf-8")
+    return path
+
+
+def test_select_questions_loc_split_route_limit_ids() -> None:
+    qs = [
+        q("q1-01"),
+        q("q1-02", split="test"),
+        q("q4-01", route="refuse", group=4, gold=[]),
+        q("q1-03"),
+    ]
+    assert [x.id for x in select_questions(qs, split="dev", limit=10, ids=None)] == [
+        "q1-01",
+        "q1-03",
+    ]
+    assert [x.id for x in select_questions(qs, split="dev", limit=1, ids=None)] == ["q1-01"]
+    assert [x.id for x in select_questions(qs, split="dev", limit=10, ids={"q1-03"})] == ["q1-03"]
+
+
+def test_gold_hit_so_so_hieu_va_dieu() -> None:
+    hit = Citation(
+        passage_id="139264:98",
+        doc_id="139264",
+        doc_num="45/2019/QH14",
+        article_number="98",
+        quote="x",
+    )
+    miss = hit.model_copy(update={"article_number": "99"})
+    assert gold_hit(q("q1-01"), [hit], []) and not gold_hit(q("q1-01"), [miss], [])
+
+
+def test_gold_hit_tra_so_hieu_tu_context_khi_chua_verify() -> None:
+    from lawrag.tools.base import Passage
+
+    unchecked = Citation(passage_id="139264:98", doc_id="139264", article_number="98", quote="x")
+    assert gold_hit(q("q1-01"), [unchecked], [Passage.from_chunk(CHUNK)])
+
+
+def test_main_khong_co_cau_nao_khop_thi_tra_1_khong_tao_file(tmp_path, capsys) -> None:
+    d = AgentDeps(settings=settings(), retriever=make_retriever([CHUNK]), llm=ScriptedChat())
+    out = tmp_path / "out.jsonl"
+    code = main(
+        [
+            "--file",
+            str(write(tmp_path, [q("q1-01")])),
+            "--split",
+            "test",
+            "--out",
+            str(out),
+            "--no-checkpoint",
+        ],
+        deps=d,
+    )
+    assert code == 1 and not out.exists()
+    assert "không có câu nào khớp --split/--ids" in capsys.readouterr().err
+
+
+def test_main_postgres_tat_thi_tra_2(tmp_path, monkeypatch, capsys) -> None:
+    @contextlib.contextmanager
+    def down(_settings):
+        raise psycopg.OperationalError("refused")
+        yield
+
+    monkeypatch.setattr("lawrag.agent.run_baseline.postgres_checkpointer", down)
+    d = AgentDeps(settings=settings(), retriever=make_retriever([CHUNK]), llm=ScriptedChat())
+    out = tmp_path / "out.jsonl"
+    code = main(["--file", str(write(tmp_path, [q("q1-01")])), "--out", str(out)], deps=d)
+    assert code == 2
+    assert "không kết nối được PostgreSQL" in capsys.readouterr().err
+
+
+def test_main_ghi_jsonl_va_loi_mot_cau_khong_dung(tmp_path) -> None:
+    llm = ScriptedChat(
+        replies=[
+            answer_json("Ít nhất 150%.", [("139264:98", "ít nhất bằng 150%")]),
+            answer_json("x", []).model_copy(update={"content": "không phải json"}),
+            answer_json("x", []).model_copy(update={"content": "vẫn không phải json"}),
+        ]
+    )
+    d = AgentDeps(settings=settings(), retriever=make_retriever([CHUNK]), llm=llm)
+    out = tmp_path / "out.jsonl"
+    code = main(
+        [
+            "--file",
+            str(write(tmp_path, [q("q1-01"), q("q1-02")])),
+            "--out",
+            str(out),
+            "--no-checkpoint",
+        ],
+        deps=d,
+    )
+    rows = [json.loads(line) for line in out.read_text(encoding="utf-8").splitlines()]
+    assert code == 0 and [r["id"] for r in rows] == ["q1-01", "q1-02"]
+    assert rows[0]["outcome"] == "answered" and rows[0]["error"] is None
+    assert rows[1]["error"] and rows[1]["outcome"] is None
+    assert rows[0]["config"]["verify"] is False
+    assert rows[0]["citations_in_context"] == 1
+
+
+class DownChat(ScriptedChat):
+    def with_structured_output(self, schema, **kwargs):  # noqa: ANN001
+        raise APIConnectionError(request=httpx.Request("POST", "http://x"))
+
+
+def test_main_llm_tat_thi_dung_ngay(tmp_path) -> None:
+    d = AgentDeps(settings=settings(), retriever=make_retriever([CHUNK]), llm=DownChat())
+    out = tmp_path / "out.jsonl"
+    code = main(
+        [
+            "--file",
+            str(write(tmp_path, [q("q1-01"), q("q1-02")])),
+            "--out",
+            str(out),
+            "--no-checkpoint",
+        ],
+        deps=d,
+    )
+    assert code == 2
+    assert out.read_text(encoding="utf-8").splitlines() == []
+
+
+class SlowChat(ScriptedChat):
+    def with_structured_output(self, schema, **kwargs):  # noqa: ANN001
+        raise APITimeoutError(request=httpx.Request("POST", "http://x"))
+
+
+def test_main_timeout_la_loi_cua_tung_cau(tmp_path) -> None:
+    d = AgentDeps(settings=settings(), retriever=make_retriever([CHUNK]), llm=SlowChat())
+    out = tmp_path / "out.jsonl"
+    code = main(
+        [
+            "--file",
+            str(write(tmp_path, [q("q1-01"), q("q1-02")])),
+            "--out",
+            str(out),
+            "--no-checkpoint",
+        ],
+        deps=d,
+    )
+    rows = [json.loads(line) for line in out.read_text(encoding="utf-8").splitlines()]
+    assert code == 0 and len(rows) == 2
+    assert all("APITimeoutError" in r["error"] for r in rows)
+
+
+def test_record_luu_nguyen_van_ngu_canh_va_dap_an_so() -> None:
+    from lawrag.agent.run_baseline import record
+    from lawrag.agent.state import new_state
+    from lawrag.tools.base import Passage
+
+    long_chunk = CHUNK.model_copy(update={"text": "x" * 2000})
+    state = new_state("q")
+    state["context"] = [Passage.from_chunk(long_chunk)]
+    question = Question(
+        id="q5-01",
+        group=5,
+        question="Thử việc tối đa bao nhiêu ngày?",
+        gold=[{"doc_num": "45/2019/QH14", "article": "25"}],
+        numeric_answer={"value": 60, "unit": "ngày"},
+        split="dev",
+        snapshot_date="2026-10-01",
+        drafted_by="t",
+    )
+    row = record(question, state, latency_s=1.0, error=None, config={})
+    assert len(row["context"][0]["text"]) == 1500
+    assert row["context"][0]["doc_num"] == "45/2019/QH14"
+    assert row["numeric_answer"] == {"value": 60.0, "unit": "ngày"}
+    assert row["has_basis"] is None
+    state["has_basis"] = False
+    assert record(question, state, latency_s=1.0, error=None, config={})["has_basis"] is False
+    assert record(q("q1-01"), state, latency_s=1.0, error=None, config={})["numeric_answer"] is None

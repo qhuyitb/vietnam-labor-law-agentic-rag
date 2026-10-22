@@ -1,0 +1,126 @@
+"""Node generate: dựng prompt, đổi trích dẫn, cắt ngân sách, sinh lại."""
+
+from __future__ import annotations
+
+from tests.agent.fakes import ScriptedChat, answer_json, make_retriever, settings
+from tests.retrieval.fakes import make_chunk
+
+from lawrag.agent.deps import AgentDeps
+from lawrag.agent.nodes.generate import fit_context, format_passage, generate, validity_label
+from lawrag.agent.state import Citation, new_state
+from lawrag.tools.base import Passage
+
+P98 = Passage.from_chunk(
+    make_chunk("139264", "98", "Vào ngày thường, ít nhất bằng 150%.", clause="1")
+)
+P113 = Passage.from_chunk(make_chunk("139264", "113", "Nghỉ hằng năm 12 ngày làm việc."))
+
+
+def run(replies, context, **state_kw):
+    llm = ScriptedChat(replies=replies)
+    deps = AgentDeps(settings=settings(), retriever=make_retriever([]), llm=llm)
+    state = new_state("Làm thêm giờ ngày thường được trả bao nhiêu?")
+    state["context"] = context
+    state.update(state_kw)
+    return generate(state, deps), llm
+
+
+def test_prompt_co_passage_id_va_khong_co_tieu_de_may_sinh() -> None:
+    p = P98.model_copy(update={"generated_title": "TIÊU ĐỀ MÁY SINH"})
+    text = format_passage(p)
+    assert "[passage_id=139264:98:1]" in text and "TIÊU ĐỀ MÁY SINH" not in text
+
+
+def test_trich_dan_lay_doc_id_tu_ngu_canh() -> None:
+    out, llm = run([answer_json("Ít nhất 150%.", [("139264:98:1", "ít nhất bằng 150%")])], [P98])
+    cite = out["citations"][0]
+    assert cite.doc_id == "139264" and cite.article_number == "98" and cite.clause_number == "1"
+    assert out["has_basis"] is True and out["draft_answer"] == "Ít nhất 150%."
+    assert out["regenerations"] == 0
+    assert "139264:98:1" in llm.seen[0][-1].content
+
+
+def test_passage_id_la_thi_doc_id_rong() -> None:
+    out, _ = run([answer_json("x", [("999:1", "bịa")])], [P98])
+    assert out["citations"][0].doc_id == ""
+
+
+def test_ngu_canh_rong_thi_khong_goi_llm() -> None:
+    out, llm = run([], [])
+    assert llm.seen == [] and out["has_basis"] is False and out["draft_answer"] == ""
+
+
+def test_luot_sinh_lai_tang_regenerations_va_co_phan_hoi() -> None:
+    rejected = [
+        Citation(
+            passage_id="139264:98:1",
+            doc_id="139264",
+            quote="200%",
+            reject_reason="quote không có trong nguyên văn",
+        )
+    ]
+    out, llm = run(
+        [answer_json("Ít nhất 150%.", [("139264:98:1", "ít nhất bằng 150%")])],
+        [P98],
+        draft_answer="Ít nhất 200%.",
+        rejected_citations=rejected,
+    )
+    assert out["regenerations"] == 1 and out["rejected_citations"] == []
+    prompt = llm.seen[0][-1].content
+    assert "Trích dẫn bị loại" in prompt and "quote không có trong nguyên văn" in prompt
+
+
+def test_fit_context_bo_doan_cuoi_va_giu_doan_dau() -> None:
+    kept, dropped = fit_context([P98, P113], lambda s: 600, budget=1000)
+    assert [p.passage_id for p in kept] == ["139264:98:1"] and dropped == 1
+    kept, dropped = fit_context([P98], lambda s: 5000, budget=1000)
+    assert len(kept) == 1 and dropped == 0
+
+
+def test_vuot_ngan_sach_thi_canh_bao_va_cat_context() -> None:
+    llm = ScriptedChat(replies=[answer_json("x", [("139264:98:1", "150%")])])
+    deps = AgentDeps(
+        settings=settings(generate_context_budget_tokens=1000),
+        retriever=make_retriever([]),
+        llm=llm,
+        count_tokens=lambda s: 600,
+    )
+    state = new_state("q")
+    state["context"] = [P98, P113]
+    out = generate(state, deps)
+    assert [p.passage_id for p in out["context"]] == ["139264:98:1"]
+    assert any("vượt ngân sách" in w for w in out["warnings"])
+
+
+def test_validity_label() -> None:
+    expired = P98.model_copy(update={"eff_effect": "expired_total"})
+    assert validity_label(expired) == "văn bản đã hết hiệu lực"
+    replaced = P98.model_copy(update={"superseded_by_doc_id": "200"})
+    assert validity_label(replaced) == "văn bản đã bị thay thế"
+
+
+def test_validity_label_phan_biet_cap_van_ban_va_cap_dieu() -> None:
+    """Văn bản hết hiệu lực một phần mà Điều không có trạng thái riêng thì Điều vẫn áp dụng."""
+    partial_doc = P98.model_copy(update={"eff_effect": "expired_partial"})
+    assert validity_label(partial_doc) == "văn bản hết hiệu lực một phần, điều này còn áp dụng"
+    dead_article = P98.model_copy(
+        update={"eff_effect": "in_force", "article_eff_effect": "expired_total"}
+    )
+    assert validity_label(dead_article) == "điều này đã hết hiệu lực"
+    some_clauses = P98.model_copy(update={"expired_clauses": ["2", "3"]})
+    assert validity_label(some_clauses) == "còn hiệu lực; khoản 2, 3 đã hết hiệu lực"
+
+
+def test_canh_bao_truy_xuat_di_vao_prompt() -> None:
+    out, llm = run(
+        [answer_json("x", [("139264:98:1", "150%")])],
+        [P98],
+        warnings=["văn bản được hỏi bị bộ lọc hiệu lực ẩn: 27/2014/NĐ-CP"],
+    )
+    prompt = llm.seen[0][-1].content
+    assert "CẢNH BÁO" in prompt and "27/2014/NĐ-CP" in prompt
+
+
+def test_khong_co_canh_bao_thi_prompt_khong_co_khoi_canh_bao() -> None:
+    _, llm = run([answer_json("x", [("139264:98:1", "150%")])], [P98])
+    assert "CẢNH BÁO" not in llm.seen[0][-1].content

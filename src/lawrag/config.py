@@ -68,6 +68,9 @@ class Settings(BaseSettings):
     max_tool_calls_per_run: int = Field(default=4, ge=1)
     max_iterations: int = Field(default=3, ge=1)
     max_tool_calls_total: int = Field(default=12, ge=1)
+    # Ngân sách token cho phần ngữ cảnh trong prompt của node generate. vLLM chạy context 16k;
+    # 10k để chừa chỗ cho system prompt, câu hỏi và max_tokens của câu trả lời.
+    generate_context_budget_tokens: int = Field(default=10_000, ge=1_000)
     hitl_enabled: bool = True
 
     # Kho dữ liệu

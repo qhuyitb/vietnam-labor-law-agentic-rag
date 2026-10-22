@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Sequence
+from importlib.resources import files
 from typing import Any, Literal
 
 from langchain_core.language_models import BaseChatModel
@@ -138,3 +139,12 @@ def invoke_structured[T: BaseModel](
             HumanMessage(content=FIX_JSON_PROMPT.format(error=error_text[:500])),
         ]
     raise StructuredOutputError(schema, retries + 1, raw_text, error_text)
+
+
+def load_prompt(name: str) -> tuple[str, str]:
+    """Đọc `agent/prompts/<name>.md` gồm hai khối `## System prompt` và `## User prompt`."""
+    text = files("lawrag.agent").joinpath(f"prompts/{name}.md").read_text(encoding="utf-8")
+    system_marker, user_marker = "## System prompt\n", "\n## User prompt\n"
+    start = text.index(system_marker) + len(system_marker)
+    split = text.index(user_marker, start)
+    return text[start:split].strip(), text[split + len(user_marker) :].strip()
