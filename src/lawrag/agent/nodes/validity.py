@@ -37,20 +37,6 @@ from lawrag.tools.base import Passage
 
 log = logging.getLogger(__name__)
 
-# Thứ bậc văn bản quy phạm (Luật Ban hành VBQPPL), số nhỏ là cao hơn; khớp theo tiền tố.
-DOC_TYPE_RANK: dict[str, int] = {
-    "Hiến pháp": 0,
-    "Bộ luật": 1,
-    "Luật": 1,
-    "Nghị quyết": 2,
-    "Pháp lệnh": 2,
-    "Lệnh": 3,
-    "Nghị định": 4,
-    "Quyết định": 5,
-    "Thông tư": 6,
-    "Chỉ thị": 7,
-}
-UNKNOWN_RANK = 9
 DEAD_EFFECTS = frozenset({"expired_total", "obsolete"})
 MAX_REPLACEMENT_DOCS = 3
 REPLACEMENT_PASSAGES = 2
@@ -60,17 +46,6 @@ PROMPT_WARNING_PREFIXES = (
     "đã được thay thế",
     "Câu hỏi chỉ nêu",
 )
-
-
-def legal_rank(doc_type: str | None) -> int:
-    """Thứ bậc pháp lý của loại văn bản (khớp tiền tố, "Thông tư liên tịch" là "Thông tư")."""
-    if not doc_type:
-        return UNKNOWN_RANK
-    lowered = doc_type.lower()
-    for name, rank in DOC_TYPE_RANK.items():
-        if lowered.startswith(name.lower()):
-            return rank
-    return UNKNOWN_RANK
 
 
 def _doc(p: Passage) -> str:

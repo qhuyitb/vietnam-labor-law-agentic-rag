@@ -8,7 +8,7 @@ from tests.agent.fakes import ScriptedChat, settings
 from tests.retrieval.fakes import make_chunk
 
 from lawrag.agent.deps import AgentDeps
-from lawrag.agent.nodes.validity import detect_as_of, filter_validity, legal_rank
+from lawrag.agent.nodes.validity import detect_as_of, filter_validity
 from lawrag.agent.state import new_state
 from lawrag.retrieval.hit import Hit
 from lawrag.retrieval.keyword import HybridResult
@@ -310,8 +310,3 @@ def test_nhieu_ghi_chu_cung_van_ban_noi_bang_cham_phay() -> None:
     )
     note = run([old], as_of=date(2015, 1, 1))["validity_notes"]["1"]
     assert "không ghi ngày hết hiệu lực; dữ liệu hiệu lực của 1/2010/NĐ-CP" in note
-
-
-def test_legal_rank_theo_tien_to() -> None:
-    assert legal_rank("Bộ luật") < legal_rank("Nghị định") < legal_rank("Thông tư liên tịch")
-    assert legal_rank(None) == legal_rank("Công văn")

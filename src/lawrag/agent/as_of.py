@@ -28,7 +28,7 @@ _YEAR = re.compile(r"(?i)(?:^\s*|\b(?:vào|trong|tới|đến|từ)\s+)năm\s+(\
 # Khoảng chữ ngay trước ngày được xét để nhận ra ngày không phải thời điểm áp dụng
 _LOOKBEHIND = 25
 _EXCLUDED_CUE = re.compile(
-    r"(?i)(?:\d+/\d{4}/[A-ZĐ\-]+|\bban\s+hành|\bký|\bsinh(?:\s+vào)?|\bvào\s+làm)\s*$"
+    r"(?i)(?:\d+/\d{4}/[A-ZĐ\-]+|\bban\s+hành|\bký|(?<!phát\s)\bsinh(?:\s+vào)?|\bvào\s+làm)\s*$"
 )
 _FROM_CUE = re.compile(r"(?i)\btừ\s*$")
 _UNTIL_NOW = re.compile(r"(?i)\b(?:đến|tới)\s+nay\b")

@@ -15,9 +15,10 @@ Một câu hỏi đi qua graph như sau, mỗi bước ghi vào trường tươn
 
 Hai danh sách đoạn văn tách riêng: `retrieved` cộng dồn mọi đoạn các tool trả về (giữ dấu vết đã
 truy xuất những gì), còn `context` là danh sách sau lọc hiệu lực và rerank, node nào ghi thì ghi
-cả danh sách. `validity_notes` là ghi chú hiệu lực cấp đoạn của filter_validity (khóa `doc_id` hoặc
-`doc_id:article_number`); `generate` chỉ đưa vào prompt ghi chú của đoạn còn trong ngữ cảnh. Vì vậy chỉ `retrieved`, `tool_trace`, `warnings` dùng reducer cộng dồn; trả `None`
-cho chúng là xóa (dùng khi bỏ ngữ cảnh không dùng được rồi truy xuất lại).
+cả danh sách. Vì vậy chỉ `retrieved`, `tool_trace`, `warnings` dùng reducer cộng dồn; trả `None`
+cho chúng là xóa (dùng khi bỏ ngữ cảnh không dùng được rồi truy xuất lại). `validity_notes` là ghi
+chú hiệu lực cấp đoạn của filter_validity (khóa `doc_id` hoặc `doc_id:article_number`); `generate`
+chỉ đưa vào prompt ghi chú của đoạn còn trong ngữ cảnh.
 
 Một thread của checkpointer giữ state qua nhiều câu hỏi trong cùng phiên, nên `new_state` phải ghi
 đè mọi trường riêng của một câu hỏi: danh sách cộng dồn nhận `None` (reducer hiểu là xóa, list rỗng

@@ -64,6 +64,11 @@ def test_ngay_khong_phai_thoi_diem_ap_dung(question: str) -> None:
     assert extract_as_of(question) is None
 
 
+def test_phat_sinh_khong_phai_ngay_sinh() -> None:
+    q = "Tranh chấp phát sinh ngày 01/03/2023 thì thời hiệu giải quyết là bao lâu?"
+    assert extract_as_of(q) == date(2023, 3, 1)
+
+
 def test_bo_qua_ngay_ban_hanh_nhung_giu_ngay_sau() -> None:
     q = "Nghị định 145/2020/NĐ-CP ngày 14/12/2020 áp dụng ngày 01/07/2024 thế nào?"
     assert extract_as_of(q) == date(2024, 7, 1)
