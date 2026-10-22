@@ -632,7 +632,7 @@ jsonl); `giữ/loại` là số trích dẫn được giữ / bị `verify_citat
 loại luôn 0 và trích dẫn chưa được kiểm); `gold` là `có` khi có ít nhất một trích dẫn (citation) trùng
 số hiệu và số Điều của nhãn (ngữ cảnh chỉ dùng để tra số hiệu), chỉ để soát nhanh, không phải độ đo;
 độ đo chính thức thuộc `eval/`. Mỗi dòng jsonl ghi câu trả
-lời, trích dẫn, `citations_in_context` (số trích dẫn có `passage_id` nằm trong ngữ cảnh), ngữ cảnh, cấu hình chạy và thời gian. Không gọi được LLM thì lệnh dừng với mã 2: kiểm
+lời, trích dẫn, `citations_in_context` (số trích dẫn có `passage_id` nằm trong ngữ cảnh), ngữ cảnh (kèm 1.500 ký tự nguyên văn mỗi đoạn, để judge ở GĐ 6 chấm bám ngữ cảnh từ file), `numeric_answer` của câu nhóm 5, cấu hình chạy và thời gian. Không gọi được LLM thì lệnh dừng với mã 2: kiểm
 `LLM_BASE_URL` rồi `make llm-check`. Nếu có khóa Langfuse trong `.env` thì mỗi câu có một trace, thiếu
 khóa thì chạy không trace.
 

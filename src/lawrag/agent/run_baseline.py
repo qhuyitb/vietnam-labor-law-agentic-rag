@@ -31,6 +31,9 @@ from lawrag.config import get_settings
 from lawrag.eval.testset import Question, norm_doc_num, read_questions
 from lawrag.tools.base import Passage
 
+# Số ký tự nguyên văn mỗi đoạn ngữ cảnh được giữ trong jsonl kết quả.
+MAX_CONTEXT_CHARS = 1500
+
 
 def select_questions(
     questions: list[Question], *, split: str, limit: int, ids: set[str] | None
@@ -75,14 +78,25 @@ def record(
         "final_answer": state.get("final_answer"),
         "citations": [c.model_dump() for c in citations],
         "rejected_citations": [c.model_dump() for c in state.get("rejected_citations") or []],
+        # Giữ nguyên văn (cắt ở MAX_CONTEXT_CHARS) để judge ở GĐ 6 chấm bám ngữ cảnh từ file,
+        # không phải chạy lại graph trên GPU.
         "context": [
-            {"passage_id": p.passage_id, "citation": p.citation, "score": p.score}
+            {
+                "passage_id": p.passage_id,
+                "doc_num": p.doc_num,
+                "citation": p.citation,
+                "score": p.score,
+                "text": p.text[:MAX_CONTEXT_CHARS],
+            }
             for p in state.get("context") or []
         ],
         "citations_in_context": sum(c.passage_id in context_ids for c in citations),
         "warnings": state.get("warnings") or [],
         "regenerations": state.get("regenerations", 0),
         "gold": [g.model_dump() for g in question.gold],
+        "numeric_answer": (
+            question.numeric_answer.model_dump() if question.numeric_answer else None
+        ),
         "gold_hit": gold_hit(question, citations, state.get("context") or []),
         "latency_s": round(latency_s, 2),
         "error": error,

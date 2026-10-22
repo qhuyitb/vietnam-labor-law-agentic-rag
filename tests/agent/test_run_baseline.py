@@ -177,3 +177,28 @@ def test_main_timeout_la_loi_cua_tung_cau(tmp_path) -> None:
     rows = [json.loads(line) for line in out.read_text(encoding="utf-8").splitlines()]
     assert code == 0 and len(rows) == 2
     assert all("APITimeoutError" in r["error"] for r in rows)
+
+
+def test_record_luu_nguyen_van_ngu_canh_va_dap_an_so() -> None:
+    from lawrag.agent.run_baseline import record
+    from lawrag.agent.state import new_state
+    from lawrag.tools.base import Passage
+
+    long_chunk = CHUNK.model_copy(update={"text": "x" * 2000})
+    state = new_state("q")
+    state["context"] = [Passage.from_chunk(long_chunk)]
+    question = Question(
+        id="q5-01",
+        group=5,
+        question="Thử việc tối đa bao nhiêu ngày?",
+        gold=[{"doc_num": "45/2019/QH14", "article": "25"}],
+        numeric_answer={"value": 60, "unit": "ngày"},
+        split="dev",
+        snapshot_date="2026-10-01",
+        drafted_by="t",
+    )
+    row = record(question, state, latency_s=1.0, error=None, config={})
+    assert len(row["context"][0]["text"]) == 1500
+    assert row["context"][0]["doc_num"] == "45/2019/QH14"
+    assert row["numeric_answer"] == {"value": 60.0, "unit": "ngày"}
+    assert record(q("q1-01"), state, latency_s=1.0, error=None, config={})["numeric_answer"] is None

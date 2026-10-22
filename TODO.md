@@ -224,7 +224,7 @@ Thứ tự ưu tiên giảm dần. Mỗi bước phải chạy được và có 
 
 - [ ] `api/`: FastAPI với `/invoke` và `/stream` (SSE từng bước: đang truy xuất gì, đánh giá ra sao)
 - [ ] `ui/`: Streamlit chatbot gọi backend, hiển thị streaming các bước
-- [ ] Hiển thị trích dẫn: đoạn nguyên văn, link tới vbpl.vn, trạng thái hiệu lực; cảnh báo không thay thế tư vấn pháp lý
+- [ ] Hiển thị trích dẫn: UI/API render từ `state.citations` (số hiệu, Điều/Khoản, `source_url`, `verified`) và `state.warnings`; `final_answer` giữ sạch, không ghép "Căn cứ:" hay disclaimer vào text để judge và bước chấm con số đọc thẳng (chốt 2026-10-22 khi so với nhánh `dev`). Đoạn nguyên văn, link tới vbpl.vn, trạng thái hiệu lực; cảnh báo không thay thế tư vấn pháp lý
 - [ ] UI hỗ trợ tạm dừng khi Agent hỏi lại (interrupt) và gửi câu trả lời của người dùng để resume graph
 - [ ] Trang quản trị Streamlit: xem hàng đợi leo thang (lọc theo lý do, xuất CSV)
 - [ ] Khối trạng thái kho ở đầu trang quản trị (không phải dashboard): ngày snapshot, số văn bản, số Điều, số chunk, số văn bản có `validity_conflict`, số văn bản đổi từ lần `make delta` gần nhất
