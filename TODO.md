@@ -93,7 +93,7 @@ Dev và test cũng chạy trên vLLM tự host như eval/demo, không dùng API 
 - [x] Test pytest cho parser với fixture HTML kiểu mới và kiểu cũ → `tests/processing/fixtures/`, `test_parser.py`
 - [ ] Bổ sung fixture từ HTML thật sau khi crawl (1 luật, 2 nghị định, 2 thông tư) để thay fixture tự dựng
 - [x] Sinh tiêu đề/tóm tắt cho 664 Điều parser báo "không có tiêu đề"; cache `data/processed/generated_article_metadata.jsonl` (664 dòng, Qwen3-14B-AWQ) không commit vào Git, đã đẩy lên HF dataset 2026-10-22 (`make metadata-pull` để lấy; kiểm lại: 664/664 khớp hash nguyên văn với `data/raw`). Chỉ dùng cho embedding/hiển thị, không dùng làm nội dung trích dẫn
-- [ ] Soát thủ công mẫu tiêu đề/tóm tắt do máy sinh, ghi nhận lỗi trước khi dùng rộng rãi
+- [ ] Soát thủ công mẫu tiêu đề/tóm tắt do máy sinh, ghi nhận lỗi trước khi dùng rộng rãi → mẫu 20 Điều (15 trước 2010, 5 từ 2010, seed 20261022) ở `docs/notes/generated-metadata-review.md`, đã có nhận xét sơ bộ, chờ người soát điền kết luận
 - [ ] Chạy lại `make index` và `make load-db` sau khi ghép metadata; **chưa chạy**, nên Qdrant/PostgreSQL hiện chưa có các trường mới từ cache
 - [x] Thêm trường `generated_title` và `generated_summary` vào `ChunkMetadata` và bảng `articles`; `embedding_text` dùng chúng khi Điều không có tiêu đề, `text` và `citation` thì không
 
