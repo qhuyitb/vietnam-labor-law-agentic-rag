@@ -2,8 +2,6 @@
 
 Số liệu chạy thật của GĐ 3. Cách chạy ở `docs/huong-dan-chay.md` mục 3.2.
 
-Lưu ý: các số liệu lịch sử dưới đây được đo trước khi bung viết tắt được chuyển vào `Retriever`, nên chưa phản ánh cấu hình có mở rộng truy vấn. Các lần chạy `eval-retrieval` mới dùng chung bước mở rộng này với luồng truy xuất.
-
 ## Đánh chỉ mục toàn kho (snapshot 2026-10-01)
 
 | | |

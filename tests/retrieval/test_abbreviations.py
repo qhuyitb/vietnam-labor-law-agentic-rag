@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from lawrag.processing.abbreviations import ABBREVIATIONS, expand_query, find_abbreviations
+from lawrag.retrieval.abbreviations import ABBREVIATIONS, expand_query, find_abbreviations
 
 
 def test_common_labor_abbreviations_are_covered():

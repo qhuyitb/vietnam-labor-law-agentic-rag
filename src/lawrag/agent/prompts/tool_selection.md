@@ -37,7 +37,7 @@ tính thế nào?”
 Lựa chọn: `search_legal`
 
 ```json
-{"query":"Công ty yêu cầu người lao động làm thêm giờ vào ban đêm, tiền lương được tính thế nào?","top_k":8}
+{"query":"Công ty yêu cầu người lao động làm thêm giờ vào ban đêm, tiền lương được tính thế nào?"}
 ```
 
 Lý do: cần tìm căn cứ theo tình huống, chưa biết trước số Điều cụ thể. Chỉ dùng các Passage trả về

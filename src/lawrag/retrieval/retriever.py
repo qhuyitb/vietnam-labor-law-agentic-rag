@@ -12,7 +12,7 @@ from time import perf_counter
 from qdrant_client import QdrantClient
 
 from lawrag.config import Settings
-from lawrag.processing.abbreviations import expand_query
+from lawrag.retrieval.abbreviations import expand_query
 from lawrag.retrieval.filters import RetrievalFilters
 from lawrag.retrieval.hit import Hit
 from lawrag.retrieval.hybrid import rrf
