@@ -1,8 +1,7 @@
 """Tách thời điểm áp dụng (`as_of`) từ câu hỏi bằng quy tắc tất định.
 
-Dùng ngay ở graph agentic v0 (node tạm `detect_as_of`); khi có node `intake` (LLM) thì hàm này dùng
-để kiểm chéo ngày LLM đọc ra. Thứ tự ưu tiên: ngày đầy đủ > tháng/năm > năm. "năm yyyy" chỉ tính
-khi đứng đầu câu hoặc sau "vào/trong/tới/đến/từ", để không nhầm tên văn bản ("Bộ luật Lao động năm
+Dùng ở node `intake` (regex là nguồn chính, LLM chỉ điền khi regex không thấy). Thứ tự ưu tiên:
+ngày đầy đủ > tháng/năm > năm. "năm yyyy" chỉ tính khi đứng đầu câu hoặc sau "vào/trong/tới/đến/từ", để không nhầm tên văn bản ("Bộ luật Lao động năm
 2019", "Luật Bảo hiểm xã hội năm 2014"). Ngày không hợp lệ (31/02) bị bỏ qua.
 
 Ngày không phải thời điểm áp dụng thì bỏ qua và xét tiếp ngày sau: ngày đứng ngay sau số hiệu văn

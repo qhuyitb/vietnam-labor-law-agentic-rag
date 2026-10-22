@@ -8,7 +8,7 @@ import json
 import httpx
 import psycopg
 from openai import APIConnectionError, APITimeoutError
-from tests.agent.fakes import ScriptedChat, answer_json, make_retriever, settings
+from tests.agent.fakes import ScriptedChat, answer_json, intake_json, make_retriever, settings
 from tests.retrieval.fakes import make_chunk
 
 from lawrag.agent.deps import AgentDeps
@@ -208,7 +208,12 @@ def test_record_luu_nguyen_van_ngu_canh_va_dap_an_so() -> None:
 
 
 def test_main_graph_agent_ghi_cau_hinh_va_as_of(tmp_path) -> None:
-    llm = ScriptedChat(replies=[answer_json("Ít nhất 150%.", [("139264:98", "ít nhất bằng 150%")])])
+    llm = ScriptedChat(
+        replies=[
+            intake_json("Làm thêm giờ ngày thường trả bao nhiêu?"),
+            answer_json("Ít nhất 150%.", [("139264:98", "ít nhất bằng 150%")]),
+        ]
+    )
     d = AgentDeps(settings=settings(), retriever=make_retriever([CHUNK]), llm=llm)
     out = tmp_path / "out.jsonl"
     code = main(
