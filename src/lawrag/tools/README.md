@@ -1,9 +1,9 @@
 # `tools` — 8 tool của Agent
 
-**Trạng thái: sáu tool truy xuất đã có** (GĐ 4 trong `TODO.md`): `search_legal`, `keyword_search`,
+**Trạng thái: bảy tool tra cứu đã có** (GĐ 4 trong `TODO.md`): `search_legal`, `keyword_search`,
 `get_document`, `get_document_status`, `get_related_documents`, `lookup_definition`. `calculate`
-cũng đã có. `check_source` chưa được cài đặt trên `main`; không gọi tool này cho đến khi module
-được thêm và đăng ký.
+cũng đã có. `check_source` chỉ tra metadata số hiệu hoặc tên văn bản trên vbpl.vn sau khi
+`get_document` không tìm thấy văn bản; tool không tải hoặc nạp nội dung.
 
 Tool là thứ Agent **tự quyết định** gọi hay không. Khác với node, là bước bắt buộc của graph.
 Mọi bước bảo đảm độ tin cậy phải là node, không được cài thành tool: nếu để LLM tự chọn thì chính
@@ -13,7 +13,7 @@ những bước quan trọng nhất sẽ bị bỏ qua.
 
 | Module | Trạng thái | Việc |
 |---|---|---|
-| `base.py` | có | `ToolContext` (engine PostgreSQL, retriever; thiếu thứ nào thì `ToolUnavailableError` nói rõ lệnh cần chạy; bảng tra số hiệu chuẩn hóa và tên không dấu dựng một lần). Hợp đồng đầu ra chung: `Passage` (một đoạn điều luật, dựng được từ chunk Qdrant lẫn từ Điều/Khoản PostgreSQL, cùng chuỗi trích dẫn với `Chunk.citation`, hiệu lực văn bản và Điều, văn bản thay thế, Khoản đã chết) và `DocumentInfo`. |
+| `base.py` | có | `ToolContext` (engine PostgreSQL, retriever, gateway VBPL; tài nguyên không dùng thì không cần cấu hình; bảng tra số hiệu chuẩn hóa và tên không dấu dựng một lần). Hợp đồng đầu ra chung: `Passage` (một đoạn điều luật, dựng được từ chunk Qdrant lẫn từ Điều/Khoản PostgreSQL, cùng chuỗi trích dẫn với `Chunk.citation`, hiệu lực văn bản và Điều, văn bản thay thế, Khoản đã chết) và `DocumentInfo`. |
 | `refs.py` | có | Tách `ref`: id nội bộ (`139264:25:2`), số hiệu đầy đủ, số hiệu thiếu ký hiệu (`145/2020`), số Điều (cả La Mã), số Khoản; `normalize_doc_num` cho số hiệu viết lệch (`Ð`, dấu cách, gạch dài, gõ không dấu `ND-CP`, chữ thường); số hiệu và chữ "Điều"/"Khoản" không phân biệt hoa thường, nhận cả gõ không dấu; `expand_abbreviations` bung viết tắt hay gặp (BLLĐ, BHXH, ATVSLĐ, NĐ, TT...) thành phần đầu tên văn bản. |
 | `get_document.py` | có | Tra theo số hiệu, tên văn bản (không dấu; tên trùng nhiều phiên bản thì chọn bản duy nhất còn hiệu lực và ghi chú bản cũ) hoặc id; số Điều/Khoản truyền ở tham số riêng hoặc trong `ref`. Tên đọc được cả khi kèm "của", "năm 2019" (năm dùng để lọc) hoặc gõ dạng NFD; số hiệu đủ không khớp thì lùi về `số/năm` và ghi chú. Điều/Khoản trả nguyên văn (tùy chọn kèm Điều cha, Điều liền kề); hỏi Khoản không có trong Điều thì `found=False` kèm danh sách Khoản hiện có (chỉ Điều không tách Khoản mới trả cả Điều); chỉ văn bản thì trả mục lục kèm hiệu lực từng Điều (tối đa 80); khớp nhiều văn bản thì trả tối đa 5 ứng viên, còn hiệu lực xếp trước; không có thì gợi ý `check_source`. |
 | `resolve.py` | có | Dùng chung cho tool đọc PostgreSQL: `resolve_document` (chọn văn bản từ `ref`: id, số hiệu đủ/thiếu, tên; một kết quả, danh sách ứng viên hoặc không có) để cùng một chữ ra cùng một văn bản ở mọi tool; `related_docs` đọc `doc_relations` theo chiều và mã, ưu tiên quan hệ phả hệ/hướng dẫn, trả `(related, total, truncated)` và link cho văn bản ngoài kho. |
@@ -23,7 +23,7 @@ những bước quan trọng nhất sẽ bị bỏ qua.
 | `keyword_search.py` | có | Tìm sparse để khớp số hiệu, số Điều và thuật ngữ; giữ bộ lọc hiệu lực và báo số hiệu bị ẩn. |
 | `get_related_documents.py` | có | Đi theo cạnh `doc_relations`, ưu tiên quan hệ phả hệ/hướng dẫn trước dẫn chiếu mở, lọc nhóm quan hệ và chiều `in`/`out`/`both`; trả `total` và `truncated` cùng danh sách bị giới hạn, link cho văn bản ngoài kho và ứng viên khi `ref` mơ hồ. |
 | `lookup_definition.py` | có | Tra bảng `definitions`, ưu tiên khớp chính xác sau chuẩn hóa, chỉ dò chuỗi con khi không có khớp chính xác; mọi kết quả kèm `Passage` nguồn. |
-| `check_source.py` | chưa | **Chưa có trên `main`.** Khi được thêm, chỉ gọi sau khi `get_document` không thấy; gọi `vbpl/lookup.py`, không tự gửi request, test dùng fake của `vbpl/`; không tải hoặc nạp văn bản lúc chạy. |
+| `check_source.py` | có | Chỉ gọi sau khi `get_document` không thấy; tra số hiệu chính xác hoặc cụm tên qua `vbpl/lookup.py`; phân biệt văn bản đã có trong kho, có trên vbpl.vn nhưng chưa nạp, không tìm thấy hoặc nguồn tạm lỗi. Chỉ trả metadata và link, không tải hoặc nạp văn bản. |
 
 Mỗi tool là hàm thuần `tool(ctx, input) -> output` với input/output là pydantic model. Node
 `agent_retrieve` sẽ bọc chúng thành tool của LangChain.
@@ -38,7 +38,7 @@ Mỗi tool là hàm thuần `tool(ctx, input) -> output` với input/output là 
 | | `get_document_status(ref)` | Trạng thái hiệu lực, lịch sử sửa đổi, văn bản thay thế. |
 | | `get_related_documents(ref, relation, direction)` | Đi theo quan hệ văn bản. Là trục của multi-hop. |
 | | `lookup_definition(term, scope)` | Tra thuật ngữ trong điều "Giải thích từ ngữ". |
-| | `check_source(ref)` | **Chưa có trong `main`.** Khi cài đặt, chỉ gọi sau khi `get_document` không thấy; tra qua `vbpl/`, không tải/nạp văn bản lúc chạy. |
+| | `check_source(ref)` | Chỉ gọi sau khi `get_document` không thấy; kiểm tra số hiệu hoặc tên qua `vbpl/lookup.py`, trả link nếu văn bản có trên nguồn nhưng chưa nạp. Không tải hoặc nạp văn bản lúc chạy. |
 | Tính toán | `calculate(expression, variables)` | Nhận biểu thức và tham số, tính bằng bộ đánh giá AST an toàn. **Không dùng `eval`.** |
 
 ## Vì sao chỉ 8 tool

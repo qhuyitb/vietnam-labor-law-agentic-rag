@@ -28,6 +28,7 @@ from lawrag.tools.refs import normalize_doc_num
 
 if TYPE_CHECKING:
     from lawrag.retrieval.retriever import Retriever
+    from lawrag.vbpl.client import GatewayClient
 
 _ROMAN_RE = re.compile(r"^[IVXLC]+$")
 LIVE_EFFECTS = ("in_force", "expired_partial")
@@ -41,14 +42,15 @@ class ToolUnavailableError(RuntimeError):
 class ToolContext:
     """Tài nguyên các tool dùng chung trong một lần chạy Agent.
 
-    `engine` trỏ PostgreSQL (SQLite trong test), `retriever` là Qdrant kèm mô hình. Thiếu thứ nào
-    thì tool cần nó ném `ToolUnavailableError` với lệnh cần chạy, thay vì lỗi kết nối khó đọc.
+    `engine` trỏ PostgreSQL (SQLite trong test), `retriever` là Qdrant kèm mô hình, `gateway` gọi
+    nguồn VBPL. Tool chỉ cần tài nguyên nào thì mới dùng tài nguyên đó.
     Bảng tra số hiệu và tên dựng một lần khi cần: kho chỉ vài nghìn văn bản, giữ trong bộ nhớ rẻ hơn
     chuẩn hóa ngay trong câu SQL (SQLite cũng không hạ chữ hoa có dấu được).
     """
 
     engine: Engine | None = None
     retriever: Retriever | None = None
+    gateway: GatewayClient | None = None
     _doc_nums: dict[str, list[str]] | None = field(default=None, init=False, repr=False)
     _titles: list[tuple[str, str, bool]] | None = field(default=None, init=False, repr=False)
 
