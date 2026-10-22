@@ -171,7 +171,8 @@ def _status(
     events = [_event(session, row) for row in reversed(list(newest))]
 
     def incoming(codes: set[int]) -> list[RelatedDoc]:
-        return related_docs(session, doc.doc_id, codes=codes, direction="in")
+        related, _, _ = related_docs(session, doc.doc_id, codes=codes, direction="in")
+        return related
 
     name = doc.doc_num or doc.title
     result = GetDocumentStatusResult(

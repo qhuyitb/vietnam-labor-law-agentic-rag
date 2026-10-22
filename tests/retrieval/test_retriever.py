@@ -90,17 +90,26 @@ def test_candidates_are_the_full_rrf_list_that_rerank_receives(parts):
     dense, sparse, reranker = parts
     retriever = Retriever(dense, sparse, reranker, top_k=5, keep=2)
     candidates = retriever.candidates("trợ cấp thôi việc")
-    assert len(candidates) > retriever.keep
+    assert len(candidates.hits) > retriever.keep
     assert set(retriever.last_timings) == {"dense", "sparse"}
     retriever.search("trợ cấp thôi việc")
-    assert reranker.calls[-1][1] == len(candidates)
+    assert reranker.calls[-1][1] == len(candidates.hits)
 
 
-def test_last_hidden_doc_nums_names_documents_dropped_by_validity(parts):
-    dense, sparse, reranker = parts
-    retriever = Retriever(dense, sparse, reranker, top_k=5, keep=3)
-    hits = retriever.search("tiền lương đóng bảo hiểm theo 58/2014/QH13")
-    assert retriever.last_hidden_doc_nums == ["58/2014/QH13"]
-    assert all(h.chunk.metadata.doc_num != "58/2014/QH13" for h in hits)
-    retriever.search("trợ cấp thôi việc")
-    assert retriever.last_hidden_doc_nums == []
+def test_candidates_expand_abbreviations_at_retrieval_layer(parts):
+    dense, sparse, _ = parts
+    retriever = Retriever(dense, sparse, None, top_k=5, keep=3)
+    result = retriever.candidates("\u0111\u00f3ng BHXH")
+    assert "b\u1ea3o hi\u1ec3m x\u00e3 h\u1ed9i" in result.expanded_query
+
+
+def test_candidates_return_hidden_document_numbers_without_shared_state(parts):
+    dense, sparse, _ = parts
+    retriever = Retriever(dense, sparse, None, top_k=5, keep=3)
+    result = retriever.candidates(
+        "ti\u1ec1n l\u01b0\u01a1ng đ\u00f3ng b\u1ea3o hi\u1ec3m theo 58/2014/QH13"
+    )
+    assert result.hidden_doc_nums == ["58/2014/QH13"]
+    assert all(h.chunk.metadata.doc_num != "58/2014/QH13" for h in result.hits)
+    assert not hasattr(retriever, "last_hidden_doc_nums")
+    assert retriever.candidates("tr\u1ee3 c\u1ea5p th\u00f4i vi\u1ec7c").hidden_doc_nums == []
