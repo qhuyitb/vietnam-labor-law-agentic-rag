@@ -38,4 +38,3 @@ docker/volumes/
 .idea/
 .DS_Store
 *~
-!data/processed/generated_article_metadata.jsonl
