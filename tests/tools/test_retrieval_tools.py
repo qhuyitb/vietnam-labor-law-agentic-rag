@@ -1,0 +1,180 @@
+"""Bốn tool truy xuất trên Qdrant giả và SQLite trong bộ nhớ."""
+
+from __future__ import annotations
+
+import pytest
+from qdrant_client import QdrantClient
+from sqlalchemy.orm import Session
+from tests.retrieval.fakes import FakeEmbedder, FakeReranker, corpus, seed
+from tests.tools.fakes import make_context
+
+from lawrag.retrieval.keyword import SparseSearch
+from lawrag.retrieval.retriever import Retriever
+from lawrag.retrieval.semantic import SemanticSearch
+from lawrag.storage.models import DocRelation
+from lawrag.tools.base import ToolContext, ToolUnavailableError
+from lawrag.tools.get_related_documents import (
+    GetRelatedDocumentsInput,
+    get_related_documents,
+)
+from lawrag.tools.keyword_search import KeywordSearchInput, keyword_search
+from lawrag.tools.lookup_definition import LookupDefinitionInput, lookup_definition
+from lawrag.tools.search_legal import SearchLegalInput, search_legal
+
+
+@pytest.fixture
+def ctx() -> ToolContext:
+    client = QdrantClient(":memory:")
+    embedder = FakeEmbedder()
+    collection = "tool_search"
+    seed(client, collection, corpus(), embedder)
+    retriever = Retriever(
+        SemanticSearch(client, collection, embedder),
+        SparseSearch(client, collection, embedder),
+        FakeReranker(),
+        top_k=10,
+        keep=8,
+    )
+    db = make_context()
+    return ToolContext(engine=db.engine, retriever=retriever)
+
+
+def test_search_legal_returns_passages_and_expands_labor_abbreviations(ctx):
+    result = search_legal(ctx, SearchLegalInput(query="TCTV tính theo tiền lương"))
+
+    assert result.passages
+    assert not ctx.retriever._reranker.calls
+    assert "trợ cấp thôi việc" in result.expanded_query
+    assert all(passage.doc_id and passage.citation and passage.text for passage in result.passages)
+
+
+def test_search_legal_respects_top_k(ctx):
+    result = search_legal(ctx, SearchLegalInput(query="tiền lương", top_k=1))
+    assert len(result.passages) <= 1
+
+
+def test_keyword_search_returns_sparse_passages(ctx):
+    result = keyword_search(ctx, KeywordSearchInput(query="145/2020/NĐ-CP", top_k=5))
+
+    assert result.passages
+    assert any(passage.doc_num == "145/2020/NĐ-CP" for passage in result.passages)
+
+
+def test_search_tools_warn_when_a_named_expired_document_is_filtered(ctx):
+    search = search_legal(ctx, SearchLegalInput(query="tiền lương 58/2014/QH13"))
+    keyword = keyword_search(ctx, KeywordSearchInput(query="tiền lương 58/2014/QH13"))
+
+    assert search.hidden_doc_nums == ["58/2014/QH13"]
+    assert keyword.hidden_doc_nums == ["58/2014/QH13"]
+    assert "get_document_status" in search.message
+    assert all(p.doc_num != "58/2014/QH13" for p in search.passages)
+
+
+def test_related_documents_returns_in_and_out_edges_with_source_direction(ctx):
+    result = get_related_documents(
+        ctx,
+        GetRelatedDocumentsInput(ref="45/2019/QH14", relation="guidance", direction="in"),
+    )
+
+    assert result.found and result.document.doc_id == "139264"
+    assert len(result.related) == 1
+    assert result.related[0].doc_id == "152668"
+    assert result.related[0].direction == "in"
+    assert result.related[0].in_corpus
+
+
+def test_related_documents_reports_external_documents_and_filters_relation(ctx):
+    result = get_related_documents(
+        ctx,
+        GetRelatedDocumentsInput(ref="45/2019/QH14", relation="amendment", direction="in"),
+    )
+
+    assert len(result.related) == 1
+    assert not result.related[0].in_corpus
+    assert result.related[0].source_url.endswith("179262")
+    assert "chưa nạp" in result.message
+
+
+def test_related_documents_prioritizes_genealogy_and_reports_both_directions_and_limit(ctx):
+    with Session(ctx.engine) as session, session.begin():
+        session.add_all(
+            [
+                DocRelation(
+                    source_doc_id="139264",
+                    target_doc_id="external-out",
+                    reference_type=12,
+                    label_vi="x",
+                    group="genealogy",
+                ),
+                DocRelation(
+                    source_doc_id="external-in",
+                    target_doc_id="139264",
+                    reference_type=3,
+                    label_vi="x",
+                    group="open_citation",
+                ),
+                DocRelation(
+                    source_doc_id="139264",
+                    target_doc_id="external-citation",
+                    reference_type=4,
+                    label_vi="x",
+                    group="open_citation",
+                ),
+            ]
+        )
+
+    result = get_related_documents(
+        ctx,
+        GetRelatedDocumentsInput(ref="45/2019/QH14", direction="both", limit=3),
+    )
+
+    assert result.found and len(result.related) == 3
+    assert result.total == 5 and result.truncated
+    assert {item.direction for item in result.related} == {"in", "out"}
+    assert all(item.reference_type in {9, 10, 12} for item in result.related)
+    assert "3/5" in result.message and "\u0111\u00e3 c\u1eaft" in result.message
+
+
+def test_related_documents_returns_candidates_for_ambiguous_reference(ctx):
+    result = get_related_documents(ctx, GetRelatedDocumentsInput(ref="145/2020"))
+    assert not result.found and len(result.candidates) == 2 and not result.related
+
+
+def test_lookup_definition_prefers_exact_normalized_term_and_returns_source_passage(ctx):
+    result = lookup_definition(ctx, LookupDefinitionInput(term="NGƯỜI LAO ĐỘNG"))
+
+    assert result.found and len(result.definitions) == 1
+    definition = result.definitions[0]
+    assert definition.exact
+    assert definition.passage.passage_id == "139264:24:idx1"
+    assert definition.passage.doc_num == "45/2019/QH14"
+
+
+def test_lookup_definition_uses_substring_only_when_no_exact_term_exists(ctx):
+    result = lookup_definition(ctx, LookupDefinitionInput(term="lao động"))
+    assert result.found and not any(item.exact for item in result.definitions)
+
+
+def test_lookup_definition_can_be_scoped_to_a_document(ctx):
+    result = lookup_definition(
+        ctx,
+        LookupDefinitionInput(term="người lao động", scope="45/2019/QH14"),
+    )
+    assert result.found and all(item.passage.doc_id == "139264" for item in result.definitions)
+
+
+def test_lookup_definition_returns_candidates_for_unresolved_scope(ctx):
+    result = lookup_definition(
+        ctx,
+        LookupDefinitionInput(term="nguoi lao dong", scope="145/2020"),
+    )
+    assert not result.found and not result.definitions
+    assert len(result.candidates) == 2
+    assert "Nhi\u1ec1u v\u0103n b\u1ea3n kh\u1edbp" in result.message
+
+
+def test_retrieval_tools_report_missing_dependencies():
+    with pytest.raises(ToolUnavailableError, match="retriever"):
+        search_legal(ToolContext(), SearchLegalInput(query="thời gian thử việc"))
+    with pytest.raises(ToolUnavailableError, match="cơ sở dữ liệu"):
+        get_related_documents(ToolContext(), GetRelatedDocumentsInput(ref="45/2019/QH14"))

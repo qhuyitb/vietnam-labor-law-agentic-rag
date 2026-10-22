@@ -101,6 +101,15 @@ class KeywordResult:
     hidden_doc_nums: list[str] = field(default_factory=list)
 
 
+@dataclass(frozen=True)
+class HybridResult:
+    """Ứng viên sau RRF, truy vấn đã chuẩn hóa và số hiệu bị lọc hiệu lực."""
+
+    hits: list[Hit]
+    expanded_query: str
+    hidden_doc_nums: list[str] = field(default_factory=list)
+
+
 def keyword_lookup(
     sparse: SparseSearch,
     query: str,

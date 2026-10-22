@@ -29,6 +29,7 @@ from lawrag.tools.refs import (
     doc_num_prefix,
     expand_abbreviations,
 )
+from lawrag.vbpl.vocab import GUIDANCE_CODE, VALIDITY_CODES
 
 MAX_CANDIDATES = 5
 
@@ -163,6 +164,7 @@ class RelatedDoc(BaseModel):
     eff_effect: str | None = None
     eff_from: str | None = None
     source_url: str
+    direction: Literal["in", "out"] = "in"
 
 
 def related_docs(
@@ -170,33 +172,56 @@ def related_docs(
     doc_id: str,
     *,
     codes: set[int] | None = None,
-    direction: Literal["in", "out"] = "in",
-) -> list[RelatedDoc]:
-    """Văn bản nối với `doc_id` theo các mã `codes`. `in`: văn bản tác động lên `doc_id`."""
-    mine = DocRelation.target_doc_id if direction == "in" else DocRelation.source_doc_id
-    stmt = select(DocRelation).where(mine == doc_id)
-    if codes:
-        stmt = stmt.where(DocRelation.reference_type.in_(codes))
-    edges = list(session.scalars(stmt.order_by(DocRelation.reference_type, DocRelation.id)))
-    other_ids = [e.source_doc_id if direction == "in" else e.target_doc_id for e in edges]
-    docs = {
-        d.doc_id: d for d in session.scalars(select(Document).where(Document.doc_id.in_(other_ids)))
-    }
+    direction: Literal["in", "out", "both"] = "in",
+    limit: int | None = None,
+) -> tuple[list[RelatedDoc], int, bool]:
+    """Trả quan hệ, tổng số trước giới hạn và cờ cho biết danh sách đã bị cắt."""
+    directions: tuple[Literal["in", "out"], ...] = (
+        ("in", "out") if direction == "both" else (direction,)
+    )
     out: list[RelatedDoc] = []
-    for edge, oid in zip(edges, other_ids, strict=True):
-        d = docs.get(oid)
-        out.append(
-            RelatedDoc(
-                doc_id=oid,
-                reference_type=edge.reference_type,
-                label=edge.label_vi,
-                in_corpus=d is not None,
-                doc_num=d.doc_num if d else None,
-                title=d.title if d else None,
-                doc_type=d.doc_type if d else None,
-                eff_effect=d.eff_effect if d else None,
-                eff_from=d.eff_from.isoformat() if d and d.eff_from else None,
-                source_url=(d.source_url if d and d.source_url else VBPL_URL.format(doc_id=oid)),
+    for current_direction in directions:
+        mine = DocRelation.target_doc_id if current_direction == "in" else DocRelation.source_doc_id
+        stmt = select(DocRelation).where(mine == doc_id)
+        if codes:
+            stmt = stmt.where(DocRelation.reference_type.in_(codes))
+        edges = list(session.scalars(stmt.order_by(DocRelation.id)))
+        other_ids = [
+            edge.source_doc_id if current_direction == "in" else edge.target_doc_id
+            for edge in edges
+        ]
+        docs = {
+            d.doc_id: d
+            for d in session.scalars(select(Document).where(Document.doc_id.in_(other_ids)))
+        }
+        for edge, other_id in zip(edges, other_ids, strict=True):
+            doc = docs.get(other_id)
+            out.append(
+                RelatedDoc(
+                    doc_id=other_id,
+                    reference_type=edge.reference_type,
+                    label=edge.label_vi,
+                    in_corpus=doc is not None,
+                    doc_num=doc.doc_num if doc else None,
+                    title=doc.title if doc else None,
+                    doc_type=doc.doc_type if doc else None,
+                    eff_effect=doc.eff_effect if doc else None,
+                    eff_from=doc.eff_from.isoformat() if doc and doc.eff_from else None,
+                    source_url=(
+                        doc.source_url
+                        if doc and doc.source_url
+                        else VBPL_URL.format(doc_id=other_id)
+                    ),
+                    direction=current_direction,
+                )
             )
+    priority_codes = set(VALIDITY_CODES) | {GUIDANCE_CODE}
+    out.sort(
+        key=lambda item: (
+            item.reference_type not in priority_codes,
+            item.direction != "in",
         )
-    return out
+    )
+    total = len(out)
+    truncated = limit is not None and total > limit
+    return (out[:limit] if limit is not None else out), total, truncated
