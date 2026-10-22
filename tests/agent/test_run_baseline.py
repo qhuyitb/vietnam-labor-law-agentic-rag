@@ -226,3 +226,4 @@ def test_main_graph_agent_ghi_cau_hinh_va_as_of(tmp_path) -> None:
     row = json.loads(out.read_text(encoding="utf-8").splitlines()[0])
     assert code == 0 and row["config"]["graph"] == "agent" and row["config"]["verify"] is True
     assert "as_of" in row and row["as_of"] is None
+    assert row["validity_notes"] == {}

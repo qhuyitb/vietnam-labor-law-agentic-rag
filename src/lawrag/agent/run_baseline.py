@@ -93,6 +93,7 @@ def record(
         ],
         "citations_in_context": sum(c.passage_id in context_ids for c in citations),
         "warnings": state.get("warnings") or [],
+        "validity_notes": state.get("validity_notes") or {},
         "regenerations": state.get("regenerations", 0),
         "has_basis": state.get("has_basis"),
         "as_of": state["as_of"].isoformat() if state.get("as_of") else None,

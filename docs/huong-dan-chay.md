@@ -621,7 +621,8 @@ make agent-dev ARGS="--limit 0"                 # cả 43 câu dev
 `filter_validity` (có ngày thì giữ văn bản hiệu lực vào ngày đó, không có thì bỏ văn bản đã chết và lấy
 văn bản thay thế), `verify_citations` luôn bật, và prompt `generate` ghi thêm loại văn bản, ngày ban
 hành, khối `THỜI ĐIỂM ÁP DỤNG`. Đầu ra là `docs/results/baseline/agent-dev-<giờ>.jsonl`, mỗi dòng có thêm
-trường `as_of`; bảng in cuối giống `baseline-dev`. Kiểm kết quả đúng: nhóm 3 (hiệu lực theo thời điểm)
+trường `as_of` và `validity_notes` (ghi chú hiệu lực cấp đoạn; chỉ ghi chú của đoạn còn trong `context`
+mới vào prompt); bảng in cuối giống `baseline-dev`. Kiểm kết quả đúng: nhóm 3 (hiệu lực theo thời điểm)
 trúng nhiều hơn 3/6 của `dev-20261022-141447.jsonl`, q3-06 có `as_of` 2024-07-01 và trả lời theo văn bản
 cũ.
 

@@ -6,7 +6,7 @@ from datetime import date
 
 import pytest
 
-from lawrag.agent.as_of import extract_as_of
+from lawrag.agent.as_of import extract_as_of, extract_as_of_detail
 
 
 @pytest.mark.parametrize(
@@ -43,3 +43,40 @@ def test_khong_co_thoi_diem(question: str) -> None:
 def test_ngay_day_du_uu_tien_hon_nam() -> None:
     q = "Ngày 01/01/2021 Bộ luật Lao động năm 2019 có hiệu lực không?"
     assert extract_as_of(q) == date(2021, 1, 1)
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        "Nghị định 145/2020/NĐ-CP ngày 14/12/2020 quy định gì về thời giờ làm việc?",
+        "Thông tư 10/2020/TT-BLĐTBXH  ngày 12/11/2020 hướng dẫn gì?",
+        "Nghị định về hợp đồng lao động ban hành ngày 14/12/2020 có gì mới?",
+        "Người sinh tháng 5/1965 nghỉ hưu năm nào?",
+        "Người sinh ngày 01/05/1965 nghỉ hưu năm nào?",
+        "Người sinh vào năm 1965 nghỉ hưu khi nào?",
+        "Văn bản ký ngày 01/07/2024 có hiệu lực khi nào?",
+        "Người vào làm từ năm 2010 được bao nhiêu ngày phép?",
+        "Tôi làm việc từ năm 2010 đến nay thì trợ cấp thôi việc tính thế nào?",
+        "Tôi làm từ ngày 01/03/2015 cho đến nay, nghỉ việc được trợ cấp gì?",
+    ],
+)
+def test_ngay_khong_phai_thoi_diem_ap_dung(question: str) -> None:
+    assert extract_as_of(question) is None
+
+
+def test_bo_qua_ngay_ban_hanh_nhung_giu_ngay_sau() -> None:
+    q = "Nghị định 145/2020/NĐ-CP ngày 14/12/2020 áp dụng ngày 01/07/2024 thế nào?"
+    assert extract_as_of(q) == date(2024, 7, 1)
+
+
+@pytest.mark.parametrize(
+    ("question", "expected"),
+    [
+        ("Ngày 01/07/2024, mức lương tối thiểu vùng I là bao nhiêu?", (date(2024, 7, 1), "day")),
+        ("Tháng 7/2024 lương tối thiểu vùng I là bao nhiêu?", (date(2024, 7, 1), "month")),
+        ("Năm 2024 tuổi nghỉ hưu của lao động nam là bao nhiêu?", (date(2024, 1, 1), "year")),
+        ("Lương làm thêm giờ ngày thường tính thế nào?", None),
+    ],
+)
+def test_do_chinh_xac_thoi_diem(question: str, expected: object) -> None:
+    assert extract_as_of_detail(question) == expected

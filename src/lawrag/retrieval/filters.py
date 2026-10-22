@@ -24,7 +24,7 @@ Quy tắc hiệu lực mặc định, là lý do `processing/` phải gắn hi�
 from __future__ import annotations
 
 from datetime import date
-from typing import Literal
+from typing import Literal, Protocol
 
 from pydantic import BaseModel, ConfigDict
 from qdrant_client import models
@@ -48,8 +48,20 @@ class RetrievalFilters(BaseModel):
     level: ChunkLevel | None = None
 
 
-def effective_status(meta: ChunkMetadata) -> str | None:
-    """Hiệu lực áp dụng cho chunk này: văn bản đã chết thì theo văn bản, không thì cấp Điều nếu có."""
+class HasEffect(Protocol):
+    """Thứ mang hiệu lực hai cấp: `ChunkMetadata` hoặc `Passage` của tool."""
+
+    @property
+    def eff_effect(self) -> str | None: ...
+
+    @property
+    def article_eff_effect(self) -> str | None: ...
+
+
+def effective_status(meta: HasEffect) -> str | None:
+    """Hiệu lực áp dụng cho chunk này: văn bản đã chết thì theo văn bản, không thì cấp Điều nếu có.
+
+    Nhận cả `ChunkMetadata` lẫn `Passage`, để `filter_validity` dùng đúng quy tắc của bộ lọc."""
     if meta.eff_effect not in LIVE_EFFECTS:
         return meta.eff_effect
     return meta.article_eff_effect or meta.eff_effect

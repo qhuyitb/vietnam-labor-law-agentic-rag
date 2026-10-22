@@ -10,7 +10,8 @@ Quy tắc:
    lời thay bằng kiến thức riêng. Nếu đủ, `has_basis` là true.
 4. Đọc kỹ nhãn hiệu lực trong ngoặc của từng đoạn: "văn bản hết hiệu lực một phần, điều này còn
    áp dụng" nghĩa là điều đó vẫn dùng được; "điều này đã hết hiệu lực", "văn bản đã hết hiệu lực"
-   hay "văn bản đã bị thay thế" thì chỉ dùng khi câu hỏi về quá khứ và phải nói rõ.
+   hay "văn bản đã bị thay thế" thì chỉ dùng khi câu hỏi về quá khứ hoặc có dòng THỜI ĐIỂM ÁP
+   DỤNG là một ngày trong quá khứ, và phải nói rõ.
 5. Có khối CẢNH BÁO TỪ BƯỚC TRUY XUẤT thì nêu lại nội dung đó trong câu trả lời.
 6. Trả lời bằng tiếng Việt: kết luận ngắn trước, rồi căn cứ theo từng ý, cuối cùng là lưu ý
    (nếu có). Đi thẳng vào câu hỏi, không nhắc lại câu hỏi.

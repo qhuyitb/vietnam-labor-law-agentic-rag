@@ -4,8 +4,8 @@ Một câu hỏi đi qua graph như sau, mỗi bước ghi vào trường tươn
 
     contextualize / route / plan   standalone_question, route_label, sub_questions, clarify_question
     agent_retrieve (ReAct)         retrieved, tool_trace, tool_cache, tool_call_count, truncated
-    filter_validity                validated, warnings
-    filter_validity, rerank        context (lọc và xếp lại từ retrieved), warnings
+    filter_validity                validated, validity_notes, warnings
+    rerank                         context (bản cơ sở xếp lại từ retrieved; graph agentic từ validated)
     grade_context                  retrieval_eval, missing_kind
     expand_or_rewrite              iteration (mỗi vòng truy xuất ngoài cộng 1)
     generate                       draft_answer, has_basis, citations, regenerations (mỗi lần sinh lại cộng 1)
@@ -15,7 +15,8 @@ Một câu hỏi đi qua graph như sau, mỗi bước ghi vào trường tươn
 
 Hai danh sách đoạn văn tách riêng: `retrieved` cộng dồn mọi đoạn các tool trả về (giữ dấu vết đã
 truy xuất những gì), còn `context` là danh sách sau lọc hiệu lực và rerank, node nào ghi thì ghi
-cả danh sách. Vì vậy chỉ `retrieved`, `tool_trace`, `warnings` dùng reducer cộng dồn; trả `None`
+cả danh sách. `validity_notes` là ghi chú hiệu lực cấp đoạn của filter_validity (khóa `doc_id` hoặc
+`doc_id:article_number`); `generate` chỉ đưa vào prompt ghi chú của đoạn còn trong ngữ cảnh. Vì vậy chỉ `retrieved`, `tool_trace`, `warnings` dùng reducer cộng dồn; trả `None`
 cho chúng là xóa (dùng khi bỏ ngữ cảnh không dùng được rồi truy xuất lại).
 
 Một thread của checkpointer giữ state qua nhiều câu hỏi trong cùng phiên, nên `new_state` phải ghi
@@ -129,6 +130,8 @@ class State(TypedDict, total=False):
     context: list[Passage]
     as_of: date | None  # thời điểm áp dụng câu hỏi nêu (agent/as_of.py)
     validated: list[Passage]  # filter_validity ghi, rerank của graph agentic đọc
+    # Ghi chú hiệu lực cấp đoạn: khóa doc_id (văn bản) hoặc "doc_id:article_number" (Điều)
+    validity_notes: dict[str, str]
     tool_trace: Annotated[list[ToolCallRecord], _extend]
     tool_cache: dict[str, str]
     tool_call_count: int
@@ -173,6 +176,7 @@ def new_state(question: str, chat_history: list[ChatTurn] | None = None) -> Stat
         context=[],
         as_of=None,
         validated=[],
+        validity_notes={},
         tool_trace=None,  # type: ignore[typeddict-item]
         tool_cache={},
         tool_call_count=0,
