@@ -42,7 +42,13 @@ class FakeTransport:
         return self.responses.pop(0)
 
 
-def test_find_by_number_uses_gateway_client_over_fake_http_transport():
+def test_find_by_number_uses_gateway_client_over_fake_http_transport(monkeypatch):
+    from lawrag.config import Settings
+
+    monkeypatch.setattr(
+        "lawrag.vbpl.lookup.get_settings",
+        lambda: Settings(check_source_max_pages=2, check_source_timeout_s=10),
+    )
     transport = FakeTransport(
         [
             FakeResponse(

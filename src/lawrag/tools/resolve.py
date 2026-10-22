@@ -68,14 +68,25 @@ class Resolution:
         )
 
 
-def resolve_document(ctx: ToolContext, session: Session, ref: str, parsed: ParsedRef) -> Resolution:
-    """Chọn văn bản cho `ref` (id nội bộ cấp văn bản đã được người gọi xử lý trước nếu cần)."""
+def resolve_document(
+    ctx: ToolContext,
+    session: Session,
+    ref: str,
+    parsed: ParsedRef,
+    *,
+    allow_title_substring: bool = True,
+) -> Resolution:
+    """Chọn văn bản cho `ref` (id nội bộ cấp văn bản đã được người gọi xử lý trước nếu cần).
+
+    `allow_title_substring=False` bỏ đường lùi "tên chỉ chứa `ref`": chỉ nhận tên trùng hoặc bắt đầu
+    bằng `ref`. `check_source` dùng cờ này để không coi văn bản chỉ nhắc tới tên là chính văn bản.
+    """
     ref = unicodedata.normalize("NFC", ref or "").strip()
     if parsed.internal_id and ":" not in parsed.internal_id:
         doc = session.get(Document, parsed.internal_id)
         return Resolution(document=doc, ref=ref)
 
-    doc_ids, note = _match(ctx, session, ref, parsed)
+    doc_ids, note = _match(ctx, session, ref, parsed, allow_title_substring=allow_title_substring)
     if len(doc_ids) == 1:
         return Resolution(document=session.get(Document, doc_ids[0]), note=note, ref=ref)
     if not doc_ids:
@@ -93,7 +104,12 @@ def resolve_document(ctx: ToolContext, session: Session, ref: str, parsed: Parse
 
 
 def _match(
-    ctx: ToolContext, session: Session, ref: str, parsed: ParsedRef
+    ctx: ToolContext,
+    session: Session,
+    ref: str,
+    parsed: ParsedRef,
+    *,
+    allow_title_substring: bool = True,
 ) -> tuple[list[str], str]:
     """Theo tên: chỉ một văn bản **còn hiệu lực** có tên bắt đầu bằng `ref` thì chọn nó, vì người
     hỏi "Bộ luật Lao động" muốn bản đang áp dụng; các bản cũ cùng tên được nêu trong ghi chú."""
@@ -119,7 +135,7 @@ def _match(
         prefix = _issued_in(session, prefix, year.group(1))
         contains = _issued_in(session, contains, year.group(1))
     if not prefix:
-        return contains, ""
+        return (contains if allow_title_substring else []), ""
     live = [d for d in prefix if ctx.is_live(d)]
     if len(live) == 1:
         others = len(prefix) - 1

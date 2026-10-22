@@ -21,7 +21,7 @@ Dữ liệu thật nằm ở một gateway JSON công khai, không cần token. 
 | `coverage.py` | Đối chiếu độ phủ độc lập: lật toàn bộ danh mục `POST /doc/all`, lọc bằng `lawrag.domain`, liệt kê văn bản lao động mà discover chưa gom. Không tải văn bản nào. | có |
 | `fingerprint.py` | Vân tay `content_hash` / `meta_hash` / `history_hash` của một payload, bỏ qua trường biến động như `viewCount`. | không |
 | `delta.py` | Báo cáo nguồn đã đổi gì kể từ lần crawl trước. Không tải gì, chỉ in lệnh cần chạy. | có |
-| `lookup.py` | `find_by_number(ref)` lọc số hiệu khớp chính xác; `find_by_title(ref)` lọc cụm tên không dấu tại máy mình. Cả hai gọi `POST /doc/all` tuần tự qua `GatewayClient`, trả id và link, không tải văn bản. | có |
+| `lookup.py` | Tra metadata trên gateway cho `check_source`, không tải văn bản: `find_by_number(ref)` lọc số hiệu khớp chính xác; `find_by_prefix(ref)` lọc theo tiền tố số/năm khi số hiệu thiếu ký hiệu; `find_by_title(ref)` lọc cụm tên không dấu tại máy mình theo thứ tự khớp tên trùng, bắt đầu bằng, rồi chứa, trả tối đa 5 `matches`. Gọi `POST /doc/all` tuần tự qua `GatewayClient`, dừng ở `CHECK_SOURCE_MAX_PAGES` trang. | có |
 
 ## Bốn quy tắc đã cài sẵn trong `client.py`
 

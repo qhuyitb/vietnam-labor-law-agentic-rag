@@ -78,7 +78,11 @@ def check_source(ctx: ToolContext, params: CheckSourceInput) -> CheckSourceResul
                     message=f"có {len(documents)} văn bản cùng số hiệu trong kho; cần chọn văn bản",
                 )
         else:
-            resolved = resolve_document(ctx, session, params.ref, parsed)
+            # Tên chỉ cần được văn bản khác nhắc tới thì không đủ để kết luận "đã có trong kho";
+            # chỉ nhận tên trùng hoặc bắt đầu bằng ref, còn lại để gateway quyết định.
+            resolved = resolve_document(
+                ctx, session, params.ref, parsed, allow_title_substring=False
+            )
             if resolved.document is not None:
                 return CheckSourceResult(
                     status="in_corpus",
@@ -133,6 +137,7 @@ def check_source(ctx: ToolContext, params: CheckSourceInput) -> CheckSourceResul
         matches=matches,
         message=(
             f"tìm thấy {len(matches)} kết quả trên vbpl.vn nhưng chưa có trong kho; "
-            "ghi vào hàng đợi leo thang với lý do missing_document; không tải hoặc nạp tự động"
+            "cần ghi vào hàng đợi leo thang (reason=missing_document); tool không tự ghi và "
+            "không tải hoặc nạp văn bản"
         ),
     )
