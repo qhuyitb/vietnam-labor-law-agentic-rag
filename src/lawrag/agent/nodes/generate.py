@@ -17,6 +17,7 @@ from pydantic import BaseModel, ConfigDict
 from lawrag.agent.deps import AgentDeps
 from lawrag.agent.llm import invoke_structured, load_prompt
 from lawrag.agent.nodes.retrieve import query_of
+from lawrag.agent.nodes.validity import PROMPT_WARNING_PREFIXES
 from lawrag.agent.state import Citation, State
 from lawrag.tools.base import Passage
 
@@ -37,8 +38,8 @@ _ARTICLE_VALIDITY = {
     "expired_partial": "điều này hết hiệu lực một phần",
     "suspended": "điều này đang bị đình chỉ hoặc tạm ngưng",
 }
-# Chỉ cảnh báo của bước truy xuất mới đưa vào prompt; cảnh báo về ngân sách token hay trích dẫn thì không.
-_RETRIEVAL_WARNING_PREFIXES = ("văn bản được hỏi bị bộ lọc hiệu lực ẩn",)
+# Chỉ cảnh báo của bước truy xuất và lọc hiệu lực mới đưa vào prompt; cảnh báo về ngân sách token hay trích dẫn thì không.
+_RETRIEVAL_WARNING_PREFIXES = ("văn bản được hỏi bị bộ lọc hiệu lực ẩn", *PROMPT_WARNING_PREFIXES)
 
 
 class GeneratedCitation(BaseModel):
@@ -75,9 +76,28 @@ def validity_label(passage: Passage) -> str:
     return label
 
 
-def retrieval_warnings(state: State) -> str:
-    """Khối cảnh báo từ bước truy xuất để mô hình nêu lại cho người dùng; rỗng nếu không có."""
+def _passage_notes(state: State, context: list[Passage]) -> list[str]:
+    """Ghi chú hiệu lực của các đoạn có trong ngữ cảnh, theo thứ tự xuất hiện, không trùng."""
+    notes = state.get("validity_notes") or {}
+    if not notes:
+        return []
+    found: list[str] = []
+    for p in context:
+        for key in (p.doc_id, f"{p.doc_id}:{p.article_number}"):
+            note = notes.get(key)
+            if note and note not in found:
+                found.append(note)
+    return found
+
+
+def retrieval_warnings(state: State, context: list[Passage] | None = None) -> str:
+    """Khối cảnh báo từ bước truy xuất để mô hình nêu lại cho người dùng; rỗng nếu không có.
+
+    Gồm cảnh báo cấp câu hỏi trong `warnings` (lọc theo tiền tố) và ghi chú `validity_notes` của
+    những đoạn có trong `context` (ngữ cảnh đã cắt theo ngân sách token).
+    """
     lines = [w for w in state.get("warnings") or [] if w.startswith(_RETRIEVAL_WARNING_PREFIXES)]
+    lines += [n for n in _passage_notes(state, context or []) if n not in lines]
     if not lines:
         return ""
     return "CẢNH BÁO TỪ BƯỚC TRUY XUẤT (nêu lại trong câu trả lời):\n" + "\n".join(
@@ -85,12 +105,30 @@ def retrieval_warnings(state: State) -> str:
     )
 
 
+def _doc_label(passage: Passage) -> str:
+    parts = []
+    if passage.doc_type:
+        parts.append(passage.doc_type)
+    if passage.issue_date:
+        parts.append(f"ban hành {passage.issue_date:%d/%m/%Y}")
+    head = ", ".join(parts)
+    return f"{head}; {validity_label(passage)}" if head else validity_label(passage)
+
+
 def format_passage(passage: Passage) -> str:
-    """Một đoạn trong prompt: mã, trích dẫn hiển thị, hiệu lực, nguyên văn. Không có phần máy sinh."""
+    """Một đoạn trong prompt: mã, trích dẫn, loại văn bản, ngày ban hành, hiệu lực, nguyên văn."""
     return (
-        f"[passage_id={passage.passage_id}] {passage.citation} ({validity_label(passage)})\n"
+        f"[passage_id={passage.passage_id}] {passage.citation} ({_doc_label(passage)})\n"
         f"{passage.text.strip()}"
     )
+
+
+def as_of_block(state: State) -> str:
+    """Dòng thời điểm áp dụng cho prompt; rỗng nếu câu hỏi không nêu thời điểm."""
+    as_of = state.get("as_of")
+    if as_of is None:
+        return ""
+    return f"THỜI ĐIỂM ÁP DỤNG: {as_of:%d/%m/%Y} (trả lời theo văn bản có hiệu lực vào ngày này)"
 
 
 def fit_context(
@@ -155,7 +193,8 @@ def generate(state: State, deps: AgentDeps) -> dict[str, Any]:
     user = user_template.format(
         context="\n\n".join(format_passage(p) for p in kept),
         question=query_of(state),
-        warnings=retrieval_warnings(state),
+        warnings=retrieval_warnings(state, kept),
+        as_of=as_of_block(state),
         feedback=_feedback(state),
     )
     result = invoke_structured(

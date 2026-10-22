@@ -30,3 +30,12 @@ def test_rerank_text_trung_embedding_text_khi_co_tieu_de_may_sinh() -> None:
     assert passage.rerank_text == chunk.embedding_text
     assert "[tiêu đề tạm do máy sinh]" in passage.rerank_text
     assert "máy sinh" not in passage.text and "máy sinh" not in passage.citation
+
+
+def test_passage_mang_ngay_ban_hanh() -> None:
+    from datetime import date
+
+    chunk = make_chunk("139264", "98", "x")
+    meta = chunk.metadata.model_copy(update={"issue_date": date(2019, 11, 20)})
+    passage = Passage.from_chunk(chunk.model_copy(update={"metadata": meta}))
+    assert passage.issue_date == date(2019, 11, 20)

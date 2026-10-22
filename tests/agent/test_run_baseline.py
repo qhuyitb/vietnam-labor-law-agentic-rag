@@ -205,3 +205,25 @@ def test_record_luu_nguyen_van_ngu_canh_va_dap_an_so() -> None:
     state["has_basis"] = False
     assert record(question, state, latency_s=1.0, error=None, config={})["has_basis"] is False
     assert record(q("q1-01"), state, latency_s=1.0, error=None, config={})["numeric_answer"] is None
+
+
+def test_main_graph_agent_ghi_cau_hinh_va_as_of(tmp_path) -> None:
+    llm = ScriptedChat(replies=[answer_json("Ít nhất 150%.", [("139264:98", "ít nhất bằng 150%")])])
+    d = AgentDeps(settings=settings(), retriever=make_retriever([CHUNK]), llm=llm)
+    out = tmp_path / "out.jsonl"
+    code = main(
+        [
+            "--graph",
+            "agent",
+            "--file",
+            str(write(tmp_path, [q("q1-01")])),
+            "--out",
+            str(out),
+            "--no-checkpoint",
+        ],
+        deps=d,
+    )
+    row = json.loads(out.read_text(encoding="utf-8").splitlines()[0])
+    assert code == 0 and row["config"]["graph"] == "agent" and row["config"]["verify"] is True
+    assert "as_of" in row and row["as_of"] is None
+    assert row["validity_notes"] == {}

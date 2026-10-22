@@ -134,3 +134,15 @@ def test_article_level_partial_does_not_revive_a_dead_document():
 
     assert not is_live(revived.metadata) and is_live(partial_in_live_doc.metadata)
     assert qdrant_ids(client, RetrievalFilters()) == {partial_in_live_doc.chunk_id}
+
+
+def test_valid_on_bien_trai_dong_bien_phai_mo() -> None:
+    from datetime import date
+
+    from lawrag.retrieval.filters import valid_on
+
+    d = date(2024, 7, 1)
+    assert valid_on(date(2024, 7, 1), None, d)  # bắt đầu đúng ngày hỏi: còn
+    assert not valid_on(date(2022, 7, 1), date(2024, 7, 1), d)  # hết đúng ngày hỏi: không
+    assert not valid_on(date(2024, 7, 2), None, d)  # chưa có hiệu lực
+    assert valid_on(None, None, d)  # thiếu ngày coi là mở

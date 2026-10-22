@@ -106,6 +106,7 @@ make llm-check                                                 # 4 dòng [PASS],
 ```bash
 make baseline-dev                       # 10 câu dev, bản cơ sở
 make baseline-dev ARGS="--verify"       # bật verify_citations + sinh lại
+make agent-dev                          # graph agentic v0 (as_of + filter_validity), 10 câu dev
 ```
 
 Rerank chạy CPU ở máy cá nhân, khoảng 40–50 s mỗi câu; màn hình im lặng cho tới khi in bảng.
