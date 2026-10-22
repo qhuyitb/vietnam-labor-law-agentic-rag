@@ -18,29 +18,31 @@ Cột *Kết luận người soát*: `đạt`, `thiếu ý`, `sai` kèm lý do.
 
 | # | article_id | Văn bản | Điều | Tiêu đề máy sinh | Nhận xét sơ bộ (Claude) | Kết luận người soát |
 |---|---|---|---|---|---|---|
-| 1 | `1987:14` | Nghị định 233-HĐBT (1990-06-22) | 14 | Chấm dứt hợp đồng lao động | Tiêu đề đúng. Tóm tắt bỏ sót hai ý: xí nghiệp bị buộc ngừng hoạt động/giải thể/thanh lý (khoản 3), và hình phạt khiến người lao động không tiếp tục được công việc (khoản 4). | |
-| 2 | `831:6` | Nghị định 18/NĐ (1954-11-17) | 6 | Phụ cấp thương tật theo hạng | Đúng. Tóm tắt chung chung, chỉ nêu các ý mà không có số (1/3, 2 năm); chấp nhận được cho mục đích tìm kiếm. | |
-| 3 | `12969:43` | Nghị định 190/2007/NĐ-CP (2007-12-28) | 43 | Trách nhiệm hướng dẫn và thực hiện Nghị định | Đúng. | |
-| 4 | `10427:73` | Bộ luật Không số (1994-06-23) | 73 | Ngày nghỉ lễ hưởng nguyên lương | Đúng, đủ các ngày lễ và quy tắc nghỉ bù. | |
-| 5 | `10197:9` | Nghị định 197-CP (1994-12-31) | 9 | Trích thưởng từ lợi nhuận cho người lao động | Đúng. Tóm tắt không nêu mức cụ thể (6 tháng, 1 tháng, 10%) nhưng không sai. | |
-| 6 | `11591:21` | Pháp lệnh Không số (1991-09-09) | 21 | Bệnh nghề nghiệp và quy định xử lý | Tiêu đề có chữ "xử lý" không có trong nguồn: nguồn nói điều trị, khám định kỳ, hồ sơ sức khỏe, cấm làm tiếp ở môi trường gây bệnh. Tóm tắt đúng. | |
-| 7 | `11591:10` | Pháp lệnh Không số (1991-09-09) | 10 | Tiêu chuẩn an toàn lao động cho thiết bị, vật tư | Đúng; tóm tắt gần như chép lại nguyên văn, bỏ chỗ dẫn "danh mục theo Điều 8". | |
-| 8 | `11591:15` | Pháp lệnh Không số (1991-09-09) | 15 | Phương tiện bảo vệ cá nhân cho người lao động | Đúng. | |
-| 9 | `1005:11` | Luật 108-SL/L10 (1957-11-05) | 11 | Thuyên chuyển hoặc thôi việc ủy viên Công đoàn | Đúng. | |
-| 10 | `6983:10` | Nghị định 152/1999/NĐ-CP (1999-09-20) | 10 | Quyền lợi và nghĩa vụ của người lao động đi làm việc ở nước ngoài | Đúng nhưng tóm tắt gần như không thêm thông tin (Điều này chủ yếu là dẫn chiếu sang Điều 8, 9). | |
-| 11 | `10427:2` | Bộ luật Không số (1994-06-23) | 2 | Áp dụng Bộ Luật Lao động | Đúng ý; tiêu đề "Đối tượng áp dụng" sẽ sát kiểu tên Điều trong luật hơn. | |
-| 12 | `10427:110` | Bộ luật Không số (1994-06-23) | 110 | Đào tạo lao động nữ, ưu đãi thuế doanh nghiệp sử dụng lao động nữ | Đúng. | |
-| 13 | `11446:1` | Nghị định 370/HĐBT (1991-11-09) | 1 | Ban hành Quy chế đưa lao động Việt Nam đi làm việc có thời hạn ở nước ngoài | Đúng. | |
-| 14 | `107527:2` | Quyết định 950-TC/HCSN (1996-10-16) | 2 | Phân phối và quản lý phí quản lý theo dự án | Đúng phần a; tóm tắt bỏ phần b (quản lý, quyết toán kinh phí), tiêu đề thì có nêu "quản lý". | |
-| 15 | `14840:60` | Nghị định 152/2006/NĐ-CP (2006-12-22) | 60 | Hướng dẫn thực hiện nghị định | Đúng. | |
-| 16 | `70824:4` | Nghị quyết 93/2015/QH13 (2015-06-22) | 4 | Hiệu lực thi hành Nghị quyết | Đúng. | |
-| 17 | `26240:5` | Quyết định 471/QĐ-TTg (2011-03-30) | 5 | Trợ cấp lao động từ quỹ tài chính doanh nghiệp | Đúng. | |
-| 18 | `30339:2` | Thông tư 36/2012/TT-BLĐTBXH (2012-12-28) | 2 | Trách nhiệm bảo đảm chế độ lao động | Đúng; tiêu đề hơi rộng (nguồn: chế độ bảo hộ lao động, tiền lương, BHXH cho nghề nặng nhọc, độc hại). | |
-| 19 | `26943:2` | Thông tư 133/2011/TT-BTC (2011-09-28) | 2 | Hiệu lực và thay thế văn bản | Đúng. | |
-| 20 | `70824:3` | Nghị quyết 93/2015/QH13 (2015-06-22) | 3 | Giám sát thực hiện Nghị quyết | Đúng nhưng tóm tắt mơ hồ ("các cơ quan, tổ chức"), không nêu cơ quan nào giám sát, tổ chức nào tuyên truyền. | |
+| 1 | `1987:14` | Nghị định 233-HĐBT (1990-06-22) | 14 | Chấm dứt hợp đồng lao động | Tiêu đề đúng. Tóm tắt bỏ sót hai ý: xí nghiệp bị buộc ngừng hoạt động/giải thể/thanh lý (khoản 3), và hình phạt khiến người lao động không tiếp tục được công việc (khoản 4). | thiếu ý — Tóm tắt bỏ sót các trường hợp giấy phép đầu tư hết hạn/bị hủy, xí nghiệp ngừng hoạt động/giải thể/thanh lý và người lao động bị hình phạt không thể tiếp tục công việc. |
+| 2 | `831:6` | Nghị định 18/NĐ (1954-11-17) | 6 | Phụ cấp thương tật theo hạng | Đúng. Tóm tắt chung chung, chỉ nêu các ý mà không có số (1/3, 2 năm); chấp nhận được cho mục đích tìm kiếm. | đạt — Tiêu đề đúng; tóm tắt khái quát nhưng không sai nội dung chính. |
+| 3 | `12969:43` | Nghị định 190/2007/NĐ-CP (2007-12-28) | 43 | Trách nhiệm hướng dẫn và thực hiện Nghị định | Đúng. | đạt — Tiêu đề và tóm tắt phản ánh đúng trách nhiệm của các cơ quan. |
+| 4 | `10427:73` | Bộ luật Không số (1994-06-23) | 73 | Ngày nghỉ lễ hưởng nguyên lương | Đúng, đủ các ngày lễ và quy tắc nghỉ bù. | đạt — Tiêu đề đúng; tóm tắt nêu đủ các ngày lễ và quy tắc nghỉ bù. |
+| 5 | `10197:9` | Nghị định 197-CP (1994-12-31) | 9 | Trích thưởng từ lợi nhuận cho người lao động | Đúng. Tóm tắt không nêu mức cụ thể (6 tháng, 1 tháng, 10%) nhưng không sai. | đạt — Tiêu đề đúng; tóm tắt không nêu mức thưởng cụ thể nhưng không sai. |
+| 6 | `11591:21` | Pháp lệnh Không số (1991-09-09) | 21 | Bệnh nghề nghiệp và quy định xử lý | Tiêu đề có chữ "xử lý" không có trong nguồn: nguồn nói điều trị, khám định kỳ, hồ sơ sức khỏe, cấm làm tiếp ở môi trường gây bệnh. Tóm tắt đúng. | sai — Cụm “quy định xử lý” không sát nội dung Điều 21, vốn quy định về bệnh nghề nghiệp và việc bảo vệ sức khỏe người lao động. |
+| 7 | `11591:10` | Pháp lệnh Không số (1991-09-09) | 10 | Tiêu chuẩn an toàn lao động cho thiết bị, vật tư | Đúng; tóm tắt gần như chép lại nguyên văn, bỏ chỗ dẫn "danh mục theo Điều 8". | đạt — Tiêu đề đúng; tóm tắt nêu các yêu cầu an toàn và đăng ký chính. |
+| 8 | `11591:15` | Pháp lệnh Không số (1991-09-09) | 15 | Phương tiện bảo vệ cá nhân cho người lao động | Đúng. | đạt — Tiêu đề và tóm tắt phản ánh đúng quy định về phương tiện bảo vệ cá nhân. |
+| 9 | `1005:11` | Luật 108-SL/L10 (1957-11-05) | 11 | Thuyên chuyển hoặc thôi việc ủy viên Công đoàn | Đúng. | đạt — Tiêu đề đúng; tóm tắt nêu điều kiện cần có sự thỏa thuận của Công đoàn. |
+| 10 | `6983:10` | Nghị định 152/1999/NĐ-CP (1999-09-20) | 10 | Quyền lợi và nghĩa vụ của người lao động đi làm việc ở nước ngoài | Đúng nhưng tóm tắt gần như không thêm thông tin (Điều này chủ yếu là dẫn chiếu sang Điều 8, 9). | đạt — Tiêu đề và tóm tắt khái quát đúng nội dung chính về quyền lợi, nghĩa vụ của người lao động đi làm việc ở nước ngoài. |
+| 11 | `10427:2` | Bộ luật Không số (1994-06-23) | 2 | Áp dụng Bộ Luật Lao động | Đúng ý; tiêu đề "Đối tượng áp dụng" sẽ sát kiểu tên Điều trong luật hơn. | đạt — Tiêu đề đúng ý; “Đối tượng áp dụng” có thể cụ thể hơn nhưng không bắt buộc. |
+| 12 | `10427:110` | Bộ luật Không số (1994-06-23) | 110 | Đào tạo lao động nữ, ưu đãi thuế doanh nghiệp sử dụng lao động nữ | Đúng. | đạt — Tiêu đề và tóm tắt phản ánh đúng hai nội dung của Điều 110. |
+| 13 | `11446:1` | Nghị định 370/HĐBT (1991-11-09) | 1 | Ban hành Quy chế đưa lao động Việt Nam đi làm việc có thời hạn ở nước ngoài | Đúng. | đạt — Tiêu đề và tóm tắt đúng nội dung ban hành Quy chế. |
+| 14 | `107527:2` | Quyết định 950-TC/HCSN (1996-10-16) | 2 | Phân phối và quản lý phí quản lý theo dự án | Đúng phần a; tóm tắt bỏ phần b (quản lý, quyết toán kinh phí), tiêu đề thì có nêu "quản lý". | thiếu ý — Tóm tắt bỏ phần b về quản lý và quyết toán kinh phí. |
+| 15 | `14840:60` | Nghị định 152/2006/NĐ-CP (2006-12-22) | 60 | Hướng dẫn thực hiện nghị định | Đúng. | đạt — Tiêu đề phù hợp; tóm tắt nêu hai trách nhiệm hướng dẫn chính. |
+| 16 | `70824:4` | Nghị quyết 93/2015/QH13 (2015-06-22) | 4 | Hiệu lực thi hành Nghị quyết | Đúng. | đạt — Tiêu đề và tóm tắt đúng nội dung về hiệu lực thi hành. |
+| 17 | `26240:5` | Quyết định 471/QĐ-TTg (2011-03-30) | 5 | Trợ cấp lao động từ quỹ tài chính doanh nghiệp | Đúng. | đạt — Tiêu đề phản ánh đúng nội dung chính về trợ cấp cho người lao động từ quỹ tài chính hợp pháp của doanh nghiệp. |
+| 18 | `30339:2` | Thông tư 36/2012/TT-BLĐTBXH (2012-12-28) | 2 | Trách nhiệm bảo đảm chế độ lao động | Đúng; tiêu đề hơi rộng (nguồn: chế độ bảo hộ lao động, tiền lương, BHXH cho nghề nặng nhọc, độc hại). | đạt — Tiêu đề và tóm tắt khái quát đúng nội dung về chế độ bảo hộ lao động, tiền lương và bảo hiểm xã hội. |
+| 19 | `26943:2` | Thông tư 133/2011/TT-BTC (2011-09-28) | 2 | Hiệu lực và thay thế văn bản | Đúng. | thiếu ý — Tóm tắt bỏ quy định phản ánh vướng mắc trong quá trình thực hiện về Bộ Tài chính để được xem xét, hướng dẫn. |
+| 20 | `70824:3` | Nghị quyết 93/2015/QH13 (2015-06-22) | 3 | Giám sát thực hiện Nghị quyết | Đúng nhưng tóm tắt mơ hồ ("các cơ quan, tổ chức"), không nêu cơ quan nào giám sát, tổ chức nào tuyên truyền. | thiếu ý — Tóm tắt quá khái quát, không nêu rõ các cơ quan giám sát và các tổ chức tham gia tuyên truyền, vận động. |
 
-Nhận xét sơ bộ trên 20 Điều: không thấy tiêu đề hay tóm tắt nào bịa số liệu, điều kiện hay đối tượng.
-1 tiêu đề dùng chữ không có trong nguồn (#6), 3 tóm tắt thiếu ý (#1, #14, #20 mơ hồ). Các Điều thủ tục
+Kết quả soát người trên 20 Điều: 15 đạt, 4 thiếu ý (#1, #14, #19, #20) và 1 sai (#6). Một tiêu đề
+dùng cụm từ không sát nguồn (#6); bốn tóm tắt bỏ sót hoặc khái quát thiếu ý (#1, #14, #19, #20).
+Nhận xét sơ bộ: không thấy tiêu đề hay tóm tắt nào bịa số liệu, điều kiện hay đối tượng.
+Các Điều thủ tục
 (hiệu lực, trách nhiệm thi hành) ra tiêu đề chung chung, đúng nhưng ít giúp tìm kiếm.
 
 ## Chi tiết
