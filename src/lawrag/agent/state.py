@@ -2,7 +2,8 @@
 
 Một câu hỏi đi qua graph như sau, mỗi bước ghi vào trường tương ứng:
 
-    contextualize / route / plan   standalone_question, route_label, sub_questions, clarify_question
+    contextualize / route / plan   standalone_question, route_label, sub_questions, clarify_question,
+                                   refuse_kind, route_reason, as_of
     agent_retrieve (ReAct)         retrieved, tool_trace, tool_cache, tool_call_count, truncated
     filter_validity                validated, validity_notes, warnings
     rerank                         context (bản cơ sở xếp lại từ retrieved; graph agentic từ validated)
@@ -125,6 +126,8 @@ class State(TypedDict, total=False):
     route_label: RouteLabel | None
     sub_questions: list[str]
     clarify_question: str | None
+    refuse_kind: Literal["out_of_scope", "chitchat"] | None  # chỉ khi route_label == "refuse"
+    route_reason: str | None  # lý do intake ghi, để soát lỗi phân loại
 
     # Truy xuất
     retrieved: Annotated[list[Passage], _extend]
@@ -173,6 +176,8 @@ def new_state(question: str, chat_history: list[ChatTurn] | None = None) -> Stat
         route_label=None,
         sub_questions=[],
         clarify_question=None,
+        refuse_kind=None,
+        route_reason=None,
         retrieved=None,  # type: ignore[typeddict-item]
         context=[],
         as_of=None,

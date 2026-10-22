@@ -72,3 +72,18 @@ def extract_as_of(question: str) -> date | None:
     """Ngày áp dụng mà câu hỏi nêu, hoặc None nếu không nêu."""
     detail = extract_as_of_detail(question)
     return detail[0] if detail else None
+
+
+def precision_warning(as_of: date, precision: Precision) -> str | None:
+    """Cảnh báo đưa vào prompt khi câu hỏi chỉ nêu năm hoặc tháng; ngày đầy đủ thì None."""
+    if precision == "year":
+        return (
+            f"Câu hỏi chỉ nêu năm {as_of.year}; hệ thống áp dụng quy định có hiệu lực ngày "
+            f"01/01/{as_of.year}. Nếu quy định thay đổi trong năm, cần nêu ngày cụ thể."
+        )
+    if precision == "month":
+        return (
+            f"Câu hỏi chỉ nêu tháng {as_of.month}/{as_of.year}; hệ thống áp dụng quy định có hiệu "
+            f"lực ngày 01/{as_of.month:02d}/{as_of.year}."
+        )
+    return None

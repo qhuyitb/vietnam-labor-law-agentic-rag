@@ -154,3 +154,8 @@ def test_second_question_on_the_same_thread_starts_clean():
     assert (
         second["outcome"] is None and second["final_answer"] is None and second["citations"] == []
     )
+
+
+def test_new_state_reset_truong_intake() -> None:
+    s = new_state("q")
+    assert s["refuse_kind"] is None and s["route_reason"] is None

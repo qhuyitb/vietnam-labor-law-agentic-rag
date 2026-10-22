@@ -90,3 +90,9 @@ def settings(**overrides: Any) -> Settings:
     """Settings cố định cho test, không phụ thuộc `.env` của máy."""
     base: dict[str, Any] = {"rerank_keep": 3, "generate_context_budget_tokens": 10_000}
     return Settings(_env_file=None, **{**base, **overrides})
+
+
+def intake_json(standalone: str, route: str = "retrieve", **fields: Any) -> AIMessage:
+    """Câu trả lời structured output của node intake."""
+    body = {"standalone_question": standalone, "route_label": route, **fields}
+    return AIMessage(content=json.dumps(body, ensure_ascii=False))

@@ -27,7 +27,7 @@ import logging
 from datetime import date
 from typing import Any
 
-from lawrag.agent.as_of import extract_as_of_detail
+from lawrag.agent.as_of import extract_as_of_detail, precision_warning
 from lawrag.agent.deps import AgentDeps
 from lawrag.agent.nodes.rerank import unique_passages
 from lawrag.agent.nodes.retrieve import query_of
@@ -77,16 +77,9 @@ def detect_as_of(state: State) -> dict[str, Any]:
         return {"as_of": None}
     as_of, precision = detail
     out: dict[str, Any] = {"as_of": as_of}
-    if precision == "year":
-        out["warnings"] = [
-            f"Câu hỏi chỉ nêu năm {as_of.year}; hệ thống áp dụng quy định có hiệu lực ngày "
-            f"01/01/{as_of.year}. Nếu quy định thay đổi trong năm, cần nêu ngày cụ thể."
-        ]
-    elif precision == "month":
-        out["warnings"] = [
-            f"Câu hỏi chỉ nêu tháng {as_of.month}/{as_of.year}; hệ thống áp dụng quy định có hiệu "
-            f"lực ngày 01/{as_of.month:02d}/{as_of.year}."
-        ]
+    note = precision_warning(as_of, precision)
+    if note:
+        out["warnings"] = [note]
     return out
 
 
