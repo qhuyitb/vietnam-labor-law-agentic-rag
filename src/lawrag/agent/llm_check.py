@@ -8,7 +8,7 @@ Chạy bốn phép thử lên endpoint đang cấu hình trong `.env` (`LLM_BASE
 3. `structured`: trả đúng JSON theo pydantic schema qua `response_format` kiểu `json_schema`.
 4. `tool_call`: gọi đúng tool với đúng tham số khi được đưa danh sách tool.
 
-Dùng để chọn provider lúc dev, và để thử lại trên vLLM tự host trước buổi đánh giá. Kết quả in
+Dùng để kiểm vLLM tự host mỗi lần bật pod, và kiểm provider dự phòng ngày demo. Kết quả in
 ra màn hình; `--out` ghi thêm JSON để dán số liệu vào `docs/notes/llm-setup.md`.
 """
 

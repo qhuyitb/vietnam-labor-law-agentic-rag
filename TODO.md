@@ -37,12 +37,13 @@ Ký hiệu: `(GPU)` = cần bật GPU thuê; `(tùy chọn)` = bỏ được n�
 - [x] Chạy `make migrate` lên PostgreSQL thật (cần docker) để xác nhận migration chạy được trên Postgres, không chỉ SQLite (2026-10-01, PostgreSQL 16, hai migration `d5d3452017e5` và `1303624fc2df` chạy sạch; `make up` thêm `--wait` để không migrate lúc Postgres còn initdb)
 - [x] Thiết kế schema JSONL cho chunk: chunk_id, doc_id, parent_id, level, position, context_string, text, metadata → `src/lawrag/schemas.py` (tách `text` nguyên văn khỏi `embedding_text` có ngữ cảnh)
 
-### LLM cho môi trường dev (không cần GPU)
-- [ ] Đăng ký nhà cung cấp host sẵn Qwen3-14B (OpenRouter / DeepInfra / tương đương), lấy API key, nạp vài USD
-- [ ] Test tool calling và structured output (JSON schema) qua LangChain `ChatOpenAI` với `base_url` của provider; chọn provider nào qua được cả hai test (code xong: `make llm-check`, `src/lawrag/agent/llm_check.py`, bốn phép thử chat / thinking_off / structured / tool_call; còn chạy với API key thật)
+### LLM cho môi trường dev (GPU tự host, deviation #38)
+Dev và test cũng chạy trên vLLM tự host như eval/demo, không dùng API host sẵn; provider chỉ là dự phòng ngày demo (GĐ 6).
+- [x] Test tool calling và structured output (JSON schema) qua LangChain `ChatOpenAI` với `base_url` của vLLM tự host (code xong: `make llm-check`, `src/lawrag/agent/llm_check.py`, bốn phép thử chat / thinking_off / structured / tool_call; đã chạy 4/4 trên Vast.ai RTX 3090 2026-10-15, số liệu ở `docs/notes/llm-setup.md`)
 - [x] `agent/llm.py`: gói cách tắt thinking mode (vLLM `chat_template_kwargs.enable_thinking` / OpenRouter `reasoning`) vào một hàm đọc từ config; cố định temperature, seed, max_tokens → `thinking_body`, `chat_model`, `judge_model`; test offline `tests/agent/test_llm.py`
-- [x] `config.py` có `LLM_BASE_URL`, `LLM_MODEL`, `LLM_API_KEY`; `.env.example` có sẵn 2 bộ giá trị mẫu (dev = provider, demo = vLLM)
-- [ ] Ghi vào `docs/notes/llm-setup.md`: provider, model id, giá token, giới hạn rate (khung và bảng ứng viên đã có; còn điền sau khi đăng ký và chạy `make llm-check`)
+- [x] `config.py` có `LLM_BASE_URL`, `LLM_MODEL`, `LLM_API_KEY`; `.env.example` mặc định vLLM tự host (dev, test, eval, demo), bộ giá trị provider để dạng comment cho dự phòng ngày demo
+- [ ] Ghi vào `docs/notes/llm-setup.md`: kết quả `make llm-check` trên vLLM tự host (card, độ trễ, giá thuê theo giờ); phần provider dự phòng điền ở GĐ 6
+- [ ] Quy trình bật/tắt pod cho buổi dev ngắn: dùng chung `scripts/gpu-up.sh` / `gpu-down.sh` (GĐ 5, kéo lên làm sớm vì dev cũng cần GPU), ghi giờ thuê mỗi buổi để cập nhật ước tính chi phí
 
 ## GĐ 2. Xây dựng kho dữ liệu (tuần 2–5)
 
@@ -215,7 +216,7 @@ Thứ tự ưu tiên giảm dần. Mỗi bước phải chạy được và có 
 ### Hoàn thiện
 - [ ] Checkpointer PostgresSaver dùng lại PostgreSQL sẵn có (deviations #20); thêm dependency `langgraph-checkpoint-postgres` lúc cài (bản sqlite đã bỏ khỏi `pyproject.toml`)
 - [ ] Đo phân vị 95 số lượt tool qua Langfuse trên dev, hiệu chỉnh ngân sách
-- [ ] (GPU, 2–3 h) Chạy thử toàn bộ graph trên vLLM self-host Qwen3-14B-AWQ để phát hiện khác biệt tool-call parser so với bản host sẵn; sửa prompt nếu cần
+- [ ] (GPU, 2–3 h) Chạy thử toàn bộ graph trên vLLM self-host Qwen3-14B-AWQ để phát hiện lỗi tool-call parser hermes khi chạy cả graph; sửa prompt nếu cần
 - [ ] Bộ kiểm thử đủ 150–200 câu, gán nhãn chéo toàn bộ, tính Cohen's kappa, ghi vào `docs/notes/testset.md`
 
 ## GĐ 5. Ứng dụng và triển khai (tuần 10–12)
@@ -265,5 +266,5 @@ Thứ tự ưu tiên giảm dần. Mỗi bước phải chạy được và có 
 - [ ] Sơ đồ chi tiết đầy đủ các node và nhánh (đề cương hứa "trình bày trong báo cáo")
 - [ ] Slide bảo vệ + kịch bản demo (chuẩn bị câu hỏi mỗi nhóm, có câu tính toán)
 - [ ] Thuê GPU trước ngày demo 30 phút, chạy một câu warm-up; chuẩn bị pod dự phòng ở datacenter khác
-- [ ] Dự phòng khẩn cấp: `.env.demo-fallback` trỏ sang endpoint Qwen3-14B host sẵn của provider (gồm cả biến chọn kiểu backend để tắt thinking đúng cách); lệnh `make demo-fallback` copy env rồi restart riêng API; ưu tiên pod dự phòng, provider là đường cuối; test đổi qua lại và bấm giờ trước ngày demo (deviations #23)
+- [ ] Dự phòng khẩn cấp (chỗ duy nhất dùng API host sẵn, deviation #38): đăng ký provider host Qwen3-14B (OpenRouter / DeepInfra / tương đương), nạp vài USD, chạy `make llm-check` qua 4/4; `.env.demo-fallback` trỏ sang endpoint đó (gồm cả biến chọn kiểu backend để tắt thinking đúng cách); lệnh `make demo-fallback` copy env rồi restart riêng API; ưu tiên pod dự phòng, provider là đường cuối; test đổi qua lại và bấm giờ trước ngày demo (deviations #23)
 - [ ] Dọn repo: README, hướng dẫn chạy, license dữ liệu

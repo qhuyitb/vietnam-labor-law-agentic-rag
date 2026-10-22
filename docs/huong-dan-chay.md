@@ -16,7 +16,7 @@ Tổng quan từng package nằm ở README.md trong chính package đó, xem `s
 | Xử lý dữ liệu (`process`) | không | không | không |
 | Cơ sở dữ liệu và migration | không | có | không |
 | Đánh chỉ mục (`index`, `load-db`, `reindex`) | có (tải mô hình lần đầu) | có (Qdrant) | không (CPU chạy được) |
-| Chạy Agent, đánh giá, demo | có | có | có (hoặc API provider) |
+| Chạy Agent (dev, test), đánh giá, demo | có | có | có (vLLM tự host; API provider chỉ dự phòng ngày demo) |
 
 Python 3.12 trở lên. Máy công ty không có `uv` và `docker` thì vẫn làm được toàn bộ phần xử lý
 offline, xem mục 6.
@@ -622,22 +622,23 @@ make migration M="add bang moi"
 
 Ba biến quyết định LLM chạy ở đâu; code không đổi giữa các môi trường.
 
-Khi phát triển, gọi mô hình host sẵn:
-
-```ini
-LLM_BASE_URL=https://openrouter.ai/api/v1
-LLM_MODEL=qwen/qwen3-14b
-LLM_API_KEY=sk-...
-LLM_PROVIDER_KIND=openrouter
-```
-
-Khi đánh giá và demo, trỏ vào vLLM tự host trên GPU thuê:
+Mọi khâu (dev, test, đánh giá, demo) trỏ vào vLLM tự host trên GPU thuê (deviation #38):
 
 ```ini
 LLM_BASE_URL=http://<ip-pod>:8000/v1
 LLM_MODEL=Qwen/Qwen3-14B-AWQ
 LLM_API_KEY=EMPTY
 LLM_PROVIDER_KIND=vllm
+```
+
+Chỉ ngày demo, khi pod GPU lỗi, mới đổi sang provider host sẵn bằng `make demo-fallback`
+(deviation #23). Bộ giá trị đó nằm trong `.env.demo-fallback`, không dùng lúc dev hay đánh giá:
+
+```ini
+LLM_BASE_URL=https://openrouter.ai/api/v1
+LLM_MODEL=qwen/qwen3-14b
+LLM_API_KEY=sk-...
+LLM_PROVIDER_KIND=openrouter
 ```
 
 Sau khi đổi endpoint, kiểm nó dùng được cho Agent chưa:

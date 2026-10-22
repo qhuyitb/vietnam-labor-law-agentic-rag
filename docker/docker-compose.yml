@@ -1,5 +1,5 @@
 # Application services. The LLM is NOT here: it is an OpenAI-compatible endpoint
-# configured through .env (hosted provider in dev, self-hosted vLLM on a rented GPU for demo).
+# configured through .env (self-hosted vLLM on a rented GPU; hosted provider only as demo fallback).
 name: lawrag
 
 services:

@@ -15,7 +15,7 @@ class Settings(BaseSettings):
 
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
 
-    # LLM (API tương thích OpenAI). Dev dùng provider host sẵn, demo/eval dùng vLLM tự host.
+    # LLM (API tương thích OpenAI). Mọi khâu dùng vLLM tự host; provider chỉ dự phòng ngày demo.
     llm_base_url: str = "http://localhost:8000/v1"
     llm_model: str = "Qwen/Qwen3-14B-AWQ"
     llm_api_key: str = "EMPTY"
