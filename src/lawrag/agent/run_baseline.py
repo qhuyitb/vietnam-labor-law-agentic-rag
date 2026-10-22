@@ -121,7 +121,11 @@ def main(argv: list[str] | None = None, *, deps: AgentDeps | None = None) -> int
         choices=["baseline", "agent"],
         help="baseline = cấu hình 3; agent = graph agentic đang dựng",
     )
-    parser.add_argument("--verify", action="store_true", help="bật verify_citations + sinh lại")
+    parser.add_argument(
+        "--verify",
+        action="store_true",
+        help="bật verify_citations + sinh lại (với --graph agent thì verify luôn bật)",
+    )
     parser.add_argument("--out", type=Path, default=None)
     parser.add_argument("--no-checkpoint", action="store_true", help="không dùng PostgreSQL")
     args = parser.parse_args(argv)
