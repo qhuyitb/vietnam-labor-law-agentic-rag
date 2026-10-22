@@ -11,7 +11,6 @@ import json
 import sys
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import UTC, datetime
-from importlib.resources import files
 from pathlib import Path
 
 from pydantic import BaseModel, Field
@@ -182,13 +181,10 @@ def _cache_matches(cached: dict[str, dict], item: dict[str, str]) -> bool:
 
 
 def _load_prompts() -> tuple[str, str]:
-    """Đọc system prompt và mẫu user prompt từ tài nguyên đóng gói cùng ứng dụng."""
-    text = files("lawrag.agent").joinpath("prompts/article_metadata.md").read_text(encoding="utf-8")
-    system_marker = "## System prompt\n"
-    user_marker = "\n## User prompt\n"
-    system_start = text.index(system_marker) + len(system_marker)
-    user_start = text.index(user_marker, system_start)
-    return text[system_start:user_start].strip(), text[user_start + len(user_marker) :].strip()
+    """Đọc system prompt và mẫu user prompt của `article_metadata` (dùng `load_prompt`)."""
+    from lawrag.agent.llm import load_prompt
+
+    return load_prompt("article_metadata")
 
 
 if __name__ == "__main__":
