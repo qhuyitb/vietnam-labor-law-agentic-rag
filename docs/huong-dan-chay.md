@@ -624,7 +624,7 @@ outcome `refused`) và `clarify` (mơ hồ, trả câu hỏi lại, outcome `cla
 `retrieve_queries` truy xuất hybrid câu độc lập và từng câu con rồi gộp. Sau đó có `filter_validity` (có
 ngày thì giữ văn bản hiệu lực vào ngày đó, không có thì bỏ văn bản đã chết và lấy văn bản thay thế),
 `verify_citations` luôn bật, và prompt `generate` ghi thêm loại văn bản, ngày ban hành, khối `THỜI ĐIỂM
-ÁP DỤNG`. `as_of` do regex đọc trước, LLM chỉ điền khi regex không thấy (node tạm `detect_as_of` đã bỏ).
+ÁP DỤNG`. `as_of` do regex đọc trước, LLM chỉ điền khi regex không thấy và chỉ khi năm đó có trong chữ người dùng gõ (câu hỏi hoặc lượt trước), không phải năm của tên hay số hiệu văn bản (node tạm `detect_as_of` đã bỏ).
 Khác bản cơ sở, graph này chạy cả câu kỳ vọng `refuse`: `--limit` chỉ áp lên câu truy xuất, nên mặc định
 là 10 câu truy xuất + mọi câu từ chối của split (12 câu ở dev) và `--limit 0` là 45 câu. Mỗi câu kết
 thúc thì `finalize` nối câu hỏi và câu trả lời vào `chat_history` của thread, nên câu trả lời cho một câu
