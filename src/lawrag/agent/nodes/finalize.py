@@ -3,6 +3,8 @@
 Không phải một trong 11 node của đề cương mà là điểm hội tụ của mọi nhánh kết thúc (deviation ghi
 nhận). `outcome` chỉ ghi ở đây, sau khi sinh và kiểm xong. Không đủ căn cứ thì không trả lời bằng
 kiến thức nội tại: đưa cảnh báo, phần mô hình nói ngữ cảnh thiếu gì, và văn bản liên quan.
+Khi không còn trích dẫn nào kiểm chứng được, bản nháp không có căn cứ nên không đưa vào
+`final_answer`; chỉ có cảnh báo và văn bản liên quan.
 """
 
 from __future__ import annotations
@@ -12,6 +14,7 @@ from typing import Any
 from lawrag.agent.state import State
 
 NO_BASIS_NOTE = "Chưa đủ căn cứ trong kho văn bản hiện có để trả lời chắc chắn câu hỏi này."
+_UNVERIFIED = "không còn trích dẫn nào kiểm chứng được"
 
 
 def _no_basis_reason(state: State, *, verify: bool) -> str | None:
@@ -20,18 +23,19 @@ def _no_basis_reason(state: State, *, verify: bool) -> str | None:
     if state.get("has_basis") is False:
         return "mô hình báo ngữ cảnh không đủ căn cứ"
     if verify and not any(c.verified for c in state.get("citations") or []):
-        return "không còn trích dẫn nào kiểm chứng được"
+        return _UNVERIFIED
     return None
 
 
 def finalize(state: State, *, verify: bool) -> dict[str, Any]:
+    """Ghi `outcome`, `final_answer`, `related_docs`, `escalation_reason` (tất định, không gọi LLM)."""
     draft = (state.get("draft_answer") or "").strip()
     reason = _no_basis_reason(state, verify=verify)
     if reason is None:
         return {"outcome": "answered", "final_answer": draft}
     related = list(dict.fromkeys(p.doc_num or p.doc_title for p in state.get("context") or []))
     parts = [NO_BASIS_NOTE]
-    if draft:
+    if draft and reason != _UNVERIFIED:
         parts.append(draft)
     if related:
         parts.append("Văn bản liên quan trong kho: " + "; ".join(related))

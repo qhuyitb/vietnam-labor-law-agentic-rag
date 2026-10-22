@@ -29,8 +29,9 @@ def test_khong_verify_thi_trich_dan_chua_kiem_van_answered() -> None:
 
 
 def test_no_basis_khi_context_rong() -> None:
-    out = finalize(state(context=[], draft_answer="", has_basis=False), verify=False)
+    out = finalize(state(context=[], draft_answer=""), verify=False)
     assert out["outcome"] == "no_basis" and out["final_answer"].startswith(NO_BASIS_NOTE)
+    assert out["escalation_reason"] == "không truy xuất được đoạn nào"
     assert out["related_docs"] == []
 
 
@@ -43,4 +44,7 @@ def test_no_basis_khi_mo_hinh_bao_khong_du_can_cu() -> None:
 
 def test_no_basis_khi_verify_khong_con_trich_dan_nao() -> None:
     out = finalize(state(citations=[]), verify=True)
-    assert out["outcome"] == "no_basis" and out["escalation_reason"]
+    assert out["outcome"] == "no_basis"
+    assert out["escalation_reason"] == "không còn trích dẫn nào kiểm chứng được"
+    assert "Ít nhất 150%." not in out["final_answer"]
+    assert out["final_answer"].startswith(NO_BASIS_NOTE) and "45/2019/QH14" in out["final_answer"]

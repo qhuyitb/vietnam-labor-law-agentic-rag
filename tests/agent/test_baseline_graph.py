@@ -47,6 +47,13 @@ def test_verify_khong_co_trich_dan_hai_lan_thi_no_basis() -> None:
     assert len(llm.seen) == 2 and state["outcome"] == "no_basis"
 
 
+def test_verify_has_basis_false_thi_ket_thuc_khong_sinh_lai() -> None:
+    d, llm = deps([answer_json("Ngữ cảnh không nói về X.", [], has_basis=False)])
+    state = run_question(build_baseline_graph(d, verify=True), Q, thread_id="t3b")
+    assert len(llm.seen) == 1 and state["outcome"] == "no_basis"
+    assert "Ngữ cảnh không nói về X." in state["final_answer"]
+
+
 def test_khong_ra_doan_nao_thi_no_basis_khong_goi_llm() -> None:
     llm = ScriptedChat(replies=[])
     d = AgentDeps(settings=settings(), retriever=make_retriever([]), llm=llm)

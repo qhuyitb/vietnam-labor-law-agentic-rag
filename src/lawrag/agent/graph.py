@@ -4,7 +4,8 @@
     retrieve_once → rerank → generate → verify_citations ⇄ generate → finalize   (verify=True)
 
 Với `verify=True`, nhánh "đạt" của `route_after_verify` (tên `self_critique` trong graph đầy đủ)
-được ánh xạ sang `finalize`, vì bản cơ sở không có self_critique.
+được ánh xạ sang `finalize`, vì bản cơ sở không có self_critique. Mô hình báo `has_basis=False`
+thì đi thẳng tới `finalize`, không sinh lại.
 """
 
 from __future__ import annotations
@@ -16,6 +17,7 @@ from functools import partial
 from typing import Any
 
 from langgraph.graph import END, START, StateGraph
+from langgraph.graph.state import CompiledStateGraph
 
 from lawrag.agent.deps import AgentDeps
 from lawrag.agent.nodes.finalize import finalize
@@ -32,7 +34,17 @@ from lawrag.agent.state import State, new_state
 from lawrag.config import Settings
 
 
-def build_baseline_graph(deps: AgentDeps, *, verify: bool = False, checkpointer: Any = None):
+def route_after_verify_baseline(state: State) -> str:
+    """Sau verify_citations: mô hình đã báo không đủ căn cứ thì kết thúc, không sinh lại."""
+    if state.get("has_basis") is False:
+        return NEXT_AFTER_PASS
+    return route_after_verify(state)
+
+
+def build_baseline_graph(
+    deps: AgentDeps, *, verify: bool = False, checkpointer: Any = None
+) -> CompiledStateGraph:
+    """Dựng graph bản cơ sở; `verify=True` thêm verify_citations và vòng sinh lại. Trả graph đã compile."""
     graph = StateGraph(State)
     graph.add_node("retrieve_once", partial(retrieve_once, deps=deps))
     graph.add_node("rerank", partial(rerank, deps=deps))
@@ -46,7 +58,7 @@ def build_baseline_graph(deps: AgentDeps, *, verify: bool = False, checkpointer:
         graph.add_edge("generate", "verify_citations")
         graph.add_conditional_edges(
             "verify_citations",
-            route_after_verify,
+            route_after_verify_baseline,
             {NEXT_AFTER_REGENERATE: "generate", NEXT_AFTER_PASS: "finalize"},
         )
     else:
@@ -99,10 +111,13 @@ def run_question(
     thread_id: str,
     callbacks: Sequence[Any] = (),
     tags: Sequence[str] = (),
+    session_id: str | None = None,
 ) -> State:
+    """Chạy graph cho một câu hỏi; `session_id` (mặc định là `thread_id`) gom các câu vào một
+    session Langfuse."""
     config = {
         "configurable": {"thread_id": thread_id},
         "callbacks": list(callbacks),
-        "metadata": {"langfuse_session_id": thread_id, "langfuse_tags": list(tags)},
+        "metadata": {"langfuse_session_id": session_id or thread_id, "langfuse_tags": list(tags)},
     }
     return graph.invoke(new_state(question), config)
