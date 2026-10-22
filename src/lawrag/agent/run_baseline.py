@@ -1,5 +1,6 @@
-"""Chạy graph bản cơ sở trên câu của bộ kiểm thử (graph agent chạy cả câu kỳ vọng từ chối), in bảng và ghi jsonl (`make baseline-dev`).
+"""Chạy graph bản cơ sở hoặc graph agent trên bộ kiểm thử, in bảng, ghi jsonl (`make baseline-dev`).
 
+Graph agent chạy `--limit` câu truy xuất rồi thêm mọi câu kỳ vọng từ chối của split để đo route.
 Không tính độ đo chính thức (việc của `eval/`, GĐ 6); `gold_hit` chỉ để soát nhanh: có trích dẫn
 nào trùng số hiệu và số Điều của nhãn không. Cần vLLM đang chạy ở `LLM_BASE_URL` (deviation #38).
 """
@@ -46,14 +47,14 @@ def select_questions(
     include_refuse: bool = False,
 ) -> list[Question]:
     """Câu của `split` theo thứ tự file. Bản cơ sở không có route nên chỉ lấy câu cần truy xuất;
-    graph agentic lấy cả câu kỳ vọng từ chối để đo route."""
-    routes = {"retrieve", "refuse"} if include_refuse else {"retrieve"}
-    chosen = [
-        x
-        for x in questions
-        if x.split == split and x.expected_route in routes and (ids is None or x.id in ids)
-    ]
-    return chosen[:limit] if limit else chosen
+    graph agentic lấy thêm mọi câu kỳ vọng từ chối của split (khớp `ids` nếu có) sau các câu truy
+    xuất, để đo route. `limit` chỉ áp lên câu truy xuất."""
+    pool = [x for x in questions if x.split == split and (ids is None or x.id in ids)]
+    chosen = [x for x in pool if x.expected_route == "retrieve"]
+    chosen = chosen[:limit] if limit else chosen
+    if include_refuse:
+        chosen += [x for x in pool if x.expected_route == "refuse"]
+    return chosen
 
 
 def gold_hit(question: Question, citations: list[Citation], context: list[Passage]) -> bool:
@@ -115,6 +116,9 @@ def record(
         "config": config,
     }
     if config.get("graph") == "agent":
+        first_query = state.get("passage_query") or {}
+        for item in row["context"]:
+            item["query_index"] = first_query.get(item["passage_id"])
         row.update(
             {
                 "expected_route": question.expected_route,
@@ -247,9 +251,14 @@ def _print_table(rows: list[dict[str, Any]]) -> None:
         outcome = r["outcome"] or "LỖI"
         hit = "có" if r["gold_hit"] else "-"
         print(f"{r['id']:<7} {outcome:<9} {kept:>4}/{dropped:<3} {hit:>5} {r['latency_s']:>6}")
-    answered = sum(r["outcome"] == "answered" for r in rows)
-    hits = sum(r["gold_hit"] for r in rows)
+    # answered / gold_hit chỉ tính trên câu cần truy xuất; câu kỳ vọng từ chối đếm riêng
+    retrieve = [r for r in rows if r.get("expected_route", "retrieve") == "retrieve"]
+    answered = sum(r["outcome"] == "answered" for r in retrieve)
+    hits = sum(r["gold_hit"] for r in retrieve)
     print(f"tổng {len(rows)} câu: answered {answered}, gold_hit {hits}")
+    refuse = [r for r in rows if r.get("expected_route") == "refuse"]
+    if refuse:
+        print(f"refused {sum(r['outcome'] == 'refused' for r in refuse)}/{len(refuse)}")
     routed = [r for r in rows if "expected_route" in r]
     if routed:
         right = sum(r["route_label"] == r["expected_route"] for r in routed)
@@ -263,6 +272,9 @@ def _print_table(rows: list[dict[str, Any]]) -> None:
         if group2:
             split = sum(len(r["sub_questions"]) >= 2 for r in group2)
             print(f"nhóm 2 có ≥ 2 câu con: {split}/{len(group2)}")
+        indexes = [c.get("query_index") for r in routed for c in r["context"]]
+        from_sub = sum(i is not None and i >= 1 for i in indexes)
+        print(f"đoạn từ câu con trong ngữ cảnh: {from_sub}/{len(indexes)}")
 
 
 if __name__ == "__main__":

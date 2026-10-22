@@ -7,6 +7,8 @@ Khi không còn trích dẫn nào kiểm chứng được, bản nháp không c�
 `final_answer`; chỉ có cảnh báo và văn bản liên quan.
 Nhánh `refuse` → `refused` (lời từ chối cố định), nhánh `clarify` → `clarify` (câu hỏi lại); bản cơ sở
 không có `route_label` nên không đi hai nhánh này.
+Mọi nhánh đều nối câu hỏi và `final_answer` vào `chat_history` (giữ `MAX_HISTORY_TURNS` lượt cuối),
+để câu nối tiếp trên cùng thread, kể cả câu trả lời cho một câu hỏi lại, có ngữ cảnh.
 """
 
 from __future__ import annotations
@@ -14,7 +16,7 @@ from __future__ import annotations
 from typing import Any
 
 from lawrag.agent.nodes.intake import refusal_message
-from lawrag.agent.state import State
+from lawrag.agent.state import MAX_HISTORY_TURNS, ChatTurn, State
 
 NO_BASIS_NOTE = "Chưa đủ căn cứ trong kho văn bản hiện có để trả lời chắc chắn câu hỏi này."
 _UNVERIFIED = "không còn trích dẫn nào kiểm chứng được"
@@ -31,7 +33,19 @@ def _no_basis_reason(state: State, *, verify: bool) -> str | None:
 
 
 def finalize(state: State, *, verify: bool) -> dict[str, Any]:
-    """Ghi `outcome`, `final_answer`, `related_docs`, `escalation_reason` (tất định, không gọi LLM)."""
+    """Ghi `outcome`, `final_answer`, `related_docs`, `escalation_reason` và nối lượt hội thoại vào
+    `chat_history` (tất định, không gọi LLM)."""
+    out = _finish(state, verify=verify)
+    history = state.get("chat_history") or []
+    turns = [
+        *history,
+        ChatTurn(role="user", content=state["question"]),
+        ChatTurn(role="assistant", content=out["final_answer"]),
+    ]
+    return {**out, "chat_history": turns[-MAX_HISTORY_TURNS:]}
+
+
+def _finish(state: State, *, verify: bool) -> dict[str, Any]:
     route = state.get("route_label")
     if route == "refuse":
         kind = state.get("refuse_kind") or "out_of_scope"

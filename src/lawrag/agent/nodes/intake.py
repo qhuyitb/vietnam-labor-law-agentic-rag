@@ -4,10 +4,12 @@ Ba bước giữ nguyên về logic: viết lại câu hỏi nối tiếp thành
 (`retrieve` / `refuse` / `clarify`), tách tối đa 3 câu hỏi con; chỉ tốn một lượt gọi LLM trên đường
 đi của mọi câu hỏi ("Tối ưu độ trễ"). Thinking tắt (`chat_model` mặc định tắt).
 
-Thời điểm áp dụng: regex `extract_as_of_detail` là nguồn chính; LLM chỉ điền khi regex không thấy,
-và chỉ nhận khi năm đó có trong câu hỏi mà không phải năm của tên hay số hiệu văn bản. Structured
-output hỏng thì đi đường dự phòng: truy xuất câu gốc, không bao giờ trả lời bằng kiến thức nội tại.
-Lỗi kết nối LLM thì để nổi lên cho lớp gọi xử lý.
+Thời điểm áp dụng: regex `extract_as_of_detail` trên câu hỏi là nguồn chính. Ngày chỉ thấy trong câu
+độc lập, hay ngày LLM điền, đều do LLM viết ra nên chỉ nhận khi năm đó có trong chữ người dùng gõ
+(câu hỏi và các lượt user trong lịch sử), không phải năm của tên, số hiệu văn bản hay năm ký, năm
+sinh. Chỉ structured output hỏng (`StructuredOutputError`, `ValidationError`) mới đi đường dự phòng:
+truy xuất câu gốc, không bao giờ trả lời bằng kiến thức nội tại. Lỗi API của LLM (kết nối, timeout,
+HTTP) để lớp gọi xử lý; lỗi khác (lỗi code) cũng để nổi lên.
 """
 
 from __future__ import annotations
@@ -20,18 +22,23 @@ from importlib.resources import files
 from typing import Any, Literal
 
 from langchain_core.messages import BaseMessage, HumanMessage, SystemMessage
-from openai import APIError
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
-from lawrag.agent.as_of import Precision, extract_as_of_detail, precision_warning
+from lawrag.agent.as_of import (
+    Precision,
+    extract_as_of_detail,
+    precision_warning,
+    year_has_excluded_cue,
+)
 from lawrag.agent.deps import AgentDeps
-from lawrag.agent.llm import invoke_structured, load_prompt
+from lawrag.agent.llm import StructuredOutputError, invoke_structured, load_prompt
 from lawrag.agent.state import ChatTurn, State
 
 log = logging.getLogger(__name__)
 
 MAX_SUB_QUESTIONS = 3
 HISTORY_TURNS = 6
+MAX_ASSISTANT_CHARS = 500  # cắt mỗi lượt assistant trong prompt: câu trả lời dài chỉ cần ý chính
 RefusalKind = Literal["out_of_scope", "chitchat", "clarify_default"]
 _REFUSE_HEADINGS: dict[str, RefusalKind] = {
     "Out of scope": "out_of_scope",
@@ -47,7 +54,7 @@ class IntakeResult(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    standalone_question: str = Field(min_length=3)
+    standalone_question: str = Field(min_length=1)
     route_label: Literal["retrieve", "refuse", "clarify"]
     refuse_kind: Literal["out_of_scope", "chitchat"] | None = None
     sub_questions: list[str] = Field(default_factory=list)
@@ -55,18 +62,34 @@ class IntakeResult(BaseModel):
     as_of: str | None = None
     reason: str = ""
 
+    @field_validator("sub_questions", mode="before")
+    @classmethod
+    def _none_is_empty(cls, value: Any) -> Any:
+        """Mô hình hay trả `null` thay cho danh sách rỗng."""
+        return [] if value is None else value
 
-@cache
-def _refusals() -> dict[RefusalKind, str]:
-    text = files("lawrag.agent").joinpath("prompts/refuse.md").read_text(encoding="utf-8")
+
+def parse_refusals(text: str) -> dict[RefusalKind, str]:
+    """Tách `prompts/refuse.md` thành ba lời trả theo tiêu đề `## ...`; tiêu đề lạ hoặc thiếu mục
+    thì báo lỗi ngay."""
     blocks: dict[RefusalKind, str] = {}
     for part in re.split(r"(?m)^## ", text)[1:]:
         heading, _, body = part.partition("\n")
-        blocks[_REFUSE_HEADINGS[heading.strip()]] = " ".join(body.split())
+        kind = _REFUSE_HEADINGS.get(heading.strip())
+        if kind is None:
+            raise ValueError(f"prompts/refuse.md có mục lạ: {heading.strip()!r}")
+        blocks[kind] = " ".join(body.split())
     missing = [k for k in _REFUSE_HEADINGS.values() if not blocks.get(k)]
     if missing:
         raise ValueError(f"prompts/refuse.md thiếu mục: {', '.join(missing)}")
     return blocks
+
+
+@cache
+def _refusals() -> dict[RefusalKind, str]:
+    return parse_refusals(
+        files("lawrag.agent").joinpath("prompts/refuse.md").read_text(encoding="utf-8")
+    )
 
 
 def refusal_message(kind: RefusalKind) -> str:
@@ -75,13 +98,27 @@ def refusal_message(kind: RefusalKind) -> str:
 
 
 def build_messages(question: str, history: list[ChatTurn]) -> list[BaseMessage]:
-    """Prompt của intake: system cố định, user gồm 6 lượt hội thoại cuối và câu hỏi."""
+    """Prompt của intake: system cố định, user gồm 6 lượt hội thoại cuối (lượt assistant cắt còn
+    `MAX_ASSISTANT_CHARS` ký tự) và câu hỏi."""
     system, user = load_prompt("intake")
-    turns = "\n".join(f"{t.role}: {t.content}" for t in history[-HISTORY_TURNS:]) or "(không có)"
+    turns = (
+        "\n".join(f"{t.role}: {_turn_text(t)}" for t in history[-HISTORY_TURNS:]) or "(không có)"
+    )
     return [
         SystemMessage(content=system),
         HumanMessage(content=user.format(history=turns, question=question)),
     ]
+
+
+def _turn_text(turn: ChatTurn) -> str:
+    if turn.role == "assistant" and len(turn.content) > MAX_ASSISTANT_CHARS:
+        return turn.content[:MAX_ASSISTANT_CHARS] + "…"
+    return turn.content
+
+
+def user_history_text(history: list[ChatTurn]) -> str:
+    """Chữ người dùng đã gõ trong 6 lượt hội thoại cuối (bỏ lượt assistant, vốn do hệ thống viết)."""
+    return "\n".join(t.content for t in history[-HISTORY_TURNS:] if t.role == "user")
 
 
 def _parse_llm_date(value: str | None) -> tuple[date, Precision] | None:
@@ -96,25 +133,45 @@ def _parse_llm_date(value: str | None) -> tuple[date, Precision] | None:
     return parsed, "day" if day else "month" if month else "year"
 
 
-def _year_mentioned(text: str, year: int) -> bool:
-    """Năm có trong câu mà không chỉ nằm trong số hiệu hay tên văn bản."""
-    y = str(year)
-    total = len(re.findall(rf"(?<!\d){y}(?!\d)", text))
-    in_docs = len(re.findall(rf"\d+/{y}/", text)) + len(
-        re.findall(rf"(?i)\b{_DOC_TYPES}(?:\s+[^\s\d.?!,;]+){{0,6}}\s+(?:năm\s+)?{y}(?!\d)", text)
+def _doc_year_spans(text: str, y: str) -> list[tuple[int, int]]:
+    """Các khoảng chữ là số hiệu hoặc tên văn bản có chứa năm `y`."""
+    patterns = (
+        rf"\d+/{y}/",
+        rf"(?i)\b{_DOC_TYPES}(?:\s+[^\s\d.?!,;]+){{0,6}}\s+(?:năm\s+)?{y}(?!\d)",
+        rf"(?i)\b{_DOC_TYPES}\s+(?:số\s+)?\d+/\S*\s+(?:năm\s+)?{y}(?!\d)",
     )
-    return total > in_docs
+    return [m.span() for pattern in patterns for m in re.finditer(pattern, text)]
+
+
+def _year_mentioned(text: str, year: int) -> bool:
+    """Năm có trong `text` ở ít nhất một chỗ không phải số hiệu, tên văn bản ("Quyết định
+    1234/QĐ năm 2020") hay năm ký, năm sinh, năm ban hành, năm vào làm."""
+    y = str(year)
+    docs = _doc_year_spans(text, y)
+    for m in re.finditer(rf"(?<!\d){y}(?!\d)", text):
+        if any(a <= m.start() < b for a, b in docs) or year_has_excluded_cue(text, m.start()):
+            continue
+        return True
+    return False
 
 
 def resolve_as_of(
-    question: str, standalone: str, llm_value: str | None
+    question: str, standalone: str, llm_value: str | None, history_text: str = ""
 ) -> tuple[date | None, list[str]]:
-    """Thời điểm áp dụng và cảnh báo: regex trước, LLM chỉ khi regex không thấy.
+    """Thời điểm áp dụng và cảnh báo.
 
-    Cảnh báo lệch regex/LLM chỉ để soát trace (không có tiền tố nên không vào prompt); cảnh báo độ
-    chính xác năm/tháng thì vào prompt.
+    Thứ tự: regex trên câu hỏi; regex trên câu độc lập, chỉ nhận khi năm có trong chữ người dùng
+    (câu hỏi + `history_text`, các lượt user gần đây); cuối cùng giá trị LLM, chỉ giữ năm và cũng
+    chỉ khi năm có trong chữ người dùng. Câu độc lập và giá trị LLM do mô hình viết nên không tự
+    làm bằng chứng cho chính nó. Cảnh báo lệch regex/LLM chỉ để soát trace (không có tiền tố nên
+    không vào prompt); cảnh báo độ chính xác năm/tháng thì vào prompt.
     """
-    found = extract_as_of_detail(question) or extract_as_of_detail(standalone)
+    user_text = f"{question}\n{history_text}"
+    found = extract_as_of_detail(question)
+    if found is None:
+        candidate = extract_as_of_detail(standalone)
+        if candidate and _year_mentioned(user_text, candidate[0].year):
+            found = candidate
     llm = _parse_llm_date(llm_value)
     warnings: list[str] = []
     if found:
@@ -122,7 +179,7 @@ def resolve_as_of(
             warnings.append(
                 f"as_of: regex {found[0].isoformat()}, LLM {llm[0].isoformat()}; dùng regex"
             )
-    elif llm and _year_mentioned(f"{question}\n{standalone}", llm[0].year):
+    elif llm and _year_mentioned(user_text, llm[0].year):
         # Chỉ tin năm: LLM không được tự bịa tháng hoặc ngày
         found = (date(llm[0].year, 1, 1), "year")
     if not found:
@@ -146,14 +203,16 @@ def _clean_sub_questions(items: list[str], standalone: str) -> list[str]:
 def intake(state: State, deps: AgentDeps) -> dict[str, Any]:
     """Ghi câu độc lập, nhãn route, câu hỏi con, câu hỏi lại, `as_of` (một lượt LLM)."""
     question = state["question"]
-    messages = build_messages(question, list(state.get("chat_history") or []))
+    history = list(state.get("chat_history") or [])
+    history_text = user_history_text(history)
+    messages = build_messages(question, history)
     try:
         result = invoke_structured(deps.llm, IntakeResult, messages)
-    except APIError:
-        raise  # lỗi kết nối, timeout, HTTP status của LLM: để lớp gọi (run_baseline) xử lý
-    except Exception as exc:  # noqa: BLE001 - structured output hỏng: vẫn truy xuất câu gốc
+    except (StructuredOutputError, ValidationError) as exc:
+        # Chỉ structured output hỏng mới đi đường dự phòng: vẫn truy xuất câu gốc. Lỗi API của
+        # LLM (openai.APIError) và lỗi code khác để nổi lên cho lớp gọi.
         log.warning("intake lỗi, dùng câu gốc", exc_info=True)
-        as_of, warnings = resolve_as_of(question, question, None)
+        as_of, warnings = resolve_as_of(question, question, None, history_text)
         return {
             "standalone_question": question.strip(),
             "route_label": "retrieve",
@@ -181,7 +240,7 @@ def intake(state: State, deps: AgentDeps) -> dict[str, Any]:
         out["clarify_question"] = asked or refusal_message("clarify_default")
     else:
         out["sub_questions"] = _clean_sub_questions(result.sub_questions, standalone)
-        as_of, warnings = resolve_as_of(question, standalone, result.as_of)
+        as_of, warnings = resolve_as_of(question, standalone, result.as_of, history_text)
         out["as_of"] = as_of
         if warnings:
             out["warnings"] = warnings

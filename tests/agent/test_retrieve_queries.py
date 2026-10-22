@@ -49,6 +49,7 @@ def test_moi_truy_van_mot_luot_va_gop_khu_trung() -> None:
     assert [r.args["query"] for r in out["tool_trace"]] == ["chính", "con 1", "con 2"]
     assert out["tool_call_count"] == 3
     assert out["warnings"] == []
+    assert out["passage_query"] == {"1:10": 0, "2:20": 1}
 
 
 def test_tran_tong_so_luot_tool() -> None:
@@ -67,3 +68,15 @@ def test_as_of_va_canh_bao_an_khu_trung() -> None:
     assert all(f.validity == "all" for _, f in stub.calls)
     assert out["warnings"] == ["văn bản được hỏi bị bộ lọc hiệu lực ẩn: 9/2019/NĐ-CP"]
     assert all(r.args["as_of"] == "2024-07-01" for r in out["tool_trace"])
+
+
+def test_het_ngan_sach_van_chay_cau_doc_lap() -> None:
+    stub = Stub({"chính": [A], "a": [B]})
+    for used in (12, 13):
+        stub.calls.clear()
+        out = retrieve_queries(
+            state("chính", ["a"], tool_call_count=used), deps(stub, max_tool_calls_total=12)
+        )
+        assert [q for q, _ in stub.calls] == ["chính"]
+        assert out["tool_call_count"] == used + 1
+        assert out["passage_query"] == {"1:10": 0}

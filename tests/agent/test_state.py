@@ -159,3 +159,31 @@ def test_second_question_on_the_same_thread_starts_clean():
 def test_new_state_reset_truong_intake() -> None:
     s = new_state("q")
     assert s["refuse_kind"] is None and s["route_reason"] is None
+    assert s["passage_query"] == {}
+
+
+def test_new_state_khong_ghi_lich_su_khi_khong_truyen() -> None:
+    """Không truyền lịch sử thì không có khóa, để checkpoint của thread giữ lịch sử cũ."""
+    assert "chat_history" not in new_state("q")
+    assert new_state("q", [])["chat_history"] == []
+
+
+def test_lich_su_trong_checkpoint_song_qua_cau_sau() -> None:
+    def remember(state: State) -> State:
+        turns = [
+            *(state.get("chat_history") or []),
+            ChatTurn(role="user", content=state["question"]),
+        ]
+        return {"chat_history": turns}
+
+    builder = StateGraph(State)
+    builder.add_node("remember", remember)
+    builder.add_edge(START, "remember")
+    builder.add_edge("remember", END)
+    graph = builder.compile(checkpointer=InMemorySaver())
+    config = {"configurable": {"thread_id": "h1"}}
+    graph.invoke(new_state("câu 1"), config)
+    second = graph.invoke(new_state("câu 2"), config)
+    assert [t.content for t in second["chat_history"]] == ["câu 1", "câu 2"]
+    reset = graph.invoke(new_state("câu 3", []), config)
+    assert [t.content for t in reset["chat_history"]] == ["câu 3"]

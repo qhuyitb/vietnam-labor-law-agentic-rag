@@ -3,7 +3,8 @@
 Đi đúng đường của tool `search_legal` (`Retriever.candidates`: dense + sparse, RRF, bộ lọc hiệu lực
 mặc định), ghi một `ToolCallRecord` để trace cùng dạng với graph agentic sau này.
 Có thời điểm áp dụng (`as_of`) thì tìm cả văn bản hết hiệu lực để `filter_validity` lọc theo ngày.
-`retrieve_queries` truy xuất câu độc lập cùng từng câu hỏi con rồi gộp, khử trùng.
+`retrieve_queries` truy xuất câu độc lập cùng từng câu hỏi con rồi gộp, khử trùng, và ghi
+`passage_query` (đoạn nào do truy vấn nào tìm ra trước) để đo câu con có đóng góp vào ngữ cảnh không.
 """
 
 from __future__ import annotations
@@ -66,6 +67,7 @@ def retrieve_queries(state: State, deps: AgentDeps) -> dict[str, Any]:
     """Graph agentic bước 2: truy xuất câu độc lập rồi từng câu hỏi con, gộp và khử trùng.
 
     Mỗi truy vấn là một lượt tool; dừng khi chạm `max_tool_calls_total` (luôn chạy câu độc lập).
+    `passage_query` ghi chỉ số truy vấn đầu tiên tìm ra mỗi đoạn (0 = câu độc lập).
     Bước 3 thay vòng này bằng một lần chạy `agent_retrieve` cho mỗi câu con.
     """
     queries: list[str] = []
@@ -76,15 +78,15 @@ def retrieve_queries(state: State, deps: AgentDeps) -> dict[str, Any]:
     used = state.get("tool_call_count", 0)
     queries = queries[: max(deps.settings.max_tool_calls_total - used, 1)]
     passages: list[Passage] = []
-    seen: set[str] = set()
+    first_query: dict[str, int] = {}
     records: list[ToolCallRecord] = []
     warnings: list[str] = []
-    for query in queries:
+    for index, query in enumerate(queries):
         found, record, notes = _search(query, state.get("as_of"), deps, state.get("iteration", 0))
         records.append(record)
         for p in found:
-            if p.passage_id not in seen:
-                seen.add(p.passage_id)
+            if p.passage_id not in first_query:
+                first_query[p.passage_id] = index
                 passages.append(p)
         warnings.extend(w for w in notes if w not in warnings)
     if not passages:
@@ -94,4 +96,5 @@ def retrieve_queries(state: State, deps: AgentDeps) -> dict[str, Any]:
         "tool_trace": records,
         "tool_call_count": used + len(records),
         "warnings": warnings,
+        "passage_query": first_query,
     }

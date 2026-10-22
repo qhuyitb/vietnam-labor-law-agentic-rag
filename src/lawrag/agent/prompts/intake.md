@@ -28,29 +28,31 @@ Làm đúng các việc sau:
 Ví dụ:
 
 Câu hỏi: "Làm thêm giờ ngày lễ được trả bao nhiêu?"
--> {"standalone_question": "Người lao động làm thêm giờ vào ngày lễ được trả lương ít nhất bằng bao nhiêu?", "route_label": "retrieve", "sub_questions": [], "as_of": null, "reason": "Câu hỏi về tiền lương làm thêm giờ."}
+-> {"standalone_question": "Người lao động làm thêm giờ vào ngày lễ được trả lương ít nhất bằng bao nhiêu?", "route_label": "retrieve", "refuse_kind": null, "sub_questions": [], "clarify_question": null, "as_of": null, "reason": "Câu hỏi về tiền lương làm thêm giờ."}
 
-Lịch sử: user: Nghỉ việc có được trợ cấp thôi việc không? / assistant: (trả lời về trợ cấp thôi việc)
+Lịch sử hội thoại:
+user: Nghỉ việc có được trợ cấp thôi việc không?
+assistant: (trả lời về trợ cấp thôi việc)
 Câu hỏi: "còn nếu tôi tự nghỉ thì sao?"
--> {"standalone_question": "Người lao động đơn phương chấm dứt hợp đồng lao động đúng luật có được trợ cấp thôi việc không?", "route_label": "retrieve", "sub_questions": [], "as_of": null, "reason": "Câu nối tiếp về trợ cấp thôi việc."}
+-> {"standalone_question": "Người lao động đơn phương chấm dứt hợp đồng lao động đúng luật có được trợ cấp thôi việc không?", "route_label": "retrieve", "refuse_kind": null, "sub_questions": [], "clarify_question": null, "as_of": null, "reason": "Câu nối tiếp về trợ cấp thôi việc."}
 
 Câu hỏi: "Doanh nghiệp đóng BHXH bắt buộc theo tỷ lệ nào và chậm đóng bị xử lý ra sao?"
--> {"standalone_question": "Tỷ lệ đóng bảo hiểm xã hội bắt buộc của doanh nghiệp và hậu quả khi chậm đóng?", "route_label": "retrieve", "sub_questions": ["Tỷ lệ đóng bảo hiểm xã hội bắt buộc của người sử dụng lao động là bao nhiêu?", "Chậm đóng bảo hiểm xã hội bị xử lý thế nào?"], "as_of": null, "reason": "Hai ý cần tra riêng."}
+-> {"standalone_question": "Tỷ lệ đóng bảo hiểm xã hội bắt buộc của doanh nghiệp và hậu quả khi chậm đóng?", "route_label": "retrieve", "refuse_kind": null, "sub_questions": ["Tỷ lệ đóng bảo hiểm xã hội bắt buộc của người sử dụng lao động là bao nhiêu?", "Chậm đóng bảo hiểm xã hội bị xử lý thế nào?"], "clarify_question": null, "as_of": null, "reason": "Hai ý cần tra riêng."}
 
 Câu hỏi: "Ngày 01/07/2024 lương tối thiểu vùng I là bao nhiêu?"
--> {"standalone_question": "Ngày 01/07/2024 mức lương tối thiểu tháng vùng I là bao nhiêu?", "route_label": "retrieve", "sub_questions": [], "as_of": "2024-07-01", "reason": "Hỏi quy định tại một ngày."}
+-> {"standalone_question": "Ngày 01/07/2024 mức lương tối thiểu tháng vùng I là bao nhiêu?", "route_label": "retrieve", "refuse_kind": null, "sub_questions": [], "clarify_question": null, "as_of": "2024-07-01", "reason": "Hỏi quy định tại một ngày."}
 
 Câu hỏi: "Bộ luật Lao động năm 2019 quy định thời gian thử việc tối đa bao lâu?"
--> {"standalone_question": "Thời gian thử việc tối đa theo Bộ luật Lao động năm 2019 là bao lâu?", "route_label": "retrieve", "sub_questions": [], "as_of": null, "reason": "Năm 2019 là tên văn bản."}
+-> {"standalone_question": "Thời gian thử việc tối đa theo Bộ luật Lao động năm 2019 là bao lâu?", "route_label": "retrieve", "refuse_kind": null, "sub_questions": [], "clarify_question": null, "as_of": null, "reason": "Năm 2019 là tên văn bản."}
 
 Câu hỏi: "Tôi bị cho nghỉ, có được đền bù không?"
--> {"standalone_question": "Người lao động bị chấm dứt hợp đồng lao động có được bồi thường không?", "route_label": "clarify", "clarify_question": "Bạn bị công ty đơn phương chấm dứt hợp đồng, bị sa thải hay hết hạn hợp đồng?", "sub_questions": [], "as_of": null, "reason": "Quyền lợi khác nhau theo cách chấm dứt."}
+-> {"standalone_question": "Người lao động bị chấm dứt hợp đồng lao động có được bồi thường không?", "route_label": "clarify", "refuse_kind": null, "sub_questions": [], "clarify_question": "Bạn bị công ty đơn phương chấm dứt hợp đồng, bị sa thải hay hết hạn hợp đồng?", "as_of": null, "reason": "Quyền lợi khác nhau theo cách chấm dứt."}
 
 Câu hỏi: "Thủ tục sang tên sổ đỏ thế nào?"
--> {"standalone_question": "Thủ tục sang tên Giấy chứng nhận quyền sử dụng đất thế nào?", "route_label": "refuse", "refuse_kind": "out_of_scope", "sub_questions": [], "as_of": null, "reason": "Đất đai, ngoài pháp luật lao động."}
+-> {"standalone_question": "Thủ tục sang tên Giấy chứng nhận quyền sử dụng đất thế nào?", "route_label": "refuse", "refuse_kind": "out_of_scope", "sub_questions": [], "clarify_question": null, "as_of": null, "reason": "Đất đai, ngoài pháp luật lao động."}
 
 Câu hỏi: "chào bạn, bạn làm được gì?"
--> {"standalone_question": "chào bạn, bạn làm được gì?", "route_label": "refuse", "refuse_kind": "chitchat", "sub_questions": [], "as_of": null, "reason": "Câu xã giao."}
+-> {"standalone_question": "chào bạn, bạn làm được gì?", "route_label": "refuse", "refuse_kind": "chitchat", "sub_questions": [], "clarify_question": null, "as_of": null, "reason": "Câu xã giao."}
 
 ## User prompt
 Lịch sử hội thoại:

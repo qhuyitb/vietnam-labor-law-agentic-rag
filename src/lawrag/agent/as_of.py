@@ -29,6 +29,12 @@ _LOOKBEHIND = 25
 _EXCLUDED_CUE = re.compile(
     r"(?i)(?:\d+/\d{4}/[A-ZĐ\-]+|\bban\s+hành|\bký|(?<!phát\s)\bsinh(?:\s+vào)?|\bvào\s+làm)\s*$"
 )
+# Phần chữ chỉ ngày/tháng/"năm" đứng ngay trước một năm, bỏ đi trước khi xét dấu hiệu loại trừ
+_DATE_PREFIX = re.compile(
+    rf"(?i)(?:\bngày\s+\d{{1,2}}{_SEP}\d{{1,2}}{_SEP}"
+    r"|\bngày\s+\d{1,2}\s+tháng\s+\d{1,2}\s+năm\s*"
+    r"|\btháng\s+\d{1,2}\s*(?:/|năm)\s*|\bnăm\s*)$"
+)
 _FROM_CUE = re.compile(r"(?i)\btừ\s*$")
 _UNTIL_NOW = re.compile(r"(?i)\b(?:đến|tới)\s+nay\b")
 
@@ -40,10 +46,23 @@ def _make(year: str, month: str = "1", day: str = "1") -> date | None:
         return None
 
 
+def has_excluded_cue(before: str) -> bool:
+    """Khoảng chữ ngay trước một ngày cho thấy đó là ngày ban hành, ngày sinh hoặc ngày vào làm."""
+    return bool(_EXCLUDED_CUE.search(before[-_LOOKBEHIND:]))
+
+
+def year_has_excluded_cue(text: str, start: int) -> bool:
+    """Năm đứng ở vị trí `start` của `text` là năm ký, năm sinh, năm ban hành hay năm vào làm.
+
+    Bỏ phần "ngày d/m/", "tháng m/", "năm" ngay trước năm rồi xét cùng dấu hiệu như với ngày.
+    """
+    return has_excluded_cue(_DATE_PREFIX.sub("", text[:start]))
+
+
 def _excluded(question: str, m: re.Match[str]) -> bool:
     """Ngày này là ngày ban hành, ngày sinh, ngày vào làm hoặc mốc đầu của một khoảng thời gian."""
     before = question[max(0, m.start() - _LOOKBEHIND) : m.start()]
-    if _EXCLUDED_CUE.search(before):
+    if has_excluded_cue(before):
         return True
     is_from = bool(_FROM_CUE.search(before)) or m.group(0).lower().lstrip().startswith("từ")
     return is_from and bool(_UNTIL_NOW.search(question, m.end()))

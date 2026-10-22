@@ -12,7 +12,7 @@ Một câu hỏi đi qua graph như sau, mỗi bước ghi vào trường tươn
     generate                       draft_answer, has_basis, citations, regenerations (mỗi lần sinh lại cộng 1)
     verify_citations               citations, rejected_citations, warnings
     self_critique                  critique, final_answer
-    mọi nhánh kết thúc             outcome, escalation_reason, related_docs
+    mọi nhánh kết thúc             outcome, escalation_reason, related_docs, chat_history
 
 Hai danh sách đoạn văn tách riêng: `retrieved` cộng dồn mọi đoạn các tool trả về (giữ dấu vết đã
 truy xuất những gì), còn `context` là danh sách sau lọc hiệu lực và rerank, node nào ghi thì ghi
@@ -24,6 +24,9 @@ chỉ đưa vào prompt ghi chú của đoạn còn trong ngữ cảnh.
 Một thread của checkpointer giữ state qua nhiều câu hỏi trong cùng phiên, nên `new_state` phải ghi
 đè mọi trường riêng của một câu hỏi: danh sách cộng dồn nhận `None` (reducer hiểu là xóa, list rỗng
 thì chỉ nối thêm rỗng), các trường kết quả nhận `None` để câu sau không đọc nhầm kết quả câu trước.
+Riêng `chat_history` là của cả phiên: `finalize` nối lượt hỏi và lượt trả lời vào cuối mọi nhánh
+(giữ `MAX_HISTORY_TURNS` lượt cuối), còn `new_state` không ghi khóa này trừ khi được truyền lịch sử,
+để giá trị trong checkpoint của thread sống qua câu sau.
 
 Giá trị phải tuần tự hóa được để PostgresSaver lưu checkpoint, nên chỉ dùng kiểu cơ bản và
 pydantic model. Ngân sách gọi tool (4 / 3 vòng / 12) nằm trong `config.py`; state chỉ giữ bộ đếm.
@@ -50,6 +53,9 @@ MissingKind = Literal["none", "cross_reference", "phrasing", "scope"]
 
 # Bốn loại kết quả đầu ra; bảng kết quả đánh giá tách theo bốn loại này
 Outcome = Literal["answered", "clarify", "refused", "no_basis"]
+
+# Số lượt hội thoại cuối giữ trong `chat_history` của thread (một câu hỏi thêm hai lượt)
+MAX_HISTORY_TURNS = 12
 
 
 class ChatTurn(BaseModel):
@@ -137,6 +143,8 @@ class State(TypedDict, total=False):
     # Ghi chú hiệu lực cấp đoạn: khóa doc_id (văn bản) hoặc "doc_id:article_number" (Điều)
     validity_notes: dict[str, str]
     tool_trace: Annotated[list[ToolCallRecord], _extend]
+    # passage_id → chỉ số truy vấn đầu tiên tìm ra đoạn (0 = câu độc lập, ≥ 1 = câu hỏi con)
+    passage_query: dict[str, int]
     tool_cache: dict[str, str]
     tool_call_count: int
     iteration: int
@@ -168,10 +176,12 @@ def new_state(question: str, chat_history: list[ChatTurn] | None = None) -> Stat
 
     Ghi đè đủ mọi trường để chạy lại trên thread cũ không mang theo gì của câu trước. Ba danh sách
     cộng dồn nhận `None` để reducer xóa; sau khi vào graph chúng là list rỗng.
+
+    `chat_history=None` (mặc định) thì không đặt khóa `chat_history`, để lịch sử trong checkpoint
+    của thread được giữ; truyền một list (kể cả rỗng) thì ghi đè bằng bản sao của list đó.
     """
-    return State(
+    state = State(
         question=question,
-        chat_history=list(chat_history or []),
         standalone_question=None,
         route_label=None,
         sub_questions=[],
@@ -184,6 +194,7 @@ def new_state(question: str, chat_history: list[ChatTurn] | None = None) -> Stat
         validated=[],
         validity_notes={},
         tool_trace=None,  # type: ignore[typeddict-item]
+        passage_query={},
         tool_cache={},
         tool_call_count=0,
         iteration=0,
@@ -202,3 +213,6 @@ def new_state(question: str, chat_history: list[ChatTurn] | None = None) -> Stat
         escalation_reason=None,
         related_docs=[],
     )
+    if chat_history is not None:
+        state["chat_history"] = list(chat_history)
+    return state
