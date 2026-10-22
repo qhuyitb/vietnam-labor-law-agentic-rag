@@ -33,11 +33,13 @@ from __future__ import annotations
 
 import argparse
 import sys
-from collections.abc import Iterable, Iterator
+import time
+from collections.abc import Callable, Iterable, Iterator
 from itertools import batched
 from pathlib import Path
 
 from qdrant_client import QdrantClient, models
+from qdrant_client.http.exceptions import ResponseHandlingException
 
 from lawrag.config import get_settings
 
@@ -59,6 +61,30 @@ from lawrag.storage.qdrant import (
 DEFAULT_BATCH_SIZE = 32
 PAYLOAD_BATCH_SIZE = 256
 PROGRESS_EVERY = 500
+# Lỗi mạng (timeout, đứt kết nối) khi gọi Qdrant thì thử lại vài lần, chờ tăng dần. Upsert an toàn để
+# lặp vì point_id tất định theo chunk_id. Lỗi HTTP do server trả (UnexpectedResponse) không thử lại.
+RETRIES = 3
+RETRY_WAIT_S = 5.0
+
+
+def with_retry[T](
+    call: Callable[[], T],
+    *,
+    retries: int = RETRIES,
+    wait_s: float = RETRY_WAIT_S,
+    sleep: Callable[[float], None] = time.sleep,
+) -> T:
+    """Gọi `call`, gặp lỗi mạng của qdrant-client thì thử lại tối đa `retries` lần, chờ 1×, 2×, 3×."""
+    for attempt in range(retries + 1):
+        try:
+            return call()
+        except ResponseHandlingException as exc:
+            if attempt == retries:
+                raise
+            delay = wait_s * (attempt + 1)
+            print(f"  lỗi mạng khi gọi Qdrant ({exc}); thử lại sau {delay:.0f} s", file=sys.stderr)
+            sleep(delay)
+    raise AssertionError("không tới được đây")
 
 
 def iter_chunks(path: Path, limit: int = 0) -> Iterator[Chunk]:
@@ -86,6 +112,8 @@ def index_chunks(
     resume: bool = False,
     sort_by_length: bool = True,
     progress_every: int = PROGRESS_EVERY,
+    retries: int = RETRIES,
+    sleep: Callable[[float], None] = time.sleep,
 ) -> int:
     """Embedding theo lô rồi upsert. Trả về số chunk đã nạp trong lượt này.
 
@@ -103,7 +131,13 @@ def index_chunks(
     for batch in batched(ordered, batch_size):
         if resume and not created:
             ids = [point_id(c.chunk_id) for c in batch]
-            found = client.retrieve(collection, ids=ids, with_payload=False, with_vectors=False)
+            found = with_retry(
+                lambda ids=ids: client.retrieve(
+                    collection, ids=ids, with_payload=False, with_vectors=False
+                ),
+                retries=retries,
+                sleep=sleep,
+            )
             existing = {str(point.id) for point in found}
             batch = tuple(c for c, pid in zip(batch, ids, strict=True) if pid not in existing)
             skipped += len(ids) - len(batch)
@@ -114,7 +148,13 @@ def index_chunks(
             make_point(chunk, emb.dense, emb.sparse_indices, emb.sparse_values)
             for chunk, emb in zip(batch, embeddings, strict=True)
         ]
-        client.upsert(collection_name=collection, points=points, wait=True)
+        with_retry(
+            lambda points=points: client.upsert(
+                collection_name=collection, points=points, wait=True
+            ),
+            retries=retries,
+            sleep=sleep,
+        )
         done += len(batch)
         if done >= next_report:
             print(f"  đã nạp {done} chunk")
@@ -225,7 +265,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.payload_only:
         if args.limit:
             raise SystemExit("--payload-only cần cả kho để so số point, không dùng với --limit")
-        client = make_client(settings.qdrant_url)
+        client = make_client(settings.qdrant_url, settings.qdrant_timeout_s)
         try:
             total = refresh_payloads(client, settings.qdrant_collection, iter_chunks(args.chunks))
         except PayloadMismatchError as exc:
@@ -250,7 +290,7 @@ def main(argv: list[str] | None = None) -> int:
         max_length=settings.embedding_max_length,
     )
 
-    client = make_client(settings.qdrant_url)
+    client = make_client(settings.qdrant_url, settings.qdrant_timeout_s)
     chunks = iter_chunks(args.chunks, args.limit)
     if args.chunk_id:
         chunks = [chunk for chunk in chunks if chunk.chunk_id == args.chunk_id]
