@@ -94,7 +94,7 @@ Dev và test cũng chạy trên vLLM tự host như eval/demo, không dùng API 
 - [ ] Bổ sung fixture từ HTML thật sau khi crawl (1 luật, 2 nghị định, 2 thông tư) để thay fixture tự dựng
 - [x] Sinh tiêu đề/tóm tắt cho 664 Điều parser báo "không có tiêu đề"; cache `data/processed/generated_article_metadata.jsonl` (664 dòng, Qwen3-14B-AWQ) không commit vào Git, đã đẩy lên HF dataset 2026-10-22 (`make metadata-pull` để lấy; kiểm lại: 664/664 khớp hash nguyên văn với `data/raw`). Chỉ dùng cho embedding/hiển thị, không dùng làm nội dung trích dẫn
 - [ ] Soát thủ công mẫu tiêu đề/tóm tắt do máy sinh, ghi nhận lỗi trước khi dùng rộng rãi → mẫu 20 Điều (15 trước 2010, 5 từ 2010, seed 20261022) ở `docs/notes/generated-metadata-review.md`, đã có nhận xét sơ bộ, chờ người soát điền kết luận
-- [ ] Chạy lại `make index` và `make load-db` sau khi ghép metadata; **chưa chạy**, nên Qdrant/PostgreSQL hiện chưa có các trường mới từ cache
+- [x] Chạy lại `make index` và `make load-db` sau khi ghép metadata (2026-10-22): `make process` 32.731 chunk, metadata 664 Điều (701 chunk), 0 cache lệch; `make load-db` 664/19.648 Điều có `generated_*`; embedding lại trên Vast RTX 3090 (`--recreate`, dừng ở 7.328 chunk vì timeout tunnel trên 5G rồi `--resume`), 32.731 point, kiểm vector khớp cosine 1,00000; index HF tag `index-2026-10-01-v6` (`INDEX_ID` trong Makefile), khoảng 0,30 USD
 - [x] Thêm trường `generated_title` và `generated_summary` vào `ChunkMetadata` và bảng `articles`; `embedding_text` dùng chúng khi Điều không có tiêu đề, `text` và `citation` thì không
 
 ### Chunking và metadata
@@ -116,6 +116,7 @@ Dev và test cũng chạy trên vLLM tự host như eval/demo, không dùng API 
 - [x] Script `make reindex` chạy lại toàn bộ pipeline từ `data/raw` (process → knowledge → index --recreate → load-db); `make index` chỉ chạy bước embedding
 - [x] Soát trước khi đánh chỉ mục lại (2026-10-05): embedding bị FlagEmbedding cắt ở 512 token (18,5% chunk, 15,2% số token không được embedding) → truyền `EMBEDDING_MAX_LENGTH=8192`; khoản trích trong văn bản sửa đổi thành Điều giả (P8); số tiền, đề mục con thành Khoản ở đường regex (P9); chunker bỏ đoạn dẫn trước Khoản đầu (P10, 357 Điều, 163 nghìn ký tự) → `docs/notes/parser-issues.md`; kho 33.844 → 32.731 chunk, cảnh báo 143 → 101
 - [x] (GPU) Đánh chỉ mục lại kho 32.731 chunk với `EMBEDDING_MAX_LENGTH=8192` (`make process`, `make knowledge`, `make load-db`, rồi indexer `--recreate` trên GPU), kiểm số point = số dòng `chunks.jsonl`, rồi `make index-push` → 2026-10-05, Vast.ai, 18 phút 51 giây; 32.731 point `green`; vector GPU so với embedding lại trên CPU (8192 token) cosine 1,0000 ở 2 chunk dài (so với bản cắt 512: 0,83 và 0,96); snapshot 253 MB lên HF tag `index-2026-10-01-v2`, sha256 khớp bản local
+- [x] Indexer dừng khi upsert qua tunnel bị timeout (2026-10-22, 5G, dừng ở 7.328 chunk): thêm `QDRANT_TIMEOUT_S` (mặc định 60 s) cho mọi client Qdrant, indexer thử lại lỗi mạng 3 lần chờ 5/10/15 s; test `tests/processing/test_indexer.py`
 - [ ] Thống kê kho: số văn bản, số Điều, số chunk, phân bố độ dài → `docs/notes/corpus-stats.md`
 
 ### Bộ kiểm thử (đợt 1)
