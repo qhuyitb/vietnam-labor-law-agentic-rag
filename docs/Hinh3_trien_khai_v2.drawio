@@ -28,7 +28,7 @@
         <mxCell id="api" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;" value="&lt;b&gt;FastAPI + LangGraph&lt;/b&gt;&lt;br&gt;/invoke, /stream (SSE từng bước), /resume&lt;br&gt;&lt;i&gt;stateless — chạy được N bản sao&lt;/i&gt;" vertex="1">
           <mxGeometry height="100" width="200" x="430" y="130" as="geometry" />
         </mxCell>
-        <mxCell id="tei" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;" value="&lt;b&gt;Embedding + Reranker&lt;/b&gt;&lt;br&gt;BGE-M3, bge-reranker-v2-m3&lt;br&gt;service riêng chạy CPU (TEI)&lt;br&gt;&lt;i&gt;nạp 1 lần, gộp batch&lt;/i&gt;" vertex="1">
+        <mxCell id="tei" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;" value="&lt;b&gt;Embedding + Reranker&lt;/b&gt;&lt;br&gt;BGE-M3: service riêng, CPU&lt;br&gt;reranker: CPU khi dev&lt;br&gt;&lt;i&gt;(eval, demo: trên GPU)&lt;/i&gt;" vertex="1">
           <mxGeometry height="100" width="165" x="655" y="130" as="geometry" />
         </mxCell>
         <mxCell id="pg" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;align=left;spacingLeft=8;verticalAlign=top;spacingTop=6;" value="&lt;b&gt;PostgreSQL&lt;/b&gt; — state bền&lt;br&gt;• checkpoint graph (PostgresSaver)&lt;br&gt;&amp;nbsp;&amp;nbsp;→ HITL resume ở bản sao bất kỳ&lt;br&gt;• sessions, query_logs, escalations&lt;br&gt;• kho tri thức: văn bản, Điều,&lt;br&gt;&amp;nbsp;&amp;nbsp;quan hệ, hiệu lực, định nghĩa" vertex="1">
@@ -53,16 +53,19 @@
           <mxGeometry height="80" width="220" x="870" y="90" as="geometry" />
         </mxCell>
         <mxCell id="gpu" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=none;strokeColor=#9673a6;dashed=1;align=left;verticalAlign=top;spacingLeft=10;spacingTop=4;fontStyle=1;" value="GPU thuê theo buổi — RunPod, card 24 GB" vertex="1">
-          <mxGeometry height="340" width="220" x="870" y="200" as="geometry" />
+          <mxGeometry height="395" width="220" x="870" y="200" as="geometry" />
         </mxCell>
         <mxCell id="vllm" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;align=left;spacingLeft=8;verticalAlign=top;spacingTop=6;" value="&lt;b&gt;vLLM — Qwen3-14B AWQ int4&lt;/b&gt;&lt;br&gt;• endpoint tương thích OpenAI&lt;br&gt;• tool calling (hermes)&lt;br&gt;• structured output JSON schema&lt;br&gt;• prefix caching, context 16k&lt;br&gt;• /metrics&lt;br&gt;&lt;i&gt;template + network volume,&lt;br&gt;bật 3–8 phút, terminate khi xong&lt;/i&gt;" vertex="1">
-          <mxGeometry height="185" width="190" x="885" y="248" as="geometry" />
+          <mxGeometry height="155" width="190" x="885" y="248" as="geometry" />
+        </mxCell>
+        <mxCell id="rerank_gpu" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;align=left;spacingLeft=8;verticalAlign=top;spacingTop=6;" value="&lt;b&gt;Reranker trên GPU&lt;/b&gt;&lt;br&gt;bge-reranker-v2-m3 (TEI GPU)&lt;br&gt;&lt;i&gt;eval và demo, cạnh vLLM&lt;/i&gt;" vertex="1">
+          <mxGeometry height="75" width="190" x="885" y="413" as="geometry" />
         </mxCell>
         <mxCell id="fallback" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#9673a6;dashed=1;align=left;spacingLeft=8;verticalAlign=top;spacingTop=6;" value="&lt;b&gt;Dự phòng ngày demo&lt;/b&gt;&lt;br&gt;pod thứ hai → endpoint Qwen3-14B&lt;br&gt;host sẵn; make demo-fallback:&lt;br&gt;đổi env, restart API" vertex="1">
-          <mxGeometry height="85" width="190" x="885" y="448" as="geometry" />
+          <mxGeometry height="85" width="190" x="885" y="498" as="geometry" />
         </mxCell>
         <mxCell id="judge" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#9673a6;dashed=1;align=left;spacingLeft=8;verticalAlign=top;spacingTop=6;" value="&lt;b&gt;Judge (chỉ khi đánh giá)&lt;/b&gt;&lt;br&gt;vLLM Qwen3-32B AWQ, card 48 GB, vài giờ" vertex="1">
-          <mxGeometry height="60" width="220" x="870" y="560" as="geometry" />
+          <mxGeometry height="60" width="220" x="870" y="610" as="geometry" />
         </mxCell>
         <mxCell id="e_user_tunnel" edge="1" parent="1" source="user" target="tunnel" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;">
           <mxGeometry relative="1" as="geometry" />
