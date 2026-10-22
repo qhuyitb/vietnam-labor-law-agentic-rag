@@ -19,6 +19,7 @@ def query_of(state: State) -> str:
 
 
 def retrieve_once(state: State, deps: AgentDeps) -> dict[str, Any]:
+    """Truy xuất hybrid một lần cho câu hỏi hiện tại; trả về đoạn chưa rerank, dấu vết và cảnh báo."""
     query = query_of(state)
     result = deps.retriever.candidates(query)
     passages = [Passage.from_hit(hit) for hit in result.hits]

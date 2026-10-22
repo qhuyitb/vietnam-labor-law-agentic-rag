@@ -9,6 +9,7 @@ from lawrag.agent.deps import AgentDeps
 from lawrag.agent.nodes.rerank import rerank
 from lawrag.agent.nodes.retrieve import query_of, retrieve_once
 from lawrag.agent.state import new_state
+from lawrag.retrieval.keyword import HybridResult
 from lawrag.tools.base import Passage
 
 CHUNKS = [
@@ -44,10 +45,36 @@ def test_retrieve_once_ghi_retrieved_va_trace() -> None:
     assert out["tool_trace"][0].passages == len(out["retrieved"])
 
 
+class StubRetriever:
+    """Retriever giả trả một `HybridResult` viết sẵn, để kiểm nhánh rỗng và nhánh bị lọc."""
+
+    def __init__(self, result: HybridResult) -> None:
+        self._result = result
+
+    def candidates(self, query: str, **_: object) -> HybridResult:
+        return self._result
+
+
+def stub_deps(result: HybridResult) -> AgentDeps:
+    return AgentDeps(
+        settings=settings(), retriever=StubRetriever(result), llm=ScriptedChat(), reranker=None
+    )
+
+
 def test_retrieve_once_khong_ra_doan_nao_thi_canh_bao() -> None:
-    out = retrieve_once(new_state("xyzxyz qwqwqw"), deps())
-    if not out["retrieved"]:
-        assert any("không tìm thấy" in w for w in out["warnings"])
+    out = retrieve_once(
+        new_state("xyzxyz qwqwqw"),
+        stub_deps(HybridResult(hits=[], expanded_query="xyzxyz qwqwqw", hidden_doc_nums=[])),
+    )
+    assert out["retrieved"] == []
+    assert any("không tìm thấy" in w for w in out["warnings"])
+    assert out["tool_trace"][0].passages == 0
+
+
+def test_retrieve_once_van_ban_bi_loc_hieu_luc_thi_canh_bao_so_hieu() -> None:
+    result = HybridResult(hits=[], expanded_query="bhxh", hidden_doc_nums=["27/2014/NĐ-CP"])
+    out = retrieve_once(new_state("bhxh"), stub_deps(result))
+    assert any("27/2014/NĐ-CP" in w for w in out["warnings"])
 
 
 def test_rerank_giu_rerank_keep_va_sap_theo_diem() -> None:

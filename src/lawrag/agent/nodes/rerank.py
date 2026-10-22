@@ -27,6 +27,10 @@ def unique_passages(passages: list[Passage]) -> list[Passage]:
 
 
 def rerank(state: State, deps: AgentDeps) -> dict[str, Any]:
+    """Khử trùng, chấm lại và giữ `rerank_keep` đoạn đầu cho `context`.
+
+    Không có reranker thì `score` giữ điểm RRF của retriever, không phải điểm cross-encoder.
+    """
     passages = unique_passages(state.get("retrieved") or [])
     keep = deps.settings.rerank_keep
     if deps.reranker is None or not passages:
