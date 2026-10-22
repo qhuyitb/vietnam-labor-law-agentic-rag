@@ -81,6 +81,8 @@ class GatewayClient:
         page_number: int = 1,
         sort_by: str = "issueDate",
         sort_direction: str = "desc",
+        timeout_s: int | None = None,
+        max_retries: int | None = None,
         **filters: Any,
     ) -> JsonDict:
         """POST /doc/all. Chỉ sortBy=issueDate|viewCount chạy được; phân trang phải dùng
@@ -94,18 +96,34 @@ class GatewayClient:
         }
         if keyword:
             body["keyword"] = keyword
-        return self._request("POST", "/qtdc/public/doc/all", json_body=body)
+        return self._request(
+            "POST",
+            "/qtdc/public/doc/all",
+            json_body=body,
+            timeout_s=timeout_s,
+            max_retries=max_retries,
+        )
 
     # ---- tầng truyền tải ----------------------------------------------------
 
-    def _request(self, method: str, path: str, json_body: JsonDict | None = None) -> JsonDict:
+    def _request(
+        self,
+        method: str,
+        path: str,
+        json_body: JsonDict | None = None,
+        *,
+        timeout_s: int | None = None,
+        max_retries: int | None = None,
+    ) -> JsonDict:
         url = f"{self.base_url}{path}"
+        request_timeout = self.timeout_s if timeout_s is None else timeout_s
+        attempts = self.max_retries if max_retries is None else max_retries
         last_error: Exception | None = None
-        for attempt in range(1, self.max_retries + 1):
+        for attempt in range(1, attempts + 1):
             self._pace()
             try:
                 response = self.session.request(
-                    method, url, headers=REQUEST_HEADERS, json=json_body, timeout=self.timeout_s
+                    method, url, headers=REQUEST_HEADERS, json=json_body, timeout=request_timeout
                 )
             except requests.RequestException as exc:
                 last_error = exc
@@ -128,7 +146,7 @@ class GatewayClient:
             if not body.get("success", False):
                 raise GatewayError(f"{method} {path}: success=false: {body.get('message')}")
             return body.get("data") or {}
-        raise GatewayError(f"{method} {path}: exhausted {self.max_retries} retries") from last_error
+        raise GatewayError(f"{method} {path}: exhausted {attempts} attempts") from last_error
 
     def _pace(self) -> None:
         elapsed = time.monotonic() - self._last_request_at

@@ -41,6 +41,7 @@ import re
 from datetime import date, datetime
 from typing import Any
 
+from lawrag.docnum import VBPL_DOCUMENT_URL
 from lawrag.processing.generated_metadata import matching_metadata
 from lawrag.processing.parser import ATTACHED_LABEL, ParsedAppendix, ParsedArticle, ParsedDocument
 from lawrag.processing.validity import PARTIAL_EFFECTS, ArticleStatusRow, ValidityReport
@@ -52,7 +53,7 @@ JsonDict = dict[str, Any]
 
 MAX_ARTICLE_CHARS = 3000
 OVERSIZE_CHARS = 9000
-VBPL_URL = "https://vbpl.vn/van-ban/chi-tiet/x--{doc_id}"
+VBPL_URL = VBPL_DOCUMENT_URL
 
 # Mức nặng của hiệu lực cấp Điều. Một Điều có thể dính nhiều sự kiện (bị sửa rồi bị bãi bỏ);
 # khi đó lấy mức nặng nhất, vì bộ lọc truy xuất cần biết điều khoản còn dùng được hay không.
