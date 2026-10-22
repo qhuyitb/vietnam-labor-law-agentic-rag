@@ -21,7 +21,7 @@ Self-RAG và CRAG, thay vì phó mặc toàn bộ quyết định cho LLM.
 | `nodes/` (còn lại) | chưa | 8 node còn lại, mỗi node một file. |
 | `prompts/tool_selection.md` | có | Quy tắc chọn sáu tool truy xuất và sáu ví dụ few-shot từ tình huống lao động. Chưa được graph gọi; sẽ nối vào node ReAct khi triển khai graph. |
 | `prompts/` (các prompt còn lại) | chưa | Prompt cho những node khác, đặt ngoài code, không viết inline trong node. |
-| `graph.py` | chưa | Lắp các node thành `StateGraph`, compile kèm checkpointer. |
+| `graph.py` | một phần | `build_baseline_graph(deps, verify=, checkpointer=)` lắp graph bản cơ sở `retrieve_once → rerank → generate → [verify_citations ⇄ generate] → finalize`; nhánh "đạt" của `route_after_verify` ánh xạ sang `finalize`. `postgres_checkpointer` (PostgresSaver trên PostgreSQL của dự án), `langfuse_callbacks` / `flush_langfuse` (thiếu khóa thì chạy không trace), `run_question` chạy một câu hỏi trên một thread. Graph 11 node đầy đủ chưa có. |
 
 ## 11 node
 

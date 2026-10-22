@@ -1,0 +1,66 @@
+"""Graph bản cơ sở chạy hết trên Qdrant in-memory + chat model viết sẵn."""
+
+from __future__ import annotations
+
+from langgraph.checkpoint.memory import InMemorySaver
+from tests.agent.fakes import ScriptedChat, answer_json, make_retriever, settings
+from tests.retrieval.fakes import FakeReranker, make_chunk
+
+from lawrag.agent.deps import AgentDeps
+from lawrag.agent.graph import build_baseline_graph, langfuse_callbacks, run_question
+
+CHUNKS = [
+    make_chunk("139264", "98", "Làm thêm giờ vào ngày thường, ít nhất bằng 150%.", clause="1"),
+    make_chunk("139264", "113", "Nghỉ hằng năm 12 ngày làm việc."),
+]
+Q = "Làm thêm giờ vào ngày thường được trả ít nhất bao nhiêu?"
+GOOD = answer_json("Ít nhất 150%.", [("139264:98:1", "ít nhất bằng 150%")])
+BAD = answer_json("Ít nhất 200%.", [("139264:98:1", "ít nhất bằng 200%")])
+NO_CITE = answer_json("Ít nhất 150%.", [])
+
+
+def deps(replies) -> tuple[AgentDeps, ScriptedChat]:
+    llm = ScriptedChat(replies=replies)
+    return AgentDeps(
+        settings=settings(), retriever=make_retriever(CHUNKS), llm=llm, reranker=FakeReranker()
+    ), llm
+
+
+def test_khong_verify_chay_mot_luot_sinh() -> None:
+    d, llm = deps([GOOD])
+    state = run_question(build_baseline_graph(d), Q, thread_id="t1")
+    assert state["outcome"] == "answered" and len(llm.seen) == 1
+    assert state["final_answer"] == "Ít nhất 150%."
+    assert 0 < len(state["context"]) <= d.settings.rerank_keep
+
+
+def test_verify_loai_trich_dan_sai_thi_sinh_lai_mot_lan() -> None:
+    d, llm = deps([BAD, GOOD])
+    state = run_question(build_baseline_graph(d, verify=True), Q, thread_id="t2")
+    assert len(llm.seen) == 2 and state["regenerations"] == 1
+    assert state["outcome"] == "answered" and state["citations"][0].verified
+
+
+def test_verify_khong_co_trich_dan_hai_lan_thi_no_basis() -> None:
+    d, llm = deps([NO_CITE, NO_CITE])
+    state = run_question(build_baseline_graph(d, verify=True), Q, thread_id="t3")
+    assert len(llm.seen) == 2 and state["outcome"] == "no_basis"
+
+
+def test_khong_ra_doan_nao_thi_no_basis_khong_goi_llm() -> None:
+    llm = ScriptedChat(replies=[])
+    d = AgentDeps(settings=settings(), retriever=make_retriever([]), llm=llm)
+    state = run_question(build_baseline_graph(d, verify=True), Q, thread_id="t4")
+    assert state["outcome"] == "no_basis" and llm.seen == []
+
+
+def test_checkpoint_luu_va_doc_lai_state() -> None:
+    d, _ = deps([GOOD])
+    graph = build_baseline_graph(d, checkpointer=InMemorySaver())
+    run_question(graph, Q, thread_id="t5")
+    saved = graph.get_state({"configurable": {"thread_id": "t5"}}).values
+    assert saved["outcome"] == "answered" and saved["context"][0].passage_id
+
+
+def test_khong_co_khoa_langfuse_thi_khong_trace() -> None:
+    assert langfuse_callbacks(settings(langfuse_public_key="", langfuse_secret_key="")) == []
