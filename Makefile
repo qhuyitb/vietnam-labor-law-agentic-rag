@@ -1,4 +1,4 @@
-.PHONY: setup lint format test test-all up down gateway-check discover crawl coverage delta process generate-article-metadata metadata-pull metadata-push knowledge migrate migration index index-payload load-db reindex llm-check langfuse-check data-pull data-pull-raw data-push index-pull index-ensure index-push search rerank-check testset eval-retrieval eval-tune eval-plots baseline-dev
+.PHONY: setup lint format test test-all up down gateway-check discover crawl coverage delta process generate-article-metadata metadata-pull metadata-push knowledge migrate migration index index-payload load-db reindex llm-check langfuse-check data-pull data-pull-raw data-push index-pull index-ensure index-push search rerank-check testset eval-retrieval eval-tune eval-plots baseline-dev agent-dev
 
 PY ?= .venv/bin/python
 PIP ?= .venv/bin/pip
@@ -121,6 +121,9 @@ eval-plots:       ## Phase 3: charts from retrieval results -> docs/results/figu
 
 baseline-dev:     ## Phase 4: run the baseline graph on 10 dev questions (needs vLLM up) -> docs/results/baseline
 	$(PY) -m lawrag.agent.run_baseline --split dev --limit 10 $(ARGS)
+
+agent-dev:        ## Phase 4: run the agent graph (v0: as_of + filter_validity + verify) on 10 dev questions (needs vLLM up)
+	$(PY) -m lawrag.agent.run_baseline --graph agent --split dev --limit 10 $(ARGS)
 
 rerank-check:     ## Phase 3: TEI reranker must match the in-process one before RERANKER_BACKEND=tei
 	$(PY) -m lawrag.retrieval.rerank_check $(ARGS)

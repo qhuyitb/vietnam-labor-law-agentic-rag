@@ -30,7 +30,7 @@ Self-RAG và CRAG, thay vì phó mặc toàn bộ quyết định cho LLM.
 | `nodes/` (còn lại) | chưa | 8 node còn lại của đề cương (`contextualize`, `route`, `plan`, `agent_retrieve`, `filter_validity`, `grade_context`, `expand_or_rewrite`, `self_critique`), mỗi node một file. |
 | `prompts/tool_selection.md` | có | Quy tắc chọn sáu tool truy xuất và sáu ví dụ few-shot từ tình huống lao động. Chưa được graph gọi; sẽ nối vào node ReAct khi triển khai graph. |
 | `prompts/` (các prompt còn lại) | chưa | Prompt cho những node khác, đặt ngoài code, không viết inline trong node. |
-| `graph.py` | một phần | `build_baseline_graph(deps, verify=, checkpointer=)` lắp graph bản cơ sở `retrieve_once → rerank → generate → [verify_citations ⇄ generate] → finalize`; nhánh "đạt" của `route_after_verify` ánh xạ sang `finalize`. `postgres_checkpointer` (PostgresSaver trên PostgreSQL của dự án), `langfuse_callbacks` / `flush_langfuse` (thiếu khóa thì chạy không trace), `run_question` chạy một câu hỏi trên một thread. Graph 11 node đầy đủ chưa có. |
+| `graph.py` | một phần | `build_baseline_graph(deps, verify=, checkpointer=)` lắp graph bản cơ sở `retrieve_once → rerank → generate → [verify_citations ⇄ generate] → finalize`; nhánh "đạt" của `route_after_verify` ánh xạ sang `finalize`. `postgres_checkpointer` (PostgresSaver trên PostgreSQL của dự án), `langfuse_callbacks` / `flush_langfuse` (thiếu khóa thì chạy không trace), `run_question` chạy một câu hỏi trên một thread. `build_agent_graph(deps, checkpointer=)` lắp graph agentic v0 `detect_as_of → retrieve_once → filter_validity → rerank → generate → verify_citations ⇄ generate → finalize` (verify luôn bật). Graph 11 node đầy đủ chưa có. |
 
 ## 11 node
 
@@ -86,6 +86,7 @@ make baseline-dev                                  # 10 câu dev, không verify
 make baseline-dev ARGS="--verify"                  # bật verify_citations + sinh lại tối đa 1 lần
 make baseline-dev ARGS="--no-checkpoint"           # không dùng PostgreSQL checkpointer
 make baseline-dev ARGS="--limit 0 --ids q1-01,q1-02"   # chọn câu theo id
+make agent-dev                                     # graph agentic v0 (as_of + filter_validity), ghi docs/results/baseline/agent-<split>-<giờ>.jsonl
 .venv/bin/python -m lawrag.agent.run_baseline --help
 ```
 
