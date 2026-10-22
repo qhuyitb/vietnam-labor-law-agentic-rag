@@ -20,11 +20,11 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import Engine, select
 from sqlalchemy.orm import Session
 
+from lawrag.docnum import normalize_doc_num
 from lawrag.processing.definitions import normalize_term
 from lawrag.retrieval.hit import Hit
 from lawrag.schemas import Chunk
 from lawrag.storage.models import Article, Clause, Document
-from lawrag.tools.refs import normalize_doc_num
 
 if TYPE_CHECKING:
     from lawrag.retrieval.retriever import Retriever

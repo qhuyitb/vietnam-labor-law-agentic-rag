@@ -85,6 +85,10 @@ class Settings(BaseSettings):
     gateway_min_interval_s: float = 0.3
     gateway_timeout_s: int = 30
     gateway_max_retries: int = 3
+    # Giới hạn riêng cho check_source để một lượt tra cứu không giữ Agent quá lâu.
+    check_source_timeout_s: int = Field(default=10, ge=1)
+    check_source_max_retries: int = Field(default=2, ge=1)
+    check_source_max_pages: int = Field(default=5, ge=1)
 
     @property
     def raw_dir(self) -> Path:

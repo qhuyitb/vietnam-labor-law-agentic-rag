@@ -19,7 +19,7 @@ from pydantic import BaseModel, ConfigDict
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from lawrag.processing.chunker import VBPL_URL
+from lawrag.docnum import VBPL_DOCUMENT_URL
 from lawrag.storage.models import DocRelation, Document
 from lawrag.tools.base import DocumentInfo, ToolContext
 from lawrag.tools.refs import (
@@ -210,7 +210,7 @@ def related_docs(
                     source_url=(
                         doc.source_url
                         if doc and doc.source_url
-                        else VBPL_URL.format(doc_id=other_id)
+                        else VBPL_DOCUMENT_URL.format(doc_id=other_id)
                     ),
                     direction=current_direction,
                 )

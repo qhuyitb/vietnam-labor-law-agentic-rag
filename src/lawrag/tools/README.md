@@ -23,7 +23,7 @@ những bước quan trọng nhất sẽ bị bỏ qua.
 | `keyword_search.py` | có | Tìm sparse để khớp số hiệu, số Điều và thuật ngữ; giữ bộ lọc hiệu lực và báo số hiệu bị ẩn. |
 | `get_related_documents.py` | có | Đi theo cạnh `doc_relations`, ưu tiên quan hệ phả hệ/hướng dẫn trước dẫn chiếu mở, lọc nhóm quan hệ và chiều `in`/`out`/`both`; trả `total` và `truncated` cùng danh sách bị giới hạn, link cho văn bản ngoài kho và ứng viên khi `ref` mơ hồ. |
 | `lookup_definition.py` | có | Tra bảng `definitions`, ưu tiên khớp chính xác sau chuẩn hóa, chỉ dò chuỗi con khi không có khớp chính xác; mọi kết quả kèm `Passage` nguồn. |
-| `check_source.py` | có | Chỉ gọi sau khi `get_document` không thấy; tra số hiệu chính xác hoặc cụm tên qua `vbpl/lookup.py`; phân biệt văn bản đã có trong kho, có trên vbpl.vn nhưng chưa nạp, không tìm thấy hoặc nguồn tạm lỗi. Chỉ trả metadata và link, không tải hoặc nạp văn bản. |
+| `check_source.py` | có | Chỉ gọi sau khi `get_document` không thấy; tra số hiệu đầy đủ, số hiệu thiếu ký hiệu hoặc cụm tên qua `vbpl/lookup.py`; trả tối đa 5 kết quả, xếp tên khớp nguyên văn rồi tiền tố rồi chuỗi con; giới hạn số trang, timeout và số lần thử bằng `CHECK_SOURCE_MAX_PAGES`, `CHECK_SOURCE_TIMEOUT_S`, `CHECK_SOURCE_MAX_RETRIES`. Phân biệt văn bản đã có trong kho, có trên vbpl.vn nhưng chưa nạp, không tìm thấy hoặc nguồn tạm lỗi. Chỉ trả metadata và link, không tải hoặc nạp văn bản. |
 
 Mỗi tool là hàm thuần `tool(ctx, input) -> output` với input/output là pydantic model. Node
 `agent_retrieve` sẽ bọc chúng thành tool của LangChain.

@@ -25,16 +25,12 @@ from dataclasses import dataclass, field
 
 from qdrant_client import QdrantClient, models
 
+from lawrag.docnum import DOC_NUM_RE
 from lawrag.retrieval.embedder import Embedder
 from lawrag.retrieval.filters import RetrievalFilters, to_qdrant
 from lawrag.retrieval.hit import Hit, ranked
 from lawrag.storage.qdrant import SPARSE_VECTOR, payload_to_chunk
 
-# 45/2019/QH14, 145/2020/NĐ-CP, 34/2012/QĐ-TTg, 34/2005/TTLT/BLĐTBXH-BTC-BKHĐT. Mỗi đoạn ký hiệu bắt
-# đầu bằng chữ hoa, sau đó có thể có chữ thường (TTg) và số (QH14); các đoạn nối bằng "-", "/" hoặc
-# gạch ngang dài "–", có thể chứa "&" (BNN&PTNT). Nhận cả "Ð" (U+00D0) mà nguồn hay dùng thay "Đ".
-_SYMBOL = r"[A-ZĐÐ][A-Za-zĐđÐ0-9&]*"
-DOC_NUM_RE = re.compile(rf"(?<![\w/])(\d{{1,4}}/\d{{4}}/{_SYMBOL}(?:[-/–]{_SYMBOL})*)(?![\w-])")
 ARTICLE_RE = re.compile(r"[Đđ]iều\s+(\d{1,4}[a-z]?)\b")
 CLAUSE_RE = re.compile(r"[Kk]hoản\s+(\d{1,3})\b")
 

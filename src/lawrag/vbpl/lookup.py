@@ -1,4 +1,4 @@
-"""Tra cứu số hiệu hoặc cụm tên văn bản trong danh mục công khai của vbpl.vn."""
+"""Tra cứu metadata số hiệu hoặc cụm tên văn bản trong danh mục công khai của vbpl.vn."""
 
 from __future__ import annotations
 
@@ -6,14 +6,17 @@ import re
 import unicodedata
 from dataclasses import dataclass
 
+from lawrag.config import get_settings
+from lawrag.docnum import (
+    DOC_NUM_ANYCASE_RE,
+    DOC_NUM_PREFIX_RE,
+    VBPL_DOCUMENT_URL,
+    normalize_doc_num,
+)
 from lawrag.vbpl.client import GatewayClient, GatewayError
 
 PAGE_SIZE = 500
-VBPL_DOCUMENT_URL = "https://vbpl.vn/van-ban/chi-tiet/x--{doc_id}"
-_DOC_NUM_RE = re.compile(
-    r"(?<![\w/])(\d{1,4}/\d{4}/[A-Za-zÀ-ỹĐđ0-9]+(?:[-/–][A-Za-zÀ-ỹĐđ0-9]+)*)(?![\w-])",
-    re.IGNORECASE,
-)
+MAX_MATCHES = 5
 
 
 @dataclass(frozen=True)
@@ -28,13 +31,6 @@ class SourceDocument:
 
 class LookupUnavailableError(RuntimeError):
     """Gateway VBPL không khả dụng hoặc trả lỗi khi tra cứu."""
-
-
-def _normalize_doc_num(value: str) -> str:
-    """Chuẩn hóa dấu và khoảng trắng khi so số hiệu do người dùng nhập với danh mục nguồn."""
-    text = unicodedata.normalize("NFC", value or "").upper()
-    text = text.replace("Đ", "D").replace("Ð", "D").replace("–", "-").replace("—", "-")
-    return re.sub(r"\s+", "", text)
 
 
 def _normalize_title(value: str) -> str:
@@ -59,7 +55,8 @@ def _source_document(item: dict) -> SourceDocument | None:
 
 
 def _list_documents(gateway: GatewayClient, *, keyword: str, page_number: int) -> dict:
-    """Gọi một trang danh mục qua client chung và đổi lỗi hạ tầng thành lỗi lookup."""
+    """Gọi một trang danh mục qua client chung với giới hạn thời gian dành cho tool."""
+    settings = get_settings()
     try:
         return gateway.list_documents(
             keyword=keyword,
@@ -67,66 +64,109 @@ def _list_documents(gateway: GatewayClient, *, keyword: str, page_number: int) -
             page_number=page_number,
             sort_by="issueDate",
             sort_direction="desc",
+            timeout_s=settings.check_source_timeout_s,
+            max_retries=settings.check_source_max_retries,
         )
     except GatewayError as exc:
         raise LookupUnavailableError(str(exc)) from exc
 
 
-def find_by_number(ref: str, client: GatewayClient | None = None) -> SourceDocument | None:
-    """Tìm số hiệu đầy đủ trong danh mục; tự đối chiếu vì keyword của gateway không chính xác.
+def _has_next_page(listing: dict, *, page_number: int, item_count: int) -> bool:
+    if item_count < PAGE_SIZE:
+        return False
+    total = listing.get("total")
+    try:
+        return total is None or page_number * PAGE_SIZE < int(total)
+    except (TypeError, ValueError):
+        return True
 
-    Danh mục được phân trang theo issueDate. Hàm đi tuần tự qua các trang trả về cho đến khi tìm
-    thấy số hiệu đã chuẩn hóa khớp hoàn toàn hoặc hết danh mục kết quả của gateway.
-    """
-    number_match = _DOC_NUM_RE.search(ref or "")
-    if number_match is None:
-        return None
 
-    requested_number = number_match.group(1)
-    wanted = _normalize_doc_num(requested_number)
-    gateway = client or GatewayClient()
-    page_number = 1
-    while True:
-        listing = _list_documents(gateway, keyword=requested_number, page_number=page_number)
+def _number_matches(
+    ref: str,
+    *,
+    client: GatewayClient,
+    max_pages: int,
+    prefix: bool,
+) -> list[SourceDocument]:
+    pattern = DOC_NUM_PREFIX_RE if prefix else DOC_NUM_ANYCASE_RE
+    match = pattern.search(ref or "")
+    if match is None:
+        return []
+
+    wanted = normalize_doc_num(match.group(1))
+    if prefix:
+        wanted += "/"
+
+    matches: list[SourceDocument] = []
+    seen: set[str] = set()
+    for page_number in range(1, max_pages + 1):
+        listing = _list_documents(client, keyword=match.group(1), page_number=page_number)
         items = listing.get("items") or []
         for item in items:
-            doc_num = str(item.get("docNum") or "")
-            doc_id = str(item.get("id") or "")
-            if doc_id and doc_num and _normalize_doc_num(doc_num) == wanted:
-                return _source_document(item)
-
-        total = listing.get("total")
-        if (
-            not items
-            or len(items) < PAGE_SIZE
-            or (total is not None and page_number * PAGE_SIZE >= total)
-        ):
-            return None
-        page_number += 1
+            doc_num = normalize_doc_num(str(item.get("docNum") or ""))
+            if doc_num.startswith(wanted) if prefix else doc_num == wanted:
+                source = _source_document(item)
+                if source is not None and source.doc_id not in seen:
+                    matches.append(source)
+                    seen.add(source.doc_id)
+                    if len(matches) == MAX_MATCHES:
+                        return matches
+        if not _has_next_page(listing, page_number=page_number, item_count=len(items)):
+            break
+    return matches
 
 
-def find_by_title(ref: str, client: GatewayClient | None = None) -> SourceDocument | None:
-    """Tìm theo cụm tên không dấu, lọc lại tên tại máy mình vì keyword nguồn tìm cả toàn văn."""
+def find_by_number(ref: str, *, client: GatewayClient) -> list[SourceDocument]:
+    """Tìm số hiệu đầy đủ, chỉ trả các kết quả khớp chính xác sau chuẩn hóa.
+
+    Keyword của gateway có thể khớp từ hoặc nội dung văn bản; vì vậy kết quả luôn được lọc lại
+    theo `docNum` ở phía mình. Số trang và thời gian chờ/retry được giới hạn qua config.
+    """
+    return _number_matches(
+        ref,
+        client=client,
+        max_pages=get_settings().check_source_max_pages,
+        prefix=False,
+    )
+
+
+def find_by_prefix(ref: str, *, client: GatewayClient) -> list[SourceDocument]:
+    """Tìm tối đa năm số hiệu có cùng tiền tố số/năm, ví dụ `145/2020`."""
+    return _number_matches(
+        ref,
+        client=client,
+        max_pages=get_settings().check_source_max_pages,
+        prefix=True,
+    )
+
+
+def find_by_title(ref: str, *, client: GatewayClient) -> list[SourceDocument]:
+    """Tìm tên văn bản, xếp khớp nguyên văn trước, rồi tiền tố và cuối cùng chuỗi con."""
     needle = _normalize_title(ref)
     if len(needle) < 4:
-        return None
+        return []
 
-    gateway = client or GatewayClient()
-    page_number = 1
-    while True:
-        listing = _list_documents(gateway, keyword=ref, page_number=page_number)
+    settings = get_settings()
+    matches: dict[str, tuple[int, int, SourceDocument]] = {}
+    order = 0
+    for page_number in range(1, settings.check_source_max_pages + 1):
+        listing = _list_documents(client, keyword=ref, page_number=page_number)
         items = listing.get("items") or []
         for item in items:
-            if needle in _normalize_title(str(item.get("title") or "")):
-                source = _source_document(item)
-                if source is not None:
-                    return source
-
-        total = listing.get("total")
-        if (
-            not items
-            or len(items) < PAGE_SIZE
-            or (total is not None and page_number * PAGE_SIZE >= total)
-        ):
-            return None
-        page_number += 1
+            title = _normalize_title(str(item.get("title") or ""))
+            if title == needle:
+                rank = 0
+            elif title.startswith(needle):
+                rank = 1
+            elif needle in title:
+                rank = 2
+            else:
+                continue
+            source = _source_document(item)
+            if source is not None and source.doc_id not in matches:
+                matches[source.doc_id] = (rank, order, source)
+                order += 1
+        if not _has_next_page(listing, page_number=page_number, item_count=len(items)):
+            break
+    ranked = sorted(matches.values(), key=lambda item: (item[0], item[1]))
+    return [source for _, _, source in ranked[:MAX_MATCHES]]
