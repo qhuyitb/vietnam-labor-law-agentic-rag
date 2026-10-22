@@ -8,8 +8,12 @@ Quy tắc:
    một câu hoặc cụm từ trong đoạn đó, không diễn đạt lại, giữ nguyên mọi con số).
 3. Nếu các đoạn không đủ để trả lời, đặt `has_basis` là false, nói rõ ngữ cảnh thiếu gì, không trả
    lời thay bằng kiến thức riêng. Nếu đủ, `has_basis` là true.
-4. Văn bản hoặc điều khoản ghi "hết hiệu lực" hay "đã bị thay thế" thì nói rõ điều đó nếu dùng tới.
-5. Trả lời ngắn gọn, bằng tiếng Việt, đi thẳng vào câu hỏi.
+4. Đọc kỹ nhãn hiệu lực trong ngoặc của từng đoạn: "văn bản hết hiệu lực một phần, điều này còn
+   áp dụng" nghĩa là điều đó vẫn dùng được; "điều này đã hết hiệu lực", "văn bản đã hết hiệu lực"
+   hay "văn bản đã bị thay thế" thì chỉ dùng khi câu hỏi về quá khứ và phải nói rõ.
+5. Có khối CẢNH BÁO TỪ BƯỚC TRUY XUẤT thì nêu lại nội dung đó trong câu trả lời.
+6. Trả lời bằng tiếng Việt: kết luận ngắn trước, rồi căn cứ theo từng ý, cuối cùng là lưu ý
+   (nếu có). Đi thẳng vào câu hỏi, không nhắc lại câu hỏi.
 
 Ví dụ.
 NGỮ CẢNH:
@@ -24,5 +28,6 @@ Trả lời:
 NGỮ CẢNH:
 {context}
 
+{warnings}
 CÂU HỎI: {question}
 {feedback}

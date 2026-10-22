@@ -94,6 +94,33 @@ def test_vuot_ngan_sach_thi_canh_bao_va_cat_context() -> None:
 
 def test_validity_label() -> None:
     expired = P98.model_copy(update={"eff_effect": "expired_total"})
-    assert validity_label(expired) == "hết hiệu lực"
+    assert validity_label(expired) == "văn bản đã hết hiệu lực"
     replaced = P98.model_copy(update={"superseded_by_doc_id": "200"})
-    assert validity_label(replaced) == "đã bị thay thế"
+    assert validity_label(replaced) == "văn bản đã bị thay thế"
+
+
+def test_validity_label_phan_biet_cap_van_ban_va_cap_dieu() -> None:
+    """Văn bản hết hiệu lực một phần mà Điều không có trạng thái riêng thì Điều vẫn áp dụng."""
+    partial_doc = P98.model_copy(update={"eff_effect": "expired_partial"})
+    assert validity_label(partial_doc) == "văn bản hết hiệu lực một phần, điều này còn áp dụng"
+    dead_article = P98.model_copy(
+        update={"eff_effect": "in_force", "article_eff_effect": "expired_total"}
+    )
+    assert validity_label(dead_article) == "điều này đã hết hiệu lực"
+    some_clauses = P98.model_copy(update={"expired_clauses": ["2", "3"]})
+    assert validity_label(some_clauses) == "còn hiệu lực; khoản 2, 3 đã hết hiệu lực"
+
+
+def test_canh_bao_truy_xuat_di_vao_prompt() -> None:
+    out, llm = run(
+        [answer_json("x", [("139264:98:1", "150%")])],
+        [P98],
+        warnings=["văn bản được hỏi bị bộ lọc hiệu lực ẩn: 27/2014/NĐ-CP"],
+    )
+    prompt = llm.seen[0][-1].content
+    assert "CẢNH BÁO" in prompt and "27/2014/NĐ-CP" in prompt
+
+
+def test_khong_co_canh_bao_thi_prompt_khong_co_khoi_canh_bao() -> None:
+    _, llm = run([answer_json("x", [("139264:98:1", "150%")])], [P98])
+    assert "CẢNH BÁO" not in llm.seen[0][-1].content

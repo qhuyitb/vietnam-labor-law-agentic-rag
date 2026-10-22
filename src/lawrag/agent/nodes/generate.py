@@ -20,14 +20,25 @@ from lawrag.agent.nodes.retrieve import query_of
 from lawrag.agent.state import Citation, State
 from lawrag.tools.base import Passage
 
-_VALIDITY = {
+# Nhãn hiệu lực cấp văn bản. "expired_partial" ở cấp văn bản nghĩa là văn bản còn hiệu lực nhưng
+# một số điều đã hết; Điều không có trạng thái riêng thì vẫn áp dụng, nhãn phải nói rõ để mô hình
+# 14B không hiểu nhầm là chính Điều đó đã chết (kho có khoảng 4.900 chunk như vậy).
+_DOC_VALIDITY = {
     "in_force": "còn hiệu lực",
-    "expired_partial": "hết hiệu lực một phần",
-    "expired_total": "hết hiệu lực",
-    "not_yet_in_force": "chưa có hiệu lực",
-    "suspended": "đang bị đình chỉ hoặc tạm ngưng",
-    "obsolete": "không còn phù hợp",
+    "expired_partial": "văn bản hết hiệu lực một phần, điều này còn áp dụng",
+    "expired_total": "văn bản đã hết hiệu lực",
+    "not_yet_in_force": "văn bản chưa có hiệu lực",
+    "suspended": "văn bản đang bị đình chỉ hoặc tạm ngưng",
+    "obsolete": "văn bản không còn phù hợp",
 }
+# Nhãn hiệu lực riêng của Điều/Khoản (từ `expiryProvisions` của nguồn), ưu tiên hơn cấp văn bản.
+_ARTICLE_VALIDITY = {
+    "expired_total": "điều này đã hết hiệu lực",
+    "expired_partial": "điều này hết hiệu lực một phần",
+    "suspended": "điều này đang bị đình chỉ hoặc tạm ngưng",
+}
+# Chỉ cảnh báo của bước truy xuất mới đưa vào prompt; cảnh báo về ngân sách token hay trích dẫn thì không.
+_RETRIEVAL_WARNING_PREFIXES = ("văn bản được hỏi bị bộ lọc hiệu lực ẩn",)
 
 
 class GeneratedCitation(BaseModel):
@@ -46,10 +57,32 @@ class GeneratedAnswer(BaseModel):
 
 
 def validity_label(passage: Passage) -> str:
-    """Nhãn hiệu lực tiếng Việt của đoạn để đưa vào prompt (đã bị thay thế được ưu tiên)."""
+    """Nhãn hiệu lực tiếng Việt của đoạn để đưa vào prompt.
+
+    Thứ tự: văn bản đã bị thay thế > trạng thái riêng của Điều > trạng thái văn bản; kèm danh sách
+    Khoản đã hết hiệu lực nếu có.
+    """
     if passage.superseded_by_doc_id:
-        return "đã bị thay thế"
-    return _VALIDITY.get(passage.effective_status or "", "chưa rõ hiệu lực")
+        label = "văn bản đã bị thay thế"
+    elif passage.article_eff_effect:
+        label = _ARTICLE_VALIDITY.get(
+            passage.article_eff_effect, f"điều này: {passage.article_eff_effect}"
+        )
+    else:
+        label = _DOC_VALIDITY.get(passage.eff_effect or "", "chưa rõ hiệu lực")
+    if passage.expired_clauses:
+        label += f"; khoản {', '.join(passage.expired_clauses)} đã hết hiệu lực"
+    return label
+
+
+def retrieval_warnings(state: State) -> str:
+    """Khối cảnh báo từ bước truy xuất để mô hình nêu lại cho người dùng; rỗng nếu không có."""
+    lines = [w for w in state.get("warnings") or [] if w.startswith(_RETRIEVAL_WARNING_PREFIXES)]
+    if not lines:
+        return ""
+    return "CẢNH BÁO TỪ BƯỚC TRUY XUẤT (nêu lại trong câu trả lời):\n" + "\n".join(
+        f"- {w}" for w in lines
+    )
 
 
 def format_passage(passage: Passage) -> str:
@@ -122,6 +155,7 @@ def generate(state: State, deps: AgentDeps) -> dict[str, Any]:
     user = user_template.format(
         context="\n\n".join(format_passage(p) for p in kept),
         question=query_of(state),
+        warnings=retrieval_warnings(state),
         feedback=_feedback(state),
     )
     result = invoke_structured(
