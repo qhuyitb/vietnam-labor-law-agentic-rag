@@ -42,6 +42,11 @@ class Retriever:
         # dense/sparse tính cả thời gian embedding câu hỏi của nó.
         self.last_timings: dict[str, float] = {}
 
+    @property
+    def reranker(self) -> Reranker | None:
+        """Reranker đã nạp, để node rerank của graph dùng chung, không nạp mô hình lần hai."""
+        return self._reranker
+
     def candidates(self, query: str, *, filters: RetrievalFilters | None = None) -> HybridResult:
         """Ứng viên sau RRF kèm số hiệu bị lọc hiệu lực phát hiện trong nhánh sparse."""
         filters = filters or RetrievalFilters()
