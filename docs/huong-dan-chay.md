@@ -597,6 +597,44 @@ mọi câu có nhãn, chọn cấu hình có R@5 dev cao nhất (hòa thì MRR d
 chạy lại bằng `make eval-tune ARGS=--cache-only` không cần reranker. Thiếu điểm trong cache thì lệnh
 báo `thiếu N điểm rerank` và dừng.
 
+### 3.7. Chạy bản cơ sở (GĐ 4)
+
+Bản cơ sở là graph `retrieve_once → rerank → generate → [verify_citations ⇄ generate] → finalize`,
+cũng là cấu hình so sánh số 3. Cần Qdrant có index và PostgreSQL có kho (`make up`), nhóm `models`
+(embedding, reranker), và LLM đang chạy.
+
+```bash
+# 1. Bật vLLM (hoặc provider) rồi điền LLM_BASE_URL, LLM_MODEL, LLM_API_KEY trong .env
+make llm-check                                   # phải đạt 4/4
+# 2. Chạy 10 câu dev
+make baseline-dev
+make baseline-dev ARGS="--verify"                # thử bật verify_citations + sinh lại
+make baseline-dev ARGS="--no-checkpoint"         # không ghi checkpoint vào PostgreSQL
+make baseline-dev ARGS="--limit 0 --ids q1-01,q1-02"
+```
+
+Lần chạy đầu, `PostgresSaver.setup()` tự tạo các bảng checkpoint trong PostgreSQL của dự án (bỏ qua
+bằng `--no-checkpoint`). Rerank mặc định chạy CPU (~40 s mỗi câu), muốn nhanh thì bật `tei` trên GPU
+như mục 3.5.
+
+Mong đợi: một bảng, mỗi câu một dòng, rồi dòng tổng và đường dẫn file:
+
+```
+id      outcome   giữ/loại  gold   giây
+q1-01   answered     2/0     có   12.3
+...
+tổng 10 câu: answered 8, gold_hit 7
+kết quả: docs/results/baseline/dev-20261022-101500.jsonl
+```
+
+Cách đọc: `outcome` là `answered` hoặc `no_basis` (`LỖI` là câu bị exception, xem trường `error` trong
+jsonl); `giữ/loại` là số trích dẫn được giữ / bị `verify_citations` loại (không bật `--verify` thì cột
+loại luôn 0 và trích dẫn chưa được kiểm); `gold` là `có` khi trích dẫn hoặc ngữ cảnh chứa điều luật
+chuẩn của bộ kiểm thử, chỉ để soát nhanh, độ đo chính thức thuộc `eval/`. Mỗi dòng jsonl ghi câu trả
+lời, trích dẫn, ngữ cảnh, cấu hình chạy và thời gian. Không gọi được LLM thì lệnh dừng với mã 2: kiểm
+`LLM_BASE_URL` rồi `make llm-check`. Nếu có khóa Langfuse trong `.env` thì mỗi câu có một trace, thiếu
+khóa thì chạy không trace.
+
 ---
 
 ## 4. Cơ sở dữ liệu và dịch vụ nền
