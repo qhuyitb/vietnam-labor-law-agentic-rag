@@ -260,6 +260,7 @@ Thứ tự ưu tiên giảm dần. Mỗi bước phải chạy được và có 
 - [ ] Chạy 6 cấu hình ablation trên test set (GPU, bản self-host, không dùng provider): (1) Qwen3-14B không RAG, (2) semantic, (3) hybrid+rerank 1 lần, (4) Agentic đầy đủ, (5) bỏ self-critique / bỏ multi-hop, (6) bỏ calculate
 - [ ] Độ đo route: độ chính xác phân loại, ma trận nhầm lẫn, tỷ lệ câu nhóm (2) được `plan` tách ≥ 2 câu con (đề cương 3.5)
 - [ ] Bảng kết quả theo từng nhóm câu hỏi; lưu `docs/results/`
+- [ ] Bảng kết quả theo cấu hình thêm cột "answered có ít nhất một trích dẫn trỏ vào ngữ cảnh" (`citations_in_context` trong jsonl của `run_baseline`): cấu hình 3 không kiểm trích dẫn nên `answered` của nó gồm cả câu không trích dẫn hoặc trích dẫn sai (deviation #40); báo cáo ghi rõ điều này
 - [ ] Phân tích lỗi: 20 câu sai tiêu biểu, phân loại nguyên nhân (truy xuất / hiệu lực / sinh / tool)
 
 ### Báo cáo
