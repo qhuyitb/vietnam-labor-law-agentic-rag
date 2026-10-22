@@ -1,0 +1,338 @@
+{
+  "split": "dev",
+  "coverage": {
+    "expected": 45,
+    "seen": 43,
+    "missing_ids": [
+      "q4-02",
+      "q4-09"
+    ],
+    "by_group": {
+      "1": {
+        "expected": 12,
+        "seen": 12,
+        "missing_ids": []
+      },
+      "2": {
+        "expected": 13,
+        "seen": 13,
+        "missing_ids": []
+      },
+      "3": {
+        "expected": 6,
+        "seen": 6,
+        "missing_ids": []
+      },
+      "4": {
+        "expected": 7,
+        "seen": 5,
+        "missing_ids": [
+          "q4-02",
+          "q4-09"
+        ]
+      },
+      "5": {
+        "expected": 7,
+        "seen": 7,
+        "missing_ids": []
+      }
+    }
+  },
+  "label_mismatch_ids": [],
+  "groups": {
+    "1": {
+      "expected": 12,
+      "seen": 12,
+      "successful": 12,
+      "errors": 0,
+      "outcomes": {
+        "answered": {
+          "count": 12,
+          "rate": 1.0
+        },
+        "clarify": {
+          "count": 0,
+          "rate": 0.0
+        },
+        "refused": {
+          "count": 0,
+          "rate": 0.0
+        },
+        "no_basis": {
+          "count": 0,
+          "rate": 0.0
+        }
+      },
+      "citation_precision": 0.619,
+      "citation_recall": 1.0,
+      "citation_counts": {
+        "correct": 13,
+        "total": 21,
+        "gold_found": 12,
+        "gold_total": 12
+      },
+      "number_accuracy": null,
+      "number_counts": {
+        "correct": 0,
+        "total": 0
+      },
+      "no_basis_accuracy": null,
+      "no_basis_counts": {
+        "correct": 0,
+        "total": 0
+      },
+      "answered_with_context_citation": 1.0,
+      "answered_context_counts": {
+        "with_citation": 12,
+        "answered": 12
+      },
+      "latency_p50_s": 28.76,
+      "latency_p95_s": 35.77
+    },
+    "2": {
+      "expected": 13,
+      "seen": 13,
+      "successful": 13,
+      "errors": 0,
+      "outcomes": {
+        "answered": {
+          "count": 13,
+          "rate": 1.0
+        },
+        "clarify": {
+          "count": 0,
+          "rate": 0.0
+        },
+        "refused": {
+          "count": 0,
+          "rate": 0.0
+        },
+        "no_basis": {
+          "count": 0,
+          "rate": 0.0
+        }
+      },
+      "citation_precision": 0.8333,
+      "citation_recall": 0.4815,
+      "citation_counts": {
+        "correct": 20,
+        "total": 24,
+        "gold_found": 13,
+        "gold_total": 27
+      },
+      "number_accuracy": null,
+      "number_counts": {
+        "correct": 0,
+        "total": 0
+      },
+      "no_basis_accuracy": null,
+      "no_basis_counts": {
+        "correct": 0,
+        "total": 0
+      },
+      "answered_with_context_citation": 1.0,
+      "answered_context_counts": {
+        "with_citation": 13,
+        "answered": 13
+      },
+      "latency_p50_s": 31.88,
+      "latency_p95_s": 38.78
+    },
+    "3": {
+      "expected": 6,
+      "seen": 6,
+      "successful": 6,
+      "errors": 0,
+      "outcomes": {
+        "answered": {
+          "count": 6,
+          "rate": 1.0
+        },
+        "clarify": {
+          "count": 0,
+          "rate": 0.0
+        },
+        "refused": {
+          "count": 0,
+          "rate": 0.0
+        },
+        "no_basis": {
+          "count": 0,
+          "rate": 0.0
+        }
+      },
+      "citation_precision": 0.4286,
+      "citation_recall": 0.375,
+      "citation_counts": {
+        "correct": 3,
+        "total": 7,
+        "gold_found": 3,
+        "gold_total": 8
+      },
+      "number_accuracy": null,
+      "number_counts": {
+        "correct": 0,
+        "total": 0
+      },
+      "no_basis_accuracy": null,
+      "no_basis_counts": {
+        "correct": 0,
+        "total": 0
+      },
+      "answered_with_context_citation": 1.0,
+      "answered_context_counts": {
+        "with_citation": 6,
+        "answered": 6
+      },
+      "latency_p50_s": 26.11,
+      "latency_p95_s": 32.75
+    },
+    "4": {
+      "expected": 7,
+      "seen": 5,
+      "successful": 5,
+      "errors": 0,
+      "outcomes": {
+        "answered": {
+          "count": 4,
+          "rate": 0.8
+        },
+        "clarify": {
+          "count": 0,
+          "rate": 0.0
+        },
+        "refused": {
+          "count": 0,
+          "rate": 0.0
+        },
+        "no_basis": {
+          "count": 1,
+          "rate": 0.2
+        }
+      },
+      "citation_precision": null,
+      "citation_recall": null,
+      "citation_counts": {
+        "correct": 0,
+        "total": 0,
+        "gold_found": 0,
+        "gold_total": 0
+      },
+      "number_accuracy": null,
+      "number_counts": {
+        "correct": 0,
+        "total": 0
+      },
+      "no_basis_accuracy": 0.2,
+      "no_basis_counts": {
+        "correct": 1,
+        "total": 5
+      },
+      "answered_with_context_citation": 1.0,
+      "answered_context_counts": {
+        "with_citation": 4,
+        "answered": 4
+      },
+      "latency_p50_s": 32.98,
+      "latency_p95_s": 35.43
+    },
+    "5": {
+      "expected": 7,
+      "seen": 7,
+      "successful": 7,
+      "errors": 0,
+      "outcomes": {
+        "answered": {
+          "count": 7,
+          "rate": 1.0
+        },
+        "clarify": {
+          "count": 0,
+          "rate": 0.0
+        },
+        "refused": {
+          "count": 0,
+          "rate": 0.0
+        },
+        "no_basis": {
+          "count": 0,
+          "rate": 0.0
+        }
+      },
+      "citation_precision": 0.5833,
+      "citation_recall": 0.875,
+      "citation_counts": {
+        "correct": 7,
+        "total": 12,
+        "gold_found": 7,
+        "gold_total": 8
+      },
+      "number_accuracy": 0.2857,
+      "number_counts": {
+        "correct": 2,
+        "total": 7
+      },
+      "no_basis_accuracy": null,
+      "no_basis_counts": {
+        "correct": 0,
+        "total": 0
+      },
+      "answered_with_context_citation": 1.0,
+      "answered_context_counts": {
+        "with_citation": 7,
+        "answered": 7
+      },
+      "latency_p50_s": 37.08,
+      "latency_p95_s": 48.95
+    },
+    "all": {
+      "expected": 45,
+      "seen": 43,
+      "successful": 43,
+      "errors": 0,
+      "outcomes": {
+        "answered": {
+          "count": 42,
+          "rate": 0.9767
+        },
+        "clarify": {
+          "count": 0,
+          "rate": 0.0
+        },
+        "refused": {
+          "count": 0,
+          "rate": 0.0
+        },
+        "no_basis": {
+          "count": 1,
+          "rate": 0.0233
+        }
+      },
+      "citation_precision": 0.6719,
+      "citation_recall": 0.6364,
+      "citation_counts": {
+        "correct": 43,
+        "total": 64,
+        "gold_found": 35,
+        "gold_total": 55
+      },
+      "number_accuracy": 0.2857,
+      "number_counts": {
+        "correct": 2,
+        "total": 7
+      },
+      "no_basis_accuracy": 0.2,
+      "no_basis_counts": {
+        "correct": 1,
+        "total": 5
+      },
+      "answered_with_context_citation": 1.0,
+      "answered_context_counts": {
+        "with_citation": 42,
+        "answered": 42
+      },
+      "latency_p50_s": 29.33,
+      "latency_p95_s": 41.09
+    }
+  }
+}
