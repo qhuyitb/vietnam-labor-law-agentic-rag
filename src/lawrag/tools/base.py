@@ -229,11 +229,30 @@ class Passage(BaseModel):
     eff_to: date | None = None
     source_url: str | None = None
     score: float | None = None
+    # Tiêu đề/tóm tắt máy sinh cho Điều không có tên (PR #60). Chỉ để dựng `rerank_text`, không
+    # bao giờ là chữ của luật: không đưa vào prompt sinh câu trả lời, không dùng làm trích dẫn.
+    generated_title: str | None = None
+    generated_summary: str | None = None
 
     @property
     def effective_status(self) -> str | None:
         """Hiệu lực áp cho chính đoạn này: cấp Điều/Khoản nếu có, không thì cấp văn bản."""
         return self.article_eff_effect or self.eff_effect
+
+    @property
+    def rerank_text(self) -> str:
+        """Chuỗi đem chấm rerank, dựng giống hệt `Chunk.embedding_text`.
+
+        Node rerank của graph chấm trên `Passage` chứ không trên `Chunk`, nên phải dựng lại đúng
+        chuỗi mà `Retriever.search` chấm lúc tune (#57); test kiểm hai chuỗi trùng nhau.
+        """
+        parts = [self.context_string] if self.context_string else []
+        if not self.article_title and self.generated_title:
+            parts.append(f"[tiêu đề tạm do máy sinh] {self.generated_title}")
+        if self.generated_summary:
+            parts.append(f"[tóm tắt tạm do máy sinh] {self.generated_summary}")
+        parts.append(self.text)
+        return "\n".join(parts).strip()
 
     @classmethod
     def from_chunk(cls, chunk: Chunk, score: float | None = None) -> Passage:
@@ -260,6 +279,8 @@ class Passage(BaseModel):
             eff_from=meta.eff_from,
             eff_to=meta.eff_to,
             source_url=meta.source_url,
+            generated_title=meta.generated_title,
+            generated_summary=meta.generated_summary,
             score=score,
         )
 
@@ -286,6 +307,8 @@ class Passage(BaseModel):
             article_eff_effect=article.eff_effect,
             repealed_by_doc_id=article.repealed_by_doc_id,
             expired_clauses=expired,
+            generated_title=article.generated_title,
+            generated_summary=article.generated_summary,
             **_doc_fields(doc),
         )
 
@@ -305,6 +328,8 @@ class Passage(BaseModel):
             text=clause.text,
             article_eff_effect=clause.eff_effect or article.eff_effect,
             repealed_by_doc_id=article.repealed_by_doc_id,
+            generated_title=article.generated_title,
+            generated_summary=article.generated_summary,
             **_doc_fields(doc),
         )
 

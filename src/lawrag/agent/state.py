@@ -7,7 +7,7 @@ Một câu hỏi đi qua graph như sau, mỗi bước ghi vào trường tươn
     filter_validity, rerank        context (lọc và xếp lại từ retrieved), warnings
     grade_context                  retrieval_eval, missing_kind
     expand_or_rewrite              iteration (mỗi vòng truy xuất ngoài cộng 1)
-    generate                       draft_answer, citations, regenerations (mỗi lần sinh lại cộng 1)
+    generate                       draft_answer, has_basis, citations, regenerations (mỗi lần sinh lại cộng 1)
     verify_citations               citations, rejected_citations, warnings
     self_critique                  critique, final_answer
     mọi nhánh kết thúc             outcome, escalation_reason, related_docs
@@ -138,6 +138,7 @@ class State(TypedDict, total=False):
 
     # Sinh và kiểm tra câu trả lời
     draft_answer: str | None
+    has_basis: bool | None  # generate báo ngữ cảnh có đủ căn cứ không
     citations: list[Citation]
     rejected_citations: list[Citation]
     regenerations: int
@@ -175,6 +176,7 @@ def new_state(question: str, chat_history: list[ChatTurn] | None = None) -> Stat
         missing_kind=None,
         warnings=None,  # type: ignore[typeddict-item]
         draft_answer=None,
+        has_basis=None,
         citations=[],
         rejected_citations=[],
         regenerations=0,
