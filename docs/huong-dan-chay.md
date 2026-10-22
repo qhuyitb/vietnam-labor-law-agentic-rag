@@ -429,7 +429,7 @@ Lệnh kiểm trước khi ghi: mọi chunk phải có sẵn point, `embedding_t
 embedding, thừa … point`, không ghi gì; khi đó phải chạy `make index` (GPU). Chạy đúng thì in
 `đã ghi lại payload cho 32731 point, vector giữ nguyên`.
 
-**Chạy trên GPU thuê** (deviation #13, #19). CPU đo được khoảng 1 chunk/giây (50 chunk mất 51 s),
+**Chạy trên GPU thuê** (deviation #13, #19). Runbook gộp và phần sự cố nằm ở `docs/notes/gpu-setup.md`. CPU đo được khoảng 1 chunk/giây (50 chunk mất 51 s),
 32.715 chunk mất hơn 9 giờ, nên bước này lên GPU. Embedding câu hỏi lúc chạy Agent và reranker vẫn ở
 CPU. Qdrant vẫn ở máy cá nhân, máy thuê ghi vào qua SSH tunnel ngược, nên không phải chép chỉ mục về.
 Đã chạy 2026-10-01 trên Vast.ai, RTX 3090 24 GB, khoảng 13 phút embedding (số liệu ở
@@ -614,6 +614,8 @@ make baseline-dev ARGS="--limit 0 --ids q1-01,q1-02"
 ```
 
 #### 3.7.1. Bật vLLM trên GPU thuê theo buổi (Vast.ai)
+
+Runbook gộp (chọn máy, hủy máy, sự cố hay gặp) nằm ở `docs/notes/gpu-setup.md`.
 
 Mọi khâu cần LLM đều chạy Qwen3-14B-AWQ tự host (deviation #38). Máy thuê chỉ chạy vLLM; Qdrant,
 PostgreSQL, embedding câu hỏi và reranker vẫn ở máy cá nhân. Mạng công ty chặn cổng SSH của Vast,
