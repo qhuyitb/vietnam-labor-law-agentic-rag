@@ -93,7 +93,8 @@ Dev và test cũng chạy trên vLLM tự host như eval/demo, không dùng API 
 - [x] Test pytest cho parser với fixture HTML kiểu mới và kiểu cũ → `tests/processing/fixtures/`, `test_parser.py`
 - [ ] Bổ sung fixture từ HTML thật sau khi crawl (1 luật, 2 nghị định, 2 thông tư) để thay fixture tự dựng
 - [x] Sinh tiêu đề/tóm tắt cho 664 Điều parser báo "không có tiêu đề"; cache `data/processed/generated_article_metadata.jsonl` (664 dòng, Qwen3-14B-AWQ) không commit vào Git, đã đẩy lên HF dataset 2026-10-22 (`make metadata-pull` để lấy; kiểm lại: 664/664 khớp hash nguyên văn với `data/raw`). Chỉ dùng cho embedding/hiển thị, không dùng làm nội dung trích dẫn
-- [ ] Soát thủ công mẫu tiêu đề/tóm tắt do máy sinh, ghi nhận lỗi trước khi dùng rộng rãi → mẫu 20 Điều (15 trước 2010, 5 từ 2010, seed 20261022) ở `docs/notes/generated-metadata-review.md`, đã có nhận xét sơ bộ, chờ người soát điền kết luận
+- [x] Soát thủ công mẫu tiêu đề/tóm tắt do máy sinh → 20 Điều (15 trước 2010, 5 từ 2010, seed 20261022) ở `docs/notes/generated-metadata-review.md`, soát xong 2026-10-22 (PR #68): **15 đạt, 4 tóm tắt thiếu ý (#1, #14, #19, #20), 1 tiêu đề thêm ý không có trong nguồn (#6, `11591:21`)**. Không có mẫu nào bịa số liệu hay đối tượng. Quyết định: giữ nguyên 664 Điều (tiêu đề là phần đi vào embedding, 19/20 đúng; tóm tắt thiếu ý không sai nghĩa), chỉ sinh lại #6; thêm luật "không thêm hành động/cách xử lý không có trong Điều" vào `prompts/article_metadata.md`
+- [ ] (GPU) Sinh lại metadata cho `11591:21` với prompt đã sửa ở buổi vLLM tới: xóa dòng `article_id` đó khỏi `data/processed/generated_article_metadata.jsonl`, `make generate-article-metadata` (chỉ sinh Điều thiếu cache), soát lại, rồi `make process`, `.venv/bin/python -m lawrag.processing.indexer --chunk-id 11591:21` (một chunk, không embedding lại kho), `.venv/bin/python -m lawrag.processing.loader --doc-ids 11591`, `make metadata-push`
 - [x] Chạy lại `make index` và `make load-db` sau khi ghép metadata (2026-10-22): `make process` 32.731 chunk, metadata 664 Điều (701 chunk), 0 cache lệch; `make load-db` 664/19.648 Điều có `generated_*`; embedding lại trên Vast RTX 3090 (`--recreate`, dừng ở 7.328 chunk vì timeout tunnel trên 5G rồi `--resume`), 32.731 point, kiểm vector khớp cosine 1,00000; index HF tag `index-2026-10-01-v6` (`INDEX_ID` trong Makefile), khoảng 0,30 USD
 - [x] Thêm trường `generated_title` và `generated_summary` vào `ChunkMetadata` và bảng `articles`; `embedding_text` dùng chúng khi Điều không có tiêu đề, `text` và `citation` thì không
 
@@ -169,8 +170,11 @@ Thứ tự ưu tiên giảm dần. Mỗi bước phải chạy được và có 
 - [x] Prompt mô tả cách chọn sáu tool truy xuất, điều kiện gọi tiếp và giới hạn căn cứ; có ví dụ few-shot từ tình huống lao động → `src/lawrag/agent/prompts/tool_selection.md`. Chưa nối vào graph vì baseline/ReAct graph chưa được cài.
 
 ### Bản cơ sở (baseline RAG, cũng là cấu hình so sánh số 3)
-- [ ] Graph: truy xuất 1 lần → rerank → generate (structured output: answer + citations) → trả về
-- [ ] Chạy được end-to-end trên 10 câu dev, log ra Langfuse
+- [x] Graph: truy xuất 1 lần → rerank → generate (structured output: answer + citations) → trả về → `agent/graph.py` (`build_baseline_graph`, thêm bước `finalize` cho 4 outcome, cờ `verify`), `agent/nodes/{retrieve,rerank,generate,finalize}.py`, `agent/prompts/generate.md`, `agent/run_baseline.py` (`make baseline-dev`); test offline trong `tests/agent` (2026-10-22)
+- [x] Chạy được end-to-end trên 10 câu dev (2026-10-22, vLLM Qwen3-14B-AWQ trên Vast RTX 3090 qua tunnel, rerank CPU): 10/10 `answered`, 9/10 trúng văn bản+Điều của nhãn, ~30 s/câu; lượt `--verify` loại 1 trích dẫn chép sai ở q3-06 và sinh lại thành công. Chạy luôn cả 43 câu dev: 42 `answered`, 34/43 trúng nhãn, 0 lỗi, 22 phút → `docs/results/baseline/dev-20261022-{135931,140715,141447}.jsonl`. Chưa có khóa Langfuse trong `.env` nên chạy không trace (việc GĐ 5)
+  - Nhóm 3 (hiệu lực theo thời điểm) chỉ trúng 3/6: bộ lọc hiệu lực mặc định ẩn văn bản bị thay thế nên câu hỏi về quá khứ (q3-06 ngày 01/07/2024 lương tối thiểu) được trả lời bằng văn bản mới (293/2025), con số sai. Cần `as_of` ở `filter_validity`/`intake` (cấu hình 4)
+  - Nhóm 4 (không có căn cứ trong kho) 4/5 câu vẫn `answered`: bản cơ sở không có `route`/`grade_context` nên trả lời bằng văn bản gần nghĩa. Dùng làm bằng chứng so sánh với cấu hình 4
+  - q5-01 trích NĐ 145/2020 Điều 57 thay vì BLLĐ Điều 98 của nhãn: soát tay xem có phải căn cứ hợp lệ thay thế không, nếu có thì bổ sung nhãn
 
 ### Các node bảo đảm độ tin cậy
 - [x] `verify_citations`: đối chiếu doc_id và số Điều/Khoản với ngữ cảnh, loại trích dẫn sai, yêu cầu sinh lại tối đa 1 lần; test → `agent/nodes/verify_citations.py` + `route_after_verify` (2026-10-14): kiểm passage_id trong `context`, doc_id, Điều, Khoản (cả Khoản nằm trong đoạn cấp Điều), quote khớp nguyên văn (NFC, chữ thường, `...` là chỗ lược; quote dài cho lệch chữ nhưng không cho lệch chữ số); trích dẫn đúng lấy trường hiển thị từ ngữ cảnh, trích dẫn sai mang `reject_reason`; `generate` tăng `regenerations` khi sinh lại. Đo trên 2.000 đoạn trích ngẫu nhiên từ kho: trích đúng khớp 2000/2000, đổi một chữ số bị loại 699/700; 11 test
@@ -215,7 +219,7 @@ Thứ tự ưu tiên giảm dần. Mỗi bước phải chạy được và có 
 - [ ] `self_critique`: chấm bám ngữ cảnh và đầy đủ; thiếu ngữ cảnh → truy xuất lại nếu còn vòng; chưa bám ngữ cảnh → chỉ sinh lại
 
 ### Hoàn thiện
-- [ ] Checkpointer PostgresSaver dùng lại PostgreSQL sẵn có (deviations #20); thêm dependency `langgraph-checkpoint-postgres` lúc cài (bản sqlite đã bỏ khỏi `pyproject.toml`)
+- [ ] Checkpointer PostgresSaver dùng lại PostgreSQL sẵn có (deviations #20); đã thêm dependency `langgraph-checkpoint-postgres` và `postgres_checkpointer` trong `agent/graph.py` (dùng ở `run_baseline`), còn nối vào API (bản sqlite đã bỏ khỏi `pyproject.toml`)
 - [ ] Đo phân vị 95 số lượt tool qua Langfuse trên dev, hiệu chỉnh ngân sách
 - [ ] (GPU, 2–3 h) Chạy thử toàn bộ graph trên vLLM self-host Qwen3-14B-AWQ để phát hiện lỗi tool-call parser hermes khi chạy cả graph; sửa prompt nếu cần
 - [ ] Bộ kiểm thử đủ 150–200 câu, gán nhãn chéo toàn bộ, tính Cohen's kappa, ghi vào `docs/notes/testset.md`
@@ -224,7 +228,7 @@ Thứ tự ưu tiên giảm dần. Mỗi bước phải chạy được và có 
 
 - [ ] `api/`: FastAPI với `/invoke` và `/stream` (SSE từng bước: đang truy xuất gì, đánh giá ra sao)
 - [ ] `ui/`: Streamlit chatbot gọi backend, hiển thị streaming các bước
-- [ ] Hiển thị trích dẫn: đoạn nguyên văn, link tới vbpl.vn, trạng thái hiệu lực; cảnh báo không thay thế tư vấn pháp lý
+- [ ] Hiển thị trích dẫn: UI/API render từ `state.citations` (số hiệu, Điều/Khoản, `source_url`, `verified`) và `state.warnings`; `final_answer` giữ sạch, không ghép "Căn cứ:" hay disclaimer vào text để judge và bước chấm con số đọc thẳng (chốt 2026-10-22 khi so với nhánh `dev`). Đoạn nguyên văn, link tới vbpl.vn, trạng thái hiệu lực; cảnh báo không thay thế tư vấn pháp lý
 - [ ] UI hỗ trợ tạm dừng khi Agent hỏi lại (interrupt) và gửi câu trả lời của người dùng để resume graph
 - [ ] Trang quản trị Streamlit: xem hàng đợi leo thang (lọc theo lý do, xuất CSV)
 - [ ] Khối trạng thái kho ở đầu trang quản trị (không phải dashboard): ngày snapshot, số văn bản, số Điều, số chunk, số văn bản có `validity_conflict`, số văn bản đổi từ lần `make delta` gần nhất
@@ -237,7 +241,7 @@ Thứ tự ưu tiên giảm dần. Mỗi bước phải chạy được và có 
 - [ ] (GPU) Thêm reranker vào pod: TEI bản CUDA chạy `BAAI/bge-reranker-v2-m3` cạnh vLLM trên cùng card (deviation #30), mở cổng cho API; API đặt `RERANKER_BACKEND=tei` và `RERANKER_URL` trỏ pod; chạy `make rerank-check` trên pod (điểm chênh ≤ 0,01, thứ tự trùng) trước khi dùng cho eval/demo; ghi thời gian rerank mỗi câu vào `docs/notes/retrieval-results.md`
   - 2026-10-14: TEI `86-1.8` (bản CUDA) chạy riêng trên Vast.ai RTX 3060, `make rerank-check` KHỚP (chênh ≤ 0,0038), 0,7–1,0 s/câu; TEI 1.5 không tải được mô hình từ HF (lỗi `relative URL without a base`), dùng ≥ 1.8. Còn lại phần chạy cạnh vLLM trên cùng pod
 - [ ] Script `scripts/gpu-up.sh` / `gpu-down.sh` gọi RunPod API: tạo pod từ template + volume, thử lần lượt 4090 → 3090 → A5000 → L4, in endpoint; terminate khi xong
-- [ ] Đo thời gian từ lúc bật đến lúc endpoint trả lời, ghi vào `docs/notes/gpu-setup.md`
+- [ ] Đo thời gian từ lúc bật đến lúc endpoint trả lời, ghi vào `docs/notes/vllm-on-gpu.md` (hướng dẫn host vLLM đã có đủ các bước; còn điền thời gian bật vLLM và số liệu `baseline-dev`)
 - [x] GitHub Actions CI: ruff + pytest khi push (file đã có, xác nhận chạy xanh ở lần push đầu)
 - [x] CI: marker `models` / `integration` / `llm` cho test cần mô hình, dịch vụ thật hoặc LLM (CI và `make test` bỏ qua, `make test-all` chạy hết), `--strict-markers`, `timeout-minutes`, hủy run cũ, báo coverage; Python tối thiểu nâng lên 3.12 cho khớp máy dev và CI
 - [ ] Bật branch protection cho `main` trên GitHub: bắt buộc check `lint-and-test` xanh trước khi merge
@@ -260,6 +264,7 @@ Thứ tự ưu tiên giảm dần. Mỗi bước phải chạy được và có 
 - [ ] Chạy 6 cấu hình ablation trên test set (GPU, bản self-host, không dùng provider): (1) Qwen3-14B không RAG, (2) semantic, (3) hybrid+rerank 1 lần, (4) Agentic đầy đủ, (5) bỏ self-critique / bỏ multi-hop, (6) bỏ calculate
 - [ ] Độ đo route: độ chính xác phân loại, ma trận nhầm lẫn, tỷ lệ câu nhóm (2) được `plan` tách ≥ 2 câu con (đề cương 3.5)
 - [ ] Bảng kết quả theo từng nhóm câu hỏi; lưu `docs/results/`
+- [ ] Bảng kết quả theo cấu hình thêm cột "answered có ít nhất một trích dẫn trỏ vào ngữ cảnh" (`citations_in_context` trong jsonl của `run_baseline`): cấu hình 3 không kiểm trích dẫn nên `answered` của nó gồm cả câu không trích dẫn hoặc trích dẫn sai (deviation #40); báo cáo ghi rõ điều này
 - [ ] Phân tích lỗi: 20 câu sai tiêu biểu, phân loại nguyên nhân (truy xuất / hiệu lực / sinh / tool)
 
 ### Báo cáo

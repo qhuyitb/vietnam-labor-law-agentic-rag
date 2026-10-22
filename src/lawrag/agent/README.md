@@ -1,7 +1,10 @@
 # `agent` — điều phối bằng LangGraph
 
-**Trạng thái: có client LLM, State và node `verify_citations`** (`llm.py`, `llm_check.py`, `state.py`, `nodes/verify_citations.py`). Các node và graph
-thuộc GĐ 4 trong `TODO.md` (tuần 7–10), chưa cài đặt.
+**Trạng thái: có bản cơ sở chạy được (chưa chạy thật trên vLLM)**: client LLM, State, `AgentDeps`, graph
+bản cơ sở (`retrieve_once → rerank → generate → [verify_citations ⇄ generate] → finalize`) và CLI
+`run_baseline`. Trong 11 node của đề cương mới có 3 node: `rerank`, `generate`, `verify_citations`;
+`retrieve_once` và `finalize` là bước của bản cơ sở, không thuộc 11 node. Graph 11 node thuộc GĐ 4
+trong `TODO.md` (tuần 7–10), chưa cài đặt.
 
 Một Agent duy nhất, lõi ReAct đặt bên trong một `StateGraph`. Cách kết hợp này giữ được sự linh
 hoạt của ReAct khi chọn tool, đồng thời vẫn ràng buộc các bước kiểm soát bắt buộc theo hướng
@@ -13,12 +16,20 @@ Self-RAG và CRAG, thay vì phó mặc toàn bộ quyết định cho LLM.
 |---|---|---|
 | `llm.py` | có | `chat_model` (Qwen3-14B) và `judge_model` (Qwen3-32B) dựng `ChatOpenAI` với temperature, seed, max_tokens, timeout cố định từ `config.py`; `thinking_body` gói cách tắt thinking cho vLLM (`chat_template_kwargs.enable_thinking`) và OpenRouter (`reasoning.enabled`) theo `LLM_PROVIDER_KIND`; `invoke_structured` lấy đối tượng pydantic qua `json_schema`, JSON hỏng thì gửi lại câu hỏng kèm lỗi để mô hình sửa rồi mới ném `StructuredOutputError`. |
 | `llm_check.py` | có | `make llm-check`: bốn phép thử (chat, thinking_off, structured, tool_call) lên endpoint trong `.env`: kiểm vLLM tự host mỗi lần bật pod, và kiểm provider dự phòng ngày demo. |
+| `langfuse_check.py` | có | `make langfuse-check`: gọi `auth_check()` với khóa trong `.env`, in host và OK/lỗi (không in khóa); mã thoát 0/1/2 = đúng / thiếu khóa / khóa sai hoặc không gọi được. Chạy trước buổi GPU để chắc trace lên Cloud. |
 | `state.py` | có | `State` (TypedDict) của graph. Đoạn văn tách hai danh sách: `retrieved` cộng dồn mọi đoạn tool trả về, `context` là danh sách sau lọc hiệu lực và rerank. `tool_trace` (`ToolCallRecord`) và `tool_cache` cho ngân sách, phát hiện gọi trùng và hàng đợi leo thang; `truncated` đánh dấu vòng bị cắt; `missing_kind` cho expand_or_rewrite; `related_docs` cho nhánh không đủ căn cứ; `Citation` (có `verified`), `Critique`. Nhãn route dùng chung bộ giá trị với bộ kiểm thử (`retrieve`/`refuse`/`clarify`). `new_state()` dựng state ban đầu và ghi đè mọi trường riêng của câu hỏi (danh sách cộng dồn nhận `None` để reducer xóa), để câu sau trên cùng thread checkpointer không mang theo đoạn văn, trace hay kết quả của câu trước. |
 | `nodes/verify_citations.py` | có | Node tất định, không dùng LLM. Giữ trích dẫn khi `passage_id` có trong `context`, `doc_id`, Điều, Khoản khớp đoạn (đoạn cấp Điều thì Khoản phải có trong nguyên văn), `quote` không rỗng và nằm trong nguyên văn (chuẩn hóa NFC, chữ thường, dấu nháy, khoảng trắng; `...` là chỗ lược, giữ thứ tự; quote dài cho lệch chữ nhưng mọi chỗ lệch không được chạm chữ số). Trích dẫn đúng lấy số hiệu, chuỗi trích dẫn, link từ ngữ cảnh; trích dẫn sai vào `rejected_citations` kèm `reject_reason`. "Điều N" nhắc trong câu trả lời mà không có trong ngữ cảnh chỉ cảnh báo. `route_after_verify` gửi về `generate` khi có trích dẫn bị loại hoặc câu trả lời không có trích dẫn nào và `regenerations` < 1; `generate` tăng `regenerations` mỗi lần sinh lại. |
-| `nodes/` (còn lại) | chưa | 10 node còn lại, mỗi node một file. |
+| `nodes/retrieve.py` | có | Node `retrieve_once` (bản cơ sở): gọi `Retriever.candidates` một lần với câu độc lập hoặc câu gốc (`query_of`), ghi `retrieved`, một `ToolCallRecord` `search_legal` và cảnh báo khi không có đoạn hoặc có văn bản bị lọc hiệu lực. |
+| `nodes/rerank.py` | có | Node `rerank` tất định: khử trùng `passage_id`, chấm bằng `deps.reranker` trên `rerank_text` với câu hỏi đã mở rộng viết tắt, giữ `rerank_keep` đoạn. Không có reranker thì giữ thứ tự RRF. |
+| `nodes/generate.py` | có | Node LLM sinh câu trả lời bằng structured output (`GeneratedAnswer`: `answer`, `citations` gồm `passage_id` + `quote`, `has_basis`). `fit_context` cắt ngữ cảnh theo `GENERATE_CONTEXT_BUDGET_TOKENS` (mặc định 10.000, đếm bằng `deps.count_tokens`), `format_passage` đánh dấu hiệu lực bằng `validity_label`. Khi sinh lại (sau `verify_citations`) đưa lý do các trích dẫn bị loại vào prompt và tăng `regenerations`. Trích dẫn chưa kiểm thành `Citation` với `verified=False`. |
+| `prompts/generate.md` | có | Prompt của `generate`: quy tắc trích dẫn, `has_basis`, cách đọc nhãn hiệu lực hai cấp (văn bản / Điều, kèm Khoản đã hết hiệu lực), nêu lại cảnh báo của bước truy xuất (văn bản được hỏi bị bộ lọc hiệu lực ẩn), cấu trúc câu trả lời (kết luận, căn cứ, lưu ý); kèm ví dụ few-shot lao động. |
+| `deps.py` | có | `AgentDeps` (settings, chat model, `Retriever`, reranker, bộ đếm token) dựng bằng `AgentDeps.from_settings`; `approx_tokens` (ước lượng theo ký tự) và `tokenizer_counter` (tokenizer thật, dùng khi có nhóm `models`). |
+| `nodes/finalize.py` | có | Node tất định, điểm hội tụ của mọi nhánh kết thúc (không nằm trong 11 node của đề cương). Ghi `outcome`: `answered` khi có ngữ cảnh, mô hình báo đủ căn cứ và còn trích dẫn đã kiểm; ngược lại `no_basis` với `NO_BASIS_NOTE`, câu nháp của mô hình, danh sách văn bản liên quan (`related_docs`) và `escalation_reason`. Không trả lời bằng kiến thức nội tại. |
+| `run_baseline.py` | có | `make baseline-dev`: chạy graph bản cơ sở trên câu dev cần truy xuất (mặc định 10 câu; `ARGS="--verify --limit 0 --ids q1-01,q1-02 --no-checkpoint"`), in bảng outcome / trích dẫn giữ-loại / `gold_hit` / thời gian và ghi `docs/results/baseline/<split>-<giờ>.jsonl`. Timeout là lỗi của riêng câu đó (ghi vào `error`, chạy tiếp); chỉ lỗi kết nối LLM mới dừng ngay với mã 2. `gold_hit` chỉ để soát nhanh, độ đo chính thức thuộc `eval/`. |
+| `nodes/` (còn lại) | chưa | 8 node còn lại của đề cương (`contextualize`, `route`, `plan`, `agent_retrieve`, `filter_validity`, `grade_context`, `expand_or_rewrite`, `self_critique`), mỗi node một file. |
 | `prompts/tool_selection.md` | có | Quy tắc chọn sáu tool truy xuất và sáu ví dụ few-shot từ tình huống lao động. Chưa được graph gọi; sẽ nối vào node ReAct khi triển khai graph. |
 | `prompts/` (các prompt còn lại) | chưa | Prompt cho những node khác, đặt ngoài code, không viết inline trong node. |
-| `graph.py` | chưa | Lắp các node thành `StateGraph`, compile kèm checkpointer. |
+| `graph.py` | một phần | `build_baseline_graph(deps, verify=, checkpointer=)` lắp graph bản cơ sở `retrieve_once → rerank → generate → [verify_citations ⇄ generate] → finalize`; nhánh "đạt" của `route_after_verify` ánh xạ sang `finalize`. `postgres_checkpointer` (PostgresSaver trên PostgreSQL của dự án), `langfuse_callbacks` / `flush_langfuse` (thiếu khóa thì chạy không trace), `run_question` chạy một câu hỏi trên một thread. Graph 11 node đầy đủ chưa có. |
 
 ## 11 node
 
@@ -67,16 +78,35 @@ make llm-check ARGS="--out docs/notes/llm-check.json"   # ghi thêm kết quả 
 xem `docs/huong-dan-chay.md` mục 5. Lệnh trả mã thoát 1 nếu có phép thử không đạt. Kết quả kiểm
 vLLM tự host và provider dự phòng ghi vào `docs/notes/llm-setup.md`.
 
+Chạy bản cơ sở (cần vLLM đang bật và `make llm-check` đạt 4/4, PostgreSQL và Qdrant đã `make up`):
+
+```bash
+make baseline-dev                                  # 10 câu dev, không verify
+make baseline-dev ARGS="--verify"                  # bật verify_citations + sinh lại tối đa 1 lần
+make baseline-dev ARGS="--no-checkpoint"           # không dùng PostgreSQL checkpointer
+make baseline-dev ARGS="--limit 0 --ids q1-01,q1-02"   # chọn câu theo id
+.venv/bin/python -m lawrag.agent.run_baseline --help
+```
+
+Mặc định `PostgresSaver.setup()` tự tạo bảng checkpoint ở lần chạy đầu. Cấu hình so sánh số 3 chạy
+với verify tắt; `--verify` chỉ để chạy thử (deviation #40). Không gọi được LLM thì dừng với mã 2.
+Chi tiết đầu ra ở `docs/huong-dan-chay.md` mục 3.7.
+
 ## Test
 
 ```bash
 .venv/bin/pytest tests/agent -q
 ```
 
-Test chạy offline bằng chat model giả (`ScriptedChat` trong `tests/agent/test_llm.py`), không
+Test chạy offline bằng chat model giả (`ScriptedChat` trong `tests/agent/fakes.py`), không
 gọi mạng, nằm trong tập `make test` của CI. `tests/agent/test_state.py` dựng một `StateGraph` hai node
 giả để kiểm reducer cộng dồn, ghép bản cập nhật từng phần và lưu checkpoint (`InMemorySaver`, cùng bộ
 tuần tự hóa với PostgresSaver) giữ nguyên `Passage`, `ToolCallRecord`, `Citation`, `Critique`.
 `tests/agent/test_verify_citations.py` kiểm từng loại trích dẫn sai (ngoài ngữ cảnh, sai văn bản, sai
 Điều, sai Khoản, thiếu quote, quote không có), quote lệch chữ được chấp nhận nhưng lệch số thì không,
 và luồng sinh lại đúng một lần.
+`tests/agent/test_deps.py`, `test_generate.py`, `test_nodes_retrieve_rerank.py`, `test_finalize.py`,
+`test_baseline_graph.py` và `test_run_baseline.py` kiểm bộ đếm token, node `generate` (cắt ngữ cảnh,
+trích dẫn, sinh lại), node `retrieve_once` và `rerank`, hai kết quả `answered` / `no_basis`, graph bản
+cơ sở có và không `verify`, và CLI `run_baseline` (chọn câu, jsonl, lỗi timeout từng câu); dùng
+`tests/agent/fakes.py`.

@@ -2,14 +2,10 @@
 
 from __future__ import annotations
 
-from typing import Any
-
 import pytest
-from langchain_core.language_models import BaseChatModel
-from langchain_core.messages import AIMessage, BaseMessage, HumanMessage
-from langchain_core.outputs import ChatGeneration, ChatResult
-from langchain_core.runnables import RunnableLambda
-from pydantic import BaseModel, Field, PrivateAttr, ValidationError
+from langchain_core.messages import AIMessage, HumanMessage
+from pydantic import BaseModel
+from tests.agent.fakes import ScriptedChat
 
 from lawrag.agent.llm import (
     StructuredOutputError,
@@ -22,45 +18,6 @@ from lawrag.agent.llm import (
 )
 from lawrag.agent.llm_check import format_report, run_checks
 from lawrag.config import Settings
-
-
-class ScriptedChat(BaseChatModel):
-    """Chat model trả lần lượt các AIMessage viết sẵn; ghi lại mọi hội thoại đã nhận."""
-
-    replies: list[AIMessage] = Field(default_factory=list)
-    seen: list[list[BaseMessage]] = Field(default_factory=list)
-    _i: int = PrivateAttr(default=0)
-
-    @property
-    def _llm_type(self) -> str:
-        return "scripted"
-
-    def _next(self, messages: list[BaseMessage]) -> AIMessage:
-        self.seen.append(list(messages))
-        reply = self.replies[self._i]
-        self._i += 1
-        return reply
-
-    def _generate(self, messages, stop=None, run_manager=None, **kwargs) -> ChatResult:  # noqa: ANN001
-        return ChatResult(generations=[ChatGeneration(message=self._next(messages))])
-
-    def bind_tools(self, tools, **kwargs):  # noqa: ANN001 - tool call đã nằm sẵn trong AIMessage
-        return self
-
-    def with_structured_output(self, schema, **kwargs):  # noqa: ANN001
-        # Mô phỏng include_raw=True của ChatOpenAI: trả raw, parsed, parsing_error
-        def run(messages: Any) -> dict[str, Any]:
-            raw = self._next(messages)
-            try:
-                return {
-                    "raw": raw,
-                    "parsed": schema.model_validate_json(raw.content),
-                    "parsing_error": None,
-                }
-            except ValidationError as exc:
-                return {"raw": raw, "parsed": None, "parsing_error": exc}
-
-        return RunnableLambda(run)
 
 
 class Route(BaseModel):

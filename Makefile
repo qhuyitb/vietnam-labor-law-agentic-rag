@@ -1,4 +1,4 @@
-.PHONY: setup lint format test test-all up down gateway-check discover crawl coverage delta process generate-article-metadata metadata-pull metadata-push knowledge migrate migration index index-payload load-db reindex llm-check data-pull data-pull-raw data-push index-pull index-ensure index-push search rerank-check testset eval-retrieval eval-tune eval-plots
+.PHONY: setup lint format test test-all up down gateway-check discover crawl coverage delta process generate-article-metadata metadata-pull metadata-push knowledge migrate migration index index-payload load-db reindex llm-check langfuse-check data-pull data-pull-raw data-push index-pull index-ensure index-push search rerank-check testset eval-retrieval eval-tune eval-plots baseline-dev
 
 PY ?= .venv/bin/python
 PIP ?= .venv/bin/pip
@@ -11,8 +11,9 @@ SNAPSHOT ?= 2026-10-01
 # chunks.jsonl đổi (cùng raw, code xử lý khác): `2026-10-01` là bản đầu, `2026-10-01-v2` sau khi giữ bảng,
 # `2026-10-01-v3` cùng vector với v2, payload sửa hiệu lực cấp Điều (make index-payload), `2026-10-01-v4`
 # cùng vector, payload thêm `superseded_by_doc_id`, `2026-10-01-v5` cùng vector, payload sửa hiệu lực cấp
-# Điều chỉ chết một Điểm hoặc mang mã chưa kiểm chứng (PR #49). Trên HF chỉ còn v5; v1–v4 đã xóa 2026-10-07.
+# Điều chỉ chết một Điểm hoặc mang mã chưa kiểm chứng (PR #49). v1–v4 đã xóa 2026-10-07.
 # `2026-10-01-v6` embedding lại toàn bộ 2026-10-22 (GPU), 664 Điều không tiêu đề có tiêu đề máy sinh (PR #60).
+# Trên HF chỉ còn v6; v5 đã xóa 2026-10-22.
 # COLLECTION là collection nhận index khi restore (đổi được để thử vào collection tạm).
 QDRANT_URL ?= http://localhost:6333
 COLLECTION ?= labor_law
@@ -118,11 +119,17 @@ eval-tune:        ## Phase 3: grid over top_k, rrf_k, rerank on/off; pick by dev
 eval-plots:       ## Phase 3: charts from retrieval results -> docs/results/figures (needs the eval extra)
 	$(PY) -m lawrag.eval.plots $(or $(FILES),$$(ls -t docs/results/retrieval/*.json | head -2)) $(ARGS)
 
+baseline-dev:     ## Phase 4: run the baseline graph on 10 dev questions (needs vLLM up) -> docs/results/baseline
+	$(PY) -m lawrag.agent.run_baseline --split dev --limit 10 $(ARGS)
+
 rerank-check:     ## Phase 3: TEI reranker must match the in-process one before RERANKER_BACKEND=tei
 	$(PY) -m lawrag.retrieval.rerank_check $(ARGS)
 
 llm-check:        ## Phase 1: test chat, thinking off, structured output and tool calling on LLM_BASE_URL (needs network)
 	$(PY) -m lawrag.agent.llm_check $(ARGS)
+
+langfuse-check:   ## Phase 1: verify the Langfuse Cloud keys in .env (prints OK/host only, never the keys)
+	$(PY) -m lawrag.agent.langfuse_check
 
 data-pull:        ## Raw data + Qdrant index of snapshot $(SNAPSHOT) from HF, then make up (public, no token)
 	$(MAKE) data-pull-raw

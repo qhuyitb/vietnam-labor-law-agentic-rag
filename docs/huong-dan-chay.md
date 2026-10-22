@@ -429,7 +429,7 @@ Lệnh kiểm trước khi ghi: mọi chunk phải có sẵn point, `embedding_t
 embedding, thừa … point`, không ghi gì; khi đó phải chạy `make index` (GPU). Chạy đúng thì in
 `đã ghi lại payload cho 32731 point, vector giữ nguyên`.
 
-**Chạy trên GPU thuê** (deviation #13, #19). CPU đo được khoảng 1 chunk/giây (50 chunk mất 51 s),
+**Chạy trên GPU thuê** (deviation #13, #19). Runbook gộp và phần sự cố nằm ở `docs/notes/gpu-setup.md`. CPU đo được khoảng 1 chunk/giây (50 chunk mất 51 s),
 32.715 chunk mất hơn 9 giờ, nên bước này lên GPU. Embedding câu hỏi lúc chạy Agent và reranker vẫn ở
 CPU. Qdrant vẫn ở máy cá nhân, máy thuê ghi vào qua SSH tunnel ngược, nên không phải chép chỉ mục về.
 Đã chạy 2026-10-01 trên Vast.ai, RTX 3090 24 GB, khoảng 13 phút embedding (số liệu ở
@@ -597,6 +597,103 @@ mọi câu có nhãn, chọn cấu hình có R@5 dev cao nhất (hòa thì MRR d
 chạy lại bằng `make eval-tune ARGS=--cache-only` không cần reranker. Thiếu điểm trong cache thì lệnh
 báo `thiếu N điểm rerank` và dừng.
 
+### 3.7. Chạy bản cơ sở (GĐ 4)
+
+Bản cơ sở là graph `retrieve_once → rerank → generate → [verify_citations ⇄ generate] → finalize`,
+cũng là cấu hình so sánh số 3. Cần Qdrant có index và PostgreSQL có kho (`make up`), nhóm `models`
+(embedding, reranker), và LLM đang chạy.
+
+```bash
+# 1. Bật vLLM trên GPU thuê (mục 3.7.1) hoặc trỏ .env tới endpoint đang có
+make llm-check                                   # phải đạt 4/4
+# 2. Chạy 10 câu dev
+make baseline-dev
+make baseline-dev ARGS="--verify"                # thử bật verify_citations + sinh lại
+make baseline-dev ARGS="--no-checkpoint"         # không ghi checkpoint vào PostgreSQL
+make baseline-dev ARGS="--limit 0 --ids q1-01,q1-02"
+```
+
+#### 3.7.1. Bật vLLM trên GPU thuê theo buổi (Vast.ai)
+
+Runbook gộp (chọn máy, hủy máy, sự cố hay gặp) nằm ở `docs/notes/vllm-on-gpu.md`.
+
+Mọi khâu cần LLM đều chạy Qwen3-14B-AWQ tự host (deviation #38). Máy thuê chỉ chạy vLLM; Qdrant,
+PostgreSQL, embedding câu hỏi và reranker vẫn ở máy cá nhân. Mạng công ty chặn cổng SSH của Vast,
+dùng mạng nhà hoặc phát 4G/5G; cả buổi chỉ tốn vài MB vì trọng số mô hình do máy thuê tự tải.
+
+```bash
+# Máy cá nhân: tìm RTX 3090 24 GB rẻ nhất đạt tiêu chí (độ tin cậy, CUDA, mạng, đĩa cho ~10 GB trọng số)
+vastai search offers 'num_gpus=1 gpu_name=RTX_3090 reliability>=0.995 cuda_vers>=12.8 inet_down>=300 disk_space>=60 cpu_arch=amd64 rentable=true verified=true' -o 'dph+'
+# Tránh máy ở Trung Quốc đại lục (Hugging Face bị chặn, không tải được trọng số). Bảng giá nằm ở phần dưới của output.
+vastai create instance <ID> --image vllm/vllm-openai:v0.11.0 --disk 60 --ssh --direct --raw
+vastai show instance <INSTANCE> --raw | grep -E '"actual_status"|"intended_status"|"public_ipaddr"|"HostPort"'
+```
+
+`intended_status` là `stopped` ngay sau khi tạo nghĩa là máy vừa bị người khác thuê: `vastai destroy
+instance <INSTANCE> -y` rồi chọn ID khác. `actual_status` là `loading` vài phút đầu (tải image vLLM),
+chờ tới `running` và có `HostPort`.
+
+```bash
+# Máy cá nhân: SSH kèm tunnel; cổng 8000 của máy thuê hiện ra ở localhost:8000. Giữ phiên này mở suốt buổi.
+ssh -o ServerAliveInterval=30 -p <PORT> -L 8000:localhost:8000 root@<IP>
+
+# Trên máy thuê
+nvidia-smi --query-gpu=name,memory.total --format=csv        # RTX 3090, 24576 MiB
+python3 -c "import vllm; print(vllm.__version__)"             # 0.11.0
+nohup python3 -m vllm.entrypoints.openai.api_server \
+  --model Qwen/Qwen3-14B-AWQ --max-model-len 16384 \
+  --enable-auto-tool-choice --tool-call-parser hermes \
+  --enable-prefix-caching --gpu-memory-utilization 0.9 \
+  --host 0.0.0.0 --port 8000 > /root/vllm.log 2>&1 &
+tail -f /root/vllm.log            # chờ "Application startup complete" (3–5 phút tải trọng số), Ctrl+C
+curl -s localhost:8000/v1/models | head -c 300                 # thấy Qwen/Qwen3-14B-AWQ
+```
+
+Ở máy cá nhân, mở terminal thứ hai. Đặt biến môi trường ngay trước lệnh để đè lên `.env`, không
+phải sửa file:
+
+```bash
+make up
+curl -s localhost:8000/v1/models | head -c 100                 # tunnel thông thì thấy tên mô hình
+export LLM_BASE_URL=http://localhost:8000/v1 LLM_MODEL=Qwen/Qwen3-14B-AWQ LLM_API_KEY=EMPTY LLM_PROVIDER_KIND=vllm
+make llm-check                                                 # 4/4 phép thử đạt
+make baseline-dev
+make baseline-dev ARGS="--verify"
+```
+
+`thinking_off` trượt là thiếu `LLM_PROVIDER_KIND=vllm`; `tool_call` trượt là thiếu
+`--enable-auto-tool-choice --tool-call-parser hermes`. Xong thì hủy máy ngay (Stop vẫn tính tiền ổ đĩa):
+
+```bash
+vastai destroy instance <INSTANCE> -y
+vastai show instances                                          # phải ra "No instances found"
+```
+
+Chi phí: RTX 3090 khoảng 0,2–0,3 USD/giờ; một buổi `llm-check` + hai lượt 10 câu dev chừng 40 phút.
+
+Lần chạy đầu, `PostgresSaver.setup()` tự tạo các bảng checkpoint trong PostgreSQL của dự án (bỏ qua
+bằng `--no-checkpoint`). Rerank mặc định chạy CPU (~40 s mỗi câu), muốn nhanh thì bật `tei` trên GPU
+như mục 3.5.
+
+Mong đợi: một bảng, mỗi câu một dòng, rồi dòng tổng và đường dẫn file:
+
+```
+id      outcome   giữ/loại  gold   giây
+q1-01   answered     2/0     có   12.3
+...
+tổng 10 câu: answered 8, gold_hit 7
+kết quả: docs/results/baseline/dev-20261022-101500.jsonl
+```
+
+Cách đọc: `outcome` là `answered` hoặc `no_basis` (`LỖI` là câu bị exception, xem trường `error` trong
+jsonl); `giữ/loại` là số trích dẫn được giữ / bị `verify_citations` loại (không bật `--verify` thì cột
+loại luôn 0 và trích dẫn chưa được kiểm); `gold` là `có` khi có ít nhất một trích dẫn (citation) trùng
+số hiệu và số Điều của nhãn (ngữ cảnh chỉ dùng để tra số hiệu), chỉ để soát nhanh, không phải độ đo;
+độ đo chính thức thuộc `eval/`. Mỗi dòng jsonl ghi câu trả
+lời, trích dẫn, `citations_in_context` (số trích dẫn có `passage_id` nằm trong ngữ cảnh), ngữ cảnh (kèm 1.500 ký tự nguyên văn mỗi đoạn, để judge ở GĐ 6 chấm bám ngữ cảnh từ file), `numeric_answer` của câu nhóm 5, cấu hình chạy và thời gian. Không gọi được LLM thì lệnh dừng với mã 2: kiểm
+`LLM_BASE_URL` rồi `make llm-check`. Nếu có khóa Langfuse trong `.env` thì mỗi câu có một trace, thiếu
+khóa thì chạy không trace.
+
 ---
 
 ## 4. Cơ sở dữ liệu và dịch vụ nền
@@ -657,6 +754,17 @@ make llm-check
 cuối `4/4 phép thử đạt`; mã thoát 1 nếu có phép thử trượt. `thinking_off` trượt nghĩa là
 `LLM_PROVIDER_KIND` không khớp nơi chạy; `tool_call` trượt trên vLLM thường do thiếu cờ
 `--enable-auto-tool-choice --tool-call-parser hermes`. Ghi kết quả vào `docs/notes/llm-setup.md`.
+
+Khóa Langfuse Cloud (`LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`, `LANGFUSE_HOST` theo vùng EU hoặc US
+của project) kiểm bằng:
+
+```bash
+make langfuse-check
+```
+
+Mong đợi `host: ...` rồi `OK: khóa Langfuse hợp lệ`; thiếu khóa thì mã 1 (graph vẫn chạy, không trace),
+khóa sai hoặc nhầm vùng thì mã 2. Lệnh không in khóa. Chạy trước mỗi buổi GPU để trace của
+`make baseline-dev` lên được Cloud.
 
 Các biến khác đáng chú ý: `SNAPSHOT_DATE` (ngày chụp kho, đi vào mọi chunk),
 `HITL_ENABLED` (tắt khi chạy đánh giá tự động), `MAX_ITERATIONS` và `MAX_TOOL_CALLS_TOTAL`
