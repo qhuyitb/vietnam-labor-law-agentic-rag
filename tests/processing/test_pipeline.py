@@ -5,7 +5,11 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+from lawrag.processing.chunker import chunk_document
+from lawrag.processing.generated_metadata import source_hash
+from lawrag.processing.parser import parse_document
 from lawrag.processing.pipeline import main
+from lawrag.schemas import Chunk
 from lawrag.storage.raw import RawStore
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -56,3 +60,80 @@ def test_process_can_limit_to_given_ids(tmp_path):
         json.loads(line) for line in (out / "chunks.jsonl").read_text(encoding="utf-8").splitlines()
     ]
     assert {c["doc_id"] for c in chunks} == {"139264"}
+
+
+def test_process_applies_generated_metadata_to_article_and_clause_chunks(tmp_path, capsys):
+    store = RawStore(tmp_path / "raw")
+    store.ensure()
+    doc = {
+        "id": "700",
+        "docNum": "1/2020/QH15",
+        "title": "Luật thử nghiệm",
+        "effStatus": {"code": "CHL"},
+        "documentContent": {
+            "content": (
+                '<p class="prov-article">Điều 1.</p>'
+                '<p class="prov-clause">1. Người lao động được nghỉ hằng năm theo quy định.</p>'
+                '<p class="prov-clause">2. Thời gian nghỉ do hai bên thỏa thuận.</p>'
+                '<p class="prov-article">Điều 2. Điều có tiêu đề thật</p>'
+                '<p class="prov-clause">1. Nội dung khác.</p>'
+            )
+        },
+    }
+    store.write_json(store.docs / "700.json", doc)
+    parsed = parse_document(doc)
+    untitled, titled = parsed.articles
+    cache = tmp_path / "processed" / "generated_article_metadata.jsonl"
+    cache.parent.mkdir()
+    cache.write_text(
+        "\n".join(
+            json.dumps(row, ensure_ascii=False)
+            for row in (
+                {
+                    "article_id": "700:1",
+                    "source_sha256": source_hash(untitled.text),
+                    "generated_title": "Quyền nghỉ hằng năm",
+                    "generated_summary": "Người lao động được nghỉ hằng năm theo quy định.",
+                },
+                {
+                    "article_id": "700:2",
+                    "source_sha256": source_hash(titled.text),
+                    "generated_title": "Không được áp dụng",
+                    "generated_summary": "Không được áp dụng cho Điều đã có tiêu đề.",
+                },
+            )
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+
+    assert (
+        main(
+            [
+                "--raw-dir",
+                str(store.root),
+                "--out-dir",
+                str(cache.parent),
+                "--max-article-chars",
+                "10",
+                "--all-docs",
+            ]
+        )
+        == 0
+    )
+    actual = [
+        Chunk.model_validate_json(line)
+        for line in (cache.parent / "chunks.jsonl").read_text(encoding="utf-8").splitlines()
+    ]
+    expected = chunk_document(parsed, doc, max_article_chars=10)
+    expected_by_id = {chunk.chunk_id: chunk for chunk in expected}
+    article_chunks = [c for c in actual if c.chunk_id == "700:1" or c.parent_id == "700:1"]
+    assert len(article_chunks) >= 2
+    assert all(c.metadata.generated_title == "Quyền nghỉ hằng năm" for c in article_chunks)
+    assert all(c.metadata.generated_summary for c in article_chunks)
+    assert all(c.text == expected_by_id[c.chunk_id].text for c in article_chunks)
+    assert all(c.citation == expected_by_id[c.chunk_id].citation for c in article_chunks)
+    titled_chunk = next(c for c in actual if c.chunk_id == "700:2" or c.parent_id == "700:2")
+    assert titled_chunk.metadata.article_title == "Điều có tiêu đề thật"
+    assert titled_chunk.metadata.generated_title is None
+    assert "metadata Điều do máy sinh đã áp dụng: 1" in capsys.readouterr().out
