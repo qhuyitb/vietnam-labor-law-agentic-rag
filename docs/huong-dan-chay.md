@@ -625,22 +625,29 @@ outcome `refused`) và `clarify` (mơ hồ, trả câu hỏi lại, outcome `cla
 ngày thì giữ văn bản hiệu lực vào ngày đó, không có thì bỏ văn bản đã chết và lấy văn bản thay thế),
 `verify_citations` luôn bật, và prompt `generate` ghi thêm loại văn bản, ngày ban hành, khối `THỜI ĐIỂM
 ÁP DỤNG`. `as_of` do regex đọc trước, LLM chỉ điền khi regex không thấy (node tạm `detect_as_of` đã bỏ).
-Khác bản cơ sở, graph này chạy cả câu kỳ vọng `refuse`, nên mặc định 10 câu đầu và `--limit 0` là 45 câu.
+Khác bản cơ sở, graph này chạy cả câu kỳ vọng `refuse`: `--limit` chỉ áp lên câu truy xuất, nên mặc định
+là 10 câu truy xuất + mọi câu từ chối của split (12 câu ở dev) và `--limit 0` là 45 câu. Mỗi câu kết
+thúc thì `finalize` nối câu hỏi và câu trả lời vào `chat_history` của thread, nên câu trả lời cho một câu
+hỏi lại (`clarify`) trên cùng thread có ngữ cảnh lượt trước; `run_baseline` dùng một thread mỗi câu.
 
 Đầu ra là `docs/results/baseline/agent-dev-<giờ>.jsonl`, mỗi dòng có thêm `as_of`, `validity_notes`,
-`expected_route`, `route_label`, `refuse_kind`, `standalone_question`, `sub_questions`. Bảng in cuối giống
-`baseline-dev`, thêm ba dòng:
+`expected_route`, `route_label`, `refuse_kind`, `standalone_question`, `sub_questions`, và mỗi đoạn trong
+`context` có `query_index` (0 = câu độc lập tìm ra, ≥ 1 = câu con). Bảng in cuối giống `baseline-dev`
+(`answered` / `gold_hit` chỉ đếm câu truy xuất), thêm các dòng:
 
 ```
+refused 2/2
 route đúng: x/y
 route kỳ vọng→thực tế: refuse→refuse 2, retrieve→retrieve 43
 nhóm 2 có ≥ 2 câu con: a/b
+đoạn từ câu con trong ngữ cảnh: c/d
 ```
 
 Kiểm kết quả đúng: `route đúng` gần đủ (kỳ vọng 45/45); hai câu `refuse` có outcome `refused` và không
 chạm kho; nhóm 3 (hiệu lực theo thời điểm) vẫn có `as_of` đúng 6/6 và trúng nhiều hơn 3/6 của
 `dev-20261022-141447.jsonl`, q3-06 có `as_of` 2024-07-01 và trả lời theo văn bản cũ; không nhóm nào
-tụt so với bản cơ sở. Dòng `nhóm 2 có ≥ 2 câu con` cho biết `plan` có tách được câu nhiều vế không.
+tụt so với bản cơ sở. Dòng `nhóm 2 có ≥ 2 câu con` cho biết `plan` có tách được câu nhiều vế không; dòng `đoạn từ câu con
+trong ngữ cảnh` cho biết đoạn do câu con tìm ra có lọt qua rerank (chấm theo câu độc lập) vào ngữ cảnh không.
 
 #### 3.7.1. Bật vLLM trên GPU thuê theo buổi (Vast.ai)
 
