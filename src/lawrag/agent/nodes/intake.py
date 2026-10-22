@@ -20,7 +20,7 @@ from importlib.resources import files
 from typing import Any, Literal
 
 from langchain_core.messages import BaseMessage, HumanMessage, SystemMessage
-from openai import APIConnectionError
+from openai import APIError
 from pydantic import BaseModel, ConfigDict, Field
 
 from lawrag.agent.as_of import Precision, extract_as_of_detail, precision_warning
@@ -63,6 +63,9 @@ def _refusals() -> dict[RefusalKind, str]:
     for part in re.split(r"(?m)^## ", text)[1:]:
         heading, _, body = part.partition("\n")
         blocks[_REFUSE_HEADINGS[heading.strip()]] = " ".join(body.split())
+    missing = [k for k in _REFUSE_HEADINGS.values() if not blocks.get(k)]
+    if missing:
+        raise ValueError(f"prompts/refuse.md thiếu mục: {', '.join(missing)}")
     return blocks
 
 
@@ -98,7 +101,7 @@ def _year_mentioned(text: str, year: int) -> bool:
     y = str(year)
     total = len(re.findall(rf"(?<!\d){y}(?!\d)", text))
     in_docs = len(re.findall(rf"\d+/{y}/", text)) + len(
-        re.findall(rf"(?i)\b{_DOC_TYPES}[^.?!,;]{{0,80}}?\bnăm\s+{y}(?!\d)", text)
+        re.findall(rf"(?i)\b{_DOC_TYPES}(?:\s+[^\s\d.?!,;]+){{0,6}}\s+(?:năm\s+)?{y}(?!\d)", text)
     )
     return total > in_docs
 
@@ -120,7 +123,8 @@ def resolve_as_of(
                 f"as_of: regex {found[0].isoformat()}, LLM {llm[0].isoformat()}; dùng regex"
             )
     elif llm and _year_mentioned(f"{question}\n{standalone}", llm[0].year):
-        found = llm
+        # Chỉ tin năm: LLM không được tự bịa tháng hoặc ngày
+        found = (date(llm[0].year, 1, 1), "year")
     if not found:
         return None, warnings
     note = precision_warning(*found)
@@ -145,8 +149,8 @@ def intake(state: State, deps: AgentDeps) -> dict[str, Any]:
     messages = build_messages(question, list(state.get("chat_history") or []))
     try:
         result = invoke_structured(deps.llm, IntakeResult, messages)
-    except APIConnectionError:
-        raise  # gồm cả APITimeoutError: run_baseline xử lý
+    except APIError:
+        raise  # lỗi kết nối, timeout, HTTP status của LLM: để lớp gọi (run_baseline) xử lý
     except Exception as exc:  # noqa: BLE001 - structured output hỏng: vẫn truy xuất câu gốc
         log.warning("intake lỗi, dùng câu gốc", exc_info=True)
         as_of, warnings = resolve_as_of(question, question, None)

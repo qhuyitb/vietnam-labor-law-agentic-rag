@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import date
 
 import httpx
+import openai
 import pytest
 from langchain_core.messages import AIMessage
 from openai import APIConnectionError
@@ -152,7 +153,38 @@ def test_resolve_as_of_chi_llm_va_canh_bao_do_chinh_xac() -> None:
         ("Đầu năm ngoái lương tối thiểu là bao nhiêu?", "2025"),
         ("Lương tối thiểu?", "2024-13-01"),
         ("Lương tối thiểu?", "tháng bảy"),
+        ("Luật Việc làm 2013 quy định gì về bảo hiểm thất nghiệp?", "2013"),
+        ("Bộ luật Lao động 2019 và Luật Bảo hiểm xã hội 2024 quy định gì?", "2024"),
     ],
 )
 def test_resolve_as_of_bo_ngay_llm_khong_dang_tin(question: str, llm: str) -> None:
     assert resolve_as_of(question, question, llm) == (None, [])
+
+
+def test_resolve_as_of_nam_rieng_cua_nguoi_dung() -> None:
+    q = "Luật cho phép nghỉ phép thế nào nếu tôi nghỉ việc hồi năm 2022 ở công ty cũ?"
+    as_of, _ = resolve_as_of(q, q, "2022")
+    assert as_of == date(2022, 1, 1)
+
+
+def test_resolve_as_of_llm_chi_giu_nam() -> None:
+    q = "Lương tối thiểu 2024 thế nào?"
+    as_of, warnings = resolve_as_of(q, q, "2024-07-01")
+    assert as_of == date(2024, 1, 1)
+    assert warnings[0].startswith("Câu hỏi chỉ nêu năm 2024")
+
+
+@pytest.mark.parametrize("kind", ["out_of_scope", "chitchat", "clarify_default"])
+def test_refusal_message_du_ba_loai(kind: str) -> None:
+    assert refusal_message(kind).strip()
+
+
+def test_loi_http_status_noi_len() -> None:
+    class Boom(ScriptedChat):
+        def with_structured_output(self, schema, **kwargs):  # noqa: ANN001
+            response = httpx.Response(500, request=httpx.Request("POST", "http://x"))
+            raise openai.APIStatusError("boom", response=response, body=None)
+
+    deps = AgentDeps(settings=settings(), retriever=NoRetriever(), llm=Boom())
+    with pytest.raises(openai.APIStatusError):
+        intake(new_state("q?"), deps)
