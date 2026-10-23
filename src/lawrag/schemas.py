@@ -51,6 +51,9 @@ class ChunkMetadata(BaseModel):
     # Bộ lọc mặc định loại chunk có trường này; eff_status_code và eff_effect vẫn giữ đúng nguồn.
     superseded_by_doc_id: str | None = None
     validity_conflict: bool = False
+    # Cảnh báo hiệu lực không đủ chắc để loại chunk (văn bản cùng tên ban hành sau; hướng dẫn văn
+    # bản nay đã hết hiệu lực), filter_validity đưa vào ghi chú cho prompt. Xem processing/validity.py.
+    validity_hint: str | None = None
 
     # Vị trí trong văn bản, phục vụ trích dẫn và tool get_document
     part_title: str | None = None

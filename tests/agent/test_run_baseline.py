@@ -8,11 +8,28 @@ import json
 import httpx
 import psycopg
 from openai import APIConnectionError, APITimeoutError
-from tests.agent.fakes import ScriptedChat, answer_json, intake_json, make_retriever, settings
+from tests.agent.fakes import (
+    DONE,
+    ScriptedChat,
+    answer_json,
+    critique_json,
+    grade_json,
+    intake_json,
+    make_retriever,
+    search,
+    settings,
+)
 from tests.retrieval.fakes import make_chunk
 
 from lawrag.agent.deps import AgentDeps
-from lawrag.agent.run_baseline import _print_table, gold_hit, main, record, select_questions
+from lawrag.agent.run_baseline import (
+    _print_table,
+    gold_hit,
+    main,
+    percentile,
+    record,
+    select_questions,
+)
 from lawrag.agent.state import Citation, new_state
 from lawrag.eval.testset import Question
 from lawrag.tools.base import Passage
@@ -283,7 +300,13 @@ def test_main_graph_agent_ghi_route_va_in_do_do(tmp_path, capsys) -> None:
                 "Làm thêm giờ ngày thường trả bao nhiêu?",
                 sub_questions=["Mức trả làm thêm ngày thường?", "Cách tính đơn giá?"],
             ),
+            search("Mức trả làm thêm ngày thường?"),
+            DONE,
+            search("Cách tính đơn giá?", call_id="s2"),
+            DONE,
+            grade_json("correct"),
             answer_json("Ít nhất 150%.", [("139264:98", "ít nhất bằng 150%")]),
+            critique_json(),
             intake_json("Thủ tục ly hôn?", "refuse", refuse_kind="out_of_scope"),
         ]
     )
@@ -313,9 +336,14 @@ def test_main_graph_agent_ghi_route_va_in_do_do(tmp_path, capsys) -> None:
     assert "nhóm 2 có ≥ 2 câu con: 1/1" in printed
     assert "tổng 2 câu: answered 1, gold_hit 1" in printed
     assert "refused 1/1" in printed
-    assert [c["query_index"] for c in rows[0]["context"]] == [0]
+    assert [c["query_index"] for c in rows[0]["context"]] == [1]
     assert rows[1]["context"] == []
-    assert "đoạn từ câu con trong ngữ cảnh: 0/1" in printed
+    assert "đoạn từ câu con trong ngữ cảnh: 1/1" in printed
+    assert rows[0]["tool_call_count"] == 2 and rows[0]["retrieval_eval"] == "correct"
+    assert [t["name"] for t in rows[0]["tool_trace"]] == ["search_legal", "search_legal"]
+    assert rows[0]["config"]["hitl_enabled"] is False
+    assert "lượt tool/câu: trung bình 2.0, p95 2, tối đa 2" in printed
+    assert "grade_context lần cuối: correct 1; bỏ qua LLM 0/1" in printed
 
 
 def test_record_graph_agent_ghi_query_index_cua_tung_doan() -> None:
@@ -355,3 +383,9 @@ def test_record_ban_co_so_khong_co_truong_route() -> None:
         q("q1-01"), new_state("q"), latency_s=1.0, error=None, config={"graph": "baseline"}
     )
     assert "route_label" not in row and "expected_route" not in row
+
+
+def test_percentile_nearest_rank() -> None:
+    assert percentile([], 95) == 0
+    assert percentile([1, 2, 3, 4, 5, 6, 7, 8, 9, 10], 95) == 10
+    assert percentile([3, 1, 2], 50) == 2

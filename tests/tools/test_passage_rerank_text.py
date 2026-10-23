@@ -39,3 +39,11 @@ def test_passage_mang_ngay_ban_hanh() -> None:
     meta = chunk.metadata.model_copy(update={"issue_date": date(2019, 11, 20)})
     passage = Passage.from_chunk(chunk.model_copy(update={"metadata": meta}))
     assert passage.issue_date == date(2019, 11, 20)
+
+
+def test_passage_mang_validity_hint_tu_chunk() -> None:
+    chunk = make_chunk("1", "2", "Nội dung", doc_num="1/2020/NĐ-CP")
+    meta = chunk.metadata.model_copy(update={"validity_hint": "cần kiểm"})
+    assert (
+        Passage.from_chunk(chunk.model_copy(update={"metadata": meta})).validity_hint == "cần kiểm"
+    )

@@ -1,0 +1,204 @@
+"""Bộ 8 tool mà node `agent_retrieve` cho LLM gọi, và cách biến kết quả tool thành Observation.
+
+Tool vẫn là hàm thuần trong `tools/` (`tool(ctx, input) -> output`); module này chỉ:
+
+- khai báo tên, mô tả, schema đầu vào cho tool calling (`tool_specs`, dạng OpenAI mà vLLM parser
+  hermes đọc được);
+- chạy một lượt gọi theo tên với tham số mô hình đưa (`run_tool`), lỗi tham số hay lỗi tool thành
+  chữ trả lại cho mô hình chứ không làm hỏng graph;
+- rút gọn kết quả thành Observation đủ ngắn để vòng ReAct không tràn context 16k, và tách các
+  `Passage` để cộng vào `retrieved`.
+
+Danh sách tool cố định theo đề cương 3.3, không thêm tool mới nếu chưa hỏi.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+from collections.abc import Callable
+from dataclasses import dataclass
+from typing import Any
+
+from pydantic import BaseModel, ValidationError
+
+from lawrag.tools.base import Passage, ToolContext, ToolUnavailableError
+from lawrag.tools.calculate import CalculateInput, calculate
+from lawrag.tools.check_source import CheckSourceInput, check_source
+from lawrag.tools.get_document import GetDocumentInput, get_document
+from lawrag.tools.get_document_status import GetDocumentStatusInput, get_document_status
+from lawrag.tools.get_related_documents import GetRelatedDocumentsInput, get_related_documents
+from lawrag.tools.keyword_search import KeywordSearchInput, keyword_search
+from lawrag.tools.lookup_definition import LookupDefinitionInput, lookup_definition
+from lawrag.tools.search_legal import SearchLegalInput, search_legal
+
+log = logging.getLogger(__name__)
+
+# Observation: tối đa bao nhiêu đoạn, mỗi đoạn bao nhiêu ký tự, phần JSON còn lại bao nhiêu ký tự.
+# Bốn lượt tool cỡ này cộng system prompt và schema 8 tool (~4k token) vẫn dưới context 16k.
+OBS_MAX_PASSAGES = 6
+OBS_PASSAGE_CHARS = 400
+OBS_JSON_CHARS = 2500
+SEARCH_TOOLS = frozenset({"search_legal", "keyword_search"})
+
+
+@dataclass(frozen=True)
+class AgentTool:
+    name: str
+    description: str
+    input_model: type[BaseModel]
+    run: Callable[[ToolContext, Any], BaseModel]
+
+
+TOOLS: tuple[AgentTool, ...] = (
+    AgentTool(
+        "search_legal",
+        "Tìm đoạn điều luật theo tình huống, quyền, nghĩa vụ, điều kiện (hybrid dense + sparse). "
+        "Mặc định khi chưa biết văn bản hay số Điều.",
+        SearchLegalInput,
+        search_legal,
+    ),
+    AgentTool(
+        "keyword_search",
+        "Tìm theo từ khóa chính xác, số hiệu văn bản hoặc số Điều (sparse).",
+        KeywordSearchInput,
+        keyword_search,
+    ),
+    AgentTool(
+        "get_document",
+        "Đọc nguyên văn một văn bản, Điều hoặc Khoản đã biết theo số hiệu hoặc tên.",
+        GetDocumentInput,
+        get_document,
+    ),
+    AgentTool(
+        "get_document_status",
+        "Kiểm hiệu lực văn bản hoặc Điều/Khoản: còn hiệu lực không, bị sửa đổi, thay thế, bãi bỏ bởi "
+        "văn bản nào.",
+        GetDocumentStatusInput,
+        get_document_status,
+    ),
+    AgentTool(
+        "get_related_documents",
+        "Đi theo quan hệ văn bản (multi-hop): văn bản hướng dẫn, sửa đổi, thay thế, bãi bỏ, dẫn chiếu.",
+        GetRelatedDocumentsInput,
+        get_related_documents,
+    ),
+    AgentTool(
+        "lookup_definition",
+        "Tra định nghĩa thuật ngữ trong Điều giải thích từ ngữ.",
+        LookupDefinitionInput,
+        lookup_definition,
+    ),
+    AgentTool(
+        "check_source",
+        "Chỉ gọi khi get_document vừa báo không thấy văn bản: kiểm văn bản có trên vbpl.vn mà kho "
+        "chưa nạp hay không tồn tại.",
+        CheckSourceInput,
+        check_source,
+    ),
+    AgentTool(
+        "calculate",
+        "Tính số theo công thức trích từ điều luật (không tự tính nhẩm). Bắt buộc passage_id của "
+        "đoạn chứa công thức.",
+        CalculateInput,
+        calculate,
+    ),
+)
+TOOLS_BY_NAME = {t.name: t for t in TOOLS}
+
+
+def tool_specs() -> list[dict[str, Any]]:
+    """Mô tả 8 tool theo định dạng tool calling của OpenAI (vLLM `--tool-call-parser hermes`)."""
+    return [
+        {
+            "type": "function",
+            "function": {
+                "name": t.name,
+                "description": t.description,
+                "parameters": t.input_model.model_json_schema(),
+            },
+        }
+        for t in TOOLS
+    ]
+
+
+def cache_key(name: str, args: dict[str, Any]) -> str:
+    """Khóa phát hiện lượt gọi trùng: cùng tool, cùng tham số (thứ tự khóa không quan trọng)."""
+    return f"{name}:{json.dumps(args, sort_keys=True, ensure_ascii=False, default=str)}"
+
+
+@dataclass
+class ToolOutcome:
+    """Kết quả một lượt gọi: Observation cho mô hình, đoạn văn mới, và kết quả gốc (nếu chạy được)."""
+
+    observation: str
+    passages: list[Passage]
+    result: BaseModel | None = None
+    error: str | None = None
+
+
+def parse_args(name: str, args: dict[str, Any]) -> BaseModel:
+    """Kiểm tham số theo schema của tool; tên lạ hay tham số sai thì ném `ValueError`."""
+    tool = TOOLS_BY_NAME.get(name)
+    if tool is None:
+        raise ValueError(f"không có tool tên {name!r}; chỉ dùng: {', '.join(TOOLS_BY_NAME)}")
+    try:
+        return tool.input_model.model_validate(args)
+    except ValidationError as exc:
+        raise ValueError(
+            f"tham số của {name} không hợp lệ: {exc.errors(include_url=False)}"
+        ) from exc
+
+
+def run_tool(ctx: ToolContext, name: str, params: BaseModel) -> ToolOutcome:
+    """Chạy tool đã kiểm tham số; lỗi của tool thành Observation báo lỗi, không ném ra ngoài."""
+    tool = TOOLS_BY_NAME[name]
+    try:
+        result = tool.run(ctx, params)
+    except ToolUnavailableError as exc:
+        return ToolOutcome(f"LỖI: tool {name} chưa dùng được: {exc}", [], error=str(exc))
+    except Exception as exc:  # lỗi một tool không được làm hỏng cả vòng ReAct
+        log.warning("tool %s lỗi", name, exc_info=True)
+        return ToolOutcome(f"LỖI: {name} gặp lỗi {type(exc).__name__}", [], error=str(exc))
+    passages = result_passages(result)
+    return ToolOutcome(observation(result), passages, result=result)
+
+
+def result_passages(result: BaseModel) -> list[Passage]:
+    """Các đoạn điều luật trong kết quả tool (kể cả đoạn nguồn của định nghĩa)."""
+    passages = list(getattr(result, "passages", None) or [])
+    for item in getattr(result, "definitions", None) or []:
+        passages.append(item.passage)
+    return passages
+
+
+def _passage_line(p: Passage) -> str:
+    text = " ".join(p.text.split())
+    if len(text) > OBS_PASSAGE_CHARS:
+        text = text[:OBS_PASSAGE_CHARS] + "…"
+    status = p.effective_status or "chưa rõ"
+    if p.superseded_by_doc_id:
+        status = "đã bị thay thế"
+    return f"[passage_id={p.passage_id}] {p.citation} (hiệu lực: {status})\n{text}"
+
+
+def observation(result: BaseModel) -> str:
+    """Observation rút gọn: phần thông tin dạng JSON (bỏ trường rỗng) và danh sách đoạn văn."""
+    data = result.model_dump(mode="json", exclude_none=True, exclude_defaults=True)
+    data.pop("passages", None)
+    for item in data.get("definitions", []):
+        passage = item.pop("passage", {}) or {}
+        item["passage_id"] = passage.get("passage_id")
+    if "outline" in data:
+        data["outline"] = data["outline"][:30]
+    head = json.dumps(data, ensure_ascii=False)
+    if len(head) > OBS_JSON_CHARS:
+        head = head[:OBS_JSON_CHARS] + "…"
+    passages = list(getattr(result, "passages", None) or [])
+    if not passages:
+        return head
+    lines = [_passage_line(p) for p in passages[:OBS_MAX_PASSAGES]]
+    more = len(passages) - OBS_MAX_PASSAGES
+    if more > 0:
+        lines.append(f"(còn {more} đoạn nữa không hiện)")
+    return head + "\nĐOẠN VĂN:\n" + "\n\n".join(lines)

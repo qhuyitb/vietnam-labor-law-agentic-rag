@@ -11,6 +11,16 @@ chắn với dữ liệu suy luận:
    Chắc chắn nhất, nhưng chỉ khoảng một phần tư văn bản hết hiệu lực một phần có dữ liệu này.
 2. Cạnh quan hệ chiều vào mã 1/5/6/10/11/12 — biết **ai** tác động nhưng chưa biết tác động vào
    Điều nào. Ghi lại ở mức văn bản để bước sau đọc nội dung văn bản sửa đổi mà suy tiếp.
+3. Câu chữ của văn bản mới trong kho (`processing/text_relations.py`, deviation #50): "thay thế /
+   bãi bỏ / ... hết hiệu lực" kèm số hiệu. Loại cả văn bản dùng như cạnh mã 12 khi suy văn bản bị
+   thay thế (bù cạnh nguồn bỏ sót, phân biệt bãi bỏ toàn bộ với mã 1); loại một phần thành sự kiện
+   cấp Điều/Khoản `source="text"`.
+
+Ngoài ra `validity_hints` gắn cảnh báo, **không loại** văn bản, cho hai trường hợp không có căn cứ
+chắc: (B) có văn bản cùng loại, cùng cơ quan, tên gần trùng, ban hành sau và đang có hiệu lực (không tính cùng một văn bản nguồn đăng hai lần); (C) văn bản hướng dẫn
+(cạnh mã 9) một văn bản nay đã hết hiệu lực — văn bản hướng dẫn không tự chết theo văn bản được
+hướng dẫn, nên chỉ nhắc kiểm lại. Cạnh "căn cứ ban hành" (mã 3) không dùng: văn bản đang có hiệu
+lực rất hay lấy căn cứ là luật cũ (thử trên kho 23/10: 196 cảnh báo, phần lớn sai).
 
 Hai cái bẫy của `history` đã xử lý ở đây:
 
@@ -28,7 +38,9 @@ from dataclasses import dataclass, field
 from datetime import date, datetime
 from typing import Any
 
+from lawrag.docnum import normalize_doc_num
 from lawrag.processing.relations import Relation, incoming
+from lawrag.processing.text_relations import TextRelation, incoming_text
 from lawrag.processing.validity_overrides import (
     is_overridden_admin_expiry,
     override_document_validity,
@@ -89,8 +101,11 @@ class ValidityReport:
     eff_status_code: str | None
     statuses: list[ArticleStatusRow] = field(default_factory=list)
     conflicts: list[str] = field(default_factory=list)
-    # Văn bản đã thay thế văn bản này, khi đủ điều kiện ở `superseded_by` (cạnh mã 12 kiểm được)
+    # Văn bản đã thay thế văn bản này, khi đủ điều kiện ở `superseded_by` (cạnh mã 12 hoặc câu chữ
+    # "thay thế / bãi bỏ / hết hiệu lực" của văn bản mới, kiểm được)
     superseded_by_doc_id: str | None = None
+    # Cảnh báo hiệu lực không đủ chắc để loại văn bản (tín hiệu B, C), đưa vào prompt để nhắc kiểm
+    hints: list[str] = field(default_factory=list)
 
     @property
     def has_conflict(self) -> bool:
@@ -273,6 +288,9 @@ def check_conflicts(
     return conflicts
 
 
+DEAD_EFFECTS = ("expired_total", "obsolete")
+MAX_CHAIN = 10  # số bước tối đa khi đi theo chuỗi thay thế
+
 # Văn bản thay thế phải đang có hiệu lực thì cạnh "được thay thế" mới đủ tin để coi văn bản cũ đã
 # chết. Văn bản thay thế không có trong kho, hoặc chính nó đã hết hiệu lực, thì chỉ gắn cờ mâu thuẫn.
 REPLACER_LIVE_EFFECTS = ("in_force", "expired_partial")
@@ -285,6 +303,7 @@ def superseded_by(
     *,
     today: date | None = None,
     issue_dates: dict[str, date | None] | None = None,
+    text_relations: list[TextRelation] | tuple[TextRelation, ...] = (),
 ) -> str | None:
     """Văn bản đã thay thế `doc`, nếu cạnh đó đủ tin để loại `doc` khỏi tìm kiếm mặc định.
 
@@ -301,6 +320,13 @@ def superseded_by(
     Hai rào nữa cho cạnh mã 12 nhập sai: cặp văn bản có cạnh mã 12 trỏ vào nhau thì bỏ cả hai cạnh;
     văn bản thay thế ban hành trước văn bản bị thay (`issue_dates`, ngày ban hành hoặc ngày có hiệu
     lực) thì không tin. Thiếu ngày ở một bên thì vẫn tin cạnh như trước.
+
+    `text_relations`: câu chữ của văn bản mới nói thay thế, bãi bỏ toàn bộ hay cho hết hiệu lực
+    văn bản này (deviation #50). Qua cùng các rào trên, trừ một chỗ: văn bản nói câu đó nay đã hết
+    hiệu lực thì văn bản này vẫn chết (NĐ 90/2019 hết hiệu lực theo NĐ 38/2022, NĐ 38/2022 lại bị
+    NĐ 74/2024 thay), nên đi tiếp theo chuỗi thay thế tới văn bản còn hiệu lực; chuỗi đứt thì trả
+    văn bản cuối cùng tìm được. Văn bản chưa có hiệu lực thì không tính. Cạnh mã 12 cũng trả văn
+    bản cuối chuỗi (NĐ 141/2017 → 157/2018 → ... → 293/2025), như `get_document_status`.
     """
     doc_id = str(doc.get("id") or "")
     if corpus_effects.get(doc_id) not in REPLACER_LIVE_EFFECTS:
@@ -319,10 +345,185 @@ def superseded_by(
         replacer_issued = dates.get(replacer)
         return not (issued and replacer_issued and replacer_issued < issued)
 
+    def issued_after(replacer: str) -> bool:
+        replacer_issued = dates.get(replacer)
+        return not (issued and replacer_issued and replacer_issued < issued)
+
+    def text_successors(target: str) -> list[str]:
+        return sorted(
+            r.source_doc_id
+            for r in incoming_text(text_relations, target, whole=True)
+            if corpus_effects.get(r.source_doc_id) in (*REPLACER_LIVE_EFFECTS, *DEAD_EFFECTS)
+        )
+
+    def follow(replacer: str) -> str:
+        """Đi theo chuỗi thay thế (cạnh mã 12 hoặc câu chữ) tới văn bản cuối chuỗi. Không dừng ở
+        văn bản nguồn ghi "còn hiệu lực" mà vẫn có văn bản thay nó (NĐ 141/2017 bị 157/2018 thay)."""
+        seen = {doc_id, replacer}
+        current = replacer
+        for _ in range(MAX_CHAIN):
+            successors = [
+                *(
+                    r.source_doc_id
+                    for r in incoming(relations, current, {12})
+                    if corpus_effects.get(r.source_doc_id)
+                    in (*REPLACER_LIVE_EFFECTS, *DEAD_EFFECTS)
+                ),
+                *text_successors(current),
+            ]
+            successors = sorted({x for x in successors if x not in seen})
+            if not successors:
+                return current
+            live = [x for x in successors if corpus_effects.get(x) in REPLACER_LIVE_EFFECTS]
+            current = (live or successors)[0]
+            seen.add(current)
+        return current
+
+    candidates = {
+        follow(r.source_doc_id)
+        for r in incoming(relations, doc_id, {12})
+        if trusted(r.source_doc_id)
+    }
+    candidates |= {follow(r) for r in text_successors(doc_id) if issued_after(r)}
     replacers = sorted(
-        r.source_doc_id for r in incoming(relations, doc_id, {12}) if trusted(r.source_doc_id)
+        candidates, key=lambda c: (corpus_effects.get(c) not in REPLACER_LIVE_EFFECTS, c)
     )
     return replacers[0] if replacers else None
+
+
+def text_statuses(
+    doc_id: str,
+    text_relations: list[TextRelation] | tuple[TextRelation, ...],
+    corpus_effects: dict[str, str | None],
+    issue_dates: dict[str, date | None] | None = None,
+    issued: date | None = None,
+) -> list[ArticleStatusRow]:
+    """Sự kiện cấp Điều/Khoản từ câu chữ "Bãi bỏ Điều 17 của Thông tư số X", "khoản 2 Điều 5 ...
+    hết hiệu lực". Chỉ tin khi văn bản nói câu đó đang có hiệu lực và ban hành sau văn bản này."""
+    rows: list[ArticleStatusRow] = []
+    dates = issue_dates or {}
+    for rel in incoming_text(text_relations, doc_id, whole=False):
+        if rel.kind != "repeal_provisions":
+            continue
+        if corpus_effects.get(rel.source_doc_id) not in REPLACER_LIVE_EFFECTS:
+            continue
+        source_issued = dates.get(rel.source_doc_id)
+        if issued and source_issued and source_issued < issued:
+            continue
+        for article, clause in rel.provisions:
+            rows.append(
+                ArticleStatusRow(
+                    doc_id=doc_id,
+                    status_code="TEXT",
+                    effect="expired_total",
+                    provision_text=rel.evidence[:200],
+                    article_number=article,
+                    clause_number=clause,
+                    source_doc_id=rel.source_doc_id,
+                    source="text",
+                    is_legal_date=False,
+                )
+            )
+    return rows
+
+
+@dataclass(frozen=True)
+class CorpusDoc:
+    """Thông tin cấp văn bản của mọi văn bản trong kho, đủ để suy tín hiệu B và C."""
+
+    doc_id: str
+    doc_num: str | None
+    title: str
+    doc_type: str | None
+    agency: str | None
+    issue_date: date | None
+    effect: str | None
+    superseded: bool = False
+
+    @property
+    def name(self) -> str:
+        return self.doc_num or self.title[:80]
+
+    @property
+    def live(self) -> bool:
+        return self.effect in REPLACER_LIVE_EFFECTS and not self.superseded
+
+
+GUIDANCE_CODE = 9  # cạnh "được quy định chi tiết, hướng dẫn thi hành": source hướng dẫn target
+TITLE_SIMILARITY = 0.8
+# Văn bản sửa đổi có tên na ná nhau qua các năm nhưng cùng sống song song, không suy B cho chúng
+_AMENDING_TITLE_RE = re.compile(r"(?i)sửa\s+đổi|bổ\s+sung|bãi\s+bỏ|đính\s+chính")
+_TITLE_PREFIX_RE = re.compile(r"(?i)^.*?\bsố\s+\S+\s+")
+
+
+def title_tokens(title: str) -> frozenset[str]:
+    """Từ của tên văn bản, bỏ phần "Nghị định số 90/2019/NĐ-CP" ở đầu và dấu câu."""
+    body = _TITLE_PREFIX_RE.sub("", title, count=1)
+    return frozenset(re.findall(r"[^\W\d_]+", body.casefold()))
+
+
+def similar_titles(a: str, b: str) -> bool:
+    ta, tb = title_tokens(a), title_tokens(b)
+    if not ta or not tb:
+        return False
+    return len(ta & tb) / len(ta | tb) >= TITLE_SIMILARITY
+
+
+def validity_hints(
+    doc_id: str, relations: list[Relation], corpus: dict[str, CorpusDoc]
+) -> list[str]:
+    """Cảnh báo B và C cho văn bản đang được coi là còn hiệu lực; rỗng nếu không có."""
+    me = corpus.get(doc_id)
+    if me is None or not me.live:
+        return []
+    hints: list[str] = []
+    # B. Văn bản cùng loại, cùng cơ quan, tên gần trùng, ban hành sau, đang có hiệu lực
+    if me.issue_date and not _AMENDING_TITLE_RE.search(me.title):
+        newer = [
+            other
+            for other in corpus.values()
+            if other.doc_id != doc_id
+            and other.live
+            and not _same_number(me, other)
+            and other.doc_type == me.doc_type
+            and other.agency == me.agency
+            and other.issue_date
+            and other.issue_date > me.issue_date
+            and not _AMENDING_TITLE_RE.search(other.title)
+            and similar_titles(me.title, other.title)
+        ]
+        if newer:
+            latest = max(newer, key=lambda d: (d.issue_date, d.doc_id))
+            hints.append(
+                f"{me.name} có thể đã được thay bởi {latest.name} (cùng loại, cùng cơ quan, tên "
+                f"gần trùng, ban hành {latest.issue_date:%d/%m/%Y}); nguồn không ghi quan hệ thay "
+                "thế, cần kiểm còn hiệu lực không"
+            )
+    # C. Hướng dẫn (cạnh mã 9) văn bản nay đã hết hiệu lực
+    dead = sorted(
+        {
+            r.target_doc_id
+            for r in relations
+            if r.source_doc_id == doc_id
+            and r.reference_type == GUIDANCE_CODE
+            and (target := corpus.get(r.target_doc_id)) is not None
+            and (target.effect in DEAD_EFFECTS or target.superseded)
+        }
+    )
+    if dead:
+        names = ", ".join(corpus[d].name for d in dead[:2])
+        hints.append(
+            f"{me.name} hướng dẫn {names}, nay đã hết hiệu lực; văn bản này chỉ còn áp dụng nếu "
+            "chưa bị bãi bỏ và không trái quy định mới, cần kiểm"
+        )
+    return hints
+
+
+def _same_number(a: CorpusDoc, b: CorpusDoc) -> bool:
+    """Cùng một văn bản nguồn đăng hai id (73/2008/TT-BTC, 170/2009/TT-BTC...)."""
+    return bool(a.doc_num and b.doc_num) and normalize_doc_num(a.doc_num) == normalize_doc_num(
+        b.doc_num
+    )
 
 
 def build_validity(
@@ -333,9 +534,13 @@ def build_validity(
     today: date | None = None,
     corpus_effects: dict[str, str | None] | None = None,
     issue_dates: dict[str, date | None] | None = None,
+    text_relations: list[TextRelation] | tuple[TextRelation, ...] = (),
+    corpus_docs: dict[str, CorpusDoc] | None = None,
 ) -> ValidityReport:
     """`corpus_effects` (doc_id -> eff_effect của mọi văn bản trong kho) để None thì không suy
-    văn bản bị thay thế, chỉ gắn cờ mâu thuẫn như trước."""
+    văn bản bị thay thế, chỉ gắn cờ mâu thuẫn như trước. `text_relations` là quan hệ đọc từ câu
+    chữ của cả kho; `corpus_docs` (thông tin cấp văn bản cả kho) để None thì không gắn cảnh báo
+    B, C."""
     doc = override_document_validity(doc)
     doc_id = str(doc.get("id") or "")
     status = doc.get("effStatus") or {}
@@ -346,11 +551,25 @@ def build_validity(
         statuses=article_statuses(doc_id, history),
         conflicts=check_conflicts(doc, history, relations, today=today),
         superseded_by_doc_id=(
-            superseded_by(doc, relations, corpus_effects, today=today, issue_dates=issue_dates)
+            superseded_by(
+                doc,
+                relations,
+                corpus_effects,
+                today=today,
+                issue_dates=issue_dates,
+                text_relations=text_relations,
+            )
             if corpus_effects is not None
             else None
         ),
     )
+    if corpus_effects is not None:
+        issued = _as_date(doc.get("issueDate")) or _as_date(doc.get("effFrom"))
+        report.statuses.extend(
+            text_statuses(doc_id, text_relations, corpus_effects, issue_dates, issued)
+        )
+    if corpus_docs is not None and report.superseded_by_doc_id is None:
+        report.hints = validity_hints(doc_id, relations, corpus_docs)
     # Cạnh chiều vào nhóm thay đổi hiệu lực: biết ai tác động, chưa biết vào Điều nào
     for relation in incoming(relations, doc_id, set(VALIDITY_CODES)):
         report.statuses.append(
