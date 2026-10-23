@@ -190,7 +190,8 @@ Thứ tự ưu tiên giảm dần. Mỗi bước phải chạy được và có 
 - [ ] `filter_validity`: không tin `effStatus` của nguồn, phần chưa xử lý: mã 1 (bãi bỏ có thể một phần) và văn bản cũ không có cạnh nào (122/2015, 90/2019); cần thêm tín hiệu ngoài cạnh (chưa chọn, hỏi trước khi làm; `docs/notes/retrieval-results.md`)
   - Khi tự suy hiệu lực từ cạnh quan hệ: văn bản quy định chi tiết **không** chết theo văn bản được hướng dẫn bị thay thế/sửa đổi, mà tiếp tục có hiệu lực nếu không trái văn bản mới, trừ khi bị công bố hết hiệu lực (Điều 57 khoản 2 Luật 64/2025/QH15); đừng lan `superseded` theo cạnh mã 9
   - 2026-10-07 (eval chạy lại): văn bản đã có cạnh thay thế/bãi bỏ mà nguồn vẫn ghi còn hiệu lực chiếm ~18% chỗ trong top 8 của `hybrid` (TT 19/2014, NĐ 27/2014...; 105 văn bản đã nằm trong `validity_conflicts.txt`); văn bản thập niên 1990 hướng dẫn BLLĐ 1994 không có cạnh nào (14% chỗ là văn bản trước 2013). Đã chốt và làm phần mã 12 (mục `[x]` ngay trên, deviation #32); còn lại cho node này: mã 1 (bãi bỏ có thể một phần) và văn bản cũ không có cạnh nào (`docs/notes/retrieval-results.md`)
-- [ ] Chạy thật graph agentic v0: `make agent-dev ARGS="--limit 0"` trên 43 câu dev, so với `docs/results/baseline/dev-20261022-141447.jsonl` (nhóm 3 trúng nhiều hơn 3/6, không tụt nhóm khác)
+- [ ] Chạy thật graph agentic có `intake` (GĐ 4 bước 2): `make agent-dev ARGS="--limit 0"` trên 45 câu dev (43 retrieve + 2 refuse); đọc `route đúng: x/45`, hai câu refuse ra `refused`, `nhóm 2 có ≥ 2 câu con: a/b`, nhóm 3 giữ `as_of` đúng 6/6; so với `docs/results/baseline/dev-20261022-141447.jsonl` (nhóm 3 trúng nhiều hơn 3/6, không tụt nhóm khác)
+- [ ] Đọc dòng `đoạn từ câu con trong ngữ cảnh: a/b` của lượt chạy trên: nếu đoạn từ câu con hiếm khi vào ngữ cảnh thì cân nhắc rerank theo max(câu độc lập, câu con) hoặc giữ chỗ cho câu con — hỏi trước khi đổi
   - Prompt `generate` đổi ngày 22/10 (nhãn đoạn có loại văn bản + ngày ban hành, quy tắc 7–8, khối `THỜI ĐIỂM ÁP DỤNG`, quy tắc 4 cho dùng văn bản hết hiệu lực khi có `THỜI ĐIỂM ÁP DỤNG` trong quá khứ), dùng chung cho cả hai graph; số baseline 22/10 (`dev-20261022-141447.jsonl`) chạy trước thay đổi này, nên cấu hình 3 phải đo lại ở GĐ 6
 - [ ] `grade_context` 3 mức (đủ / mơ hồ / không dùng được); bỏ qua khi điểm rerank vượt ngưỡng
 - [ ] `expand_or_rewrite`: thiếu do tham chiếu chéo → get_related_documents; thiếu do diễn đạt → viết lại truy vấn; không dùng được → bỏ ngữ cảnh, đổi tool / nới lọc / mở rộng phạm vi
@@ -214,8 +215,8 @@ Thứ tự ưu tiên giảm dần. Mỗi bước phải chạy được và có 
 - [x] Test với 3 tình huống: làm thêm giờ (Điều 98), trợ cấp thôi việc (Điều 46), phép năm theo thâm niên (Điều 114)
 
 ### Node đầu vào
-- [ ] contextualize + route + plan gộp thành 1 lượt gọi LLM, trả structured output (standalone_question, route_label, sub_questions ≤ 3)
-- [ ] Nhánh từ chối lịch sự (ngoài phạm vi) và nhánh hỏi lại (mơ hồ)
+- [x] contextualize + route + plan gộp thành 1 lượt gọi LLM, trả structured output (standalone_question, route_label, sub_questions ≤ 3) → `agent/nodes/intake.py` (`IntakeResult`, `as_of` regex trước, LLM điền khi regex không thấy; lỗi structured output thì truy xuất câu gốc kèm cảnh báo), `agent/prompts/intake.md`, `retrieve_queries` trong `agent/nodes/retrieve.py` (hybrid câu độc lập + từng câu con, gộp); thay `detect_as_of`; test `tests/agent/test_intake.py`, `test_retrieve_queries.py`
+- [x] Nhánh từ chối lịch sự (ngoài phạm vi) và nhánh hỏi lại (mơ hồ) → `finalize` có outcome `refused` (mẫu cố định `agent/prompts/refuse.md`, không gọi LLM) và `clarify` (kết thúc lượt, `interrupt()` để dành cho grade_context); `route_after_intake` trong `agent/graph.py`; test `tests/agent/test_finalize.py`, `test_agent_graph.py`
 - [ ] Nhánh fallback: hết vòng lặp → trả lời kèm cảnh báo "chưa đủ căn cứ" và liệt kê văn bản liên quan
 - [ ] HITL hỏi lại: hết vòng lặp mà grade_context vẫn "mơ hồ" → `interrupt()` hỏi người dùng thêm chi tiết → resume và truy xuất tiếp; cần checkpointer
 - [ ] Cờ `hitl_enabled` trong config; khi tắt thì nhánh hỏi lại chuyển thành kết thúc với outcome = clarify
