@@ -361,3 +361,116 @@ Nhận xét:
 - **`rrf_k` không có tác dụng.** Có rerank thì tập ứng viên chỉ phụ thuộc `top_k` nên `rrf_k` không đổi
   gì, đúng như thiết kế. Không rerank thì `rrf_k` chỉ đổi thứ tự vài chunk hòa điểm (chênh ≤ 0,013).
   Giữ 60.
+
+## Graph agentic chạy thật lần đầu, 45 câu dev (2026-10-23, issue #78)
+
+**Cấu hình đo:** Qwen3-14B-AWQ qua vLLM 0.11.0 trên RTX 3090 thuê (Vast.ai, image chung không có sẵn
+vLLM, phải cài tay và ghim `transformers<5`, xem `docs/notes/vllm-on-gpu.md`), `max-model-len` 16384,
+tool calling parser hermes, prefix caching bật. Embedding BGE-M3 và reranker chạy CPU máy cá nhân,
+qua tunnel SSH tới vLLM. `HITL_ENABLED=false`. Index Qdrant v8 (32.731 point), kho đã `make process`
+theo đúng code `main` (chunk 32.731, văn bản bị thay thế 126, quan hệ đọc từ câu chữ 546, cảnh báo
+hiệu lực 223). Lệnh: `make agent-dev ARGS="--limit 0"` → `docs/results/baseline/agent-dev-20261023-160420.jsonl`.
+
+### So với mục tiêu issue #78 và bản cơ sở (`dev-20261022-141447.jsonl`)
+
+| Mục tiêu | Kết quả |
+|---|---|
+| Route đúng gần 45/45 | **Đạt**: 45/45 |
+| Hai câu `refuse` ra `refused` | **Đạt**: 2/2 |
+| Nhóm 3: `as_of` đúng 6/6 | **Đạt**: 6/6 |
+| Nhóm 3 trúng nhiều hơn 3/6 | **Đạt**: 4/6 |
+| Nhóm 4 ít câu `answered` hơn bản cơ sở (4/5) | **Đạt**: 0/5 (4 `clarify`, 1 `no_basis`) |
+| Các nhóm khác không tụt | **Chưa đạt**: tổng trúng nhãn 31/43 (bản cơ sở 34/43); nhóm 1 12/12→12/12, nhóm 2 13/13→10/13, nhóm 5 6/7→5/7 |
+
+Precision/recall trích dẫn (`make eval-citations`): tổng P 0,820 R 0,600 (bản cơ sở P 0,672 R 0,636);
+nhóm 1 P 0,700 R 1,000; nhóm 2 P 0,850 R 0,444; nhóm 3 P 1,000 R 0,500; nhóm 5 P 1,000 R 0,625. Độ trễ
+p50 47,4 s, p95 119,9 s, lớn nhất 137,7 s (rerank CPU chiếm phần lớn).
+
+Bảy câu tụt nhãn so với bản cơ sở, cả bảy đều do vòng lặp không hội tụ: q2-05, q2-18, q2-21, q3-18,
+q3-22, q5-28, q5-30. Năm trong bảy (q2-21, q3-18, q3-22, q5-28, q5-30) dùng hết 12 lượt tool rồi ra
+`clarify`/`no_basis` thay vì trả lời như bản cơ sở.
+
+### Ngân sách tool 4/3/12 so với p95 đo được
+
+Lượt tool/câu: trung bình 5,6; p50 4; **p90 = p95 = 12 (bằng trần)**; 10/43 câu dùng hết 12 lượt.
+Trong 10 câu chạm trần chỉ **2 trúng nhãn** (6 `clarify`, 2 `no_basis`); 33 câu dưới 12 lượt thì
+**29 trúng nhãn (88%)**. Chạm trần theo nhóm: nhóm 1 5/12, nhóm 2 6/13, nhóm 3 5/6, nhóm 4 3/5,
+nhóm 5 2/7. Số vòng truy xuất ngoài: 1 vòng 29 câu, 2 vòng 8 câu, 3 vòng 6 câu (trần 3 vòng theo
+config, không câu nào vượt).
+
+**Kết luận: chạm trần 12 lượt là dấu hiệu câu khó/mơ hồ, không phải thiếu ngân sách** — tăng ngân
+sách không cứu được các câu này, vì phần lớn câu chạm trần vẫn không trúng nhãn dù còn lượt. Giữ
+nguyên 4/3/12.
+
+### Ngưỡng `grade_skip_high`/`grade_skip_low` (0,95 / 0,05, deviation #45)
+
+14/43 câu bỏ qua LLM chấm (điểm rerank cao nhất ≥ 0,95): 12/14 trúng nhãn, cả 14 đều `answered`.
+Điểm rerank cao nhất của câu trúng nhãn thấp nhất là 0,72. Nhóm 4 (không có căn cứ) không câu nào
+lọt vùng bỏ qua, nhưng hai câu gần ngưỡng: q4-05 0,913, q4-08 0,782. `grade_skip_low` 0,05 chưa lần
+nào kích hoạt (câu thấp nhất của nhóm 4 là 0,058 và 0,116). **Giữ nguyên 0,95/0,05.**
+
+### Bug tìm thấy và đã sửa: mô hình không gọi tool thật (deviation #52)
+
+Prompt `agent_retrieve.md` viết ví dụ theo chữ `Action: search_legal {...}` (đúng định dạng bài
+ReAct gốc). Qwen3-14B-AWQ bắt chước định dạng chữ đó, viết `Action: ...` vào nội dung trả lời thay vì
+gọi hàm thật; `tool_calls` rỗng nên node tưởng mô hình không gọi tool và tự chạy `search_legal` thay.
+Kiểm trên 5 câu trước khi sửa: **0/5 câu gọi tool thật.** Sửa prompt: yêu cầu luôn dùng function
+calling, cấm viết `Action:` thành chữ, đổi mọi ví dụ sang dạng mô tả "gọi `tool` với tham số …". Sau
+sửa: **5/5 câu gọi tool thật**, không đổi route hay nhãn trúng. Thêm test
+`tests/agent/test_agent_retrieve_prompt.py` chặn ví dụ dạng `Action:`/`Thought:` quay lại. Kết quả
+45 câu chính thức ở trên đo trên bản đã sửa lỗi này (chưa có quy tắc "dừng sớm" bên dưới).
+
+### Bug tìm thấy, chưa sửa (ghi lại để làm tiếp)
+
+- **4 lượt tool gọi sai tham số** (`LỖI:` trong `tool_trace`): `keyword_search` gửi `filters.top_k`
+  không có trong schema (q3-18), `get_document_status` gửi `validity` không có trong schema (q3-22,
+  2 lượt), `check_source` gọi trước `get_document` (q4-05). Mô tả tham số trong `agent/toolbox.py`
+  hoặc prompt cần rõ hơn về các trường hợp lệ.
+- **`clarify_question` lặp lại nguyên văn ví dụ trong prompt, không theo câu hỏi thật.** Bốn câu
+  nhóm 4 hoàn toàn khác chủ đề (miễn thuế TNCN, xóa dữ liệu cá nhân, xử lý thông tin sai trên
+  website, chuyển dữ liệu ra nước ngoài) đều nhận đúng một câu hỏi lại: "Bạn có thể nói rõ thêm tình
+  huống của mình không (loại hợp đồng, ai chấm dứt hợp đồng, thời điểm xảy ra)...". Cụm "(loại hợp
+  đồng, thời điểm, vùng lương, ai chấm dứt hợp đồng)" là ví dụ minh họa "ambiguous" trong
+  `prompts/grade_context.md` dòng 12; mô hình chép lại cụm này thay vì đọc ngữ cảnh thật đã lấy
+  (ngữ cảnh của 4 câu này đều lạc đề, đúng vì kho không có căn cứ — nhóm 4 `has_basis=false`). Nên
+  sửa ví dụ trong `grade_context.md` cho đa dạng hơn, hoặc nhắc rõ "không chép lại ví dụ"; cần hỏi
+  trước khi đổi vì đụng prompt.
+- `citation_eval.number_correct` chưa hiểu số viết bằng chữ ("28 triệu đồng"): đếm q5-21 sai thành
+  không khớp dù câu trả lời đúng 28.000.000 đồng; đọc tay thì nhóm 5 đúng 4/7 (150k, 200k, 270k,
+  28 triệu), không phải 3/7 như bảng tự động. q5-10 cho sai thật (180.000 thay vì 360.000, tính
+  nhầm công thức/biến). Không sửa trong PR này, ghi lại cho lượt bảo trì `citation_eval` sau.
+
+### Multi-hop đến Thông tư
+
+Không câu nào trong 45 câu dev có nhãn là Thông tư, nên hop thứ hai (Nghị định → Thông tư) chưa có
+bằng chứng trên dữ liệu thật, chỉ có test offline (`test_multi_hop_luat_sang_nghi_dinh_huong_dan`,
+dừng ở Nghị định). `get_related_documents` được gọi ở 23/43 câu (53%), đôi khi không cần thiết (ví
+dụ các câu nhóm 4 ở trên). Cần thêm câu hỏi dev/test có nhãn Thông tư để đo được — việc của người
+viết bộ câu hỏi.
+
+### Thử quy tắc "dừng sớm" (mẫu nhỏ, chưa phải số chính thức)
+
+Thêm một quy tắc vào `agent_retrieve.md`: đủ ý thì trả lời "XONG" ngay, không gọi thêm
+`get_related_documents`/`get_document_status`/`get_document` "cho chắc" nếu câu hỏi không hỏi về
+hiệu lực, thay thế hay văn bản hướng dẫn. Chạy lại 13 câu (7 câu tụt nhãn ở trên + vài câu dễ từng
+chạm trần); tunnel SSH rớt giữa chừng nên chỉ 11/13 câu có kết quả:
+
+| Chỉ số (11 câu) | Trước | Sau |
+|---|---:|---:|
+| Chạm trần ngân sách | 7 | 4 |
+| Lượt tool trung bình/câu | 6,5 | 6,2 |
+| Trúng nhãn | 5 | 6 |
+| Giây/câu trung bình | 63 | 57 |
+
+Không câu nào đang đúng bị tụt; q2-18 từ không trúng nhãn thành trúng. Bốn câu khó nhất (q4-05,
+q2-21, q3-18, q3-22) vẫn dùng đủ 12 lượt và không đổi outcome — quy tắc này không đủ cho các câu mơ
+hồ thật sự, cần xem lại `grade_context`/`expand_or_rewrite`. **Quy tắc này đã gỡ khỏi `main`** (prompt
+hiện tại khớp đúng với kết quả 45 câu chính thức ở trên) vì chưa đo đủ 45 câu; nội dung quy tắc nằm
+trong lịch sử PR `fix/agent-retrieve-tool-calling` để dùng lại ở buổi GPU sau.
+
+### Chi phí và thời gian
+
+Buổi khoảng 2 giờ (tạo máy, cài tay vLLM vì image không có sẵn ~15 phút, chạy 45 câu ~43 phút, thử
+quy tắc dừng sớm ~13 phút, phần còn lại là soát lỗi mạng/tunnel). Giá ước tính theo buổi trước
+(~0,27 USD/giờ RTX 3090 Vast.ai); không có số dư credit hay `$/hr` chính xác của buổi này vì không
+truy cập được trang Billing. Máy đã Destroy ngay sau khi tunnel không nối lại được.
