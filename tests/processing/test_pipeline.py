@@ -137,3 +137,12 @@ def test_process_applies_generated_metadata_to_article_and_clause_chunks(tmp_pat
     assert titled_chunk.metadata.article_title == "Điều có tiêu đề thật"
     assert titled_chunk.metadata.generated_title is None
     assert "metadata Điều do máy sinh đã áp dụng: 1" in capsys.readouterr().out
+
+
+def test_process_ghi_quan_he_cau_chu_va_canh_bao(tmp_path, capsys):
+    store = seed_raw(tmp_path)
+    out = tmp_path / "processed"
+    assert main(["--raw-dir", str(store.root), "--out-dir", str(out)]) == 0
+    assert (out / "text_relations.jsonl").exists() and (out / "validity_hints.jsonl").exists()
+    printed = capsys.readouterr().out
+    assert "quan hệ đọc từ câu chữ: " in printed and "cảnh báo hiệu lực (B, C)" in printed

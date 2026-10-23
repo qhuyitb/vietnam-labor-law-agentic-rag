@@ -151,6 +151,8 @@ class DocumentInfo(BaseModel):
     superseded_by_doc_id: str | None = None
     validity_conflict: bool = False
     validity_conflict_note: str | None = None
+    # Cảnh báo hiệu lực không đủ chắc để loại (processing/validity.validity_hints)
+    validity_hint: str | None = None
     source_url: str | None = None
 
     @property
@@ -174,6 +176,7 @@ class DocumentInfo(BaseModel):
             superseded_by_doc_id=doc.superseded_by_doc_id,
             validity_conflict=doc.validity_conflict,
             validity_conflict_note=doc.validity_conflict_note,
+            validity_hint=doc.validity_hint,
             source_url=doc.source_url,
         )
 
@@ -227,6 +230,7 @@ class Passage(BaseModel):
     superseded_by_doc_id: str | None = None
     expired_clauses: list[str] = Field(default_factory=list)
     validity_conflict: bool = False
+    validity_hint: str | None = None
     issue_date: date | None = None
     eff_from: date | None = None
     eff_to: date | None = None
@@ -279,6 +283,7 @@ class Passage(BaseModel):
             superseded_by_doc_id=meta.superseded_by_doc_id,
             expired_clauses=list(meta.expired_clauses),
             validity_conflict=meta.validity_conflict,
+            validity_hint=meta.validity_hint,
             issue_date=meta.issue_date,
             eff_from=meta.eff_from,
             eff_to=meta.eff_to,
@@ -347,6 +352,7 @@ def _doc_fields(doc: Document) -> dict:
         "eff_effect": doc.eff_effect,
         "superseded_by_doc_id": doc.superseded_by_doc_id,
         "validity_conflict": doc.validity_conflict,
+        "validity_hint": doc.validity_hint,
         "issue_date": doc.issue_date,
         "eff_from": doc.eff_from,
         "eff_to": doc.eff_to,

@@ -3,7 +3,9 @@
 LLM chỉ trả `passage_id` và `quote`; `doc_id`, số Điều, số Khoản lấy từ đoạn trong ngữ cảnh để
 verify_citations đối chiếu. Ngữ cảnh bị cắt theo ngân sách token, đoạn bị bỏ cũng bỏ khỏi `context`
 để verify đối chiếu đúng những gì LLM thấy. Lượt sinh lại (đã có `draft_answer`) nhận khối phản hồi
-về trích dẫn bị loại và tăng `regenerations`.
+và tăng `regenerations`: phản hồi về trích dẫn bị loại (từ verify_citations), hoặc nhận xét của
+self_critique (khi đó tăng thêm `critique_rounds`). Phép tính của tool calculate vào prompt thành
+khối KẾT QUẢ TÍNH để mô hình chép đúng con số thay vì tự tính.
 """
 
 from __future__ import annotations
@@ -146,9 +148,36 @@ def fit_context(
     return kept, len(passages) - len(kept)
 
 
+def calculations_block(state: State) -> str:
+    """Khối kết quả của tool calculate cho prompt; rỗng nếu không có phép tính nào."""
+    calculations = state.get("calculations") or []
+    if not calculations:
+        return ""
+    lines = [
+        f"- {c.expression} với {c.variables} = {c.result_text} "
+        f"(công thức từ passage_id={c.passage_id})"
+        for c in calculations
+    ]
+    return "KẾT QUẢ TÍNH (chép đúng con số, trích dẫn đoạn chứa công thức):\n" + "\n".join(lines)
+
+
+def _critique_feedback(state: State) -> str | None:
+    """Nhận xét của self_critique khi nó gửi về sinh lại; None nếu lượt này không do self_critique."""
+    critique = state.get("critique")
+    if critique is None or (critique.grounded == "full" and critique.complete):
+        return None
+    return critique.feedback or "câu trả lời có ý không có trong ngữ cảnh"
+
+
 def _feedback(state: State) -> str:
     if state.get("draft_answer") is None:
         return ""
+    critique = _critique_feedback(state)
+    if critique is not None:
+        return (
+            "\nLượt trước bị đánh giá chưa bám ngữ cảnh. Chỉ giữ ý có trong NGỮ CẢNH, sửa: "
+            + critique
+        )
     rejected = state.get("rejected_citations") or []
     if not rejected:
         return (
@@ -176,6 +205,9 @@ def generate(state: State, deps: AgentDeps) -> dict[str, Any]:
     """Sinh câu trả lời và trích dẫn từ `context`; ngữ cảnh rỗng thì không gọi LLM, `has_basis=False`."""
     is_retry = state.get("draft_answer") is not None
     regenerations = state.get("regenerations", 0) + (1 if is_retry else 0)
+    rounds = state.get("critique_rounds", 0)
+    if is_retry and _critique_feedback(state) is not None:
+        rounds += 1
     context = state.get("context") or []
     if not context:
         return {
@@ -184,6 +216,8 @@ def generate(state: State, deps: AgentDeps) -> dict[str, Any]:
             "rejected_citations": [],
             "has_basis": False,
             "regenerations": regenerations,
+            "critique_rounds": rounds,
+            "critique": None,
         }
     kept, dropped = fit_context(
         context, deps.count_tokens, deps.settings.generate_context_budget_tokens
@@ -195,6 +229,7 @@ def generate(state: State, deps: AgentDeps) -> dict[str, Any]:
         question=query_of(state),
         warnings=retrieval_warnings(state, kept),
         as_of=as_of_block(state),
+        calculations=calculations_block(state),
         feedback=_feedback(state),
     )
     result = invoke_structured(
@@ -208,5 +243,7 @@ def generate(state: State, deps: AgentDeps) -> dict[str, Any]:
         "rejected_citations": [],
         "has_basis": result.has_basis,
         "regenerations": regenerations,
+        "critique_rounds": rounds,
+        "critique": None,
         "warnings": warnings,
     }
