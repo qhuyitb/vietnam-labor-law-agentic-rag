@@ -95,8 +95,9 @@ get_related_documents(ctx, GetRelatedDocumentsInput(ref="45/2019/QH14", relation
 lookup_definition(ctx, LookupDefinitionInput(term="người lao động"))
 ```
 
-Prompt chọn tool và ví dụ few-shot theo tình huống lao động: `../agent/prompts/tool_selection.md`.
-Prompt là tài liệu cho node ReAct ở bước sau; hiện `main` chưa có graph gọi các tool này.
+Prompt chọn tool và ví dụ few-shot theo tình huống lao động: `../agent/prompts/agent_retrieve.md`.
+Node ReAct `agent_retrieve` gọi cả 8 tool qua `agent/toolbox.py` (schema cho tool calling, Observation
+rút gọn, lỗi tool trả lại cho mô hình).
 
 ## Test
 

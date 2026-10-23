@@ -2,11 +2,13 @@
 
 Đi đúng đường của tool `search_legal` (`Retriever.candidates`: dense + sparse, RRF, bộ lọc hiệu lực
 mặc định), ghi một `ToolCallRecord` để trace cùng dạng với graph agentic sau này.
-Có thời điểm áp dụng (`as_of`) thì tìm cả văn bản hết hiệu lực để `filter_validity` lọc theo ngày.
+Có thời điểm áp dụng (`as_of`) thì tìm cả văn bản hết hiệu lực. Graph agentic không dùng node
+này mà dùng `agent_retrieve` (ReAct).
 """
 
 from __future__ import annotations
 
+from datetime import date
 from typing import Any
 
 from lawrag.agent.deps import AgentDeps
@@ -20,10 +22,10 @@ def query_of(state: State) -> str:
     return (state.get("standalone_question") or state["question"]).strip()
 
 
-def retrieve_once(state: State, deps: AgentDeps) -> dict[str, Any]:
-    """Truy xuất hybrid một lần cho câu hỏi hiện tại; trả về đoạn chưa rerank, dấu vết và cảnh báo."""
-    query = query_of(state)
-    as_of = state.get("as_of")
+def _search(
+    query: str, as_of: date | None, deps: AgentDeps, iteration: int
+) -> tuple[list[Passage], ToolCallRecord, list[str]]:
+    """Một lượt hybrid: đoạn chưa rerank, dấu vết, cảnh báo văn bản bị bộ lọc hiệu lực ẩn."""
     filters = RetrievalFilters(validity="all") if as_of is not None else None
     result = deps.retriever.candidates(query, filters=filters)
     passages = [Passage.from_hit(hit) for hit in result.hits]
@@ -32,18 +34,26 @@ def retrieve_once(state: State, deps: AgentDeps) -> dict[str, Any]:
         warnings.append(
             "văn bản được hỏi bị bộ lọc hiệu lực ẩn: " + ", ".join(result.hidden_doc_nums)
         )
-    if not passages:
-        warnings.append("không tìm thấy đoạn nào cho câu hỏi")
     args: dict[str, Any] = {"query": query}
     if as_of is not None:
         args["as_of"] = as_of.isoformat()
     record = ToolCallRecord(
         name="search_legal",
         args=args,
-        iteration=state.get("iteration", 0),
+        iteration=iteration,
         passages=len(passages),
         summary=f"{len(passages)} ứng viên hybrid",
     )
+    return passages, record, warnings
+
+
+def retrieve_once(state: State, deps: AgentDeps) -> dict[str, Any]:
+    """Truy xuất hybrid một lần cho câu hỏi hiện tại; trả về đoạn chưa rerank, dấu vết và cảnh báo."""
+    passages, record, warnings = _search(
+        query_of(state), state.get("as_of"), deps, state.get("iteration", 0)
+    )
+    if not passages:
+        warnings.append("không tìm thấy đoạn nào cho câu hỏi")
     return {
         "retrieved": passages,
         "tool_trace": [record],

@@ -1,4 +1,4 @@
-.PHONY: setup lint format test test-all up down gateway-check discover crawl coverage delta process generate-article-metadata metadata-pull metadata-push knowledge migrate migration index index-payload load-db reindex llm-check langfuse-check data-pull data-pull-raw data-push index-pull index-ensure index-push search rerank-check testset eval-retrieval eval-tune eval-plots baseline-dev agent-dev
+.PHONY: setup lock lint format test test-all up down gateway-check discover crawl coverage delta process generate-article-metadata metadata-pull metadata-push knowledge migrate migration index index-payload load-db reindex llm-check langfuse-check data-pull data-pull-raw data-push index-pull index-ensure index-push search rerank-check testset eval-retrieval eval-tune eval-plots eval-citations baseline-dev agent-dev
 
 PY ?= .venv/bin/python
 PIP ?= .venv/bin/pip
@@ -13,20 +13,27 @@ SNAPSHOT ?= 2026-10-01
 # cùng vector, payload thêm `superseded_by_doc_id`, `2026-10-01-v5` cùng vector, payload sửa hiệu lực cấp
 # Điều chỉ chết một Điểm hoặc mang mã chưa kiểm chứng (PR #49). v1–v4 đã xóa 2026-10-07.
 # `2026-10-01-v6` embedding lại toàn bộ 2026-10-22 (GPU), 664 Điều không tiêu đề có tiêu đề máy sinh (PR #60).
-# Trên HF chỉ còn v6; v5 đã xóa 2026-10-22.
+# `2026-10-01-v7` cùng vector và payload với v6, định dạng Qdrant 1.19 (2026-10-23): snapshot v6 tạo bằng
+# Qdrant 1.12 không khôi phục được vào 1.19, nên v6 đã được nâng qua từng bản phụ 1.13 → 1.19 rồi chụp lại.
+# `2026-10-01-v8` cùng vector, payload hiệu lực đọc từ câu chữ và `validity_hint` (PR #76, deviation #50),
+# Qdrant 1.19. v6 đã xóa 2026-10-23; trên HF chỉ còn v8 (v7 xóa sau khi INDEX_ID chuyển sang v8).
 # COLLECTION là collection nhận index khi restore (đổi được để thử vào collection tạm).
 QDRANT_URL ?= http://localhost:6333
 COLLECTION ?= labor_law
 INDEX_DIR ?= data/index
 INDEX_NAME ?= labor_law
-INDEX_ID ?= $(SNAPSHOT)-v6
+INDEX_ID ?= $(SNAPSHOT)-v8
 INDEX_FILE = $(INDEX_NAME)-$(INDEX_ID).snapshot
 
 setup:            ## Create venv and install the package with dev extras
 	python3 -m venv .venv
 	$(PIP) install --upgrade pip
-	$(PIP) install -e ".[dev]"
+	$(PIP) install -e ".[dev]" -c constraints.txt
 	cp -n .env.example .env || true
+
+lock:             ## Pin the versions installed in .venv into constraints.txt (after make lint test passes)
+	{ head -2 constraints.txt; $(PIP) freeze --exclude-editable; } > constraints.txt.new
+	mv constraints.txt.new constraints.txt
 
 lint:             ## Ruff lint + format check
 	.venv/bin/ruff check . && .venv/bin/ruff format --check .
@@ -118,6 +125,9 @@ eval-tune:        ## Phase 3: grid over top_k, rrf_k, rerank on/off; pick by dev
 
 eval-plots:       ## Phase 3: charts from retrieval results -> docs/results/figures (needs the eval extra)
 	$(PY) -m lawrag.eval.plots $(or $(FILES),$$(ls -t docs/results/retrieval/*.json | head -2)) $(ARGS)
+
+eval-citations:   ## Phase 6: citation, numeric-answer and baseline outcome metrics -> docs/results
+	$(PY) -m lawrag.eval.citation_eval $(ARGS)
 
 baseline-dev:     ## Phase 4: run the baseline graph on 10 dev questions (needs vLLM up) -> docs/results/baseline
 	$(PY) -m lawrag.agent.run_baseline --split dev --limit 10 $(ARGS)

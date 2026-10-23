@@ -144,3 +144,14 @@ def test_replacer_that_was_itself_replaced_points_to_the_end_of_the_chain():
     assert r.status == "superseded"
     assert "27/2014/NĐ-CP → 145/2020/NĐ-CP" in r.message
     assert "đang áp dụng là 145/2020/NĐ-CP" in r.message
+
+
+def test_validity_hint_vao_thong_diep_va_document_info():
+    context = make_context()
+    with Session(context.require_engine()) as session:
+        doc = session.get(Document, "152668")
+        doc.validity_hint = "145/2020/NĐ-CP có thể đã được thay bởi X"
+        session.commit()
+    r = call(context, "145/2020/NĐ-CP")
+    assert r.document.validity_hint == "145/2020/NĐ-CP có thể đã được thay bởi X"
+    assert "CẦN KIỂM: 145/2020/NĐ-CP có thể đã được thay bởi X." in r.message

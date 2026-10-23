@@ -34,6 +34,13 @@ make setup
 `make setup` tạo `.venv`, cài package ở chế độ editable kèm nhóm `dev`, và copy `.env.example`
 thành `.env` nếu chưa có. Sau đó sửa `.env` theo môi trường của bạn (mục 5).
 
+Phiên bản thư viện được khóa trong `constraints.txt` (`pip install ... -c constraints.txt`); CI cài
+cùng file này, nên máy dev và CI chạy đúng một bộ phiên bản. File này được thêm ngày 2026-10-23, sau
+khi `qdrant-client` bản mới làm CI đỏ. Máy đã có `.venv` từ trước thì chạy lại
+`.venv/bin/pip install -e ".[dev]" -c constraints.txt`. Muốn nâng một gói thì
+`.venv/bin/pip install -U <gói>`, chạy `make lint test`, pass thì `make lock` để ghi lại phiên bản
+mới vào `constraints.txt` rồi commit file đó. Image Docker cũng ghim tới bản vá (`docker/docker-compose.yml`). `tests/test_pinned_versions.py` (chạy trong `make test` và CI) đỏ khi có image không ghim, dependency thiếu trong `constraints.txt`, hoặc image Qdrant lệch bản phụ với `qdrant-client`: nâng một bên thì phải nâng bên kia.
+
 Kiểm tra:
 
 ```bash
@@ -101,9 +108,25 @@ make data-pull SNAPSHOT=2026-10-01   # chọn snapshot khác
   trước khi thêm trường lọc như `superseded_by_doc_id` không có index đó); in
   `payload index tạo thêm: ...` hoặc `không có, đã đủ`.
 
-Mong đợi: `manifest: 2313 văn bản, snapshot 2026-10-01` và `index: 32731 point, green` (tag `index-2026-10-01-v5`). Sau đó
+Mong đợi: `manifest: 2313 văn bản, snapshot 2026-10-01` và `index: 32731 point, green` (tag `index-2026-10-01-v8`). Sau đó
 `make migrate`, rồi mục 3 (`make process && make knowledge`), rồi mục 3.3 (`make load-db`). Không
 chạy `make index`. Đặt `SNAPSHOT_DATE` trong `.env` trùng ngày snapshot đã tải.
+
+**Máy đã chạy Qdrant 1.12 từ trước** (image đổi sang `v1.19.2` ngày 2026-10-23): dữ liệu trong
+volume cũ và snapshot `v6` tạo bằng 1.12 không mở thẳng được bằng 1.19 (lỗi `unknown variant on_disk`).
+Index chỉ là bản sao của HF, nên xóa volume rồi nạp lại index trên HF (từ `v7` là định dạng 1.19; `v8`
+thêm payload hiệu lực đọc từ câu chữ):
+
+```bash
+make down
+docker volume rm lawrag_qdrant_data      # chỉ xóa index Qdrant; PostgreSQL ở volume khác, giữ nguyên
+make up && make index-pull               # tải và nạp index-2026-10-01-v8
+```
+
+Mong đợi `index: 32731 point, green` và không còn cảnh báo `qdrant-client ... is incompatible with
+server version`. Đã đổi payload sau lần đẩy index gần nhất (ví dụ `make index-payload`) thì chạy lại
+bước đó sau `index-pull`. Lần sau nâng bản phụ Qdrant thì đi từng bản một (1.19 → 1.20 → …), mỗi bước
+kiểm collection còn `green` đủ point, rồi `make index-push` với `INDEX_ID` mới.
 
 Index trên HF được dựng từ `chunks.jsonl` của đúng snapshot raw đó với code tại thời điểm đánh chỉ
 mục. Đổi parser hoặc chunker mà `chunks.jsonl` khác đi thì index cũ không còn khớp: phải đánh chỉ
@@ -424,6 +447,16 @@ make process && make knowledge && make load-db
 make index-payload        # ghi lại payload Qdrant, giữ vector, chạy CPU vài phút
 ```
 
+Đổi ngày 2026-10-23 (hiệu lực đọc từ câu chữ và cảnh báo B, C, deviation #50) thêm cột
+`documents.validity_hint`, nên chạy theo thứ tự: `make migrate` → `make process` (in thêm dòng `quan
+hệ đọc từ câu chữ: 546 (...)`, `văn bản có cảnh báo hiệu lực (B, C): 223`, và `văn bản bị thay thế ...:
+126` thay cho 63) → `make knowledge && make load-db` → `make index-payload`. Code mới phải được cài
+trước `make index-payload`: payload có trường `validity_hint` mà code cũ không đọc được. Soát tay
+`data/processed/text_relations.jsonl` (cột `evidence` là câu gốc) và `validity_hints.jsonl`; kiểm
+`psql -U lawrag -c "SELECT doc_num, superseded_by_doc_id, validity_hint FROM documents WHERE doc_num IN
+('90/2019/NĐ-CP','122/2015/NĐ-CP','19/2014/TT-BLĐTBXH','7/LĐTBXH-TT');"`: ba văn bản đầu có
+`superseded_by_doc_id`, văn bản cuối có `validity_hint`.
+
 Lệnh kiểm trước khi ghi: mọi chunk phải có sẵn point, `embedding_text` trùng từng ký tự với bản
 đã nạp, và số point bằng số chunk. Lệch thì dừng với dòng `thiếu … point, … chunk đổi chữ
 embedding, thừa … point`, không ghi gì; khi đó phải chạy `make index` (GPU). Chạy đúng thì in
@@ -612,19 +645,61 @@ make baseline-dev ARGS="--verify"                # thử bật verify_citations 
 make baseline-dev ARGS="--no-checkpoint"         # không ghi checkpoint vào PostgreSQL
 make baseline-dev ARGS="--limit 0 --ids q1-01,q1-02"
 
-# 3. Graph agentic v0 (as_of + filter_validity, verify luôn bật)
+# 3. Graph agentic đầy đủ (11 node, HITL tắt)
 make agent-dev
-make agent-dev ARGS="--limit 0"                 # cả 43 câu dev
+make agent-dev ARGS="--limit 0"                 # cả 45 câu dev (43 retrieve + 2 refuse)
 ```
 
-`make agent-dev` khác bản cơ sở ở bốn điểm: có node `detect_as_of` (tách ngày hỏi từ câu hỏi), có
-`filter_validity` (có ngày thì giữ văn bản hiệu lực vào ngày đó, không có thì bỏ văn bản đã chết và lấy
-văn bản thay thế), `verify_citations` luôn bật, và prompt `generate` ghi thêm loại văn bản, ngày ban
-hành, khối `THỜI ĐIỂM ÁP DỤNG`. Đầu ra là `docs/results/baseline/agent-dev-<giờ>.jsonl`, mỗi dòng có thêm
-trường `as_of` và `validity_notes` (ghi chú hiệu lực cấp đoạn; chỉ ghi chú của đoạn còn trong `context`
-mới vào prompt); bảng in cuối giống `baseline-dev`. Kiểm kết quả đúng: nhóm 3 (hiệu lực theo thời điểm)
-trúng nhiều hơn 3/6 của `dev-20261022-141447.jsonl`, q3-06 có `as_of` 2024-07-01 và trả lời theo văn bản
-cũ.
+`make agent-dev` chạy graph agentic đầy đủ (cấu hình 4, sơ đồ trong `src/lawrag/agent/graph.py`):
+
+1. `intake`: một lượt LLM làm contextualize + route + plan, trả câu hỏi độc lập, nhãn route và tối đa
+   3 câu hỏi con. `refuse` (ngoài phạm vi hoặc chit-chat) trả lời mẫu cố định, outcome `refused`;
+   `clarify` trả câu hỏi lại, outcome `clarify`; `retrieve` đi truy xuất. `as_of` do regex đọc trước, LLM
+   chỉ điền khi regex không thấy và năm đó có trong chữ người dùng gõ.
+2. `agent_retrieve` (ReAct): LLM tự chọn trong 8 tool, mỗi câu con một lần chạy (không có câu con thì câu
+   độc lập), tối đa 4 lượt tool mỗi lần, 12 lượt cả câu hỏi; lượt trùng trả từ cache. Có `as_of` thì tool
+   tìm kiếm tìm cả văn bản hết hiệu lực.
+3. `filter_validity` → `rerank` → `grade_context`: chấm ngữ cảnh ba mức; điểm rerank cao nhất ≥ 0,95 hoặc
+   ≤ 0,05 thì không gọi LLM (`GRADE_SKIP_HIGH`, `GRADE_SKIP_LOW`).
+4. Chưa đủ và còn vòng (tối đa 3): `expand_or_rewrite` chọn multi-hop / viết lại truy vấn / đổi chiến
+   lược rồi quay lại bước 2. Hết vòng: mơ hồ → outcome `clarify` (HITL tắt khi đánh giá), không dùng được
+   → `no_basis`.
+5. `generate` (có khối KẾT QUẢ TÍNH khi tool `calculate` đã chạy) → `verify_citations` (sinh lại tối đa
+   1 lần) → `self_critique` (chưa bám ngữ cảnh → sinh lại 1 lần; thiếu ý → thêm một vòng truy xuất nếu
+   còn) → `finalize` → `record_escalation` (ghi bảng `escalations` khi có PostgreSQL).
+
+Graph này chạy cả câu kỳ vọng `refuse`: `--limit` chỉ áp lên câu truy xuất, nên mặc định là 10 câu truy
+xuất + mọi câu từ chối của split (12 câu ở dev) và `--limit 0` là 45 câu. Lệnh luôn chạy với
+`hitl_enabled=False`. Mỗi câu kết thúc thì `finalize` nối câu hỏi và câu trả lời vào `chat_history` của
+thread; `run_baseline` dùng một thread mỗi câu.
+
+Đầu ra là `docs/results/baseline/agent-dev-<giờ>.jsonl`, mỗi dòng có thêm `as_of`, `validity_notes`,
+`expected_route`, `route_label`, `refuse_kind`, `standalone_question`, `sub_questions`, `retrieval_eval`,
+`grade_skipped`, `missing_kind`, `iteration`, `tool_call_count`, `truncated`, `tool_trace` (từng lượt tool:
+tên, tham số, số đoạn, có từ cache không), `critique`, `calculations`, `missing_docs`,
+`escalation_reason`; mỗi đoạn trong `context` có `query_index` (0 = câu độc lập, ≥ 1 = câu con). Bảng in
+cuối giống `baseline-dev` (`answered` / `gold_hit` chỉ đếm câu truy xuất), thêm các dòng:
+
+```
+refused 2/2
+route đúng: x/y
+route kỳ vọng→thực tế: refuse→refuse 2, retrieve→retrieve 43
+nhóm 2 có ≥ 2 câu con: a/b
+đoạn từ câu con trong ngữ cảnh: c/d
+lượt tool/câu: trung bình t, p95 p, tối đa m; câu bị cắt ngân sách: k
+số vòng truy xuất: 1 vòng n1, 2 vòng n2, 3 vòng n3
+grade_context lần cuối: ambiguous a, correct c, incorrect i; bỏ qua LLM s/43
+outcome: answered x, clarify y, no_basis z
+tool đã gọi: search_legal ..., get_document ..., ...
+```
+
+Kiểm kết quả đúng: `route đúng` gần đủ (kỳ vọng 45/45); hai câu `refuse` có outcome `refused` và không
+chạm kho; nhóm 3 (hiệu lực theo thời điểm) có `as_of` đúng 6/6 và trúng nhiều hơn 3/6 của
+`dev-20261022-141447.jsonl`, q3-06 có `as_of` 2024-07-01 và trả lời theo văn bản cũ; nhóm 4 (không có
+căn cứ) ít `answered` hơn bản cơ sở (4/5); không nhóm nào tụt. `p95` lượt tool dùng để chỉnh ngân sách
+(đề cương: hiệu chỉnh theo phân vị 95). Soát `tool_trace` tìm tool call hỏng do parser hermes, và câu có
+cảnh báo `mô hình không gọi tool` (prompt ReAct chưa đủ rõ). Câu `no_basis` có `escalation_reason` và có
+dòng trong bảng `escalations` (`psql ... -c "select reason, count(*) from escalations group by 1"`).
 
 #### 3.7.1. Bật vLLM trên GPU thuê theo buổi (Vast.ai)
 

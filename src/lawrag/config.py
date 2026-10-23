@@ -72,6 +72,11 @@ class Settings(BaseSettings):
     # 10k để chừa chỗ cho system prompt, câu hỏi và max_tokens của câu trả lời.
     generate_context_budget_tokens: int = Field(default=10_000, ge=1_000)
     hitl_enabled: bool = True
+    # grade_context chỉ gọi LLM khi điểm rerank cao nhất nằm ở vùng xám (đề cương node 7). Điểm
+    # là sigmoid của cross-encoder, trong (0, 1). Số ban đầu lấy từ lượt bản cơ sở 22/10 (24/43 câu
+    # dev ≥ 0,95; câu nhóm 4 cao nhất 0,913), chỉnh lại ở buổi GPU.
+    grade_skip_high: float = Field(default=0.95, ge=0.0, le=1.0)
+    grade_skip_low: float = Field(default=0.05, ge=0.0, le=1.0)
 
     # Kho dữ liệu
     snapshot_date: str = "2026-01-01"

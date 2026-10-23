@@ -6,7 +6,7 @@ from datetime import date
 
 import pytest
 
-from lawrag.agent.as_of import extract_as_of, extract_as_of_detail
+from lawrag.agent.as_of import extract_as_of, extract_as_of_detail, precision_warning
 
 
 @pytest.mark.parametrize(
@@ -85,3 +85,14 @@ def test_bo_qua_ngay_ban_hanh_nhung_giu_ngay_sau() -> None:
 )
 def test_do_chinh_xac_thoi_diem(question: str, expected: object) -> None:
     assert extract_as_of_detail(question) == expected
+
+
+def test_precision_warning_theo_do_chinh_xac() -> None:
+    assert precision_warning(date(2024, 7, 1), "day") is None
+    assert precision_warning(date(2024, 1, 1), "year") == (
+        "Câu hỏi chỉ nêu năm 2024; hệ thống áp dụng quy định có hiệu lực ngày 01/01/2024. "
+        "Nếu quy định thay đổi trong năm, cần nêu ngày cụ thể."
+    )
+    assert precision_warning(date(2024, 7, 1), "month") == (
+        "Câu hỏi chỉ nêu tháng 7/2024; hệ thống áp dụng quy định có hiệu lực ngày 01/07/2024."
+    )
