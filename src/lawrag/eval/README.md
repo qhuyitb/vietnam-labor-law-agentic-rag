@@ -38,6 +38,10 @@ tinh chỉnh trên dev; báo cáo kết quả trên test, chạy một lần.
 make testset                                     # CSV -> questions.jsonl, kiểm nhãn với kho
 make eval-retrieval                              # ba cấu hình, cả 42 câu; hybrid mất ~40 s/câu trên CPU
 make eval-retrieval ARGS="--modes semantic,no-rerank --split dev"
+# Đo bước mở rộng viết tắt (deviation #37): câu biến thể có `ghi_chu` bắt đầu "biến thể viết tắt của"
+# mặc định bị loại khỏi mọi lượt đo (nhãn chép từ câu gốc, tính vào sẽ trùng nhãn).
+make eval-retrieval ARGS="--only-variants --split dev"             # có mở rộng
+make eval-retrieval ARGS="--only-variants --split dev --no-abbrev" # không mở rộng
 RERANKER_BACKEND=tei RERANKER_URL=http://<ip>:<port> make eval-tune   # chấm rerank trên GPU, cache điểm
 make eval-tune ARGS=--cache-only                 # chạy lại lưới từ điểm đã cache, không cần reranker
 .venv/bin/pip install -e ".[eval]"               # matplotlib cho bước vẽ

@@ -170,6 +170,17 @@ def resolve(questions: list[Question], index: CorpusIndex) -> dict[str, list[tup
     return resolved
 
 
+def select_questions(
+    questions: list[Question], *, split: str, only_variants: bool, limit: int = 0
+) -> list[Question]:
+    """Câu cần đo. Câu biến thể viết tắt chép nhãn từ câu gốc nên mặc định bị loại để không tính
+    trùng nhãn; `only_variants` đảo lại, chỉ giữ biến thể (đo bước mở rộng viết tắt, deviation #37)."""
+    chosen = [q for q in questions if q.is_retrieval_case and q.is_variant == only_variants]
+    if split != "all":
+        chosen = [q for q in chosen if q.split == split]
+    return chosen[:limit] if limit else chosen
+
+
 def main(argv: list[str] | None = None) -> int:
     settings = get_settings()
     parser = argparse.ArgumentParser(
@@ -183,20 +194,32 @@ def main(argv: list[str] | None = None) -> int:
         "--chunks", type=Path, default=settings.data_dir / "processed" / "chunks.jsonl"
     )
     parser.add_argument("--out-dir", type=Path, default=Path("docs/results/retrieval"))
+    parser.add_argument(
+        "--only-variants",
+        action="store_true",
+        help="chỉ đo câu biến thể viết tắt (mặc định các câu này bị loại)",
+    )
+    parser.add_argument(
+        "--no-abbrev",
+        action="store_true",
+        help="tắt mở rộng viết tắt, để so với lượt chạy có mở rộng",
+    )
     args = parser.parse_args(argv)
 
     modes = [m.strip() for m in args.modes.split(",") if m.strip()]
     if unknown := set(modes) - set(MODES):
         parser.error(f"cấu hình lạ: {sorted(unknown)}")
-    questions = [q for q in read_questions(args.file) if q.is_retrieval_case]
-    if args.split != "all":
-        questions = [q for q in questions if q.split == args.split]
-    if args.limit:
-        questions = questions[: args.limit]
+    questions = select_questions(
+        read_questions(args.file),
+        split=args.split,
+        only_variants=args.only_variants,
+        limit=args.limit,
+    )
     refs = resolve(questions, load_index(args.chunks))
 
     print(f"{len(questions)} câu | split {args.split} | cấu hình {', '.join(modes)}")
     retriever = Retriever.from_settings(settings)
+    retriever.expand_abbreviations = not args.no_abbrev
     results = []
     for mode in modes:
         for i, q in enumerate(questions, start=1):
@@ -207,10 +230,13 @@ def main(argv: list[str] | None = None) -> int:
     table = report(results)
     print(format_report(table))
     args.out_dir.mkdir(parents=True, exist_ok=True)
-    out = args.out_dir / f"{datetime.now():%Y-%m-%dT%H%M}-{args.split}.json"
+    tags = ("-variants" if args.only_variants else "") + ("-noabbrev" if args.no_abbrev else "")
+    out = args.out_dir / f"{datetime.now():%Y-%m-%dT%H%M}-{args.split}{tags}.json"
     payload = {
         "file": str(args.file),
         "split": args.split,
+        "only_variants": args.only_variants,
+        "expand_abbreviations": not args.no_abbrev,
         "settings": {
             k: getattr(settings, k)
             for k in (

@@ -54,6 +54,8 @@ GROUP_NAMES = {
     5: "tính toán",
 }
 DEV_SHARE = 4  # 1 trên 4 câu vào dev, khoảng 25% (đề cương mục 3.5)
+# Câu biến thể viết tắt của một câu dev đã có ghi `ghi_chu` bắt đầu bằng cụm này (deviation #37).
+VARIANT_NOTE_PREFIX = "biến thể viết tắt của"
 ROUTES = {"truy xuất": "retrieve", "từ chối": "refuse", "hỏi lại": "clarify"}
 BASIS = {"có": True, "không": False}
 
@@ -118,6 +120,11 @@ class Question(BaseModel):
     def is_retrieval_case(self) -> bool:
         """Câu dùng để đo truy xuất: cần truy xuất và có điều khoản đúng."""
         return self.expected_route == "retrieve" and self.has_basis and bool(self.gold)
+
+    @property
+    def is_variant(self) -> bool:
+        """Câu biến thể viết tắt, chép nhãn từ câu gốc: chỉ dùng để đo bước mở rộng viết tắt."""
+        return (self.notes or "").casefold().startswith(VARIANT_NOTE_PREFIX)
 
 
 def assign_split(question_id: str) -> Split:

@@ -361,3 +361,44 @@ Nhận xét:
 - **`rrf_k` không có tác dụng.** Có rerank thì tập ứng viên chỉ phụ thuộc `top_k` nên `rrf_k` không đổi
   gì, đúng như thiết kế. Không rerank thì `rrf_k` chỉ đổi thứ tự vài chunk hòa điểm (chênh ≤ 0,013).
   Giữ 60.
+
+## Đo bước mở rộng viết tắt trên 12 biến thể dev (deviation #37)
+
+**Khóa chọn, đặt trước khi chạy (2026-10-23):**
+
+- **Câu đo:** 12 câu biến thể viết tắt của câu dev (`ghi_chu` bắt đầu "Biến thể viết tắt của"), nhãn chép
+  từ câu gốc: nhóm 1 (4), nhóm 2 (4), nhóm 3 (2), nhóm 5 (2). Chạy bằng `--only-variants --split dev`.
+- **Cấu hình:** `hybrid` (dense + sparse + RRF + rerank, `top_k` 10, `keep` 8), rerank trên CPU. Hai lượt
+  chỉ khác `--no-abbrev`: có và không mở rộng viết tắt.
+- **Chỉ số chính:** MRR trên 12 câu. Phụ: Recall@5, Recall@8, nDCG@5. Không xem số theo từng câu để đổi cấu
+  hình, và không chọn lại câu hay nhãn sau khi thấy kết quả.
+- **Cách đọc:** chỉ so hai lượt với nhau. 12 câu quá ít để kết luận có ý nghĩa thống kê, nên báo cáo kết quả
+  như chiều hướng, ghi rõ số câu mỗi bên hơn và kém. MRR có mở rộng cao hơn thì giữ bước này, bằng nhau
+  hoặc thấp hơn thì ghi nhận vào deviation #37 để người dùng quyết định giữ hay bỏ.
+- **Index:** ghi rõ bản index trong Qdrant lúc đo (v8 sau `make index-pull`).
+
+**Kết quả (2026-10-23, 14:37 và 14:42):** index `2026-10-01-v8` (Qdrant 1.19.2, 32.731 point, client 1.19.1),
+`top_k` 10, `keep` 8, rerank bge-reranker-v2-m3 trên CPU. File: `docs/results/retrieval/2026-10-23T1437-dev-variants.json`
+(có mở rộng) và `2026-10-23T1442-dev-variants-noabbrev.json` (không mở rộng).
+
+| 12 biến thể dev | R@1 | R@3 | R@5 | R@8 | MRR | nDCG@5 |
+|---|---:|---:|---:|---:|---:|---:|
+| có mở rộng viết tắt | 0,708 | 0,792 | 0,833 | 0,833 | **0,875** | 0,809 |
+| không mở rộng | 0,708 | 0,708 | 0,708 | 0,708 | 0,750 | 0,718 |
+
+| Nhóm (số câu) | MRR có | MRR không |
+|---|---:|---:|
+| 1 (4) | 0,875 | 1,000 |
+| 2 (4) | 0,750 | 0,250 |
+| 3 (2) | 1,000 | 1,000 |
+| 5 (2) | 1,000 | 1,000 |
+
+- **Theo khóa chọn đã đặt trước (MRR), có mở rộng hơn: 0,875 so với 0,750.** Hai lượt tất định, cùng index.
+- **Mức hơn đến từ 3 câu đổi hạng trên 12:** 2 tốt hơn, 1 kém hơn, 9 bằng nhau.
+  - Tốt hơn: q2-31 và q2-38, cùng chứa "TCTV". Không mở rộng thì không câu nào tìm thấy nhãn; có mở rộng thì
+    nhãn đứng hạng 1.
+  - Kém hơn: q1-49 (nhãn từ hạng 1 xuống hạng 2).
+  - q2-36 (có BHTN và TCTV) trượt cả hai lượt; nhóm 2 vẫn yếu với câu viết tắt (R@5 0,500 dù có mở rộng).
+  - Nhóm 1, 3, 5 gần như không đổi, nên bước này không làm hại chung.
+- **Giới hạn:** 12 câu, 3 câu đổi hạng, nên đây là chiều hướng ủng hộ giữ bước mở rộng, chưa đủ để kết luận có ý
+  nghĩa thống kê. Biến thể dev chép nhãn từ câu gốc dev nên không dùng để báo cáo số cuối; số cuối vẫn lấy trên test.
