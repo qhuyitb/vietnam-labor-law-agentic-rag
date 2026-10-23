@@ -11,6 +11,8 @@ văn bản thay thế; văn bản mâu thuẫn thì ưu tiên cấp cao hơn, c�
 - Mâu thuẫn: node đứng trước rerank nên không sắp xếp (rerank sẽ xếp đè); `generate` thấy loại văn
   bản và ngày ban hành trong nhãn từng đoạn, quy tắc 8 của prompt nói cách phân xử.
 - Cờ `validity_conflict` của nguồn thành ghi chú, không tự phân xử.
+- `validity_hint` (văn bản cùng tên ban hành sau; hướng dẫn văn bản nay đã hết hiệu lực, suy ở
+  `processing/validity.validity_hints`) thành ghi chú "cần kiểm", không loại đoạn.
 
 Hai loại cảnh báo:
 - Ghi chú cấp đoạn (`validity_notes`): gắn với văn bản (khóa `doc_id`) hoặc Điều (khóa
@@ -222,6 +224,8 @@ def filter_validity(state: State, deps: AgentDeps) -> dict[str, Any]:
                 f"dữ liệu hiệu lực của {_doc(p)} trên nguồn mâu thuẫn; trạng thái nêu ra cần người "
                 "dùng kiểm lại",
             )
+        if p.validity_hint:
+            _add_note(notes, p.doc_id, f"cần kiểm hiệu lực: {p.validity_hint}")
     return {
         "validated": kept,
         "warnings": list(dict.fromkeys(warnings)),

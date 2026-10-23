@@ -8,6 +8,11 @@ số Điều liên tục, in báo cáo văn bản nào lỗi" của đề cươn
     data/processed/parser_report.jsonl   mỗi văn bản một dòng: số Điều, số Khoản, có dùng đường
                                          dự phòng không, danh sách cảnh báo
     data/processed/parser_issues.txt     chỉ những văn bản có cảnh báo, dạng dễ đọc để soi tay
+và hai file để soát hiệu lực suy từ ngoài cạnh nguồn (deviation #50):
+    data/processed/text_relations.jsonl  quan hệ "thay thế / bãi bỏ / hết hiệu lực" đọc từ câu chữ,
+                                         kèm câu làm bằng chứng
+    data/processed/validity_hints.jsonl  văn bản có cảnh báo hiệu lực B (văn bản cùng tên ban hành
+                                         sau) hoặc C (hướng dẫn văn bản nay đã hết hiệu lực)
 
 Văn bản ngoài phạm vi kho (văn bản địa phương, trôi sang lĩnh vực khác, xem processing/scope.py)
 bị bỏ qua, quyết định cho từng văn bản ghi ở data/processed/scope.jsonl. `--all-docs` tắt bộ lọc.
@@ -30,12 +35,14 @@ from datetime import date, datetime
 from pathlib import Path
 
 from lawrag.config import get_settings
+from lawrag.docnum import normalize_doc_num
 from lawrag.processing.chunker import MAX_ARTICLE_CHARS, chunk_document
 from lawrag.processing.generated_metadata import read_generated_metadata
 from lawrag.processing.parser import parse_document
-from lawrag.processing.relations import build_relations
+from lawrag.processing.relations import Relation, build_relations
 from lawrag.processing.scope import scope_for_store
-from lawrag.processing.validity import build_validity
+from lawrag.processing.text_relations import TextRelation, extract_text_relations
+from lawrag.processing.validity import CorpusDoc, build_validity, superseded_by
 from lawrag.processing.validity_overrides import override_corpus_effect
 from lawrag.storage.raw import RawStore
 from lawrag.vbpl.vocab import UnknownCodeError, eff_status
@@ -88,6 +95,74 @@ def corpus_issue_dates(store: RawStore, paths: list[Path]) -> dict[str, date | N
         if path.stem not in dates:
             dates[path.stem] = first_date(store.read_json(path) or {})
     return dates
+
+
+def corpus_text_relations(store: RawStore, paths: list[Path]) -> list[TextRelation]:
+    """Quan hệ "thay thế / bãi bỏ / hết hiệu lực" đọc từ câu chữ của mọi văn bản sẽ vào kho.
+
+    Số hiệu trong câu chỉ được đổi thành doc_id khi khớp đúng một văn bản trong kho (sau chuẩn hóa):
+    văn bản ngoài kho không ảnh hưởng tìm kiếm, số hiệu trùng nhiều văn bản thì không đoán.
+    """
+    index: dict[str, list[str]] = {}
+    docs: dict[str, dict] = {}
+    for path in paths:
+        doc = store.read_json(path) or {}
+        docs[path.stem] = doc
+        if doc.get("docNum"):
+            index.setdefault(normalize_doc_num(doc["docNum"]), []).append(path.stem)
+
+    def resolve(num: str) -> str | None:
+        found = index.get(normalize_doc_num(num), [])
+        return found[0] if len(found) == 1 else None
+
+    out: list[TextRelation] = []
+    for doc_id, doc in docs.items():
+        parsed = parse_document(doc)
+        out.extend(
+            extract_text_relations(doc_id, [(a.number, a.text) for a in parsed.articles], resolve)
+        )
+    return out
+
+
+def corpus_docs(
+    store: RawStore,
+    paths: list[Path],
+    relations: list[Relation],
+    text_relations: list[TextRelation],
+    *,
+    effects: dict[str, str | None],
+    issue_dates: dict[str, date | None],
+    today: date | None,
+) -> dict[str, CorpusDoc]:
+    """Thông tin cấp văn bản của cả kho cho cảnh báo B, C, kèm cờ đã bị thay thế (cạnh mã 12 hoặc
+    câu chữ) để không lấy văn bản đã chết làm "văn bản mới hơn"."""
+    rows = {}
+    if store.manifest.exists():
+        rows = {str(r.get("id")): r for r in store.read_jsonl(store.manifest)}
+    out: dict[str, CorpusDoc] = {}
+    for path in paths:
+        row = rows.get(path.stem) or store.read_json(path) or {}
+        doc = {"id": path.stem, **{k: row.get(k) for k in ("effTo", "issueDate", "effFrom")}}
+        replaced = superseded_by(
+            doc,
+            relations,
+            effects,
+            today=today,
+            issue_dates=issue_dates,
+            text_relations=text_relations,
+        )
+        doc_type = row.get("docType")
+        out[path.stem] = CorpusDoc(
+            doc_id=path.stem,
+            doc_num=row.get("docNum"),
+            title=row.get("title") or "",
+            doc_type=doc_type.get("name") if isinstance(doc_type, dict) else doc_type,
+            agency=row.get("agencyName"),
+            issue_date=issue_dates.get(path.stem),
+            effect=effects.get(path.stem),
+            superseded=replaced is not None,
+        )
+    return out
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -143,6 +218,20 @@ def main(argv: list[str] | None = None) -> int:
         today: date | None = datetime.fromisoformat(str(settings.snapshot_date)).date()
     except ValueError:
         today = None
+    text_relations = corpus_text_relations(store, paths)
+    RawStore.write_jsonl(
+        args.out_dir / "text_relations.jsonl", [r.as_row() for r in text_relations]
+    )
+    docs_info = corpus_docs(
+        store,
+        paths,
+        relations,
+        text_relations,
+        effects=effects,
+        issue_dates=issue_dates,
+        today=today,
+    )
+    hint_rows: list[dict] = []
 
     chunks_path = args.out_dir / "chunks.jsonl"
     report_path = args.out_dir / "parser_report.jsonl"
@@ -169,7 +258,13 @@ def main(argv: list[str] | None = None) -> int:
                 today=today,
                 corpus_effects=effects,
                 issue_dates=issue_dates,
+                text_relations=text_relations,
+                corpus_docs=docs_info,
             )
+            if validity.hints:
+                hint_rows.append(
+                    {"doc_id": path.stem, "doc_num": doc.get("docNum"), "hints": validity.hints}
+                )
             chunks = chunk_document(
                 parsed,
                 doc,
@@ -224,6 +319,7 @@ def main(argv: list[str] | None = None) -> int:
                 )
 
     RawStore.write_jsonl(report_path, reports)
+    RawStore.write_jsonl(args.out_dir / "validity_hints.jsonl", hint_rows)
     issues_path.write_text("\n".join(issue_lines) + ("\n" if issue_lines else ""), encoding="utf-8")
 
     if args.all_docs:
@@ -241,9 +337,15 @@ def main(argv: list[str] | None = None) -> int:
     print(f"văn bản có mâu thuẫn hiệu lực: {docs_with_conflict}")
     print(f"chunk có hiệu lực riêng ở cấp Điều/Khoản: {dated_chunks}")
     print(
-        f"văn bản bị thay thế (cạnh mã 12, văn bản thay thế còn hiệu lực trong kho): "
+        f"văn bản bị thay thế (cạnh mã 12 hoặc câu chữ của văn bản mới trong kho): "
         f"{superseded_docs}"
     )
+    kinds = Counter(r.kind for r in text_relations)
+    print(
+        f"quan hệ đọc từ câu chữ: {len(text_relations)} "
+        f"({', '.join(f'{k} {v}' for k, v in sorted(kinds.items()))}) -> text_relations.jsonl"
+    )
+    print(f"văn bản có cảnh báo hiệu lực (B, C): {len(hint_rows)} -> validity_hints.jsonl")
     return 0
 
 

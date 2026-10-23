@@ -70,7 +70,9 @@ local.
    hậu tố như `HHL1P3` chưa rõ nghĩa chữ số cuối, không được tự suy diễn. Cột `validity_conflict`
    đánh dấu văn bản mà nguồn ghi mâu thuẫn, đã gặp thật với Luật Bảo hiểm xã hội 41/2024. Cột
    `superseded_by_doc_id` (2026-10-07) ghi văn bản đã thay thế cả văn bản này, cùng quy tắc và cùng giá
-   trị với trường của chunk trong Qdrant (`processing/validity.superseded_by`).
+   trị với trường của chunk trong Qdrant (`processing/validity.superseded_by`). Cột `validity_hint`
+   (2026-10-23, migration `26ad5bb0135b`) ghi cảnh báo hiệu lực không đủ chắc để loại (văn bản cùng
+   tên ban hành sau; hướng dẫn văn bản nay đã hết hiệu lực), cùng giá trị với trường của chunk.
 
 ## Cách chạy
 

@@ -310,3 +310,14 @@ def test_nhieu_ghi_chu_cung_van_ban_noi_bang_cham_phay() -> None:
     )
     note = run([old], as_of=date(2015, 1, 1))["validity_notes"]["1"]
     assert "không ghi ngày hết hiệu lực; dữ liệu hiệu lực của 1/2010/NĐ-CP" in note
+
+
+def test_validity_hint_thanh_ghi_chu_khong_loai_doan() -> None:
+    p = passage("1", "3", doc_num="122/2015/NĐ-CP").model_copy(
+        update={"validity_hint": "122/2015/NĐ-CP có thể đã được thay bởi 153/2016/NĐ-CP"}
+    )
+    out = run([p])
+    assert ids(out) == [p.passage_id]
+    assert out["validity_notes"]["1"] == (
+        "cần kiểm hiệu lực: 122/2015/NĐ-CP có thể đã được thay bởi 153/2016/NĐ-CP"
+    )
