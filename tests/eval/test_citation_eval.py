@@ -15,6 +15,7 @@ from lawrag.eval.citation_eval import (
     number_correct,
     numbers_in,
     read_run_rows,
+    render_markdown,
 )
 from lawrag.eval.testset import GoldRef, NumericAnswer, Question, write_questions
 
@@ -52,8 +53,15 @@ def run_row(
     latency_s: float = 1.0,
     error: str | None = None,
     predicted_has_basis: bool | None = None,
+    warnings: list[str] | None = None,
+    route_label: str | None = None,
+    sub_questions: list[str] | None = None,
 ) -> RunRow:
     return RunRow(
+        warnings=warnings or [],
+        route_label=route_label,
+        expected_route=q.expected_route if route_label else None,
+        sub_questions=sub_questions or [],
         id=q.id,
         group=q.group,
         outcome=outcome if not error else None,
@@ -147,6 +155,88 @@ def test_numbers_support_grouped_thousands_decimal_comma_and_tolerance() -> None
     assert number_correct("Tổng là 150.500 đồng", 150_000) is True
     assert number_correct("Tổng là 150.751 đồng", 150_000) is False
     assert number_correct("không có số", None) is None
+
+
+def test_reference_numbers_do_not_count_as_numeric_answer() -> None:
+    text = "Theo Điều 113 khoản 7 Bộ luật Lao động 45/2019/QH14 năm 2019, không có căn cứ."
+    assert numbers_in(text) == []
+    assert number_correct(text, 45) is False
+    assert number_correct(text, 7) is False
+    assert number_correct(text, 113) is False
+    assert number_correct("Theo Nghị định 145/2020/NĐ-CP, nghỉ 14 ngày", 14) is True
+    assert number_correct("Theo khoản 7 Điều 13, nghỉ 7 ngày", 7) is True
+
+
+def test_refuse_accuracy_counts_only_expected_refuse_questions() -> None:
+    refuse = question("q4-02", 4, expected_route="refuse")
+    other = question("q4-03", 4, has_basis=False)
+    rows = [
+        run_row(refuse, outcome="refused"),
+        run_row(other, outcome="answered"),
+    ]
+    report = evaluate(rows, [refuse, other])
+    group = report["groups"]["4"]
+    assert group["refuse_counts"] == {"correct": 1, "total": 1}
+    assert group["refuse_accuracy"] == 1.0
+    assert group["no_basis_counts"] == {"correct": 0, "total": 1}
+
+
+def test_route_accuracy_confusion_and_sub_question_split_for_agent_rows() -> None:
+    gold = [GoldRef(doc_num="45/2019/QH14", article="25")]
+    gold2 = [*gold, GoldRef(doc_num="45/2019/QH14", article="26")]
+    q_ok = question("q1-01", 1, gold=gold)
+    q_clarify = question("q1-02", 1, gold=gold, expected_route="clarify")
+    q_multi = question("q2-01", 2, gold=gold2)
+    q_single = question("q2-02", 2, gold=gold2)
+    q_refuse = question("q4-02", 4, expected_route="refuse")
+    rows = [
+        run_row(q_ok, route_label="retrieve"),
+        run_row(q_clarify, outcome="answered", route_label="retrieve"),
+        run_row(q_multi, route_label="retrieve", sub_questions=["a", "b"]),
+        run_row(q_single, route_label="retrieve", sub_questions=["a"]),
+        run_row(q_refuse, outcome="refused", route_label="refuse"),
+    ]
+    report = evaluate(rows, [q_ok, q_clarify, q_multi, q_single, q_refuse])
+    total = report["groups"]["all"]
+    assert total["route_counts"] == {"correct": 4, "total": 5}
+    assert total["route_confusion"] == {
+        "clarify->retrieve": 1,
+        "refuse->refuse": 1,
+        "retrieve->retrieve": 3,
+    }
+    assert report["groups"]["2"]["sub_question_split_counts"] == {"split": 1, "total": 2}
+    assert report["groups"]["4"]["refuse_accuracy"] == 1.0
+    assert "### Route và cảnh báo" in render_markdown(report, run_file="x.jsonl")
+
+
+def test_baseline_rows_without_route_skip_route_metrics() -> None:
+    q = question("q1-01", 1, gold=[GoldRef(doc_num="45/2019/QH14", article="25")])
+    report = evaluate([run_row(q)], [q])
+    assert report["groups"]["all"]["route_accuracy"] is None
+    assert "không chấm route" in render_markdown(report, run_file="x.jsonl")
+
+
+def test_answered_with_incomplete_warning_is_counted_separately() -> None:
+    gold = [GoldRef(doc_num="45/2019/QH14", article="25")]
+    qs = [question(f"q1-0{i}", 1, gold=gold) for i in range(1, 4)]
+    warned = "câu trả lời có thể chưa đầy đủ: thiếu mức phạt"
+    rows = [
+        run_row(qs[0], warnings=[warned]),
+        run_row(qs[1], warnings=["không tìm thấy đoạn nào cho câu hỏi"]),
+        run_row(qs[2], outcome="no_basis", warnings=[warned]),
+    ]
+    group = evaluate(rows, qs)["groups"]["1"]
+    assert group["answered_incomplete_counts"] == {"warned": 1, "answered": 2}
+
+
+def test_latency_percentile_uses_nearest_rank_like_run_baseline() -> None:
+    q = question("q1-01", 1, gold=[GoldRef(doc_num="45/2019/QH14", article="25")])
+    qs = [question(f"q1-{i:02d}", 1, gold=q.gold) for i in range(1, 11)]
+    rows = [run_row(x, latency_s=float(i)) for i, x in enumerate(qs, start=1)]
+    group = evaluate(rows, qs)["groups"]["1"]
+    # nearest-rank trên 1..10: p50 là phần tử thứ 5, p95 là phần tử thứ 10
+    assert group["latency_p50_s"] == 5.0
+    assert group["latency_p95_s"] == 10.0
 
 
 def test_group_outcomes_no_basis_uses_testset_label_and_answered_context_metric() -> None:

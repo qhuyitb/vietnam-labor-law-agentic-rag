@@ -15,13 +15,20 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from lawrag.config import get_settings
-from lawrag.docnum import normalize_doc_num
+from lawrag.docnum import DOC_NUM_ANYCASE_RE, normalize_doc_num
 from lawrag.eval.testset import GROUP_NAMES, GoldRef, NumericAnswer, Question, read_questions
 
 OUTCOMES = ("answered", "clarify", "refused", "no_basis")
+ROUTES = ("retrieve", "clarify", "refuse")
+# Tiền tố cảnh báo `finalize` gắn vào câu `answered` khi self_critique thấy còn thiếu (deviation #48).
+INCOMPLETE_WARNING_PREFIX = "câu trả lời có thể chưa đầy đủ"
 NUMBER_TOLERANCE = 0.005
 _NUMBER_RE = re.compile(r"(?<![\w.,])(\d{1,3}(?:[.,]\d{3})+|\d+)(?:[.,](\d+))?")
 _LOCATION_RE = re.compile(r"\s+")
+# Số chỉ vị trí hoặc định danh (Điều 113, khoản 7, năm 2019, số 45) không phải đáp án số.
+_REFERENCE_NUMBER_RE = re.compile(
+    r"\b(?:điều|khoản|điểm|mục|chương|phần|phụ\s+lục|số|năm)\s+\d+[a-zđ]?\b", re.IGNORECASE
+)
 
 
 class RunCitation(BaseModel):
@@ -60,9 +67,19 @@ class RunRow(BaseModel):
     gold: list[GoldRef] = Field(default_factory=list)
     numeric_answer: NumericAnswer | None = None
     has_basis: bool | None = None
+    warnings: list[str] = Field(default_factory=list)
+    # Chỉ graph agent ghi ba trường này; JSONL của graph baseline không có.
+    route_label: Literal["retrieve", "clarify", "refuse"] | None = None
+    expected_route: Literal["retrieve", "clarify", "refuse"] | None = None
+    sub_questions: list[str] = Field(default_factory=list)
     latency_s: float = 0.0
     error: str | None = None
     config: dict[str, Any] | str | None = None
+
+    @property
+    def has_route(self) -> bool:
+        """Dòng do graph agent ghi, có thông tin route để chấm."""
+        return self.route_label is not None or self.expected_route is not None
 
 
 def read_run_rows(path: Path) -> list[RunRow]:
@@ -123,10 +140,15 @@ def citation_matches(
     return _location(clause) == _location(gold.clause)
 
 
+def _strip_reference_numbers(text: str) -> str:
+    """Bỏ số hiệu văn bản và số đứng sau Điều/Khoản/Điểm/năm... trước khi tìm đáp án số."""
+    return _REFERENCE_NUMBER_RE.sub(" ", DOC_NUM_ANYCASE_RE.sub(" ", text or ""))
+
+
 def numbers_in(text: str) -> list[float]:
     """Trích số, hiểu dấu phân cách nghìn và dấu phẩy thập phân thường dùng trong tiếng Việt."""
     values: list[float] = []
-    for whole, fraction in _NUMBER_RE.findall(text or ""):
+    for whole, fraction in _NUMBER_RE.findall(_strip_reference_numbers(text)):
         digits = re.sub(r"[.,]", "", whole)
         try:
             values.append(float(digits + ("." + fraction if fraction else "")))
@@ -136,7 +158,11 @@ def numbers_in(text: str) -> list[float]:
 
 
 def number_correct(answer: str, expected: float | None) -> bool | None:
-    """Đúng nếu câu trả lời có một số trong dung sai tương đối 0,5%; None nếu không chấm."""
+    """Đúng nếu câu trả lời có một số trong dung sai tương đối 0,5%; None nếu không chấm.
+
+    Số hiệu văn bản và số vị trí (Điều, Khoản, Điểm, năm...) bị bỏ trước khi so, để đáp án nhỏ
+    như 14 hay 7 không đúng oan chỉ vì câu trả lời nhắc "khoản 7" hay "45/2019/QH14".
+    """
     if expected is None:
         return None
     for value in numbers_in(answer):
@@ -149,12 +175,12 @@ def number_correct(answer: str, expected: float | None) -> bool | None:
 
 
 def _percentile(values: list[float], pct: int) -> float | None:
-    """Chọn quan sát gần nhất theo thuật toán percentile đã dùng trong `dev`."""
+    """Phân vị kiểu nearest-rank, cùng cách tính với `percentile` của `run_baseline`."""
     if not values:
         return None
     ordered = sorted(values)
-    index = min(len(ordered) - 1, round((pct / 100) * (len(ordered) - 1)))
-    return ordered[index]
+    rank = max(1, math.ceil(pct / 100 * len(ordered)))
+    return ordered[rank - 1]
 
 
 @dataclass
@@ -172,8 +198,16 @@ class GroupStats:
     numeric_correct: int = 0
     no_basis_total: int = 0
     no_basis_correct: int = 0
+    refuse_total: int = 0
+    refuse_correct: int = 0
     answered_total: int = 0
     answered_with_context_citation: int = 0
+    answered_incomplete_warned: int = 0
+    route_total: int = 0
+    route_correct: int = 0
+    route_confusion: Counter[tuple[str, str]] = field(default_factory=Counter)
+    split_total: int = 0
+    split_multi: int = 0
     latencies: list[float] = field(default_factory=list)
 
     @staticmethod
@@ -206,6 +240,8 @@ class GroupStats:
             "number_counts": {"correct": self.numeric_correct, "total": self.numeric_total},
             "no_basis_accuracy": self._ratio(self.no_basis_correct, self.no_basis_total),
             "no_basis_counts": {"correct": self.no_basis_correct, "total": self.no_basis_total},
+            "refuse_accuracy": self._ratio(self.refuse_correct, self.refuse_total),
+            "refuse_counts": {"correct": self.refuse_correct, "total": self.refuse_total},
             "answered_with_context_citation": self._ratio(
                 self.answered_with_context_citation, self.answered_total
             ),
@@ -213,6 +249,21 @@ class GroupStats:
                 "with_citation": self.answered_with_context_citation,
                 "answered": self.answered_total,
             },
+            "answered_incomplete_warned": self._ratio(
+                self.answered_incomplete_warned, self.answered_total
+            ),
+            "answered_incomplete_counts": {
+                "warned": self.answered_incomplete_warned,
+                "answered": self.answered_total,
+            },
+            "route_accuracy": self._ratio(self.route_correct, self.route_total),
+            "route_counts": {"correct": self.route_correct, "total": self.route_total},
+            "route_confusion": {
+                f"{expected}->{actual}": count
+                for (expected, actual), count in sorted(self.route_confusion.items())
+            },
+            "sub_question_split_rate": self._ratio(self.split_multi, self.split_total),
+            "sub_question_split_counts": {"split": self.split_multi, "total": self.split_total},
             "latency_p50_s": _percentile(self.latencies, 50),
             "latency_p95_s": _percentile(self.latencies, 95),
         }
@@ -241,7 +292,6 @@ def evaluate(
 
     seen_ids: set[str] = set()
     label_mismatches: list[str] = []
-    missing_by_id: dict[str, Question] = {}
 
     for row in rows:
         if row.id in seen_ids:
@@ -264,7 +314,6 @@ def evaluate(
             label_mismatches.append(row.id)
         if row.numeric_answer != question.numeric_answer:
             label_mismatches.append(row.id)
-        missing_by_id.pop(row.id, None)
         group_stats = groups[str(question.group)]
         for stats in (group_stats, groups["all"]):
             stats.seen += 1
@@ -323,9 +372,25 @@ def evaluate(
             if not question.has_basis:
                 stats.no_basis_total += 1
                 stats.no_basis_correct += row.outcome == "no_basis"
+            if question.expected_route == "refuse":
+                stats.refuse_total += 1
+                stats.refuse_correct += row.outcome == "refused"
             if row.outcome == "answered":
                 stats.answered_total += 1
                 stats.answered_with_context_citation += row.citations_in_context > 0
+                stats.answered_incomplete_warned += any(
+                    warning.startswith(INCOMPLETE_WARNING_PREFIX) for warning in row.warnings
+                )
+
+            if row.has_route:
+                # Nhãn route kỳ vọng lấy từ testset, route thực tế lấy từ dòng run.
+                actual = row.route_label or "none"
+                stats.route_total += 1
+                stats.route_correct += actual == question.expected_route
+                stats.route_confusion[(question.expected_route, actual)] += 1
+                if question.group == 2:
+                    stats.split_total += 1
+                    stats.split_multi += len(row.sub_questions) >= 2
 
     missing_by_id = {qid: question_by_id[qid] for qid in expected_ids - seen_ids}
     missing_ids = sorted(missing_by_id)
@@ -354,6 +419,44 @@ def _fmt_ratio(value: float | None) -> str:
     return "—" if value is None else f"{value:.3f}"
 
 
+def _render_route_section(groups: dict[str, Any], labels: dict[str, str]) -> list[str]:
+    """Bảng route và cảnh báo "chưa đầy đủ"; chỉ có dữ liệu khi run là của graph agent."""
+    if not groups["all"]["route_counts"]["total"]:
+        return [
+            "",
+            "Run này không có thông tin route (JSONL của graph baseline), nên không chấm route "
+            "và tỷ lệ tách câu con.",
+        ]
+    lines = [
+        "",
+        "### Route và cảnh báo",
+        "",
+        "`route đúng` so `route_label` của run với `expected_route` của testset. "
+        "`nhóm 2 tách ≥ 2 câu con` là tỷ lệ câu nhóm 2 có `sub_questions` từ hai câu trở lên. "
+        "`answered có cảnh báo chưa đầy đủ` là số answered mang cảnh báo của self_critique "
+        "chia số answered (deviation #48).",
+        "",
+        "| Nhóm | route đúng | nhóm 2 tách ≥ 2 câu con | answered có cảnh báo chưa đầy đủ |",
+        "|---|---:|---:|---:|",
+    ]
+    for key, stats in groups.items():
+        lines.append(
+            f"| {labels[key]} | {_fmt_ratio(stats['route_accuracy'])} "
+            f"| {_fmt_ratio(stats['sub_question_split_rate'])} "
+            f"| {_fmt_ratio(stats['answered_incomplete_warned'])} |"
+        )
+    confusion = groups["all"]["route_confusion"]
+    lines.extend(
+        [
+            "",
+            "Ma trận nhầm lẫn (kỳ vọng->thực tế): "
+            + ", ".join(f"`{pair}` {count}" for pair, count in confusion.items())
+            + ".",
+        ]
+    )
+    return lines
+
+
 def render_markdown(report: dict[str, Any], *, run_file: str) -> str:
     """Render báo cáo gọn để so sánh các run cấu hình khác nhau."""
     columns = (
@@ -367,6 +470,7 @@ def render_markdown(report: dict[str, Any], *, run_file: str) -> str:
         "cit R",
         "số đúng",
         "no_basis đúng",
+        "từ chối đúng",
         "answered có cit trong context",
         "p50 (s)",
         "p95 (s)",
@@ -392,11 +496,13 @@ def render_markdown(report: dict[str, Any], *, run_file: str) -> str:
             _fmt_ratio(stats["citation_recall"]),
             _fmt_ratio(stats["number_accuracy"]),
             _fmt_ratio(stats["no_basis_accuracy"]),
+            _fmt_ratio(stats["refuse_accuracy"]),
             _fmt_ratio(stats["answered_with_context_citation"]),
             _fmt_ratio(stats["latency_p50_s"]),
             _fmt_ratio(stats["latency_p95_s"]),
         ]
         lines.append(f"| {labels[key]} | {stats['expected']} | " + " | ".join(values) + " |")
+    lines.extend(_render_route_section(report["groups"], labels))
     lines.extend(["", "### Độ phủ và nhãn cần chú ý", ""])
     missing = report["coverage"]["missing_ids"]
     lines.append(f"- Thiếu câu trong run: {', '.join(missing) if missing else 'không'}.")

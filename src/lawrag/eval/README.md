@@ -51,10 +51,17 @@ make eval-citations ARGS="--file docs/results/baseline/dev-20261022-141447.jsonl
 báo cáo nêu số câu thiếu so với split. Precision/recall là micro-average theo citation và nhãn
 điều khoản. Tỷ lệ outcome lấy mẫu số là câu chạy thành công, lỗi được tính riêng; p50/p95 gồm cả
 các dòng lỗi có thời gian đo. Với `has_basis=false`, độ chính xác `no_basis` dùng nhãn testset,
-không dùng trường dự đoán `has_basis` trong kết quả chạy. Các chỉ số route và số câu con chưa được
-tính vì JSONL `run_baseline` hiện không lưu `route_label` hoặc `sub_questions`. Baseline cũng chỉ
-chạy câu có `expected_route=retrieve`; báo cáo phân bố outcome của các câu được chạy và nêu các câu
-vắng mặt trong độ phủ.
+không dùng trường dự đoán `has_basis` trong kết quả chạy. Cột "từ chối đúng" đếm câu
+`expected_route=refuse` mà `outcome=refused`. Chấm số bỏ số hiệu văn bản và số đứng sau
+Điều/Khoản/Điểm/năm... trước khi so, để đáp án nhỏ (7, 14) không đúng oan. p50/p95 tính theo
+nearest-rank, cùng cách với `percentile` của `run_baseline`.
+
+Chỉ số route chỉ có khi JSONL do graph agent ghi (có `route_label`, `expected_route`,
+`sub_questions`): độ chính xác route (nhãn kỳ vọng lấy từ testset), ma trận nhầm lẫn, tỷ lệ câu
+nhóm 2 tách ≥ 2 câu con (đề cương 3.5), và số câu `answered` mang cảnh báo "câu trả lời có thể
+chưa đầy đủ" trong `warnings` (deviation #48). JSONL của graph baseline không có các trường này
+nên báo cáo bỏ phần route; baseline cũng chỉ chạy câu `expected_route=retrieve`. Báo cáo phân bố
+outcome của các câu được chạy và nêu các câu vắng mặt trong độ phủ.
 
 Cách tính: đơn vị so là **nhãn** (số hiệu + Điều + Khoản nếu có), không phải chunk. Nhãn "Điều 98"
 trúng nhiều chunk Khoản của Điều 98 cũng chỉ tính một lần, ở hạng chunk trúng đầu tiên; một chunk
