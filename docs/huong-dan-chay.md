@@ -34,6 +34,13 @@ make setup
 `make setup` tạo `.venv`, cài package ở chế độ editable kèm nhóm `dev`, và copy `.env.example`
 thành `.env` nếu chưa có. Sau đó sửa `.env` theo môi trường của bạn (mục 5).
 
+Phiên bản thư viện được khóa trong `constraints.txt` (`pip install ... -c constraints.txt`); CI cài
+cùng file này, nên máy dev và CI chạy đúng một bộ phiên bản. File này được thêm ngày 2026-10-23, sau
+khi `qdrant-client` bản mới làm CI đỏ. Máy đã có `.venv` từ trước thì chạy lại
+`.venv/bin/pip install -e ".[dev]" -c constraints.txt`. Muốn nâng một gói thì
+`.venv/bin/pip install -U <gói>`, chạy `make lint test`, pass thì `make lock` để ghi lại phiên bản
+mới vào `constraints.txt` rồi commit file đó.
+
 Kiểm tra:
 
 ```bash
