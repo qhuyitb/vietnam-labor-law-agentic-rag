@@ -424,6 +424,16 @@ make process && make knowledge && make load-db
 make index-payload        # ghi lại payload Qdrant, giữ vector, chạy CPU vài phút
 ```
 
+Đổi ngày 2026-10-23 (hiệu lực đọc từ câu chữ và cảnh báo B, C, deviation #50) thêm cột
+`documents.validity_hint`, nên chạy theo thứ tự: `make migrate` → `make process` (in thêm dòng `quan
+hệ đọc từ câu chữ: 546 (...)`, `văn bản có cảnh báo hiệu lực (B, C): 223`, và `văn bản bị thay thế ...:
+126` thay cho 63) → `make knowledge && make load-db` → `make index-payload`. Code mới phải được cài
+trước `make index-payload`: payload có trường `validity_hint` mà code cũ không đọc được. Soát tay
+`data/processed/text_relations.jsonl` (cột `evidence` là câu gốc) và `validity_hints.jsonl`; kiểm
+`psql -U lawrag -c "SELECT doc_num, superseded_by_doc_id, validity_hint FROM documents WHERE doc_num IN
+('90/2019/NĐ-CP','122/2015/NĐ-CP','19/2014/TT-BLĐTBXH','7/LĐTBXH-TT');"`: ba văn bản đầu có
+`superseded_by_doc_id`, văn bản cuối có `validity_hint`.
+
 Lệnh kiểm trước khi ghi: mọi chunk phải có sẵn point, `embedding_text` trùng từng ký tự với bản
 đã nạp, và số point bằng số chunk. Lệch thì dừng với dòng `thiếu … point, … chunk đổi chữ
 embedding, thừa … point`, không ghi gì; khi đó phải chạy `make index` (GPU). Chạy đúng thì in
