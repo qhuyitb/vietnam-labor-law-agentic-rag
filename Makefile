@@ -1,4 +1,4 @@
-.PHONY: setup lock lint format test test-all up down gateway-check discover crawl coverage delta process generate-article-metadata metadata-pull metadata-push knowledge migrate migration index index-payload load-db reindex llm-check langfuse-check data-pull data-pull-raw data-push index-pull index-ensure index-push search rerank-check testset eval-retrieval eval-tune eval-plots baseline-dev agent-dev
+.PHONY: setup lock lint format test test-all up down gateway-check discover crawl coverage delta process generate-article-metadata metadata-pull metadata-push knowledge migrate migration index index-payload load-db reindex llm-check langfuse-check data-pull data-pull-raw data-push index-pull index-ensure index-push search rerank-check testset eval-retrieval eval-tune eval-plots eval-citations baseline-dev agent-dev
 
 PY ?= .venv/bin/python
 PIP ?= .venv/bin/pip
@@ -124,6 +124,9 @@ eval-tune:        ## Phase 3: grid over top_k, rrf_k, rerank on/off; pick by dev
 
 eval-plots:       ## Phase 3: charts from retrieval results -> docs/results/figures (needs the eval extra)
 	$(PY) -m lawrag.eval.plots $(or $(FILES),$$(ls -t docs/results/retrieval/*.json | head -2)) $(ARGS)
+
+eval-citations:   ## Phase 6: citation, numeric-answer and baseline outcome metrics -> docs/results
+	$(PY) -m lawrag.eval.citation_eval $(ARGS)
 
 baseline-dev:     ## Phase 4: run the baseline graph on 10 dev questions (needs vLLM up) -> docs/results/baseline
 	$(PY) -m lawrag.agent.run_baseline --split dev --limit 10 $(ARGS)
