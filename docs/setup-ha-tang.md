@@ -6,7 +6,7 @@ Langfuse cũng không nằm ở đây: trace gửi lên Langfuse Cloud, xem mụ
 
 | Dịch vụ | Ảnh | Cổng | Dùng làm gì |
 |---|---|---|---|
-| Qdrant | `qdrant/qdrant:v1.12.4` | 6333 (HTTP), 6334 (gRPC) | vector dense + sparse, hybrid search |
+| Qdrant | `qdrant/qdrant:v1.19.2` | 6333 (HTTP), 6334 (gRPC) | vector dense + sparse, hybrid search |
 | PostgreSQL | `postgres:16-alpine` | 5432 | metadata, quan hệ văn bản, phiên, log, hàng đợi leo thang |
 
 Tài nguyên tối thiểu: 4 GB RAM và 10 GB đĩa cho hai dịch vụ với kho cỡ vài trăm văn bản. Embedding

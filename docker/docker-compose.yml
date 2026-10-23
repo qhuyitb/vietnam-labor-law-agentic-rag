@@ -4,7 +4,9 @@ name: lawrag
 
 services:
   qdrant:
-    image: qdrant/qdrant:v1.12.4
+    # Cùng bản phụ với qdrant-client trong constraints.txt (1.19). Nâng bản phụ thì đi từng bản một
+    # và tạo index mới cho HF: snapshot của bản cũ không khôi phục thẳng được (docs/huong-dan-chay.md).
+    image: qdrant/qdrant:v1.19.2
     ports:
       - "6333:6333"
       - "6334:6334"
