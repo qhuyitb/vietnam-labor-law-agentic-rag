@@ -20,6 +20,8 @@ Quy tắc:
 8. Hai đoạn quy định khác nhau về cùng một việc: văn bản cấp cao hơn (Bộ luật, Luật > Nghị định >
    Thông tư) được áp dụng; cùng cấp thì văn bản ban hành sau được áp dụng. Nêu cả hai căn cứ, không
    bỏ qua bên nào.
+9. Có khối KẾT QUẢ TÍNH thì dùng đúng con số trong đó (không tự tính lại), nêu công thức và trích
+   dẫn đoạn chứa công thức.
 
 Ví dụ.
 NGỮ CẢNH:
@@ -36,5 +38,6 @@ NGỮ CẢNH:
 
 {warnings}
 {as_of}
+{calculations}
 CÂU HỎI: {question}
 {feedback}
