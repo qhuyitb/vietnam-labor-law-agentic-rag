@@ -32,7 +32,7 @@ Ký hiệu: `(GPU)` = cần bật GPU thuê; `(tùy chọn)` = bỏ được n�
 ### Khởi tạo repo
 - [x] Tạo cấu trúc thư mục theo CLAUDE.md, `pyproject.toml` (venv + pip, máy không có uv), `ruff`, `pytest`, `.gitignore` (data/raw, data/processed, .env)
 - [x] `src/lawrag/config.py` bằng pydantic-settings, `.env.example` đầy đủ biến
-- [ ] Dựng hạ tầng theo `docs/setup-ha-tang.md`: cài Docker, `make up`, tạo project và khóa trên Langfuse Cloud, mời thành viên, tải mô hình embedding và reranker (đã: Docker, `make up` ngày 23/09, tải `bge-m3` và `bge-reranker-v2-m3`, tạo tài khoản Langfuse Cloud; còn: tạo project và khóa, điền `.env`, mời thành viên)
+- [x] Dựng hạ tầng theo `docs/setup-ha-tang.md`: cài Docker, `make up`, tạo project và khóa trên Langfuse Cloud, mời thành viên, tải mô hình embedding và reranker (Docker, `make up` ngày 23/09, tải `bge-m3` và `bge-reranker-v2-m3`; project, khóa và mời thành viên trên Langfuse Cloud xong 2026-10-23; kiểm khóa bằng `make langfuse-check`)
 - [x] Thiết kế schema PostgreSQL 10 bảng (snapshots, documents, articles, clauses, doc_relations, article_status, definitions, sessions, query_logs, escalations) → `src/lawrag/storage/models.py`, migration đầu tiên trong `alembic/versions/`
 - [x] Chạy `make migrate` lên PostgreSQL thật (cần docker) để xác nhận migration chạy được trên Postgres, không chỉ SQLite (2026-10-01, PostgreSQL 16, hai migration `d5d3452017e5` và `1303624fc2df` chạy sạch; `make up` thêm `--wait` để không migrate lúc Postgres còn initdb)
 - [x] Thiết kế schema JSONL cho chunk: chunk_id, doc_id, parent_id, level, position, context_string, text, metadata → `src/lawrag/schemas.py` (tách `text` nguyên văn khỏi `embedding_text` có ngữ cảnh)
