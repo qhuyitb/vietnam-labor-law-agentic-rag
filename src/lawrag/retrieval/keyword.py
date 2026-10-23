@@ -29,7 +29,7 @@ from lawrag.docnum import DOC_NUM_RE
 from lawrag.retrieval.embedder import Embedder
 from lawrag.retrieval.filters import RetrievalFilters, to_qdrant
 from lawrag.retrieval.hit import Hit, ranked
-from lawrag.storage.qdrant import SPARSE_VECTOR, payload_to_chunk
+from lawrag.storage.qdrant import SPARSE_VECTOR, is_local, payload_to_chunk
 
 ARTICLE_RE = re.compile(r"[Đđ]iều\s+(\d{1,4}[a-z]?)\b")
 CLAUSE_RE = re.compile(r"[Kk]hoản\s+(\d{1,3})\b")
@@ -66,6 +66,10 @@ class SparseSearch:
     ) -> list[Hit]:
         embedding = self._embedder.embed_query(query)
         if not embedding.sparse_indices:
+            return []
+        # qdrant-client's in-memory backend cannot rescore IDF before the first sparse point
+        # has initialized its per-collection IDF store. An empty collection has no possible hits.
+        if is_local(self._client) and self._client.count(self._collection).count == 0:
             return []
         response = self._client.query_points(
             collection_name=self._collection,
