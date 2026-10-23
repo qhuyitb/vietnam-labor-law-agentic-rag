@@ -622,28 +622,40 @@ make baseline-dev ARGS="--verify"                # thử bật verify_citations 
 make baseline-dev ARGS="--no-checkpoint"         # không ghi checkpoint vào PostgreSQL
 make baseline-dev ARGS="--limit 0 --ids q1-01,q1-02"
 
-# 3. Graph agentic (intake + filter_validity, verify luôn bật)
+# 3. Graph agentic đầy đủ (11 node, HITL tắt)
 make agent-dev
 make agent-dev ARGS="--limit 0"                 # cả 45 câu dev (43 retrieve + 2 refuse)
 ```
 
-`make agent-dev` khác bản cơ sở ở năm điểm. Graph bắt đầu bằng node `intake`: một lượt gọi LLM làm
-contextualize + route + plan, trả câu hỏi độc lập, nhãn route và tối đa 3 câu hỏi con. Có ba route:
-`retrieve` (câu hỏi pháp lý, đi truy xuất), `refuse` (ngoài phạm vi hoặc chit-chat, trả lời mẫu cố định,
-outcome `refused`) và `clarify` (mơ hồ, trả câu hỏi lại, outcome `clarify`). Với route `retrieve`,
-`retrieve_queries` truy xuất hybrid câu độc lập và từng câu con rồi gộp. Sau đó có `filter_validity` (có
-ngày thì giữ văn bản hiệu lực vào ngày đó, không có thì bỏ văn bản đã chết và lấy văn bản thay thế),
-`verify_citations` luôn bật, và prompt `generate` ghi thêm loại văn bản, ngày ban hành, khối `THỜI ĐIỂM
-ÁP DỤNG`. `as_of` do regex đọc trước, LLM chỉ điền khi regex không thấy và chỉ khi năm đó có trong chữ người dùng gõ (câu hỏi hoặc lượt trước), không phải năm của tên hay số hiệu văn bản (node tạm `detect_as_of` đã bỏ).
-Khác bản cơ sở, graph này chạy cả câu kỳ vọng `refuse`: `--limit` chỉ áp lên câu truy xuất, nên mặc định
-là 10 câu truy xuất + mọi câu từ chối của split (12 câu ở dev) và `--limit 0` là 45 câu. Mỗi câu kết
-thúc thì `finalize` nối câu hỏi và câu trả lời vào `chat_history` của thread, nên câu trả lời cho một câu
-hỏi lại (`clarify`) trên cùng thread có ngữ cảnh lượt trước; `run_baseline` dùng một thread mỗi câu.
+`make agent-dev` chạy graph agentic đầy đủ (cấu hình 4, sơ đồ trong `src/lawrag/agent/graph.py`):
+
+1. `intake`: một lượt LLM làm contextualize + route + plan, trả câu hỏi độc lập, nhãn route và tối đa
+   3 câu hỏi con. `refuse` (ngoài phạm vi hoặc chit-chat) trả lời mẫu cố định, outcome `refused`;
+   `clarify` trả câu hỏi lại, outcome `clarify`; `retrieve` đi truy xuất. `as_of` do regex đọc trước, LLM
+   chỉ điền khi regex không thấy và năm đó có trong chữ người dùng gõ.
+2. `agent_retrieve` (ReAct): LLM tự chọn trong 8 tool, mỗi câu con một lần chạy (không có câu con thì câu
+   độc lập), tối đa 4 lượt tool mỗi lần, 12 lượt cả câu hỏi; lượt trùng trả từ cache. Có `as_of` thì tool
+   tìm kiếm tìm cả văn bản hết hiệu lực.
+3. `filter_validity` → `rerank` → `grade_context`: chấm ngữ cảnh ba mức; điểm rerank cao nhất ≥ 0,95 hoặc
+   ≤ 0,05 thì không gọi LLM (`GRADE_SKIP_HIGH`, `GRADE_SKIP_LOW`).
+4. Chưa đủ và còn vòng (tối đa 3): `expand_or_rewrite` chọn multi-hop / viết lại truy vấn / đổi chiến
+   lược rồi quay lại bước 2. Hết vòng: mơ hồ → outcome `clarify` (HITL tắt khi đánh giá), không dùng được
+   → `no_basis`.
+5. `generate` (có khối KẾT QUẢ TÍNH khi tool `calculate` đã chạy) → `verify_citations` (sinh lại tối đa
+   1 lần) → `self_critique` (chưa bám ngữ cảnh → sinh lại 1 lần; thiếu ý → thêm một vòng truy xuất nếu
+   còn) → `finalize` → `record_escalation` (ghi bảng `escalations` khi có PostgreSQL).
+
+Graph này chạy cả câu kỳ vọng `refuse`: `--limit` chỉ áp lên câu truy xuất, nên mặc định là 10 câu truy
+xuất + mọi câu từ chối của split (12 câu ở dev) và `--limit 0` là 45 câu. Lệnh luôn chạy với
+`hitl_enabled=False`. Mỗi câu kết thúc thì `finalize` nối câu hỏi và câu trả lời vào `chat_history` của
+thread; `run_baseline` dùng một thread mỗi câu.
 
 Đầu ra là `docs/results/baseline/agent-dev-<giờ>.jsonl`, mỗi dòng có thêm `as_of`, `validity_notes`,
-`expected_route`, `route_label`, `refuse_kind`, `standalone_question`, `sub_questions`, và mỗi đoạn trong
-`context` có `query_index` (0 = câu độc lập tìm ra, ≥ 1 = câu con). Bảng in cuối giống `baseline-dev`
-(`answered` / `gold_hit` chỉ đếm câu truy xuất), thêm các dòng:
+`expected_route`, `route_label`, `refuse_kind`, `standalone_question`, `sub_questions`, `retrieval_eval`,
+`grade_skipped`, `missing_kind`, `iteration`, `tool_call_count`, `truncated`, `tool_trace` (từng lượt tool:
+tên, tham số, số đoạn, có từ cache không), `critique`, `calculations`, `missing_docs`,
+`escalation_reason`; mỗi đoạn trong `context` có `query_index` (0 = câu độc lập, ≥ 1 = câu con). Bảng in
+cuối giống `baseline-dev` (`answered` / `gold_hit` chỉ đếm câu truy xuất), thêm các dòng:
 
 ```
 refused 2/2
@@ -651,13 +663,20 @@ route đúng: x/y
 route kỳ vọng→thực tế: refuse→refuse 2, retrieve→retrieve 43
 nhóm 2 có ≥ 2 câu con: a/b
 đoạn từ câu con trong ngữ cảnh: c/d
+lượt tool/câu: trung bình t, p95 p, tối đa m; câu bị cắt ngân sách: k
+số vòng truy xuất: 1 vòng n1, 2 vòng n2, 3 vòng n3
+grade_context lần cuối: ambiguous a, correct c, incorrect i; bỏ qua LLM s/43
+outcome: answered x, clarify y, no_basis z
+tool đã gọi: search_legal ..., get_document ..., ...
 ```
 
 Kiểm kết quả đúng: `route đúng` gần đủ (kỳ vọng 45/45); hai câu `refuse` có outcome `refused` và không
-chạm kho; nhóm 3 (hiệu lực theo thời điểm) vẫn có `as_of` đúng 6/6 và trúng nhiều hơn 3/6 của
-`dev-20261022-141447.jsonl`, q3-06 có `as_of` 2024-07-01 và trả lời theo văn bản cũ; không nhóm nào
-tụt so với bản cơ sở. Dòng `nhóm 2 có ≥ 2 câu con` cho biết `plan` có tách được câu nhiều vế không; dòng `đoạn từ câu con
-trong ngữ cảnh` cho biết đoạn do câu con tìm ra có lọt qua rerank (chấm theo câu độc lập) vào ngữ cảnh không.
+chạm kho; nhóm 3 (hiệu lực theo thời điểm) có `as_of` đúng 6/6 và trúng nhiều hơn 3/6 của
+`dev-20261022-141447.jsonl`, q3-06 có `as_of` 2024-07-01 và trả lời theo văn bản cũ; nhóm 4 (không có
+căn cứ) ít `answered` hơn bản cơ sở (4/5); không nhóm nào tụt. `p95` lượt tool dùng để chỉnh ngân sách
+(đề cương: hiệu chỉnh theo phân vị 95). Soát `tool_trace` tìm tool call hỏng do parser hermes, và câu có
+cảnh báo `mô hình không gọi tool` (prompt ReAct chưa đủ rõ). Câu `no_basis` có `escalation_reason` và có
+dòng trong bảng `escalations` (`psql ... -c "select reason, count(*) from escalations group by 1"`).
 
 #### 3.7.1. Bật vLLM trên GPU thuê theo buổi (Vast.ai)
 
