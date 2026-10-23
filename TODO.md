@@ -266,15 +266,15 @@ Thứ tự ưu tiên giảm dần. Mỗi bước phải chạy được và có 
 - [ ] `eval/answer_eval.py`: RAGAS (Faithfulness, Answer Relevancy, Context Precision/Recall) với judge là Qwen3-32B self-host qua endpoint OpenAI-compatible
 - [ ] Kiểm tra judge trên 20 câu có nhãn tay để chắc judge chấm hợp lý trước khi chạy full
 - [ ] Answer Correctness bằng LLM-as-judge so với đáp án mẫu
-- [ ] `eval/citation_eval.py`: precision/recall trích dẫn; phân bố 4 loại kết quả (answered/clarify/refused/no_basis) theo nhóm câu hỏi; tỷ lệ từ chối đúng (nhóm 4); độ chính xác kết quả số (nhóm 5)
+- [x] `eval/citation_eval.py`: precision/recall trích dẫn; phân bố 4 loại kết quả theo nhóm; `no_basis` đúng trên câu `has_basis=false`; độ chính xác số nhóm 5; p50/p95 độ trễ (`make eval-citations`, thêm cột citation trong context)
 - [ ] Chạy đánh giá với `hitl_enabled=false`
 - [ ] Độ đo vận hành: độ trễ đầu-cuối (p50/p95), số vòng lặp, số lượt tool, token mỗi câu
 - [ ] Đo tải bằng Locust: p50/p95 độ trễ và throughput theo số người hỏi đồng thời, có và không cache; lưu `docs/results/` (deviations #24)
 - [ ] Chạy 6 cấu hình ablation trên test set (GPU, bản self-host, không dùng provider; cấu hình 3 đo lại vì prompt `generate` đã đổi ngày 22/10): (1) Qwen3-14B không RAG, (2) semantic, (3) hybrid+rerank 1 lần, (4) Agentic đầy đủ, (5) bỏ self-critique / bỏ multi-hop, (6) bỏ calculate
 - [ ] Độ đo route: độ chính xác phân loại, ma trận nhầm lẫn, tỷ lệ câu nhóm (2) được `plan` tách ≥ 2 câu con (đề cương 3.5)
 - [ ] Bảng kết quả theo từng nhóm câu hỏi; lưu `docs/results/`
-- [ ] Bảng 4 outcome tách riêng số câu `answered` mang cảnh báo của self_critique ("câu trả lời có thể chưa đầy đủ" trong `warnings`, deviation #48 chốt 2026-10-23); báo cáo nêu rõ cách xếp: không bám ngữ cảnh → `no_basis`, bám một phần hoặc thiếu ý → `answered` kèm cảnh báo
-- [ ] Bảng kết quả theo cấu hình thêm cột "answered có ít nhất một trích dẫn trỏ vào ngữ cảnh" (`citations_in_context` trong jsonl của `run_baseline`): cấu hình 3 không kiểm trích dẫn nên `answered` của nó gồm cả câu không trích dẫn hoặc trích dẫn sai (deviation #40); báo cáo ghi rõ điều này
+- [x] Bảng 4 outcome tách riêng số câu `answered` mang cảnh báo của self_critique ("câu trả lời có thể chưa đầy đủ" trong `warnings`, deviation #48 chốt 2026-10-23); báo cáo nêu rõ cách xếp: không bám ngữ cảnh → `no_basis`, bám một phần hoặc thiếu ý → `answered` kèm cảnh báo → `make eval-citations`: cột "answered có cảnh báo chưa đầy đủ" (`answered_incomplete_warned`, PR #75)
+- [x] Bảng kết quả theo cấu hình thêm cột "answered có ít nhất một trích dẫn trỏ vào ngữ cảnh" (`citations_in_context` trong jsonl của `run_baseline`): cấu hình 3 không kiểm trích dẫn nên `answered` của nó gồm cả câu không trích dẫn hoặc trích dẫn sai (deviation #40); báo cáo ghi rõ điều này
 - [ ] Phân tích lỗi: 20 câu sai tiêu biểu, phân loại nguyên nhân (truy xuất / hiệu lực / sinh / tool)
 
 ### Báo cáo

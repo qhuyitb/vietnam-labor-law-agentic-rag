@@ -30,7 +30,7 @@ tinh chỉnh trên dev; báo cáo kết quả trên test, chạy một lần.
 | `retrieval_tune.py` | có | `make eval-tune`: lưới `top_k` × `rrf_k` × có/không rerank, chọn theo (R@5, MRR) trên dev, in bảng kèm số test; cache điểm rerank ở `data/processed/rerank_scores.json` để chạy lại không cần GPU (`--cache-only`); ghi `docs/results/retrieval/<thời điểm>-tune.json`. |
 | `plots.py` | có | `make eval-plots`: hình Recall@5 theo nhóm và Recall@k cho báo cáo, ghi `docs/results/figures/`. |
 | `answer_eval.py` | chưa | RAGAS (Faithfulness, Answer Relevancy, Context Precision/Recall) và Answer Correctness. |
-| `citation_eval.py` | chưa | Precision/recall trích dẫn, phân bố 4 loại kết quả, tỷ lệ từ chối đúng, độ chính xác kết quả số; độ chính xác phân loại của node `route` so với nhãn route kỳ vọng, ma trận nhầm lẫn, tỷ lệ câu nhóm (2) được tách ≥ 2 câu con (đề cương 3.5). |
+| `citation_eval.py` | có | `make eval-citations ARGS="--file <run.jsonl>"`: precision/recall theo số hiệu + Điều (+ Khoản nếu nhãn có), phân bố 4 outcome theo nhóm, `no_basis` đúng trên câu `has_basis=false`, số đúng nhóm 5 (dung sai 0,5%), answered có trích dẫn trong context và p50/p95 độ trễ. Ghi Markdown + JSON vào `docs/results/`. |
 
 ## Cách chạy
 
@@ -43,7 +43,25 @@ make eval-tune ARGS=--cache-only                 # chạy lại lưới từ đi
 .venv/bin/pip install -e ".[eval]"               # matplotlib cho bước vẽ
 make eval-plots                                  # vẽ từ hai file kết quả mới nhất
 make eval-plots FILES="docs/results/retrieval/A.json docs/results/retrieval/B.json"
+make eval-citations ARGS="--file docs/results/baseline/dev-20261022-141447.jsonl"
 ```
+
+`citation_eval.py` đọc nhãn chuẩn từ `data/testset/questions.jsonl` và ghép theo `id`; các nhãn
+được ghi trong JSONL của lần chạy chỉ dùng để báo nếu khác testset. Mỗi JSONL được chấm riêng;
+báo cáo nêu số câu thiếu so với split. Precision/recall là micro-average theo citation và nhãn
+điều khoản. Tỷ lệ outcome lấy mẫu số là câu chạy thành công, lỗi được tính riêng; p50/p95 gồm cả
+các dòng lỗi có thời gian đo. Với `has_basis=false`, độ chính xác `no_basis` dùng nhãn testset,
+không dùng trường dự đoán `has_basis` trong kết quả chạy. Cột "từ chối đúng" đếm câu
+`expected_route=refuse` mà `outcome=refused`. Chấm số bỏ số hiệu văn bản và số đứng sau
+Điều/Khoản/Điểm/năm... trước khi so, để đáp án nhỏ (7, 14) không đúng oan. p50/p95 tính theo
+nearest-rank, cùng cách với `percentile` của `run_baseline`.
+
+Chỉ số route chỉ có khi JSONL do graph agent ghi (có `route_label`, `expected_route`,
+`sub_questions`): độ chính xác route (nhãn kỳ vọng lấy từ testset), ma trận nhầm lẫn, tỷ lệ câu
+nhóm 2 tách ≥ 2 câu con (đề cương 3.5), và số câu `answered` mang cảnh báo "câu trả lời có thể
+chưa đầy đủ" trong `warnings` (deviation #48). JSONL của graph baseline không có các trường này
+nên báo cáo bỏ phần route; baseline cũng chỉ chạy câu `expected_route=retrieve`. Báo cáo phân bố
+outcome của các câu được chạy và nêu các câu vắng mặt trong độ phủ.
 
 Cách tính: đơn vị so là **nhãn** (số hiệu + Điều + Khoản nếu có), không phải chunk. Nhãn "Điều 98"
 trúng nhiều chunk Khoản của Điều 98 cũng chỉ tính một lần, ở hạng chunk trúng đầu tiên; một chunk
