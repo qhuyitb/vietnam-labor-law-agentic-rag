@@ -372,3 +372,42 @@ def test_partial_load_still_sees_the_replacer_outside_doc_ids(tmp_path):
     rows = build_rows(store, snapshot_date=None, today=None, doc_ids={"300"})
     [doc] = rows.documents
     assert doc["doc_id"] == "300" and doc["superseded_by_doc_id"] == "301"
+
+
+def test_cau_chu_cua_van_ban_moi_va_canh_bao_vao_documents(tmp_path):
+    """Văn bản 301 nói "Nghị định số 300/... hết hiệu lực" mà nguồn không có cạnh: 300 bị thay
+    thế; văn bản 302 hướng dẫn 303 đã hết hiệu lực: có `validity_hint` (deviation #50)."""
+    store = seed(tmp_path)
+    docs = {
+        "300": ("2014-01-01", "CHL", "<p>Điều 1. Phạm vi</p><p>Nội dung cũ.</p>"),
+        "301": (
+            "2020-01-01",
+            "CHL",
+            "<p>Điều 1. Hiệu lực thi hành</p><p>Nghị định số 300/2014/NĐ-CP ngày 01 tháng 01 năm "
+            "2014 của Chính phủ hết hiệu lực kể từ ngày Nghị định này có hiệu lực.</p>",
+        ),
+        "302": ("2016-01-01", "CHL", "<p>Điều 1. Hướng dẫn</p><p>Nội dung.</p>"),
+        "303": ("2012-01-01", "HHL", "<p>Điều 1. Luật cũ</p><p>Nội dung.</p>"),
+    }
+    for doc_id, (issued, code, html) in docs.items():
+        store.write_json(
+            store.docs / f"{doc_id}.json",
+            {
+                "id": doc_id,
+                "docNum": f"{doc_id}/{issued[:4]}/NĐ-CP",
+                "title": f"Nghị định {doc_id}",
+                "docType": {"name": "Nghị định"},
+                "effStatus": {"code": code},
+                "issueDate": f"{issued}T00:00:00",
+                "documentContent": {"content": html},
+            },
+        )
+    edges = store.read_jsonl(store.edges)
+    store.write_jsonl(
+        store.edges, [*edges, {"source": "302", "target": "303", "code": 9, "seen_on": "302"}]
+    )
+
+    rows = build_rows(store, snapshot_date=None, today=None, doc_ids={"300", "302"})
+    by_id = {d["doc_id"]: d for d in rows.documents}
+    assert by_id["300"]["superseded_by_doc_id"] == "301"
+    assert "hướng dẫn 303/2012/NĐ-CP, nay đã hết hiệu lực" in by_id["302"]["validity_hint"]

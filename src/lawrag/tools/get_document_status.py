@@ -301,4 +301,6 @@ def _summary(
             f"CHÚ Ý: dữ liệu hiệu lực của nguồn mâu thuẫn ({doc.validity_conflict_note}); "
             "nêu rõ với người dùng, không tự kết luận."
         )
+    if doc.validity_hint:
+        parts.append(f"CẦN KIỂM: {doc.validity_hint}.")
     return " ".join(parts)
