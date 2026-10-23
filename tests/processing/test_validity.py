@@ -280,3 +280,156 @@ def test_replacer_issued_before_the_replaced_document_is_not_trusted():
     # thiếu ngày ở một bên thì giữ cách cũ: tin cạnh
     assert superseded_by(doc(effFrom=None), rel, effects, issue_dates=older) == "2"
     assert superseded_by(mine, rel, effects, issue_dates={}) == "2"
+
+
+# ---- quan hệ đọc từ câu chữ và cảnh báo B, C (deviation #50) --------------------------------
+
+
+def text_rel(source, target, kind="expire", provisions=()):
+    from lawrag.processing.text_relations import TextRelation
+
+    return TextRelation(
+        source_doc_id=source,
+        target_doc_id=target,
+        kind=kind,
+        target_num=target,
+        provisions=provisions,
+    )
+
+
+def test_cau_chu_cua_van_ban_moi_thay_canh_bi_thieu() -> None:
+    from lawrag.processing.validity import superseded_by
+
+    effects = {"1": "in_force", "2": "in_force"}
+    assert superseded_by(doc(), [], effects, text_relations=[text_rel("2", "1")]) == "2"
+    # văn bản nói câu đó chưa có hiệu lực, hay ban hành trước văn bản này: không tin
+    assert (
+        superseded_by(
+            doc(),
+            [],
+            {"1": "in_force", "2": "not_yet_in_force"},
+            text_relations=[text_rel("2", "1")],
+        )
+        is None
+    )
+    dates = {"1": date(2020, 1, 1), "2": date(2019, 1, 1)}
+    assert (
+        superseded_by(
+            doc(issueDate="2020-01-01"),
+            [],
+            effects,
+            issue_dates=dates,
+            text_relations=[text_rel("2", "1")],
+        )
+        is None
+    )
+    # bãi bỏ một phần hay "trừ ..." không loại cả văn bản
+    partial = text_rel("2", "1", "repeal_provisions", (("5", None),))
+    assert (
+        superseded_by(
+            doc(), [], effects, text_relations=[partial, text_rel("2", "1", "whole_except")]
+        )
+        is None
+    )
+
+
+def test_di_theo_chuoi_thay_the_toi_van_ban_cuoi() -> None:
+    """122/2015 ← 153/2016 (đã chết) ← 141/2017 (nguồn ghi còn, nhưng bị 157/2018 thay mã 12)."""
+    from lawrag.processing.validity import superseded_by
+
+    effects = {"1": "in_force", "2": "expired_total", "3": "in_force", "4": "in_force"}
+    rel = edges(("4", "3", 12))
+    texts = [text_rel("2", "1"), text_rel("3", "2")]
+    assert superseded_by(doc(), rel, effects, text_relations=texts) == "4"
+    # cạnh mã 12 cũng trả văn bản cuối chuỗi
+    assert superseded_by(doc(id="3"), rel, effects) == "4"
+
+
+def test_bai_bo_dieu_khoan_thanh_hieu_luc_cap_dieu() -> None:
+    texts = [text_rel("2", "1", "repeal_provisions", (("5", None), ("6", "2")))]
+    report = build_validity(
+        doc(),
+        history(),
+        [],
+        corpus_effects={"1": "in_force", "2": "in_force"},
+        text_relations=texts,
+    )
+    rows = [(r.article_number, r.clause_number, r.effect, r.source) for r in report.statuses]
+    assert rows == [("5", None, "expired_total", "text"), ("6", "2", "expired_total", "text")]
+    assert report.superseded_by_doc_id is None
+
+
+def corpus_doc(doc_id, title, issued, effect="in_force", **kw):
+    from lawrag.processing.validity import CorpusDoc
+
+    base = {
+        "doc_id": doc_id,
+        "doc_num": f"{doc_id}/NĐ-CP",
+        "title": title,
+        "doc_type": "Nghị định",
+        "agency": "Chính phủ",
+        "issue_date": issued,
+        "effect": effect,
+    }
+    return CorpusDoc(**{**base, **kw})
+
+
+def test_canh_bao_b_van_ban_cung_ten_ban_hanh_sau() -> None:
+    from lawrag.processing.validity import validity_hints
+
+    corpus = {
+        "1": corpus_doc(
+            "1",
+            "Nghị định số 1/NĐ-CP Quy định mức lương tối thiểu vùng đối với người lao động làm việc theo hợp đồng lao động",
+            date(2019, 1, 1),
+        ),
+        "2": corpus_doc(
+            "2",
+            "Nghị định số 2/NĐ-CP Quy định mức lương tối thiểu đối với người lao động làm việc theo hợp đồng lao động",
+            date(2022, 6, 12),
+        ),
+        "3": corpus_doc(
+            "3", "Nghị định số 3/NĐ-CP Quy định chi tiết về hợp đồng lao động", date(2023, 1, 1)
+        ),
+    }
+    [hint] = validity_hints("1", [], corpus)
+    assert hint.startswith("1/NĐ-CP có thể đã được thay bởi 2/NĐ-CP") and "12/06/2022" in hint
+    assert validity_hints("2", [], corpus) == []
+    # cùng một văn bản nguồn đăng hai id, khác cơ quan, hay văn bản mới đã chết: không cảnh báo
+    twin = {**corpus, "2": corpus_doc("2", corpus["2"].title, date(2022, 6, 12), doc_num="1/NĐ-CP")}
+    assert validity_hints("1", [], twin) == []
+    other = {
+        **corpus,
+        "2": corpus_doc("2", corpus["2"].title, date(2022, 6, 12), agency="Bộ Tài chính"),
+    }
+    assert validity_hints("1", [], other) == []
+    dead = {**corpus, "2": corpus_doc("2", corpus["2"].title, date(2022, 6, 12), superseded=True)}
+    assert validity_hints("1", [], dead) == []
+
+
+def test_canh_bao_c_huong_dan_van_ban_da_het_hieu_luc() -> None:
+    from lawrag.processing.validity import validity_hints
+
+    corpus = {
+        "tt": corpus_doc(
+            "tt", "Thông tư hướng dẫn Bộ luật Lao động 1994", date(1995, 4, 11), doc_type="Thông tư"
+        ),
+        "bl": corpus_doc(
+            "bl", "Bộ luật Lao động", date(1994, 6, 23), effect="expired_total", doc_num=None
+        ),
+        "cc": corpus_doc("cc", "Nghị định căn cứ", date(1994, 1, 1), effect="expired_total"),
+    }
+    guide = edges(("tt", "bl", 9))
+    [hint] = validity_hints("tt", guide, corpus)
+    assert "hướng dẫn Bộ luật Lao động, nay đã hết hiệu lực" in hint
+    # cạnh căn cứ ban hành (mã 3) không dùng: quá nhiễu
+    assert validity_hints("tt", edges(("tt", "cc", 3)), corpus) == []
+    # văn bản đã bị thay thế thì không cần cảnh báo nữa
+    report = build_validity(
+        doc(id="tt"),
+        history(),
+        guide + edges(("x", "tt", 12)),
+        corpus_effects={"tt": "in_force", "x": "in_force"},
+        corpus_docs=corpus,
+    )
+    assert report.superseded_by_doc_id == "x" and report.hints == []

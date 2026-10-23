@@ -1,22 +1,43 @@
-"""Graph agentic v0: detect_as_of → retrieve_once → filter_validity → rerank → generate → verify → finalize."""
+"""Graph agentic đầy đủ: intake → agent_retrieve (ReAct) → filter_validity → rerank → grade_context
+→ (expand_or_rewrite ↺ | ask_user) → generate → verify_citations → self_critique → finalize."""
 
 from __future__ import annotations
 
 from datetime import date
 
+from langchain_core.messages import AIMessage
 from langgraph.checkpoint.memory import InMemorySaver
-from tests.agent.fakes import ScriptedChat, answer_json, settings
+from sqlalchemy import create_engine, select
+from sqlalchemy.orm import Session
+from tests.agent.fakes import (
+    DONE,
+    ScriptedChat,
+    answer_json,
+    critique_json,
+    expand_json,
+    grade_json,
+    intake_json,
+    search,
+    settings,
+)
 from tests.retrieval.fakes import make_chunk
 
 from lawrag.agent.deps import AgentDeps
-from lawrag.agent.graph import build_agent_graph, run_question
+from lawrag.agent.graph import build_agent_graph, resume_question, run_question
+from lawrag.agent.nodes.intake import refusal_message
+from lawrag.retrieval.abbreviations import expand_query
 from lawrag.retrieval.hit import Hit
 from lawrag.retrieval.keyword import HybridResult
+from lawrag.storage.models import Base, Escalation
 
 
-def chunk(doc_id, doc_num, frm, to, eff):
+def chunk(doc_id, doc_num, frm, to, eff, article="3", text=None):
     c = make_chunk(
-        doc_id, "3", f"Mức lương tối thiểu vùng I theo {doc_num}.", doc_num=doc_num, eff_effect=eff
+        doc_id,
+        article,
+        text or f"Mức lương tối thiểu vùng I theo {doc_num}.",
+        doc_num=doc_num,
+        eff_effect=eff,
     )
     return c.model_copy(
         update={"metadata": c.metadata.model_copy(update={"eff_from": frm, "eff_to": to})}
@@ -25,48 +46,344 @@ def chunk(doc_id, doc_num, frm, to, eff):
 
 OLD = chunk("168670", "74/2024/NĐ-CP", date(2024, 7, 1), date(2026, 1, 1), "expired_total")
 NEW = chunk("183939", "293/2025/NĐ-CP", date(2026, 1, 1), None, "in_force")
+OVERTIME = chunk(
+    "139264",
+    "45/2019/QH14",
+    date(2021, 1, 1),
+    None,
+    "in_force",
+    "98",
+    "Vào ngày thường, ít nhất bằng 150%",
+)
 
 
 class StubRetriever:
-    def __init__(self):
+    """Retriever giả: `by_query` chọn kết quả theo truy vấn; mặc định NEW (thêm OLD khi tìm `all`)."""
+
+    def __init__(self, by_query=None):
         self.filters = []
+        self.queries = []
+        self.by_query = by_query or {}
 
     def candidates(self, query, *, filters=None):
+        self.queries.append(query)
         self.filters.append(filters)
-        chunks = [NEW, OLD] if filters is not None and filters.validity == "all" else [NEW]
+        if query in self.by_query:
+            chunks = self.by_query[query]
+        elif filters is not None and filters.validity == "all":
+            chunks = [NEW, OLD]
+        else:
+            chunks = [NEW]
         return HybridResult(
             hits=[Hit(chunk=c, score=1.0, source="hybrid") for c in chunks],
             expanded_query=query,
             hidden_doc_nums=[],
         )
 
+    def hybrid_candidates(self, query, *, filters=None, top_k=None):
+        return self.candidates(query, filters=filters)
 
-def build(replies):
+
+class RecordingReranker:
+    """Reranker giả: ghi câu truy vấn nhận được, chấm đều `value`."""
+
+    def __init__(self, value=1.0):
+        self.queries = []
+        self.value = value
+
+    def score(self, query, texts):
+        self.queries.append(query)
+        return [self.value] * len(texts)
+
+
+def build(replies, reranker=None, retriever=None, engine=None, **overrides):
     llm = ScriptedChat(replies=replies)
-    stub = StubRetriever()
-    deps = AgentDeps(settings=settings(), retriever=stub, llm=llm)
+    stub = retriever or StubRetriever()
+    deps = AgentDeps(
+        settings=settings(**overrides),
+        retriever=stub,
+        llm=llm,
+        reranker=reranker,
+        escalation_engine=engine,
+    )
     return build_agent_graph(deps, checkpointer=InMemorySaver()), llm, stub
 
 
-def test_cau_co_ngay_chi_dua_van_ban_co_hieu_luc_ngay_do_toi_generate() -> None:
-    graph, llm, stub = build(
-        [answer_json("Theo 74/2024/NĐ-CP.", [("168670:3", "Mức lương tối thiểu vùng I")])]
+MIN_WAGE = "Mức lương tối thiểu vùng I là bao nhiêu?"
+ANSWER = answer_json("Theo 293/2025.", [("183939:3", "Mức lương tối thiểu vùng I")])
+
+
+def happy(question=MIN_WAGE, *, intake=None, answer=ANSWER):
+    """Một lượt trót lọt khi không có reranker: intake, tìm, xong, chấm đủ, sinh, tự đánh giá đạt."""
+    return [
+        intake or intake_json(question),
+        search(question),
+        DONE,
+        grade_json("correct"),
+        answer,
+        critique_json(),
+    ]
+
+
+def test_cau_co_ngay_tim_ca_van_ban_het_hieu_luc_va_chi_dua_van_ban_co_hieu_luc_ngay_do() -> None:
+    q = "Ngày 01/07/2024 mức lương tối thiểu vùng I là bao nhiêu?"
+    replies = happy(
+        q,
+        intake=intake_json(q, as_of="2024-07-01"),
+        answer=answer_json("Theo 74/2024/NĐ-CP.", [("168670:3", "Mức lương tối thiểu vùng I")]),
     )
-    state = run_question(
-        graph, "Ngày 01/07/2024 mức lương tối thiểu vùng I là bao nhiêu?", thread_id="a1"
-    )
+    graph, llm, stub = build(replies)
+    state = run_question(graph, q, thread_id="a1")
     assert state["as_of"] == date(2024, 7, 1)
     assert stub.filters[0].validity == "all"
     assert [p.passage_id for p in state["context"]] == ["168670:3"]
-    prompt = llm.seen[0][-1].content
+    prompt = llm.seen[4][-1].content
     assert "THỜI ĐIỂM ÁP DỤNG: 01/07/2024" in prompt and "183939:3" not in prompt
     assert state["outcome"] == "answered" and state["citations"][0].verified
+    assert state["critique"].grounded == "full"
 
 
 def test_cau_khong_co_ngay_giu_bo_loc_mac_dinh() -> None:
+    graph, _, stub = build(happy())
+    state = run_question(graph, MIN_WAGE, thread_id="a2")
+    assert state["as_of"] is None and stub.filters[0].validity == "in_force"
+    assert state["outcome"] == "answered" and state["tool_call_count"] == 1
+    assert [r.name for r in state["tool_trace"]] == ["search_legal"]
+
+
+def test_refuse_khong_truy_xuat() -> None:
+    graph, llm, stub = build([intake_json("Sang tên sổ đỏ?", "refuse", refuse_kind="out_of_scope")])
+    state = run_question(graph, "Sang tên sổ đỏ thế nào?", thread_id="a3")
+    assert state["outcome"] == "refused" and stub.queries == [] and len(llm.seen) == 1
+    assert state["escalation_reason"] == "out_of_scope"
+
+
+def test_clarify_cua_intake_ket_thuc_bang_cau_hoi_lai() -> None:
     graph, _, stub = build(
-        [answer_json("Theo 293/2025.", [("183939:3", "Mức lương tối thiểu vùng I")])]
+        [
+            intake_json(
+                "Bị đuổi việc?", "clarify", clarify_question="Bạn bị sa thải hay hết hạn hợp đồng?"
+            )
+        ]
     )
-    state = run_question(graph, "Mức lương tối thiểu vùng I là bao nhiêu?", thread_id="a2")
-    assert state["as_of"] is None and stub.filters[0] is None
+    state = run_question(graph, "Tôi bị đuổi việc?", thread_id="a4")
+    assert state["outcome"] == "clarify" and stub.queries == []
+    assert state["final_answer"] == "Bạn bị sa thải hay hết hạn hợp đồng?"
+
+
+def test_moi_cau_con_mot_lan_chay_react() -> None:
+    standalone = "Mức lương tối thiểu vùng I hiện nay và vùng I gồm những đâu?"
+    subs = ["Mức lương tối thiểu vùng I là bao nhiêu?", "Vùng I gồm những địa bàn nào?"]
+    graph, llm, stub = build(
+        [
+            intake_json(standalone, sub_questions=subs),
+            search(subs[0]),
+            DONE,
+            search(subs[1], call_id="s2"),
+            DONE,
+            grade_json("correct"),
+            ANSWER,
+            critique_json(),
+        ]
+    )
+    state = run_question(graph, "còn vùng I thì sao?", thread_id="a5")
+    assert stub.queries == subs
+    assert f"VIỆC CẦN TRA Ở LẦN NÀY: {subs[1]}" in llm.seen[3][-1].content
+    assert state["passage_query"] == {"183939:3": 1}
+    assert state["tool_call_count"] == 2 and state["outcome"] == "answered"
+
+
+def test_cau_tra_loi_sau_cau_hoi_lai_co_lich_su_luot_truoc() -> None:
+    first = "Tôi bị đuổi việc có được đền bù không?"
+    asked = "Bạn bị sa thải hay hết hạn hợp đồng?"
+    standalone = "Người lao động bị sa thải có được bồi thường không?"
+    graph, llm, stub = build(
+        [
+            intake_json(first, "clarify", clarify_question=asked),
+            *happy(standalone, intake=intake_json(standalone)),
+        ]
+    )
+    state = run_question(graph, first, thread_id="t-clarify")
+    assert state["outcome"] == "clarify"
+    state = run_question(graph, "sa thải", thread_id="t-clarify")
+    prompt = llm.seen[1][-1].content
+    assert f"user: {first}" in prompt and f"assistant: {asked}" in prompt
+    assert stub.queries == [standalone]
     assert state["outcome"] == "answered"
+    assert [t.content for t in state["chat_history"]] == [
+        first,
+        asked,
+        "sa thải",
+        state["final_answer"],
+    ]
+
+
+def test_refuse_roi_truy_xuat_cung_thread_khong_ro_nhan_cu() -> None:
+    graph, _, _ = build([intake_json("chào bạn", "refuse", refuse_kind="chitchat"), *happy()])
+    state = run_question(graph, "chào bạn", thread_id="t-mix")
+    assert state["outcome"] == "refused" and state["final_answer"] == refusal_message("chitchat")
+    state = run_question(graph, MIN_WAGE, thread_id="t-mix")
+    assert state["route_label"] == "retrieve" and state["refuse_kind"] is None
+    assert state["outcome"] == "answered" and state["escalation_reason"] is None
+    assert len(state["chat_history"]) == 4
+
+
+def test_diem_rerank_cao_bo_qua_llm_cham_ngu_canh() -> None:
+    standalone = "Người lao động làm thêm giờ ngày lễ được trả bao nhiêu?"
+    reranker = RecordingReranker(0.99)
+    graph, llm, _ = build(
+        [intake_json(standalone), search(standalone), DONE, ANSWER, critique_json()],
+        reranker=reranker,
+    )
+    state = run_question(graph, "làm thêm ngày lễ thì sao?", thread_id="t-rerank")
+    assert reranker.queries == [expand_query(standalone)]
+    assert state["retrieval_eval"] == "correct" and state["grade_skipped"] is True
+    assert len(llm.seen) == 5 and state["outcome"] == "answered"
+
+
+def test_intake_json_hong_hai_lan_van_truy_xuat_va_tra_loi() -> None:
+    bad = AIMessage(content="không phải json")
+    graph, _, stub = build([bad, bad, *happy()[1:]])
+    state = run_question(graph, MIN_WAGE, thread_id="t-bad")
+    assert stub.queries == [MIN_WAGE] and state["route_label"] == "retrieve"
+    assert state["outcome"] == "answered"
+    assert state["warnings"][0] == "intake lỗi, dùng câu gốc: StructuredOutputError"
+
+
+def test_mo_hinh_khong_goi_tool_thi_van_tu_tim() -> None:
+    graph, _, stub = build(
+        [intake_json(MIN_WAGE), DONE, grade_json("correct"), ANSWER, critique_json()]
+    )
+    state = run_question(graph, MIN_WAGE, thread_id="t-notool")
+    assert stub.queries == [MIN_WAGE] and state["outcome"] == "answered"
+    assert any("mô hình không gọi tool" in w for w in state["warnings"])
+
+
+def test_ngu_canh_khong_dung_duoc_thi_bo_va_doi_cach_tim() -> None:
+    q = "Bị đuổi vì nghỉ không phép 5 ngày có đúng không?"
+    rewritten = "Người lao động tự ý bỏ việc 05 ngày cộng dồn có bị sa thải không"
+    retriever = StubRetriever(by_query={q: [NEW], rewritten: [OVERTIME]})
+    answer = answer_json("Có.", [("139264:98", "Vào ngày thường, ít nhất bằng 150%")])
+    graph, llm, stub = build(
+        [
+            intake_json(q),
+            search(q),
+            DONE,
+            grade_json("incorrect", "không có đoạn về sa thải"),
+            expand_json("phrasing", [rewritten]),
+            search(rewritten, call_id="s2"),
+            DONE,
+            grade_json("correct"),
+            answer,
+            critique_json(),
+        ],
+        retriever=retriever,
+    )
+    state = run_question(graph, q, thread_id="t-crag")
+    assert stub.queries == [q, rewritten]
+    assert state["iteration"] == 1 and state["missing_kind"] == "phrasing"
+    assert [p.passage_id for p in state["retrieved"]] == ["139264:98"]  # ngữ cảnh cũ đã bỏ
+    react_prompt = llm.seen[5][1].content
+    assert "GỢI Ý: ngữ cảnh thiếu do cách diễn đạt" in react_prompt
+    assert state["outcome"] == "answered"
+
+
+def test_mo_ho_het_vong_khi_tat_hitl_thi_ket_thuc_bang_cau_hoi_lai() -> None:
+    asked = "Bạn làm việc ở tỉnh, thành phố nào?"
+    graph, _, _ = build(
+        [
+            intake_json(MIN_WAGE),
+            search(MIN_WAGE),
+            DONE,
+            grade_json("ambiguous", "thiếu vùng", asked),
+        ],
+        max_iterations=1,
+        hitl_enabled=False,
+    )
+    state = run_question(graph, MIN_WAGE, thread_id="t-amb")
+    assert state["outcome"] == "clarify" and state["final_answer"] == asked
+    assert state["escalation_reason"] is None
+
+
+def test_hitl_dung_hoi_roi_truy_xuat_tiep_voi_chi_tiet_moi() -> None:
+    asked = "Bạn làm việc ở tỉnh, thành phố nào?"
+    detail_query = f"{MIN_WAGE} Thông tin bổ sung từ người hỏi: Hà Nội"
+    graph, _, stub = build(
+        [
+            intake_json(MIN_WAGE),
+            search(MIN_WAGE),
+            DONE,
+            grade_json("ambiguous", "thiếu vùng", asked),
+            search(detail_query, call_id="s2"),
+            DONE,
+            grade_json("correct"),
+            ANSWER,
+            critique_json(),
+        ],
+        max_iterations=1,
+        hitl_enabled=True,
+    )
+    paused = run_question(graph, MIN_WAGE, thread_id="t-hitl")
+    assert paused["__interrupt__"][0].value == {"type": "clarify", "question": asked}
+    state = resume_question(graph, "Hà Nội", thread_id="t-hitl")
+    assert stub.queries == [MIN_WAGE, detail_query]
+    assert state["clarifications"] == 1 and state["outcome"] == "answered"
+
+
+def test_khong_dung_duoc_het_vong_thi_no_basis_va_ghi_hang_doi() -> None:
+    engine = create_engine("sqlite://")
+    Base.metadata.create_all(engine)
+    graph, _, _ = build(
+        [intake_json(MIN_WAGE), search(MIN_WAGE), DONE, grade_json("incorrect", "lạc đề")],
+        max_iterations=1,
+        engine=engine,
+    )
+    state = run_question(graph, MIN_WAGE, thread_id="t-miss")
+    assert state["outcome"] == "no_basis" and state["escalation_reason"] == "retrieval_miss"
+    with Session(engine) as session:
+        rows = list(session.scalars(select(Escalation)))
+    assert len(rows) == 1 and rows[0].reason == "retrieval_miss"
+    assert "search_legal" in rows[0].tool_trace and "183939:3" in rows[0].retrieved_context
+
+
+def test_self_critique_chua_bam_ngu_canh_thi_sinh_lai_mot_lan() -> None:
+    graph, llm, _ = build(
+        [
+            *happy()[:5],
+            critique_json("partial", True, "Con số 300 giờ không có trong ngữ cảnh."),
+            ANSWER,
+            critique_json(),
+        ]
+    )
+    state = run_question(graph, MIN_WAGE, thread_id="t-crit")
+    assert state["critique_rounds"] == 1 and state["outcome"] == "answered"
+    assert "Con số 300 giờ không có trong ngữ cảnh." in llm.seen[6][-1].content
+
+
+def test_self_critique_thieu_y_khi_het_vong_van_tra_loi_kem_canh_bao() -> None:
+    graph, _, _ = build(
+        [*happy()[:5], critique_json("full", False, "Thiếu mức vùng II.")],
+        max_iterations=1,
+    )
+    state = run_question(graph, MIN_WAGE, thread_id="t-incomplete")
+    assert state["outcome"] == "answered"
+    assert "câu trả lời có thể chưa đầy đủ: Thiếu mức vùng II." in state["warnings"]
+
+
+def test_self_critique_thieu_y_khi_con_vong_thi_truy_xuat_them() -> None:
+    graph, _, stub = build(
+        [
+            *happy()[:5],
+            critique_json("full", False, "Thiếu mức vùng II."),
+            expand_json("phrasing", ["Mức lương tối thiểu vùng II"]),
+            search("Mức lương tối thiểu vùng II", call_id="s2"),
+            DONE,
+            grade_json("correct"),
+            ANSWER,
+            critique_json(),
+        ]
+    )
+    state = run_question(graph, MIN_WAGE, thread_id="t-more")
+    assert stub.queries == [MIN_WAGE, "Mức lương tối thiểu vùng II"]
+    assert state["iteration"] == 1 and state["outcome"] == "answered"
+    assert state["regenerations"] == 0  # vòng mới sinh từ đầu, không phải lượt sinh lại

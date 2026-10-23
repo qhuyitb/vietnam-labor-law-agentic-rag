@@ -1,0 +1,232 @@
+"""Node agent_retrieve (ReAct): ngân sách 4 / 12, cache lượt trùng, check_source có điều kiện,
+phép tính của calculate, `as_of` mở bộ lọc hiệu lực, mô hình không gọi tool."""
+
+from __future__ import annotations
+
+from datetime import date
+
+from tests.agent.fakes import (
+    DONE,
+    ScriptedChat,
+    make_retriever,
+    search,
+    settings,
+    tool_call,
+    tool_calls,
+)
+from tests.retrieval.fakes import make_chunk
+from tests.tools.fakes import make_engine_with_corpus
+from tests.vbpl.fakes import FakeClient
+
+from lawrag.agent.deps import AgentDeps
+from lawrag.agent.nodes.agent_retrieve import agent_retrieve
+from lawrag.agent.state import new_state
+from lawrag.agent.toolbox import TOOLS, cache_key, observation, tool_specs
+from lawrag.tools.base import ToolContext
+from lawrag.tools.search_legal import SearchLegalResult
+
+CHUNK = make_chunk("139264", "98", "Vào ngày thường, ít nhất bằng 150%", doc_num="45/2019/QH14")
+
+
+def run(replies, *, state=None, ctx=None, **overrides):
+    llm = ScriptedChat(replies=replies)
+    retriever = make_retriever([CHUNK])
+    deps = AgentDeps(settings=settings(**overrides), retriever=retriever, llm=llm, tools=ctx)
+    s = state or new_state("Làm thêm giờ ngày thường trả bao nhiêu?")
+    return agent_retrieve(s, deps), llm
+
+
+def test_tool_specs_du_8_tool_theo_de_cuong() -> None:
+    names = [spec["function"]["name"] for spec in tool_specs()]
+    assert names == [
+        "search_legal",
+        "keyword_search",
+        "get_document",
+        "get_document_status",
+        "get_related_documents",
+        "lookup_definition",
+        "check_source",
+        "calculate",
+    ]
+    assert len(TOOLS) == 8
+
+
+def test_mot_luot_tim_roi_xong() -> None:
+    out, llm = run([search("làm thêm giờ"), DONE])
+    assert [p.passage_id for p in out["retrieved"]] == ["139264:98"]
+    assert out["tool_call_count"] == 1 and out["truncated"] is False
+    assert out["passage_query"] == {"139264:98": 0}
+    assert out["tool_trace"][0].summary == "1 đoạn (1 mới)"
+    assert "NGÂN SÁCH: tối đa 4 lượt" in llm.seen[0][-1].content
+    assert "[passage_id=139264:98]" in llm.seen[1][-1].content  # Observation
+
+
+def test_cham_gioi_han_mot_lan_chay_thi_cat_va_danh_dau() -> None:
+    replies = [search(f"truy vấn {i}", call_id=f"s{i}") for i in range(5)]
+    out, llm = run(replies)
+    assert out["tool_call_count"] == 4 and out["truncated"] is True
+    assert len(llm.seen) == 4  # không hỏi thêm mô hình sau lượt thứ tư
+
+
+def test_nhieu_tool_mot_luot_vuot_ngan_sach_thi_bo_phan_thua() -> None:
+    calls = [("search_legal", {"query": f"q{i}"}) for i in range(6)]
+    out, _ = run([tool_calls(calls)])
+    assert out["tool_call_count"] == 4 and out["truncated"] is True
+    assert len(out["tool_trace"]) == 4
+
+
+def test_luot_trung_tra_tu_cache_va_dung_lan_chay_ngay() -> None:
+    out, llm = run(
+        [search("làm thêm giờ"), tool_call("search_legal", {"query": "làm thêm giờ"}, "s2"), DONE]
+    )
+    assert [r.cached for r in out["tool_trace"]] == [False, True]
+    assert out["tool_call_count"] == 1  # lượt trùng không tốn ngân sách tổng
+    assert len(llm.seen) == 2 and out["truncated"] is False  # không hỏi mô hình thêm lượt nào
+
+
+def test_cache_song_qua_cac_vong() -> None:
+    first, _ = run([search("làm thêm giờ"), DONE])
+    s = new_state("q")
+    s.update(
+        {"tool_cache": first["tool_cache"], "iteration": 1, "retrieval_tasks": ["làm thêm giờ"]}
+    )
+    out, _ = run([search("làm thêm giờ"), DONE], state=s)
+    assert out["tool_trace"][0].cached is True and out["tool_call_count"] == 0
+
+
+def test_cham_ngan_sach_tong_thi_dung_moi_lan_chay() -> None:
+    s = new_state("q")
+    s.update({"tool_call_count": 11, "sub_questions": ["a", "b"]})
+    out, llm = run([search("a"), DONE], state=s)
+    assert out["tool_call_count"] == 12 and out["truncated"] is True
+    assert any("chạm giới hạn tổng" in w for w in out["warnings"])
+    assert "NGÂN SÁCH: tối đa 1 lượt" in llm.seen[0][-1].content
+
+
+def test_tham_so_sai_va_tool_la_tra_loi_cho_mo_hinh() -> None:
+    out, llm = run(
+        [tool_calls([("search_legal", {"q": "x"}), ("web_search", {"query": "x"})]), DONE]
+    )
+    observations = [m.content for m in llm.seen[1] if m.type == "tool"]
+    assert observations[0].startswith("LỖI: tham số của search_legal không hợp lệ")
+    assert "không có tool tên 'web_search'" in observations[1]
+    assert out["tool_call_count"] == 2
+
+
+def test_mo_hinh_khong_goi_tool_thi_tu_chay_search_legal() -> None:
+    out, _ = run([DONE])
+    assert [r.name for r in out["tool_trace"]] == ["search_legal"]
+    assert out["retrieved"] and "mô hình không gọi tool" in out["warnings"][0]
+
+
+def test_as_of_ep_bo_loc_validity_all() -> None:
+    s = new_state("q")
+    s["as_of"] = date(2024, 7, 1)
+    out, llm = run([search("lương tối thiểu"), DONE], state=s)
+    assert out["tool_trace"][0].args["filters"]["validity"] == "all"
+    assert "THỜI ĐIỂM ÁP DỤNG: 01/07/2024" in llm.seen[0][-1].content
+
+
+def test_vong_sau_co_goi_y_va_doan_da_co() -> None:
+    s = new_state("q")
+    s.update(
+        {
+            "iteration": 1,
+            "missing_kind": "cross_reference",
+            "retrieval_tasks": ["Nghị định hướng dẫn"],
+        }
+    )
+    _, llm = run([DONE], state=s)
+    prompt = llm.seen[0][-1].content
+    assert "VIỆC CẦN TRA Ở LẦN NÀY: Nghị định hướng dẫn" in prompt
+    assert "get_related_documents" in prompt
+
+
+def test_check_source_chi_chay_sau_get_document_khong_thay() -> None:
+    gateway = FakeClient({})
+    gateway.catalog = [
+        {"id": "99123", "docNum": "999/2020/NĐ-CP", "title": "Nghị định 999/2020/NĐ-CP"}
+    ]
+    ctx = ToolContext(engine=make_engine_with_corpus(), gateway=gateway)
+    ref = "999/2020/NĐ-CP"
+    out, llm = run(
+        [
+            tool_call("check_source", {"ref": ref}, "c0"),
+            tool_call("get_document", {"ref": ref}, "g1"),
+            tool_call("check_source", {"ref": ref}, "c2"),
+            DONE,
+        ],
+        ctx=ctx,
+    )
+    first = [m.content for m in llm.seen[1] if m.type == "tool"][0]
+    assert first.startswith("LỖI: check_source chỉ được gọi sau khi get_document")
+    assert out["tool_trace"][1].found is False
+    assert [m.doc_num for m in out["missing_docs"]] == ["999/2020/NĐ-CP"]
+    assert out["missing_docs"][0].url.endswith("99123")
+
+
+def test_calculate_ghi_phep_tinh_kem_doan_chua_cong_thuc() -> None:
+    out, _ = run(
+        [
+            search("làm thêm giờ"),
+            tool_call(
+                "calculate",
+                {
+                    "expression": "don_gia * 150% * so_gio",
+                    "variables": {"don_gia": 50000, "so_gio": 2},
+                    "passage_id": "139264:98",
+                },
+                "k1",
+            ),
+            DONE,
+        ]
+    )
+    [calc] = out["calculations"]
+    assert calc.result_text == "150000" and calc.doc_id == "139264"
+    assert out["warnings"] == []
+
+
+def test_observation_rut_gon_doan_dai() -> None:
+    long_chunk = make_chunk("1", "2", "x" * 2000, doc_num="1/2020/NĐ-CP")
+    from lawrag.tools.base import Passage
+
+    result = SearchLegalResult(
+        query="q", expanded_query="q", passages=[Passage.from_chunk(long_chunk)] * 10
+    )
+    text = observation(result)
+    assert text.count("[passage_id=") == 6 and "(còn 4 đoạn nữa không hiện)" in text
+    assert "x" * 401 not in text
+
+
+def test_cache_key_khong_phu_thuoc_thu_tu_khoa() -> None:
+    assert cache_key("t", {"a": 1, "b": 2}) == cache_key("t", {"b": 2, "a": 1})
+
+
+def test_multi_hop_luat_sang_nghi_dinh_huong_dan() -> None:
+    """Luật → Nghị định: lấy văn bản hướng dẫn BLLĐ rồi tìm trong đúng văn bản đó."""
+    decree = make_chunk(
+        "152668", "57", "Tiền lương làm thêm giờ được tính như sau", doc_num="145/2020/NĐ-CP"
+    )
+    llm = ScriptedChat(
+        replies=[
+            tool_call(
+                "get_related_documents",
+                {"ref": "45/2019/QH14", "relation": "guidance", "direction": "in"},
+                "r1",
+            ),
+            tool_call(
+                "search_legal",
+                {"query": "tiền lương làm thêm giờ", "filters": {"doc_nums": ["145/2020/NĐ-CP"]}},
+                "s1",
+            ),
+            DONE,
+        ]
+    )
+    retriever = make_retriever([CHUNK, decree])
+    ctx = ToolContext(engine=make_engine_with_corpus(), retriever=retriever)
+    deps = AgentDeps(settings=settings(), retriever=retriever, llm=llm, tools=ctx)
+    out = agent_retrieve(new_state("Nghị định hướng dẫn tính lương làm thêm giờ?"), deps)
+    related = [m.content for m in llm.seen[1] if m.type == "tool"][0]
+    assert "145/2020/NĐ-CP" in related
+    assert [p.passage_id for p in out["retrieved"]] == ["152668:57"]
+    assert [r.name for r in out["tool_trace"]] == ["get_related_documents", "search_legal"]

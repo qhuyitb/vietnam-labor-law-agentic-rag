@@ -1,4 +1,4 @@
-"""Node `filter_validity` (tất định) và node tạm `detect_as_of` của graph agentic.
+"""Node `filter_validity` (tất định) của graph agentic.
 
 Đề cương 3.3 node 5: lọc và gắn nhãn hiệu lực hai cấp; điều khoản đã bị sửa đổi/thay thế thì lấy kèm
 văn bản thay thế; văn bản mâu thuẫn thì ưu tiên cấp cao hơn, cùng cấp thì ban hành sau, nêu cả hai.
@@ -11,6 +11,8 @@ văn bản thay thế; văn bản mâu thuẫn thì ưu tiên cấp cao hơn, c�
 - Mâu thuẫn: node đứng trước rerank nên không sắp xếp (rerank sẽ xếp đè); `generate` thấy loại văn
   bản và ngày ban hành trong nhãn từng đoạn, quy tắc 8 của prompt nói cách phân xử.
 - Cờ `validity_conflict` của nguồn thành ghi chú, không tự phân xử.
+- `validity_hint` (văn bản cùng tên ban hành sau; hướng dẫn văn bản nay đã hết hiệu lực, suy ở
+  `processing/validity.validity_hints`) thành ghi chú "cần kiểm", không loại đoạn.
 
 Hai loại cảnh báo:
 - Ghi chú cấp đoạn (`validity_notes`): gắn với văn bản (khóa `doc_id`) hoặc Điều (khóa
@@ -27,7 +29,6 @@ import logging
 from datetime import date
 from typing import Any
 
-from lawrag.agent.as_of import extract_as_of_detail
 from lawrag.agent.deps import AgentDeps
 from lawrag.agent.nodes.rerank import unique_passages
 from lawrag.agent.nodes.retrieve import query_of
@@ -65,29 +66,6 @@ def _add_note(notes: Notes, key: str, text: str) -> None:
     bucket = notes.setdefault(key, [])
     if text not in bucket:
         bucket.append(text)
-
-
-def detect_as_of(state: State) -> dict[str, Any]:
-    """Node tạm: ghi thời điểm áp dụng đọc được từ câu hỏi (sẽ thay bằng `intake`).
-
-    Câu hỏi chỉ nêu năm hoặc tháng thì thêm cảnh báo hệ thống đã lấy ngày đầu năm/đầu tháng.
-    """
-    detail = extract_as_of_detail(query_of(state))
-    if detail is None:
-        return {"as_of": None}
-    as_of, precision = detail
-    out: dict[str, Any] = {"as_of": as_of}
-    if precision == "year":
-        out["warnings"] = [
-            f"Câu hỏi chỉ nêu năm {as_of.year}; hệ thống áp dụng quy định có hiệu lực ngày "
-            f"01/01/{as_of.year}. Nếu quy định thay đổi trong năm, cần nêu ngày cụ thể."
-        ]
-    elif precision == "month":
-        out["warnings"] = [
-            f"Câu hỏi chỉ nêu tháng {as_of.month}/{as_of.year}; hệ thống áp dụng quy định có hiệu "
-            f"lực ngày 01/{as_of.month:02d}/{as_of.year}."
-        ]
-    return out
 
 
 def _by_date(passages: list[Passage], as_of: date) -> tuple[list[Passage], list[str], Notes]:
@@ -222,6 +200,8 @@ def filter_validity(state: State, deps: AgentDeps) -> dict[str, Any]:
                 f"dữ liệu hiệu lực của {_doc(p)} trên nguồn mâu thuẫn; trạng thái nêu ra cần người "
                 "dùng kiểm lại",
             )
+        if p.validity_hint:
+            _add_note(notes, p.doc_id, f"cần kiểm hiệu lực: {p.validity_hint}")
     return {
         "validated": kept,
         "warnings": list(dict.fromkeys(warnings)),

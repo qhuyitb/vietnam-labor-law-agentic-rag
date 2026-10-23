@@ -57,7 +57,12 @@ from lawrag.processing.chunker import (
 from lawrag.processing.definitions import extract_definitions
 from lawrag.processing.generated_metadata import matching_metadata, read_generated_metadata
 from lawrag.processing.parser import parse_document
-from lawrag.processing.pipeline import corpus_effects, corpus_issue_dates
+from lawrag.processing.pipeline import (
+    corpus_docs,
+    corpus_effects,
+    corpus_issue_dates,
+    corpus_text_relations,
+)
 from lawrag.processing.relations import Relation, build_relations
 from lawrag.processing.scope import ScopeDecision, scope_for_store
 from lawrag.processing.validity import build_validity
@@ -136,6 +141,7 @@ def document_row(
     snapshot_date: date | None,
     domain: str,
     superseded_by_doc_id: str | None = None,
+    hints: list[str] | None = None,
 ) -> JsonDict:
     """Một dòng bảng documents từ payload /doc/{id} và dòng discovered.jsonl của nó."""
     meta = build_metadata(doc)
@@ -171,6 +177,7 @@ def document_row(
         "validity_conflict": bool(conflicts),
         "validity_conflict_note": "; ".join(conflicts) or None,
         "superseded_by_doc_id": superseded_by_doc_id,
+        "validity_hint": "; ".join(hints or []) or None,
         "snapshot_date": snapshot_date,
     }
 
@@ -212,6 +219,16 @@ def build_rows(
     # Tính trên cả kho trước khi lọc `doc_ids`: nạp riêng văn bản X vẫn phải thấy văn bản thay thế X
     effects = corpus_effects(store, paths)
     issue_dates = corpus_issue_dates(store, paths)
+    text_relations = corpus_text_relations(store, paths)
+    docs_info = corpus_docs(
+        store,
+        paths,
+        relations,
+        text_relations,
+        effects=effects,
+        issue_dates=issue_dates,
+        today=today,
+    )
     if doc_ids is not None:
         paths = [p for p in paths if p.stem in doc_ids]
     for path in paths:
@@ -226,6 +243,8 @@ def build_rows(
             today=today,
             corpus_effects=effects,
             issue_dates=issue_dates,
+            text_relations=text_relations,
+            corpus_docs=docs_info,
         )
         index = validity_index(report)
         doc_snapshot = manifest_dates.get(doc_id) or snapshot_date
@@ -238,6 +257,7 @@ def build_rows(
                 snapshot_date=doc_snapshot,
                 domain=domain,
                 superseded_by_doc_id=report.superseded_by_doc_id,
+                hints=report.hints,
             )
         )
         if doc_snapshot is not None:

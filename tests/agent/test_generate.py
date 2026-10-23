@@ -7,7 +7,7 @@ from tests.retrieval.fakes import make_chunk
 
 from lawrag.agent.deps import AgentDeps
 from lawrag.agent.nodes.generate import fit_context, format_passage, generate, validity_label
-from lawrag.agent.state import Citation, new_state
+from lawrag.agent.state import Calculation, Citation, Critique, new_state
 from lawrag.tools.base import Passage
 
 P98 = Passage.from_chunk(
@@ -205,3 +205,35 @@ def test_khong_co_validity_notes_thi_prompt_nhu_ban_co_so() -> None:
     _, llm_empty = run([answer_json("x", [("139264:98:1", "150%")])], [P98])
     assert "CẢNH BÁO" not in llm.seen[0][-1].content
     assert llm.seen[0][-1].content == llm_empty.seen[0][-1].content
+
+
+def test_prompt_co_ket_qua_tinh() -> None:
+    calc = Calculation(
+        expression="don_gia * 150% * so_gio",
+        variables={"don_gia": 50000, "so_gio": 2},
+        passage_id="139264:98:1",
+        doc_id="139264",
+        result_text="150000",
+    )
+    _, llm = run(
+        [answer_json("150.000 đồng.", [("139264:98:1", "ít nhất bằng 150%")])],
+        [P98],
+        calculations=[calc],
+    )
+    prompt = llm.seen[0][-1].content
+    assert "KẾT QUẢ TÍNH" in prompt and "= 150000 (công thức từ passage_id=139264:98:1)" in prompt
+
+
+def test_sinh_lai_do_self_critique_dua_nhan_xet_va_dem_critique_rounds() -> None:
+    critique = Critique(grounded="partial", complete=True, feedback="Bỏ ý về 300 giờ.")
+    out, llm = run(
+        [answer_json("Ít nhất 150%.", [("139264:98:1", "ít nhất bằng 150%")])],
+        [P98],
+        draft_answer="Ít nhất 150%, tối đa 300 giờ.",
+        critique=critique,
+    )
+    assert (
+        "chưa bám ngữ cảnh" in llm.seen[0][-1].content
+        and "Bỏ ý về 300 giờ." in llm.seen[0][-1].content
+    )
+    assert out["critique_rounds"] == 1 and out["regenerations"] == 1 and out["critique"] is None

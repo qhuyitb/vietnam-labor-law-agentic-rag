@@ -8,7 +8,7 @@ from tests.retrieval.fakes import FakeReranker, make_chunk
 from lawrag.agent.deps import AgentDeps
 from lawrag.agent.nodes.rerank import rerank
 from lawrag.agent.nodes.retrieve import query_of, retrieve_once
-from lawrag.agent.state import new_state
+from lawrag.agent.state import Calculation, new_state
 from lawrag.retrieval.keyword import HybridResult
 from lawrag.tools.base import Passage
 
@@ -136,3 +136,20 @@ def test_rerank_doc_tu_validated_khi_duoc_chi_dinh() -> None:
     state["validated"] = [Passage.from_chunk(CHUNKS[2])]
     assert [p.passage_id for p in rerank(state, d, source="validated")["context"]] == ["139264:113"]
     assert len(rerank(state, d)["context"]) == 4
+
+
+def test_rerank_giu_doan_chua_cong_thuc_cua_calculate() -> None:
+    d = deps(reranker=None, rerank_keep=2)
+    state = new_state("bất kỳ")
+    state["retrieved"] = [Passage.from_chunk(c) for c in CHUNKS]
+    state["calculations"] = [
+        Calculation(
+            expression="a",
+            variables={"a": 1},
+            passage_id="139264:25",
+            doc_id="139264",
+            result_text="1",
+        )
+    ]
+    ids = [p.passage_id for p in rerank(state, d)["context"]]
+    assert ids == ["139264:98", "139264:105", "139264:25"]
