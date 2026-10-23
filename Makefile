@@ -13,13 +13,15 @@ SNAPSHOT ?= 2026-10-01
 # cùng vector, payload thêm `superseded_by_doc_id`, `2026-10-01-v5` cùng vector, payload sửa hiệu lực cấp
 # Điều chỉ chết một Điểm hoặc mang mã chưa kiểm chứng (PR #49). v1–v4 đã xóa 2026-10-07.
 # `2026-10-01-v6` embedding lại toàn bộ 2026-10-22 (GPU), 664 Điều không tiêu đề có tiêu đề máy sinh (PR #60).
-# Trên HF chỉ còn v6; v5 đã xóa 2026-10-22.
+# `2026-10-01-v7` cùng vector và payload với v6, định dạng Qdrant 1.19 (2026-10-23): snapshot v6 tạo bằng
+# Qdrant 1.12 không khôi phục được vào 1.19, nên v6 đã được nâng qua từng bản phụ 1.13 → 1.19 rồi chụp lại.
+# Trên HF: v6 (Qdrant 1.12) và v7 (Qdrant 1.19).
 # COLLECTION là collection nhận index khi restore (đổi được để thử vào collection tạm).
 QDRANT_URL ?= http://localhost:6333
 COLLECTION ?= labor_law
 INDEX_DIR ?= data/index
 INDEX_NAME ?= labor_law
-INDEX_ID ?= $(SNAPSHOT)-v6
+INDEX_ID ?= $(SNAPSHOT)-v7
 INDEX_FILE = $(INDEX_NAME)-$(INDEX_ID).snapshot
 
 setup:            ## Create venv and install the package with dev extras

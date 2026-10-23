@@ -39,7 +39,7 @@ cùng file này, nên máy dev và CI chạy đúng một bộ phiên bản. Fil
 khi `qdrant-client` bản mới làm CI đỏ. Máy đã có `.venv` từ trước thì chạy lại
 `.venv/bin/pip install -e ".[dev]" -c constraints.txt`. Muốn nâng một gói thì
 `.venv/bin/pip install -U <gói>`, chạy `make lint test`, pass thì `make lock` để ghi lại phiên bản
-mới vào `constraints.txt` rồi commit file đó.
+mới vào `constraints.txt` rồi commit file đó. Image Docker cũng ghim tới bản vá (`docker/docker-compose.yml`). `tests/test_pinned_versions.py` (chạy trong `make test` và CI) đỏ khi có image không ghim, dependency thiếu trong `constraints.txt`, hoặc image Qdrant lệch bản phụ với `qdrant-client`: nâng một bên thì phải nâng bên kia.
 
 Kiểm tra:
 
@@ -108,9 +108,25 @@ make data-pull SNAPSHOT=2026-10-01   # chọn snapshot khác
   trước khi thêm trường lọc như `superseded_by_doc_id` không có index đó); in
   `payload index tạo thêm: ...` hoặc `không có, đã đủ`.
 
-Mong đợi: `manifest: 2313 văn bản, snapshot 2026-10-01` và `index: 32731 point, green` (tag `index-2026-10-01-v5`). Sau đó
+Mong đợi: `manifest: 2313 văn bản, snapshot 2026-10-01` và `index: 32731 point, green` (tag `index-2026-10-01-v7`). Sau đó
 `make migrate`, rồi mục 3 (`make process && make knowledge`), rồi mục 3.3 (`make load-db`). Không
 chạy `make index`. Đặt `SNAPSHOT_DATE` trong `.env` trùng ngày snapshot đã tải.
+
+**Máy đã chạy Qdrant 1.12 từ trước** (image đổi sang `v1.19.2` ngày 2026-10-23): dữ liệu trong
+volume cũ và snapshot `v6` tạo bằng 1.12 không mở thẳng được bằng 1.19 (lỗi `unknown variant on_disk`).
+Index chỉ là bản sao của HF, nên xóa volume rồi nạp lại `v7` (định dạng 1.19, cùng vector và payload
+với v6):
+
+```bash
+make down
+docker volume rm lawrag_qdrant_data      # chỉ xóa index Qdrant; PostgreSQL ở volume khác, giữ nguyên
+make up && make index-pull               # tải và nạp index-2026-10-01-v7
+```
+
+Mong đợi `index: 32731 point, green` và không còn cảnh báo `qdrant-client ... is incompatible with
+server version`. Đã đổi payload sau lần đẩy index gần nhất (ví dụ `make index-payload`) thì chạy lại
+bước đó sau `index-pull`. Lần sau nâng bản phụ Qdrant thì đi từng bản một (1.19 → 1.20 → …), mỗi bước
+kiểm collection còn `green` đủ point, rồi `make index-push` với `INDEX_ID` mới.
 
 Index trên HF được dựng từ `chunks.jsonl` của đúng snapshot raw đó với code tại thời điểm đánh chỉ
 mục. Đổi parser hoặc chunker mà `chunks.jsonl` khác đi thì index cũ không còn khớp: phải đánh chỉ
