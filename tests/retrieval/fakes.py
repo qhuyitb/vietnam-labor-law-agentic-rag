@@ -111,7 +111,8 @@ def seed(
         make_point(c, e.dense, e.sparse_indices, e.sparse_values)
         for c, e in zip(chunks, embeddings, strict=True)
     ]
-    client.upsert(collection_name=collection, points=points)
+    if points:
+        client.upsert(collection_name=collection, points=points)
 
 
 # Kho mẫu dùng chung: bốn tình huống hiệu lực khác nhau trong hai văn bản.
