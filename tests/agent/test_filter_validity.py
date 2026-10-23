@@ -8,7 +8,7 @@ from tests.agent.fakes import ScriptedChat, settings
 from tests.retrieval.fakes import make_chunk
 
 from lawrag.agent.deps import AgentDeps
-from lawrag.agent.nodes.validity import detect_as_of, filter_validity
+from lawrag.agent.nodes.validity import filter_validity
 from lawrag.agent.state import new_state
 from lawrag.retrieval.hit import Hit
 from lawrag.retrieval.keyword import HybridResult
@@ -101,32 +101,6 @@ def run(retrieved, *, as_of=None, retriever=None):
 
 def ids(out):
     return [p.passage_id for p in out["validated"]]
-
-
-def test_detect_as_of_doc_tu_cau_hoi() -> None:
-    assert detect_as_of(new_state("Ngày 01/07/2024 lương tối thiểu?"))["as_of"] == date(2024, 7, 1)
-    assert detect_as_of(new_state("Lương làm thêm giờ?"))["as_of"] is None
-
-
-def test_detect_as_of_ngay_day_du_khong_canh_bao_do_chinh_xac() -> None:
-    assert "warnings" not in detect_as_of(new_state("Ngày 01/07/2024 lương tối thiểu?"))
-
-
-def test_detect_as_of_chi_co_nam_thi_canh_bao() -> None:
-    out = detect_as_of(new_state("Năm 2024 tuổi nghỉ hưu của lao động nam là bao nhiêu?"))
-    assert out["as_of"] == date(2024, 1, 1)
-    assert out["warnings"] == [
-        "Câu hỏi chỉ nêu năm 2024; hệ thống áp dụng quy định có hiệu lực ngày 01/01/2024. Nếu quy "
-        "định thay đổi trong năm, cần nêu ngày cụ thể."
-    ]
-
-
-def test_detect_as_of_chi_co_thang_thi_canh_bao() -> None:
-    out = detect_as_of(new_state("Tháng 7/2024 lương tối thiểu vùng I là bao nhiêu?"))
-    assert out["as_of"] == date(2024, 7, 1)
-    assert out["warnings"] == [
-        "Câu hỏi chỉ nêu tháng 7/2024; hệ thống áp dụng quy định có hiệu lực ngày 01/07/2024."
-    ]
 
 
 def test_as_of_giu_dung_van_ban_co_hieu_luc_ngay_do() -> None:

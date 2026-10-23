@@ -8,13 +8,14 @@ import json
 import httpx
 import psycopg
 from openai import APIConnectionError, APITimeoutError
-from tests.agent.fakes import ScriptedChat, answer_json, make_retriever, settings
+from tests.agent.fakes import ScriptedChat, answer_json, intake_json, make_retriever, settings
 from tests.retrieval.fakes import make_chunk
 
 from lawrag.agent.deps import AgentDeps
-from lawrag.agent.run_baseline import gold_hit, main, select_questions
-from lawrag.agent.state import Citation
+from lawrag.agent.run_baseline import _print_table, gold_hit, main, record, select_questions
+from lawrag.agent.state import Citation, new_state
 from lawrag.eval.testset import Question
+from lawrag.tools.base import Passage
 
 CHUNK = make_chunk("139264", "98", "Vào ngày thường, ít nhất bằng 150%.", doc_num="45/2019/QH14")
 
@@ -208,7 +209,12 @@ def test_record_luu_nguyen_van_ngu_canh_va_dap_an_so() -> None:
 
 
 def test_main_graph_agent_ghi_cau_hinh_va_as_of(tmp_path) -> None:
-    llm = ScriptedChat(replies=[answer_json("Ít nhất 150%.", [("139264:98", "ít nhất bằng 150%")])])
+    llm = ScriptedChat(
+        replies=[
+            intake_json("Làm thêm giờ ngày thường trả bao nhiêu?"),
+            answer_json("Ít nhất 150%.", [("139264:98", "ít nhất bằng 150%")]),
+        ]
+    )
     d = AgentDeps(settings=settings(), retriever=make_retriever([CHUNK]), llm=llm)
     out = tmp_path / "out.jsonl"
     code = main(
@@ -227,3 +233,125 @@ def test_main_graph_agent_ghi_cau_hinh_va_as_of(tmp_path) -> None:
     assert code == 0 and row["config"]["graph"] == "agent" and row["config"]["verify"] is True
     assert "as_of" in row and row["as_of"] is None
     assert row["validity_notes"] == {}
+
+
+def test_select_questions_graph_agent_lay_ca_cau_refuse() -> None:
+    qs = [q("q1-01"), q("q4-01", route="refuse", group=4, gold=[])]
+    assert [x.id for x in select_questions(qs, split="dev", limit=0, ids=None)] == ["q1-01"]
+    assert [
+        x.id for x in select_questions(qs, split="dev", limit=0, ids=None, include_refuse=True)
+    ] == ["q1-01", "q4-01"]
+
+
+def test_select_questions_limit_chi_ap_len_cau_truy_xuat() -> None:
+    qs = [
+        q("q4-01", route="refuse", group=4, gold=[]),
+        q("q1-01"),
+        q("q1-02"),
+        q("q4-02", route="refuse", group=4, gold=[]),
+        q("q4-03", route="refuse", group=4, gold=[], split="test"),
+    ]
+    chosen = select_questions(qs, split="dev", limit=1, ids=None, include_refuse=True)
+    assert [x.id for x in chosen] == ["q1-01", "q4-01", "q4-02"]
+    chosen = select_questions(qs, split="dev", limit=1, ids={"q1-02", "q4-02"}, include_refuse=True)
+    assert [x.id for x in chosen] == ["q1-02", "q4-02"]
+
+
+def test_main_graph_agent_ghi_route_va_in_do_do(tmp_path, capsys) -> None:
+    refuse = Question(
+        id="q4-01",
+        group=4,
+        question="Thủ tục ly hôn thế nào?",
+        gold=[],
+        expected_route="refuse",
+        split="dev",
+        snapshot_date="2026-10-01",
+        drafted_by="t",
+        has_basis=False,
+    )
+    two = q(
+        "q2-01",
+        group=2,
+        gold=[
+            {"doc_num": "45/2019/QH14", "article": "98"},
+            {"doc_num": "45/2019/QH14", "article": "107"},
+        ],
+    )
+    llm = ScriptedChat(
+        replies=[
+            intake_json(
+                "Làm thêm giờ ngày thường trả bao nhiêu?",
+                sub_questions=["Mức trả làm thêm ngày thường?", "Cách tính đơn giá?"],
+            ),
+            answer_json("Ít nhất 150%.", [("139264:98", "ít nhất bằng 150%")]),
+            intake_json("Thủ tục ly hôn?", "refuse", refuse_kind="out_of_scope"),
+        ]
+    )
+    d = AgentDeps(settings=settings(), retriever=make_retriever([CHUNK]), llm=llm)
+    out = tmp_path / "out.jsonl"
+    code = main(
+        [
+            "--graph",
+            "agent",
+            "--file",
+            str(write(tmp_path, [two, refuse])),
+            "--out",
+            str(out),
+            "--no-checkpoint",
+            "--limit",
+            "0",
+        ],
+        deps=d,
+    )
+    rows = [json.loads(x) for x in out.read_text(encoding="utf-8").splitlines()]
+    assert code == 0 and [r["id"] for r in rows] == ["q2-01", "q4-01"]
+    assert rows[0]["route_label"] == "retrieve" and len(rows[0]["sub_questions"]) == 2
+    assert rows[1]["outcome"] == "refused" and rows[1]["refuse_kind"] == "out_of_scope"
+    assert rows[1]["expected_route"] == "refuse"
+    printed = capsys.readouterr().out
+    assert "route đúng: 2/2" in printed
+    assert "nhóm 2 có ≥ 2 câu con: 1/1" in printed
+    assert "tổng 2 câu: answered 1, gold_hit 1" in printed
+    assert "refused 1/1" in printed
+    assert [c["query_index"] for c in rows[0]["context"]] == [0]
+    assert rows[1]["context"] == []
+    assert "đoạn từ câu con trong ngữ cảnh: 0/1" in printed
+
+
+def test_record_graph_agent_ghi_query_index_cua_tung_doan() -> None:
+    a = Passage.from_chunk(make_chunk("1", "10", "Đoạn A", doc_num="1/2020/NĐ-CP"))
+    b = Passage.from_chunk(make_chunk("2", "20", "Đoạn B", doc_num="2/2020/NĐ-CP"))
+    c = Passage.from_chunk(make_chunk("3", "30", "Đoạn C", doc_num="3/2020/NĐ-CP"))
+    state = new_state("q")
+    state.update({"context": [a, b, c], "passage_query": {"1:10": 0, "2:20": 2}})
+    row = record(q("q1-01"), state, latency_s=1.0, error=None, config={"graph": "agent"})
+    assert [x["query_index"] for x in row["context"]] == [0, 2, None]
+    base = record(q("q1-01"), state, latency_s=1.0, error=None, config={"graph": "baseline"})
+    assert all("query_index" not in x for x in base["context"])
+
+
+def test_bang_dem_doan_tu_cau_con(capsys) -> None:
+    def row(rid, indexes):
+        return {
+            "id": rid,
+            "group": 1,
+            "outcome": "answered",
+            "citations": [],
+            "rejected_citations": [],
+            "gold_hit": False,
+            "latency_s": 1.0,
+            "expected_route": "retrieve",
+            "route_label": "retrieve",
+            "sub_questions": [],
+            "context": [{"query_index": i} for i in indexes],
+        }
+
+    _print_table([row("q1-01", [0, 1, None]), row("q1-02", [2, 0])])
+    assert "đoạn từ câu con trong ngữ cảnh: 2/5" in capsys.readouterr().out
+
+
+def test_record_ban_co_so_khong_co_truong_route() -> None:
+    row = record(
+        q("q1-01"), new_state("q"), latency_s=1.0, error=None, config={"graph": "baseline"}
+    )
+    assert "route_label" not in row and "expected_route" not in row
