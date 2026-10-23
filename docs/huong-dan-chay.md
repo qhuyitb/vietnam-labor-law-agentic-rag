@@ -39,7 +39,7 @@ cùng file này, nên máy dev và CI chạy đúng một bộ phiên bản. Fil
 khi `qdrant-client` bản mới làm CI đỏ. Máy đã có `.venv` từ trước thì chạy lại
 `.venv/bin/pip install -e ".[dev]" -c constraints.txt`. Muốn nâng một gói thì
 `.venv/bin/pip install -U <gói>`, chạy `make lint test`, pass thì `make lock` để ghi lại phiên bản
-mới vào `constraints.txt` rồi commit file đó.
+mới vào `constraints.txt` rồi commit file đó. Image Docker cũng ghim tới bản vá (`docker/docker-compose.yml`). `tests/test_pinned_versions.py` (chạy trong `make test` và CI) đỏ khi có image không ghim, dependency thiếu trong `constraints.txt`, hoặc image Qdrant lệch bản phụ với `qdrant-client`: nâng một bên thì phải nâng bên kia.
 
 Kiểm tra:
 

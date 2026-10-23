@@ -20,7 +20,7 @@ services:
       - qdrant_data:/qdrant/storage
 
   postgres:
-    image: postgres:16-alpine
+    image: postgres:16.15-alpine
     environment:
       POSTGRES_USER: lawrag
       POSTGRES_PASSWORD: lawrag
