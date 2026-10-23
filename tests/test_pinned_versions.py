@@ -38,9 +38,7 @@ def test_moi_dependency_cai_o_ci_deu_co_trong_constraints() -> None:
     project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]
     required = [*project["dependencies"], *project["optional-dependencies"]["dev"]]
     pins = _constraints()
-    missing = [
-        spec for spec in required if _canonical(_NAME_RE.match(spec).group(1)) not in pins
-    ]
+    missing = [spec for spec in required if _canonical(_NAME_RE.match(spec).group(1)) not in pins]
     assert not missing, f"thiếu trong constraints.txt, chạy make lock: {missing}"
 
 
