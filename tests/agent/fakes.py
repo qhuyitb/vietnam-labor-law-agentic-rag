@@ -90,3 +90,49 @@ def settings(**overrides: Any) -> Settings:
     """Settings cố định cho test, không phụ thuộc `.env` của máy."""
     base: dict[str, Any] = {"rerank_keep": 3, "generate_context_budget_tokens": 10_000}
     return Settings(_env_file=None, **{**base, **overrides})
+
+
+def intake_json(standalone: str, route: str = "retrieve", **fields: Any) -> AIMessage:
+    """Câu trả lời structured output của node intake."""
+    body = {"standalone_question": standalone, "route_label": route, **fields}
+    return AIMessage(content=json.dumps(body, ensure_ascii=False))
+
+
+def tool_call(name: str, args: dict[str, Any], call_id: str = "c1", thought: str = "") -> AIMessage:
+    """Một lượt ReAct gọi một tool."""
+    return tool_calls([(name, args)], call_id=call_id, thought=thought)
+
+
+def tool_calls(
+    calls: list[tuple[str, dict[str, Any]]], call_id: str = "c", thought: str = ""
+) -> AIMessage:
+    """Một lượt ReAct gọi nhiều tool cùng lúc."""
+    return AIMessage(
+        content=thought,
+        tool_calls=[
+            {"name": name, "args": args, "id": f"{call_id}{i}", "type": "tool_call"}
+            for i, (name, args) in enumerate(calls)
+        ],
+    )
+
+
+DONE = AIMessage(content="XONG")
+
+
+def search(query: str, call_id: str = "s1") -> AIMessage:
+    return tool_call("search_legal", {"query": query}, call_id=call_id)
+
+
+def grade_json(verdict: str, missing: str = "", clarify: str | None = None) -> AIMessage:
+    body = {"retrieval_eval": verdict, "missing": missing, "clarify_question": clarify}
+    return AIMessage(content=json.dumps(body, ensure_ascii=False))
+
+
+def critique_json(grounded: str = "full", complete: bool = True, feedback: str = "") -> AIMessage:
+    body = {"grounded": grounded, "complete": complete, "feedback": feedback}
+    return AIMessage(content=json.dumps(body, ensure_ascii=False))
+
+
+def expand_json(kind: str, tasks: list[str]) -> AIMessage:
+    body = {"missing_kind": kind, "tasks": tasks, "reason": ""}
+    return AIMessage(content=json.dumps(body, ensure_ascii=False))

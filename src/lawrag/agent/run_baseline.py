@@ -1,5 +1,7 @@
-"""Chạy graph bản cơ sở trên câu của bộ kiểm thử, in bảng và ghi jsonl (`make baseline-dev`).
+"""Chạy graph bản cơ sở hoặc graph agent trên bộ kiểm thử, in bảng, ghi jsonl (`make baseline-dev`).
 
+Graph agent chạy `--limit` câu truy xuất rồi thêm mọi câu kỳ vọng từ chối của split để đo route;
+luôn chạy với HITL tắt (`hitl_enabled=False`, đề cương 3.3), câu mơ hồ sau vòng cuối ra `clarify`.
 Không tính độ đo chính thức (việc của `eval/`, GĐ 6); `gold_hit` chỉ để soát nhanh: có trích dẫn
 nào trùng số hiệu và số Điều của nhãn không. Cần vLLM đang chạy ở `LLM_BASE_URL` (deviation #38).
 """
@@ -9,8 +11,10 @@ from __future__ import annotations
 import argparse
 import contextlib
 import json
+import math
 import sys
 import time
+from collections import Counter
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -37,15 +41,22 @@ MAX_CONTEXT_CHARS = 1500
 
 
 def select_questions(
-    questions: list[Question], *, split: str, limit: int, ids: set[str] | None
+    questions: list[Question],
+    *,
+    split: str,
+    limit: int,
+    ids: set[str] | None,
+    include_refuse: bool = False,
 ) -> list[Question]:
-    """Câu cần truy xuất của `split` (bản cơ sở không có route), theo thứ tự file."""
-    chosen = [
-        x
-        for x in questions
-        if x.split == split and x.expected_route == "retrieve" and (ids is None or x.id in ids)
-    ]
-    return chosen[:limit] if limit else chosen
+    """Câu của `split` theo thứ tự file. Bản cơ sở không có route nên chỉ lấy câu cần truy xuất;
+    graph agentic lấy thêm mọi câu kỳ vọng từ chối của split (khớp `ids` nếu có) sau các câu truy
+    xuất, để đo route. `limit` chỉ áp lên câu truy xuất."""
+    pool = [x for x in questions if x.split == split and (ids is None or x.id in ids)]
+    chosen = [x for x in pool if x.expected_route == "retrieve"]
+    chosen = chosen[:limit] if limit else chosen
+    if include_refuse:
+        chosen += [x for x in pool if x.expected_route == "refuse"]
+    return chosen
 
 
 def gold_hit(question: Question, citations: list[Citation], context: list[Passage]) -> bool:
@@ -71,7 +82,7 @@ def record(
     state = state or {}
     citations = state.get("citations") or []
     context_ids = {p.passage_id for p in state.get("context") or []}
-    return {
+    row = {
         "id": question.id,
         "group": question.group,
         "question": question.question,
@@ -106,6 +117,32 @@ def record(
         "error": error,
         "config": config,
     }
+    if config.get("graph") == "agent":
+        first_query = state.get("passage_query") or {}
+        for item in row["context"]:
+            item["query_index"] = first_query.get(item["passage_id"])
+        row.update(
+            {
+                "expected_route": question.expected_route,
+                "route_label": state.get("route_label"),
+                "refuse_kind": state.get("refuse_kind"),
+                "standalone_question": state.get("standalone_question"),
+                "sub_questions": state.get("sub_questions") or [],
+                "retrieval_eval": state.get("retrieval_eval"),
+                "grade_skipped": state.get("grade_skipped"),
+                "missing_kind": state.get("missing_kind"),
+                "iteration": state.get("iteration", 0),
+                "tool_call_count": state.get("tool_call_count", 0),
+                "truncated": state.get("truncated", False),
+                "tool_trace": [r.model_dump(mode="json") for r in state.get("tool_trace") or []],
+                "critique": c.model_dump() if (c := state.get("critique")) else None,
+                "critique_rounds": state.get("critique_rounds", 0),
+                "calculations": [x.model_dump() for x in state.get("calculations") or []],
+                "missing_docs": [m.model_dump() for m in state.get("missing_docs") or []],
+                "escalation_reason": state.get("escalation_reason"),
+            }
+        )
+    return row
 
 
 def main(argv: list[str] | None = None, *, deps: AgentDeps | None = None) -> int:
@@ -132,10 +169,19 @@ def main(argv: list[str] | None = None, *, deps: AgentDeps | None = None) -> int
     args = parser.parse_args(argv)
 
     deps = deps or AgentDeps.from_settings(get_settings())
+    if args.graph == "agent" and deps.settings.hitl_enabled:
+        # Đánh giá tự động không có người trả lời câu hỏi lại (đề cương 3.3)
+        deps.settings = deps.settings.model_copy(update={"hitl_enabled": False})
+    if args.no_checkpoint:
+        deps.escalation_engine = None
     settings = deps.settings
     ids = {x.strip() for x in args.ids.split(",") if x.strip()} or None
     questions = select_questions(
-        read_questions(args.file), split=args.split, limit=args.limit, ids=ids
+        read_questions(args.file),
+        split=args.split,
+        limit=args.limit,
+        ids=ids,
+        include_refuse=args.graph == "agent",
     )
     if not questions:
         print("không có câu nào khớp --split/--ids", file=sys.stderr)
@@ -154,6 +200,17 @@ def main(argv: list[str] | None = None, *, deps: AgentDeps | None = None) -> int
         "context_budget_tokens": settings.generate_context_budget_tokens,
         "reranker_backend": settings.reranker_backend if deps.reranker else None,
     }
+    if args.graph == "agent":
+        config.update(
+            {
+                "hitl_enabled": settings.hitl_enabled,
+                "max_iterations": settings.max_iterations,
+                "max_tool_calls_per_run": settings.max_tool_calls_per_run,
+                "max_tool_calls_total": settings.max_tool_calls_total,
+                "grade_skip_high": settings.grade_skip_high,
+                "grade_skip_low": settings.grade_skip_low,
+            }
+        )
     tags = [args.graph, *(["verify"] if verify else [])]
     callbacks = langfuse_callbacks(settings)
     saver_cm = (
@@ -224,9 +281,64 @@ def _print_table(rows: list[dict[str, Any]]) -> None:
         outcome = r["outcome"] or "LỖI"
         hit = "có" if r["gold_hit"] else "-"
         print(f"{r['id']:<7} {outcome:<9} {kept:>4}/{dropped:<3} {hit:>5} {r['latency_s']:>6}")
-    answered = sum(r["outcome"] == "answered" for r in rows)
-    hits = sum(r["gold_hit"] for r in rows)
+    # answered / gold_hit chỉ tính trên câu cần truy xuất; câu kỳ vọng từ chối đếm riêng
+    retrieve = [r for r in rows if r.get("expected_route", "retrieve") == "retrieve"]
+    answered = sum(r["outcome"] == "answered" for r in retrieve)
+    hits = sum(r["gold_hit"] for r in retrieve)
     print(f"tổng {len(rows)} câu: answered {answered}, gold_hit {hits}")
+    refuse = [r for r in rows if r.get("expected_route") == "refuse"]
+    if refuse:
+        print(f"refused {sum(r['outcome'] == 'refused' for r in refuse)}/{len(refuse)}")
+    routed = [r for r in rows if "expected_route" in r]
+    if routed:
+        right = sum(r["route_label"] == r["expected_route"] for r in routed)
+        print(f"route đúng: {right}/{len(routed)}")
+        pairs = Counter((r["expected_route"], r["route_label"] or "LỖI") for r in routed)
+        print(
+            "route kỳ vọng→thực tế: "
+            + ", ".join(f"{e}→{a} {n}" for (e, a), n in sorted(pairs.items()))
+        )
+        group2 = [r for r in routed if r["group"] == 2]
+        if group2:
+            split = sum(len(r["sub_questions"]) >= 2 for r in group2)
+            print(f"nhóm 2 có ≥ 2 câu con: {split}/{len(group2)}")
+        indexes = [c.get("query_index") for r in routed for c in r["context"]]
+        from_sub = sum(i is not None and i >= 1 for i in indexes)
+        print(f"đoạn từ câu con trong ngữ cảnh: {from_sub}/{len(indexes)}")
+        _print_loop_stats([r for r in routed if r.get("route_label") == "retrieve"])
+
+
+def percentile(values: list[int], q: float) -> int:
+    """Phân vị kiểu nearest-rank (q trong 0..100); danh sách rỗng trả 0."""
+    if not values:
+        return 0
+    ordered = sorted(values)
+    rank = max(1, math.ceil(q / 100 * len(ordered)))
+    return ordered[rank - 1]
+
+
+def _print_loop_stats(rows: list[dict[str, Any]]) -> None:
+    """Số liệu vòng lặp agent: lượt tool (trung bình, p95), số vòng, kết quả grade, outcome."""
+    if not rows:
+        return
+    calls = [r.get("tool_call_count", 0) for r in rows]
+    print(
+        f"lượt tool/câu: trung bình {sum(calls) / len(calls):.1f}, p95 {percentile(calls, 95)}, "
+        f"tối đa {max(calls)}; câu bị cắt ngân sách: {sum(bool(r.get('truncated')) for r in rows)}"
+    )
+    rounds = Counter(r.get("iteration", 0) + 1 for r in rows)
+    print("số vòng truy xuất: " + ", ".join(f"{k} vòng {v}" for k, v in sorted(rounds.items())))
+    grades = Counter(r.get("retrieval_eval") or "-" for r in rows)
+    skipped = sum(bool(r.get("grade_skipped")) for r in rows)
+    print(
+        "grade_context lần cuối: "
+        + ", ".join(f"{k} {v}" for k, v in sorted(grades.items()))
+        + f"; bỏ qua LLM {skipped}/{len(rows)}"
+    )
+    outcomes = Counter(r.get("outcome") or "LỖI" for r in rows)
+    print("outcome: " + ", ".join(f"{k} {v}" for k, v in sorted(outcomes.items())))
+    tools = Counter(t["name"] for r in rows for t in r.get("tool_trace") or [])
+    print("tool đã gọi: " + ", ".join(f"{k} {v}" for k, v in tools.most_common()))
 
 
 if __name__ == "__main__":

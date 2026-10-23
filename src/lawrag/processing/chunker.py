@@ -412,6 +412,7 @@ def chunk_document(
             update={
                 "validity_conflict": validity.has_conflict,
                 "superseded_by_doc_id": validity.superseded_by_doc_id,
+                "validity_hint": "; ".join(validity.hints) or None,
             }
         )
     index = validity_index(validity)

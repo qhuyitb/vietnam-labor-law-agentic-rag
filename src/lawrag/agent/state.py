@@ -2,16 +2,19 @@
 
 Một câu hỏi đi qua graph như sau, mỗi bước ghi vào trường tương ứng:
 
-    contextualize / route / plan   standalone_question, route_label, sub_questions, clarify_question
-    agent_retrieve (ReAct)         retrieved, tool_trace, tool_cache, tool_call_count, truncated
+    contextualize / route / plan   standalone_question, route_label, sub_questions, clarify_question,
+                                   refuse_kind, route_reason, as_of
+    agent_retrieve (ReAct)         retrieved, tool_trace, tool_cache, tool_call_count, truncated,
+                                   passage_query, calculations, missing_docs
     filter_validity                validated, validity_notes, warnings
     rerank                         context (bản cơ sở xếp lại từ retrieved; graph agentic từ validated)
-    grade_context                  retrieval_eval, missing_kind
-    expand_or_rewrite              iteration (mỗi vòng truy xuất ngoài cộng 1)
+    grade_context                  retrieval_eval, grade_feedback, grade_skipped, clarify_question
+    expand_or_rewrite              missing_kind, retrieval_tasks, iteration (mỗi vòng ngoài cộng 1)
+    ask_user (HITL)                standalone_question, retrieval_tasks, clarifications
     generate                       draft_answer, has_basis, citations, regenerations (mỗi lần sinh lại cộng 1)
     verify_citations               citations, rejected_citations, warnings
-    self_critique                  critique, final_answer
-    mọi nhánh kết thúc             outcome, escalation_reason, related_docs
+    self_critique                  critique, critique_rounds
+    mọi nhánh kết thúc             outcome, final_answer, escalation_reason, related_docs, chat_history
 
 Hai danh sách đoạn văn tách riêng: `retrieved` cộng dồn mọi đoạn các tool trả về (giữ dấu vết đã
 truy xuất những gì), còn `context` là danh sách sau lọc hiệu lực và rerank, node nào ghi thì ghi
@@ -23,6 +26,9 @@ chỉ đưa vào prompt ghi chú của đoạn còn trong ngữ cảnh.
 Một thread của checkpointer giữ state qua nhiều câu hỏi trong cùng phiên, nên `new_state` phải ghi
 đè mọi trường riêng của một câu hỏi: danh sách cộng dồn nhận `None` (reducer hiểu là xóa, list rỗng
 thì chỉ nối thêm rỗng), các trường kết quả nhận `None` để câu sau không đọc nhầm kết quả câu trước.
+Riêng `chat_history` là của cả phiên: `finalize` nối lượt hỏi và lượt trả lời vào cuối mọi nhánh
+(giữ `MAX_HISTORY_TURNS` lượt cuối), còn `new_state` không ghi khóa này trừ khi được truyền lịch sử,
+để giá trị trong checkpoint của thread sống qua câu sau.
 
 Giá trị phải tuần tự hóa được để PostgresSaver lưu checkpoint, nên chỉ dùng kiểu cơ bản và
 pydantic model. Ngân sách gọi tool (4 / 3 vòng / 12) nằm trong `config.py`; state chỉ giữ bộ đếm.
@@ -44,11 +50,17 @@ RouteLabel = Literal["retrieve", "refuse", "clarify"]
 RetrievalEval = Literal["correct", "ambiguous", "incorrect"]
 
 # Ngữ cảnh thiếu vì đâu, để expand_or_rewrite chọn hướng: đi multi-hop theo tham chiếu chéo, viết
-# lại truy vấn khi diễn đạt lệch, hay dừng vì nằm ngoài kho
+# lại truy vấn khi diễn đạt lệch, hay đổi chiến lược (đổi tool, nới lọc, mở rộng phạm vi văn bản)
 MissingKind = Literal["none", "cross_reference", "phrasing", "scope"]
 
 # Bốn loại kết quả đầu ra; bảng kết quả đánh giá tách theo bốn loại này
 Outcome = Literal["answered", "clarify", "refused", "no_basis"]
+
+# Lý do ghi vào hàng đợi leo thang, cùng bộ mã với cột `escalations.reason`
+EscalationReason = Literal["missing_document", "retrieval_miss", "out_of_scope"]
+
+# Số lượt hội thoại cuối giữ trong `chat_history` của thread (một câu hỏi thêm hai lượt)
+MAX_HISTORY_TURNS = 12
 
 
 class ChatTurn(BaseModel):
@@ -71,6 +83,31 @@ class ToolCallRecord(BaseModel):
     cached: bool = False  # lượt gọi trùng, trả từ cache
     passages: int = 0  # số đoạn văn tool trả về
     summary: str = ""
+    found: bool | None = None  # get_document có thấy văn bản không (điều kiện gọi check_source)
+
+
+class MissingDoc(BaseModel):
+    """Văn bản `check_source` thấy trên vbpl.vn nhưng kho chưa nạp (đề cương "Kết thúc (b)")."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    ref: str  # chuỗi Agent đã tra
+    doc_num: str | None = None
+    title: str | None = None
+    url: str
+
+
+class Calculation(BaseModel):
+    """Một phép tính của tool calculate, để generate chép kết quả và trích đoạn chứa công thức."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    expression: str
+    variables: dict[str, float]
+    passage_id: str
+    doc_id: str
+    result_text: str
+    steps: list[str] = Field(default_factory=list)
 
 
 class Citation(BaseModel):
@@ -125,6 +162,8 @@ class State(TypedDict, total=False):
     route_label: RouteLabel | None
     sub_questions: list[str]
     clarify_question: str | None
+    refuse_kind: Literal["out_of_scope", "chitchat"] | None  # chỉ khi route_label == "refuse"
+    route_reason: str | None  # lý do intake ghi, để soát lỗi phân loại
 
     # Truy xuất
     retrieved: Annotated[list[Passage], _extend]
@@ -134,14 +173,24 @@ class State(TypedDict, total=False):
     # Ghi chú hiệu lực cấp đoạn: khóa doc_id (văn bản) hoặc "doc_id:article_number" (Điều)
     validity_notes: dict[str, str]
     tool_trace: Annotated[list[ToolCallRecord], _extend]
+    # passage_id → chỉ số truy vấn đầu tiên tìm ra đoạn (0 = câu độc lập, ≥ 1 = câu hỏi con)
+    passage_query: dict[str, int]
     tool_cache: dict[str, str]
     tool_call_count: int
     iteration: int
     truncated: bool  # một vòng bị cắt vì chạm ngân sách tool
+    # Việc truy xuất của lần chạy agent_retrieve kế tiếp (câu hỏi con, truy vấn viết lại, chỉ dẫn
+    # multi-hop); rỗng thì agent_retrieve dùng câu hỏi con hoặc câu độc lập
+    retrieval_tasks: list[str]
+    calculations: list[Calculation]
+    missing_docs: list[MissingDoc]
 
     # Chấm ngữ cảnh
     retrieval_eval: RetrievalEval | None
+    grade_feedback: str | None  # grade_context nói ngữ cảnh thiếu gì
+    grade_skipped: bool | None  # True khi điểm rerank đủ rõ, không gọi LLM
     missing_kind: MissingKind | None
+    clarifications: int  # số lần đã hỏi lại người dùng (HITL) trong câu hỏi này
     warnings: Annotated[list[str], _extend]
 
     # Sinh và kiểm tra câu trả lời
@@ -151,11 +200,12 @@ class State(TypedDict, total=False):
     rejected_citations: list[Citation]
     regenerations: int
     critique: Critique | None
+    critique_rounds: int  # số lần self_critique gửi về generate
     final_answer: str | None
 
     # Kết thúc
     outcome: Outcome | None
-    escalation_reason: str | None
+    escalation_reason: EscalationReason | None
     # Văn bản liên quan liệt kê khi không đủ căn cứ (CLAUDE.md: không trả lời bằng kiến thức nội tại)
     related_docs: list[str]
 
@@ -165,26 +215,37 @@ def new_state(question: str, chat_history: list[ChatTurn] | None = None) -> Stat
 
     Ghi đè đủ mọi trường để chạy lại trên thread cũ không mang theo gì của câu trước. Ba danh sách
     cộng dồn nhận `None` để reducer xóa; sau khi vào graph chúng là list rỗng.
+
+    `chat_history=None` (mặc định) thì không đặt khóa `chat_history`, để lịch sử trong checkpoint
+    của thread được giữ; truyền một list (kể cả rỗng) thì ghi đè bằng bản sao của list đó.
     """
-    return State(
+    state = State(
         question=question,
-        chat_history=list(chat_history or []),
         standalone_question=None,
         route_label=None,
         sub_questions=[],
         clarify_question=None,
+        refuse_kind=None,
+        route_reason=None,
         retrieved=None,  # type: ignore[typeddict-item]
         context=[],
         as_of=None,
         validated=[],
         validity_notes={},
         tool_trace=None,  # type: ignore[typeddict-item]
+        passage_query={},
         tool_cache={},
         tool_call_count=0,
         iteration=0,
         truncated=False,
+        retrieval_tasks=[],
+        calculations=[],
+        missing_docs=[],
         retrieval_eval=None,
+        grade_feedback=None,
+        grade_skipped=None,
         missing_kind=None,
+        clarifications=0,
         warnings=None,  # type: ignore[typeddict-item]
         draft_answer=None,
         has_basis=None,
@@ -192,8 +253,12 @@ def new_state(question: str, chat_history: list[ChatTurn] | None = None) -> Stat
         rejected_citations=[],
         regenerations=0,
         critique=None,
+        critique_rounds=0,
         final_answer=None,
         outcome=None,
         escalation_reason=None,
         related_docs=[],
     )
+    if chat_history is not None:
+        state["chat_history"] = list(chat_history)
+    return state

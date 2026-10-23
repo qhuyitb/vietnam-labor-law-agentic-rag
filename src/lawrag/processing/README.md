@@ -16,7 +16,8 @@ và không sửa dữ liệu nguồn. Riêng lệnh `generate_article_metadata.p
 | `generated_metadata.py` | Đọc cache metadata, kiểm tra hash nguyên văn và bỏ qua dữ liệu lỗi thời. |
 | `generate_article_metadata.py` | Lệnh gọi LLM sinh tiêu đề/tóm tắt cho Điều thiếu tiêu đề (`make generate-article-metadata`). Prompt nằm ở `agent/prompts/article_metadata.md`. |
 | `relations.py` | Chuẩn hóa cạnh quan hệ văn bản, gắn nhãn từ bảng mã, tra được hai chiều. |
-| `validity.py` | Suy hiệu lực cấp Điều và phát hiện mâu thuẫn trong dữ liệu hiệu lực của nguồn. |
+| `validity.py` | Suy hiệu lực cấp Điều và phát hiện mâu thuẫn trong dữ liệu hiệu lực của nguồn; suy văn bản bị thay thế (cạnh mã 12 hoặc câu chữ, đi hết chuỗi thay thế); cảnh báo B, C (`validity_hints`). |
+| `text_relations.py` | Đọc câu "thay thế / bãi bỏ / ... hết hiệu lực" kèm số hiệu trong văn bản mới, ra quan hệ cả văn bản hoặc từng Điều/Khoản (deviation #50). Hàm thuần, không gọi mạng. |
 | `validity_overrides.py` | Ngoại lệ duyệt tay cho lỗi metadata hiệu lực đã đối chiếu văn bản (hiện chỉ Luật BHXH 41/2024), áp lúc đọc, raw giữ nguyên. |
 | `definitions.py` | Trích bảng thuật ngữ từ điều "Giải thích từ ngữ". |
 | `knowledge.py` | Lệnh dựng ba bảng tra cứu trên (`make knowledge`). |
@@ -186,6 +187,30 @@ nên văn bản thay thế không cần nằm trong `--doc-ids`. Snapshot 2026-1
 14 văn bản có cạnh mã 12 chỉ mang cờ. Lý do: eval 2026-10-07 thấy văn bản loại này chiếm ~18% chỗ
 trong top 8 (`docs/notes/retrieval-results.md`).
 
+**Câu chữ của văn bản mới** (2026-10-23, deviation #50). Cạnh nguồn thiếu ở nhiều văn bản (NĐ
+38/2022 thay NĐ 90/2019, NĐ 153/2016 thay NĐ 122/2015 đều không có cạnh) và mã 1 không nói bãi bỏ
+cả văn bản hay vài Điều. `text_relations.py` đọc chính văn bản mới: số hiệu mở đầu một vế câu ngay
+sau "thay thế" / "bãi bỏ", hoặc đứng trước "hết hiệu lực", hoặc mở đầu một mục dưới dòng dẫn "Bãi bỏ
+toàn bộ ... sau đây:". Phần giữa động từ và số hiệu trống thì là cả văn bản; chỉ có Điều/Khoản thì
+là một phần (Điểm, Phụ lục, Mẫu, cụm từ bỏ qua); có chữ khác thì không nhận; "trừ ..." thì không trọn
+(`whole_except`, chỉ báo cáo). Số hiệu nằm trong phần mô tả của văn bản khác không nhận. Quan hệ cả
+văn bản dùng như cạnh mã 12, qua cùng các rào (văn bản nói câu đó phải có hiệu lực hoặc đã hết hiệu
+lực, không phải chưa có hiệu lực; ban hành sau), rồi **đi hết chuỗi thay thế** tới văn bản cuối:
+`superseded_by_doc_id` của NĐ 122/2015, 141/2017, 157/2018, 90/2019 giờ đều là NĐ 293/2025. Quan hệ
+một phần thành sự kiện cấp Điều/Khoản `source="text"`. Snapshot hiện có (23/10): 546 quan hệ (expire
+233, repeal 171, replace 112, repeal_provisions 25, whole_except 5), văn bản bị loại 63 → 126, chunk
+có hiệu lực riêng cấp Điều/Khoản 291 → 345, chunk trong tìm kiếm mặc định 18.759 → 17.922. Danh sách
+để soát tay: `data/processed/text_relations.jsonl` (mỗi dòng kèm câu làm bằng chứng).
+
+**Cảnh báo B, C** (`validity_hints`, chỉ cảnh báo, không loại): (B) có văn bản cùng loại, cùng cơ
+quan, tên gần trùng (Jaccard từ ≥ 0,8, bỏ tên văn bản sửa đổi và cùng một văn bản đăng hai id), ban
+hành sau và đang có hiệu lực; (C) văn bản hướng dẫn (cạnh mã 9) một văn bản nay đã hết hiệu lực hoặc
+đã bị thay thế. Cạnh "căn cứ ban hành" (mã 3) thử rồi bỏ vì quá nhiễu (196 cảnh báo, phần lớn văn bản
+còn dùng). Snapshot 23/10: 223 văn bản (B 75, C 173), ghi ở `data/processed/validity_hints.jsonl`,
+trường `validity_hint` của chunk và cột `documents.validity_hint`; `filter_validity` biến nó thành
+ghi chú "cần kiểm hiệu lực", `get_document_status` thêm dòng "CẦN KIỂM". TT 19-LĐTBXH/TT năm 1990 vẫn
+không bắt được: chỉ có cạnh "căn cứ" (mã 3) tới văn bản đã chết.
+
 Ngoại lệ đã đối chiếu: cạnh thay thế `179273 -> 175027` và metadata HHL/effTo của Luật BHXH
 41/2024 bị gateway gán sai phạm vi. Điều 54 Luật Việc làm 74/2025 chỉ làm hết hiệu lực Luật Việc
 làm 38/2013 đã được sửa đổi theo Luật 41/2024. Raw giữ nguyên; `processing/validity_overrides.py`
@@ -199,7 +224,8 @@ bốn trường sau có sẵn trong payload Qdrant, không phải tra bảng lú
 | `article_eff_effect` | hiệu lực riêng của Điều hoặc Khoản này. `None` nghĩa là **theo cấp văn bản**, không phải "còn hiệu lực" |
 | `repealed_by_doc_id` | văn bản đã sửa hoặc bãi bỏ điều khoản này |
 | `expired_clauses` | các Khoản đã hết hiệu lực nằm trong chunk cả Điều (Điều không tách xuống Khoản). Chunk vẫn được giữ vì Khoản khác còn sống; node `filter_validity` và `generate` dùng để cảnh báo |
-| `superseded_by_doc_id` | văn bản đã thay thế cả văn bản này (quy tắc ở trên); có thì bộ lọc mặc định loại |
+| `superseded_by_doc_id` | văn bản cuối chuỗi đã thay thế cả văn bản này (quy tắc ở trên); có thì bộ lọc mặc định loại |
+| `validity_hint` | cảnh báo B, C ở trên; không ảnh hưởng bộ lọc |
 | `validity_conflict` | cờ cấp văn bản, bật cho mọi chunk của văn bản có dữ liệu hiệu lực mâu thuẫn |
 
 Bốn quy tắc gán đã cài trong `chunker.py` và có test ở `tests/processing/test_chunk_validity.py`:
@@ -265,6 +291,8 @@ Embedding toàn kho trên CPU chậm (đo được ~30 chunk/phút với kho ch�
 | `data/processed/scope.jsonl` | mỗi văn bản trong raw một dòng: `keep`, `reason`, `depth` |
 | `data/processed/parser_report.jsonl` | mỗi văn bản một dòng: số Điều, số Khoản, số phụ lục, số chunk, có dùng parser dự phòng không, có mâu thuẫn hiệu lực không, số chunk có hiệu lực riêng, danh sách cảnh báo |
 | `data/processed/parser_issues.txt` | chỉ những văn bản có cảnh báo: `id, số hiệu, class|fallback, cảnh báo` |
+| `data/processed/text_relations.jsonl` | quan hệ đọc từ câu chữ: văn bản nói, văn bản bị tác động, loại, Điều/Khoản, câu làm bằng chứng (`make process`) |
+| `data/processed/validity_hints.jsonl` | văn bản có cảnh báo B, C (`make process`) |
 | `data/processed/relations.jsonl` | cạnh quan hệ đã chuẩn hóa, nguồn của tool `get_related_documents` |
 | `data/processed/article_status.jsonl` | sự kiện hiệu lực cấp Điều, nguồn của node `filter_validity` |
 | `data/processed/definitions.jsonl` | bảng thuật ngữ, nguồn của tool `lookup_definition` |

@@ -1,4 +1,4 @@
-.PHONY: setup lint format test test-all up down gateway-check discover crawl coverage delta process generate-article-metadata metadata-pull metadata-push knowledge migrate migration index index-payload load-db reindex llm-check langfuse-check data-pull data-pull-raw data-push index-pull index-ensure index-push search rerank-check testset eval-retrieval eval-tune eval-plots eval-citations baseline-dev agent-dev
+.PHONY: setup lock lint format test test-all up down gateway-check discover crawl coverage delta process generate-article-metadata metadata-pull metadata-push knowledge migrate migration index index-payload load-db reindex llm-check langfuse-check data-pull data-pull-raw data-push index-pull index-ensure index-push search rerank-check testset eval-retrieval eval-tune eval-plots eval-citations baseline-dev agent-dev
 
 PY ?= .venv/bin/python
 PIP ?= .venv/bin/pip
@@ -25,8 +25,12 @@ INDEX_FILE = $(INDEX_NAME)-$(INDEX_ID).snapshot
 setup:            ## Create venv and install the package with dev extras
 	python3 -m venv .venv
 	$(PIP) install --upgrade pip
-	$(PIP) install -e ".[dev]"
+	$(PIP) install -e ".[dev]" -c constraints.txt
 	cp -n .env.example .env || true
+
+lock:             ## Pin the versions installed in .venv into constraints.txt (after make lint test passes)
+	{ head -2 constraints.txt; $(PIP) freeze --exclude-editable; } > constraints.txt.new
+	mv constraints.txt.new constraints.txt
 
 lint:             ## Ruff lint + format check
 	.venv/bin/ruff check . && .venv/bin/ruff format --check .
