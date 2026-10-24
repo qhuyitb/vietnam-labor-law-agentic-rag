@@ -25,7 +25,7 @@ tinh chỉnh trên dev; báo cáo kết quả trên test, chạy một lần.
 
 | Module | Trạng thái | Việc |
 |---|---|---|
-| `testset.py` | có | `make testset`: đọc bảng câu hỏi (CSV, cột theo `docs/huong-dan-viet-cau-hoi.md`), chuẩn hóa thành `Question`, chia dev/test tất định theo id, kiểm từng nhãn có trong kho, ghi `data/testset/questions.jsonl`. Cũng chứa cách nối nhãn với chunk (`CorpusIndex`, `chunk_matches`). |
+| `testset.py` | có | `make testset`: đọc bảng câu hỏi (CSV, cột theo `docs/huong-dan-viet-cau-hoi.md`), chuẩn hóa thành `Question`, chia dev/test tất định theo id, kiểm từng nhãn có trong kho, ghi `data/testset/questions.jsonl`. Câu biến thể viết tắt (cột `bien_the_cua`, id `qX-YYv`) lấy split của câu gốc và được kiểm giống hệt câu gốc ở `gold`, `numeric_answer`, `as_of`, route và `has_basis` (`check_variants`); `make testset` in tách "160 câu độc lập + N biến thể". `read_questions(path, include_variants=False)` mặc định bỏ biến thể cho mọi lệnh đo. Cũng chứa cách nối nhãn với chunk (`CorpusIndex`, `chunk_matches`). |
 | `retrieval_eval.py` | có | `make eval-retrieval`: Recall@1/3/5/8, MRR, nDCG@5 theo nhóm và theo dev/test, trên ba cấu hình `semantic`, `no-rerank`, `hybrid`; ghi `docs/results/retrieval/<thời điểm>-<split>.json` kèm kết quả từng câu. |
 | `retrieval_tune.py` | có | `make eval-tune`: lưới `top_k` × `rrf_k` × có/không rerank, chọn theo (R@5, MRR) trên dev, in bảng kèm số test; cache điểm rerank ở `data/processed/rerank_scores.json` để chạy lại không cần GPU (`--cache-only`); ghi `docs/results/retrieval/<thời điểm>-tune.json`. |
 | `plots.py` | có | `make eval-plots`: hình Recall@5 theo nhóm và Recall@k cho báo cáo, ghi `docs/results/figures/`. |
@@ -38,8 +38,9 @@ tinh chỉnh trên dev; báo cáo kết quả trên test, chạy một lần.
 make testset                                     # CSV -> questions.jsonl, kiểm nhãn với kho
 make eval-retrieval                              # ba cấu hình, cả 42 câu; hybrid mất ~40 s/câu trên CPU
 make eval-retrieval ARGS="--modes semantic,no-rerank --split dev"
-# Đo bước mở rộng viết tắt (deviation #37): câu biến thể có `ghi_chu` bắt đầu "biến thể viết tắt của"
-# mặc định bị loại khỏi mọi lượt đo (nhãn chép từ câu gốc, tính vào sẽ trùng nhãn).
+# Đo bước mở rộng viết tắt (deviation #37): bộ có 160 câu độc lập + 12 biến thể. Biến thể có cột
+# `bien_the_cua` (id dạng `q1-16v`, split theo câu gốc) và mọi lệnh đo mặc định bỏ chúng vì
+# `read_questions` loại biến thể (nhãn chép từ câu gốc, tính vào sẽ trùng nhãn).
 make eval-retrieval ARGS="--only-variants --split dev"             # có mở rộng
 make eval-retrieval ARGS="--only-variants --split dev --no-abbrev" # không mở rộng
 RERANKER_BACKEND=tei RERANKER_URL=http://<ip>:<port> make eval-tune   # chấm rerank trên GPU, cache điểm

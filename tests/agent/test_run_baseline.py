@@ -389,3 +389,27 @@ def test_percentile_nearest_rank() -> None:
     assert percentile([], 95) == 0
     assert percentile([1, 2, 3, 4, 5, 6, 7, 8, 9, 10], 95) == 10
     assert percentile([3, 1, 2], 50) == 2
+
+
+def test_select_questions_never_picks_abbreviation_variants_from_the_testset_file(tmp_path):
+    from datetime import date
+
+    from lawrag.agent.run_baseline import select_questions
+    from lawrag.eval.testset import GoldRef, Question, read_questions, write_questions
+
+    base = Question(
+        id="q1-16",
+        group=1,
+        question="Câu hỏi kiểm thử offline có đủ độ dài?",
+        gold=[GoldRef(doc_num="45/2019/QH14", article="114")],
+        split="dev",
+        snapshot_date=date(2026, 10, 1),
+        drafted_by="test",
+    )
+    variant = base.model_copy(update={"id": "q1-16v", "variant_of": "q1-16"})
+    path = tmp_path / "questions.jsonl"
+    write_questions(path, [base, variant])
+
+    chosen = select_questions(read_questions(path), split="dev", limit=0, ids=None)
+
+    assert [q.id for q in chosen] == ["q1-16"]

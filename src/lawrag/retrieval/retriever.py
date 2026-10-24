@@ -129,8 +129,16 @@ class Retriever:
         )
 
     @classmethod
-    def from_settings(cls, settings: Settings, client: QdrantClient | None = None) -> Retriever:
-        """Dựng với mô hình thật. Cần nhóm phụ thuộc `models` và Qdrant (Docker hoặc `:memory:`)."""
+    def from_settings(
+        cls,
+        settings: Settings,
+        client: QdrantClient | None = None,
+        *,
+        expand_abbreviations: bool = True,
+    ) -> Retriever:
+        """Dựng với mô hình thật. Cần nhóm phụ thuộc `models` và Qdrant (Docker hoặc `:memory:`).
+
+        `expand_abbreviations=False` chỉ để đo tác dụng của bước mở rộng viết tắt (deviation #37)."""
         from lawrag.retrieval.embedder import BGEM3Embedder
         from lawrag.retrieval.rerank import make_reranker
         from lawrag.storage.qdrant import make_client
@@ -153,4 +161,5 @@ class Retriever:
             top_k=settings.retrieval_top_k,
             rrf_k=settings.rrf_k,
             keep=settings.rerank_keep,
+            expand_abbreviations=expand_abbreviations,
         )

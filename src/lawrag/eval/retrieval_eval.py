@@ -173,8 +173,9 @@ def resolve(questions: list[Question], index: CorpusIndex) -> dict[str, list[tup
 def select_questions(
     questions: list[Question], *, split: str, only_variants: bool, limit: int = 0
 ) -> list[Question]:
-    """Câu cần đo. Câu biến thể viết tắt chép nhãn từ câu gốc nên mặc định bị loại để không tính
-    trùng nhãn; `only_variants` đảo lại, chỉ giữ biến thể (đo bước mở rộng viết tắt, deviation #37)."""
+    """Câu cần đo. Việc loại biến thể viết tắt nằm ở `read_questions` (mặc định bỏ, dùng chung cho
+    mọi lệnh đo); `only_variants` ở đây chỉ giữ biến thể (đo bước mở rộng viết tắt, deviation #37)
+    và cần đọc file với `include_variants=True`."""
     chosen = [q for q in questions if q.is_retrieval_case and q.is_variant == only_variants]
     if split != "all":
         chosen = [q for q in chosen if q.split == split]
@@ -210,7 +211,7 @@ def main(argv: list[str] | None = None) -> int:
     if unknown := set(modes) - set(MODES):
         parser.error(f"cấu hình lạ: {sorted(unknown)}")
     questions = select_questions(
-        read_questions(args.file),
+        read_questions(args.file, include_variants=args.only_variants),
         split=args.split,
         only_variants=args.only_variants,
         limit=args.limit,
@@ -218,8 +219,7 @@ def main(argv: list[str] | None = None) -> int:
     refs = resolve(questions, load_index(args.chunks))
 
     print(f"{len(questions)} câu | split {args.split} | cấu hình {', '.join(modes)}")
-    retriever = Retriever.from_settings(settings)
-    retriever.expand_abbreviations = not args.no_abbrev
+    retriever = Retriever.from_settings(settings, expand_abbreviations=not args.no_abbrev)
     results = []
     for mode in modes:
         for i, q in enumerate(questions, start=1):

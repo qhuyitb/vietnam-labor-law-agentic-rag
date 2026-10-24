@@ -54,8 +54,19 @@ GROUP_NAMES = {
     5: "tính toán",
 }
 DEV_SHARE = 4  # 1 trên 4 câu vào dev, khoảng 25% (đề cương mục 3.5)
-# Câu biến thể viết tắt của một câu dev đã có ghi `ghi_chu` bắt đầu bằng cụm này (deviation #37).
-VARIANT_NOTE_PREFIX = "biến thể viết tắt của"
+# Câu biến thể viết tắt (deviation #37) có id là id câu gốc thêm "v" (`q1-16v`), cột `bien_the_cua`
+# ghi id câu gốc, và dùng chung split với câu gốc. Mọi lệnh đo mặc định bỏ qua biến thể.
+VARIANT_SUFFIX = "v"
+# Trường phải giống hệt câu gốc; `make testset` kiểm từng cặp.
+VARIANT_SAME_AS_BASE = (
+    "group",
+    "split",
+    "gold",
+    "numeric_answer",
+    "as_of",
+    "expected_route",
+    "has_basis",
+)
 ROUTES = {"truy xuất": "retrieve", "từ chối": "refuse", "hỏi lại": "clarify"}
 BASIS = {"có": True, "không": False}
 
@@ -85,7 +96,7 @@ class NumericAnswer(BaseModel):
 class Question(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    id: str = Field(pattern=r"^q[1-5]-\d+$")
+    id: str = Field(pattern=r"^q[1-5]-\d+v?$")
     group: int = Field(ge=1, le=5)
     question: str = Field(min_length=10)
     gold: list[GoldRef] = Field(default_factory=list)
@@ -99,11 +110,16 @@ class Question(BaseModel):
     drafted_by: str
     reviewed_by: list[str] = Field(default_factory=list)
     notes: str | None = None
+    variant_of: str | None = Field(default=None, pattern=r"^q[1-5]-\d+$")
 
     @model_validator(mode="after")
     def _group_rules(self) -> Question:
         if not self.id.startswith(f"q{self.group}-"):
             raise ValueError(f"id {self.id} không khớp nhóm {self.group}")
+        if self.id.endswith(VARIANT_SUFFIX) != (self.variant_of is not None):
+            raise ValueError(f'id {self.id}: đuôi "v" và cột bien_the_cua phải đi cùng nhau')
+        if self.variant_of is not None and self.id != f"{self.variant_of}{VARIANT_SUFFIX}":
+            raise ValueError(f"id biến thể của {self.variant_of} phải là {self.variant_of}v")
         if self.expected_route == "refuse" and (self.group != 4 or self.gold):
             raise ValueError("chỉ câu nhóm 4 ngoài phạm vi có route từ chối, và không có nhãn")
         if not self.has_basis and (self.group != 4 or self.gold):
@@ -124,7 +140,7 @@ class Question(BaseModel):
     @property
     def is_variant(self) -> bool:
         """Câu biến thể viết tắt, chép nhãn từ câu gốc: chỉ dùng để đo bước mở rộng viết tắt."""
-        return (self.notes or "").casefold().startswith(VARIANT_NOTE_PREFIX)
+        return self.variant_of is not None
 
 
 def assign_split(question_id: str) -> Split:
@@ -158,6 +174,7 @@ def _number(text: str) -> float:
 def from_csv_row(row: dict[str, str], snapshot_date: date) -> Question:
     """Một dòng bảng của người viết -> Question. Lỗi thì ném ValueError có id câu."""
     qid = (row.get("id") or "").strip().lower()
+    variant_of = (row.get("bien_the_cua") or "").strip().lower() or None
     try:
         value = (row.get("gia_tri_so") or "").strip()
         reviewer = (row.get("nguoi_duyet") or "").strip()
@@ -175,11 +192,13 @@ def from_csv_row(row: dict[str, str], snapshot_date: date) -> Question:
             expected_route=ROUTES[(row.get("route_ky_vong") or "truy xuất").strip().lower()],
             has_basis=BASIS[(row.get("co_can_cu") or "có").strip().lower()],
             as_of=(row.get("thoi_diem") or "").strip() or None,
-            split=assign_split(qid),
+            # Biến thể dùng chung split với câu gốc, không băm id riêng
+            split=assign_split(variant_of or qid),
             snapshot_date=snapshot_date,
             drafted_by=(row.get("nguoi_viet") or "").strip(),
             reviewed_by=[reviewer] if reviewer else [],
             notes=(row.get("ghi_chu") or "").strip() or None,
+            variant_of=variant_of,
         )
     except (KeyError, ValueError) as exc:
         raise ValueError(f"{qid or '?'}: {exc}") from exc
@@ -190,9 +209,12 @@ def read_csv(path: Path, snapshot_date: date) -> list[Question]:
         return [from_csv_row(row, snapshot_date) for row in csv.DictReader(fh)]
 
 
-def read_questions(path: Path) -> list[Question]:
+def read_questions(path: Path, *, include_variants: bool = False) -> list[Question]:
+    """Đọc `questions.jsonl`. Mặc định bỏ câu biến thể viết tắt để mọi lệnh đo (eval-retrieval,
+    eval-tune, baseline-dev, agent-dev, eval-citations) không tính trùng nhãn với câu gốc."""
     with path.open(encoding="utf-8") as fh:
-        return [Question.model_validate_json(line) for line in fh if line.strip()]
+        questions = [Question.model_validate_json(line) for line in fh if line.strip()]
+    return questions if include_variants else [q for q in questions if not q.is_variant]
 
 
 def write_questions(path: Path, questions: Iterable[Question]) -> int:
@@ -269,8 +291,30 @@ def load_index(chunks_path: Path) -> CorpusIndex:
         )
 
 
+def check_variants(questions: list[Question]) -> list[str]:
+    """Biến thể phải có câu gốc (không phải biến thể) và giống hệt câu gốc ở các trường nhãn."""
+    by_id = {q.id: q for q in questions}
+    errors = []
+    for q in questions:
+        if q.variant_of is None:
+            continue
+        base = by_id.get(q.variant_of)
+        if base is None:
+            errors.append(f"{q.id}: câu gốc {q.variant_of} không có trong bảng")
+        elif base.is_variant:
+            errors.append(f"{q.id}: câu gốc {base.id} cũng là biến thể")
+        else:
+            errors += [
+                f"{q.id}: {name} khác câu gốc {base.id}"
+                for name in VARIANT_SAME_AS_BASE
+                if getattr(q, name) != getattr(base, name)
+            ]
+    return errors
+
+
 def check(questions: list[Question], index: CorpusIndex) -> list[str]:
     errors = [f"{qid}: id trùng" for qid, n in Counter(q.id for q in questions).items() if n > 1]
+    errors += check_variants(questions)
     for q in questions:
         for ref in q.gold:
             _, error = index.resolve(ref)
@@ -297,17 +341,23 @@ def main(argv: list[str] | None = None) -> int:
         raise SystemExit(f"{args.csv}: {exc}") from exc
     errors = check(questions, load_index(args.chunks))
 
-    by_group = Counter(q.group for q in questions)
-    print(f"{len(questions)} câu từ {args.csv}")
+    independent = [q for q in questions if not q.is_variant]
+    variants = [q for q in questions if q.is_variant]
+    by_group = Counter(q.group for q in independent)
+    print(f"{len(independent)} câu độc lập + {len(variants)} biến thể viết tắt từ {args.csv}")
     for g in sorted(by_group):
-        dev = sum(q.split == "dev" for q in questions if q.group == g)
+        dev = sum(q.split == "dev" for q in independent if q.group == g)
         print(f"  nhóm {g} ({GROUP_NAMES[g]}): {by_group[g]} câu, dev {dev}")
-    print(f"  dùng để đo truy xuất: {sum(q.is_retrieval_case for q in questions)} câu")
+    print(f"  dùng để đo truy xuất: {sum(q.is_retrieval_case for q in independent)} câu")
+    print(
+        f"  biến thể: {len(variants)} câu, dev {sum(q.split == 'dev' for q in variants)}, "
+        f"đo truy xuất {sum(q.is_retrieval_case for q in variants)} (tách riêng, không tính ở trên)"
+    )
     print(f"  chưa có người duyệt: {sum(not q.reviewed_by for q in questions)} câu")
     if errors:
         print("\n".join(f"  lỗi: {e}" for e in errors))
         return 1
-    print(f"wrote {write_questions(args.out, questions)} câu -> {args.out}")
+    print(f"wrote {write_questions(args.out, questions)} dòng (gồm biến thể) -> {args.out}")
     return 0
 
 

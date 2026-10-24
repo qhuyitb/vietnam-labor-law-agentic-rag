@@ -366,7 +366,7 @@ Nhận xét:
 
 **Khóa chọn, đặt trước khi chạy (2026-10-23):**
 
-- **Câu đo:** 12 câu biến thể viết tắt của câu dev (`ghi_chu` bắt đầu "Biến thể viết tắt của"), nhãn chép
+- **Câu đo:** 12 câu biến thể viết tắt của câu dev (cột `bien_the_cua`), nhãn chép
   từ câu gốc: nhóm 1 (4), nhóm 2 (4), nhóm 3 (2), nhóm 5 (2). Chạy bằng `--only-variants --split dev`.
 - **Cấu hình:** `hybrid` (dense + sparse + RRF + rerank, `top_k` 10, `keep` 8), rerank trên CPU. Hai lượt
   chỉ khác `--no-abbrev`: có và không mở rộng viết tắt.
@@ -376,6 +376,11 @@ Nhận xét:
   như chiều hướng, ghi rõ số câu mỗi bên hơn và kém. MRR có mở rộng cao hơn thì giữ bước này, bằng nhau
   hoặc thấp hơn thì ghi nhận vào deviation #37 để người dùng quyết định giữ hay bỏ.
 - **Index:** ghi rõ bản index trong Qdrant lúc đo (v8 sau `make index-pull`).
+
+**Đổi id sau khi đo (24/10, theo review PR #89):** biến thể giờ có id dạng `qX-YYv` và cột
+`bien_the_cua`. Hai file kết quả JSON và phần mô tả bên dưới ghi **id cũ chọn tay**: q1-42 là q1-16v,
+q1-49 là q1-28v, q1-56 là q1-30v, q1-68 là q1-36v, q2-31 là q2-20v, q2-36 là q2-21v, q2-38 là
+q2-18v, q2-41 là q2-14v, q3-36 là q3-10v, q3-38 là q3-06v, q5-33 là q5-28v, q5-35 là q5-21v.
 
 **Kết quả (2026-10-23, 14:37 và 14:42):** index `2026-10-01-v8` (Qdrant 1.19.2, 32.731 point, client 1.19.1),
 `top_k` 10, `keep` 8, rerank bge-reranker-v2-m3 trên CPU. File: `docs/results/retrieval/2026-10-23T1437-dev-variants.json`

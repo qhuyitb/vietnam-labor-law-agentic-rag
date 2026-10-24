@@ -362,3 +362,37 @@ def test_read_run_rows_reports_line_number_for_invalid_json(tmp_path: Path) -> N
     path.write_text("{}\n{bad json}\n", encoding="utf-8")
     with pytest.raises(ValueError, match=r"broken.jsonl:1"):
         read_run_rows(path)
+
+
+def test_cli_does_not_count_abbreviation_variants_in_coverage(tmp_path: Path) -> None:
+    gold = [GoldRef(doc_num="45/2019/QH14", article="25")]
+    original = question("q1-16", 1, gold=gold)
+    variant = original.model_copy(update={"id": "q1-16v", "variant_of": "q1-16"})
+    questions_path = tmp_path / "questions.jsonl"
+    write_questions(questions_path, [original, variant])
+    run_path = tmp_path / "dev-fake.jsonl"
+    run_path.write_text(
+        json.dumps(
+            {
+                "id": original.id,
+                "group": 1,
+                "outcome": "answered",
+                "final_answer": "x",
+                "citations": [],
+                "context": [],
+                "citations_in_context": 0,
+                "gold": [ref.model_dump() for ref in gold],
+                "latency_s": 1.0,
+            },
+            ensure_ascii=False,
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    out_dir = tmp_path / "results"
+
+    args = ["--file", str(run_path), "--questions", str(questions_path), "--out-dir", str(out_dir)]
+    assert main(args) == 0
+    report = json.loads((out_dir / "citation-dev-fake.json").read_text(encoding="utf-8"))
+    # biến thể không nằm trong tập cần chạy: chỉ 1 câu độc lập, không thiếu câu nào
+    assert report["coverage"]["expected"] == 1 and report["coverage"]["missing_ids"] == []

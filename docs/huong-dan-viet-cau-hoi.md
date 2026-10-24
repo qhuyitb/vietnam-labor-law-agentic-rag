@@ -73,6 +73,7 @@ chấp lao động.
 | `nguoi_viet` | có | tên người viết |
 | `nguoi_duyet` | để trống | người khác trong nhóm điền khi duyệt (mục 6) |
 | `ghi_chu` | không | điều gì người duyệt cần biết |
+| `bien_the_cua` | không | để trống với câu thường; câu biến thể viết tắt ghi id câu gốc (mục 9) |
 
 Cách ghi `dieu_khoan_dung`:
 
@@ -254,3 +255,28 @@ CSV đi qua các lệnh theo thứ tự này; `make search` không nằm trong �
 | `make eval-retrieval` | `questions.jsonl` | đo Recall@k, MRR, nDCG | sau khi bộ câu hỏi đã chốt |
 | `make search Q="..."` | một câu gõ tay | chạy truy xuất thử một câu, không đọc CSV | không dùng khi viết hoặc duyệt |
 
+
+---
+
+## 9. Câu biến thể viết tắt (deviation #37)
+
+Biến thể viết tắt dùng để đo bước mở rộng viết tắt của truy xuất, không phải câu hỏi mới. Mỗi biến
+thể là bản viết tắt của **một** câu có sẵn, theo cách người dùng thật gõ ("NLĐ bị sa thải có được
+TCTV không").
+
+- **Cột `bien_the_cua`:** ghi id câu gốc (ví dụ `q1-16`). Câu thường để trống.
+- **`id` của biến thể** là id câu gốc thêm chữ `v`: câu gốc `q1-16` thì biến thể `q1-16v`. Mỗi câu
+  gốc một biến thể.
+- **Chép nguyên từ câu gốc:** `dieu_khoan_dung`, `gia_tri_so`, `don_vi`, `route_ky_vong`,
+  `co_can_cu`, `thoi_diem`; `dap_an_mau` giữ ý của câu gốc. Chỉ đổi `cau_hoi`.
+- **Split dùng chung với câu gốc**, không băm id riêng: câu gốc ở dev thì biến thể ở dev.
+- Dùng đúng các viết tắt có trong `src/lawrag/retrieval/abbreviations.py`; viết tắt ngoài bảng thì
+  phép đo có và không mở rộng sẽ ra như nhau.
+- **`make testset` kiểm:** câu gốc tồn tại và không phải biến thể, cùng split, `gold`,
+  `numeric_answer`, `as_of`, `expected_route`, `has_basis` giống hệt câu gốc; sai thì lệnh báo lỗi
+  và không ghi `questions.jsonl`.
+- **Biến thể không tính vào bộ câu độc lập.** `make testset` in tách "160 câu độc lập + N biến
+  thể". Mọi lệnh đo (`eval-retrieval`, `eval-tune`, `baseline-dev`, `agent-dev`, `eval-citations`)
+  mặc định bỏ biến thể vì `read_questions` loại chúng; chỉ
+  `make eval-retrieval ARGS="--only-variants"` đo riêng.
+- Quy tắc viết vẫn như mục 4: người viết tự viết, người khác duyệt chéo.
