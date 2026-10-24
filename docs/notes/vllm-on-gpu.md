@@ -4,8 +4,14 @@ Hướng dẫn một mạch từ lúc tìm máy tới lúc hủy máy, chỉ cho
 reranker xem `gpu-setup.md`. Mọi khâu cần LLM (dev, test, eval, demo) đều chạy theo cách này
 (deviation #38); provider host sẵn chỉ là dự phòng ngày demo (#23).
 
-Máy thuê **chỉ chạy vLLM**. Qdrant, PostgreSQL, embedding câu hỏi, reranker vẫn ở máy cá nhân.
-Máy cá nhân nối tới vLLM qua SSH tunnel, nên `LLM_BASE_URL` luôn là `http://localhost:8000/v1`.
+Máy thuê chính **chỉ chạy vLLM**. Qdrant, PostgreSQL, embedding câu hỏi vẫn ở máy cá nhân. Máy cá
+nhân nối tới vLLM qua SSH tunnel, nên `LLM_BASE_URL` luôn là `http://localhost:8000/v1`.
+
+Reranker: dev chạy CPU ở máy cá nhân (40–50 s mỗi câu). Lượt chạy dài (`make agent-dev ARGS="--limit 0"`,
+eval, demo) thì chạy reranker trên GPU, mỗi lượt chấm còn khoảng 1 s. Cách **đã chạy được** là
+TEI trên một máy thuê thứ hai loại rẻ (mục 5b). Chạy chung card với vLLM thì đủ VRAM (vLLM để
+`--gpu-memory-utilization 0.80`, reranker fp16 khoảng 1,1 GB) nhưng **chưa thử**: mỗi máy Vast là một
+container, image vLLM không có sẵn TEI (deviation #53).
 
 Thời gian và chi phí một buổi: khoảng 5–8 phút từ lúc tạo máy tới lúc vLLM trả lời (tải image rồi
 tải trọng số ~10 GB), sau đó tùy việc. RTX 3090 giá 0,2–0,3 USD/giờ. Dung lượng mạng phía máy cá nhân
@@ -117,12 +123,55 @@ make baseline-dev ARGS="--verify"       # bật verify_citations + sinh lại
 make agent-dev                          # graph agentic (intake + filter_validity), 10 câu truy xuất + mọi câu từ chối của split; --limit 0 là 45 câu
 ```
 
-Rerank chạy CPU ở máy cá nhân, khoảng 40–50 s mỗi câu; màn hình im lặng cho tới khi in bảng.
+Mặc định rerank chạy CPU ở máy cá nhân, khoảng 40–50 s mỗi câu; màn hình im lặng cho tới khi in
+bảng. Chạy đủ 45 câu hay chạy eval thì bật TEI theo mục 5b trước.
+
+## 5b. Reranker TEI trên máy thuê thứ hai (lượt chạy dài, eval, demo)
+
+Đã chạy được ngày 2026-10-14 (`make eval-tune`): RTX 3060 12 GB, 0,07–0,08 USD/giờ, `make rerank-check`
+ra `KHỚP` (chênh điểm lớn nhất 0,0038, thứ tự 8 đầu trùng), 0,7–1,0 s mỗi câu so với 41–156 s trên
+CPU (`docs/notes/retrieval-results.md`).
+
+**Tìm máy.** Image `86-1.8` dựng cho kiến trúc sm86 (RTX 3060, 3080, 3090, A4000, A5000, A6000); card
+khác thì phải dùng tag khác, nên lọc đúng sm86. Bản `1.5` lỗi lúc tải mô hình từ Hugging Face
+("relative URL without a base"), không dùng.
+
+```bash
+vastai search offers 'num_gpus=1 gpu_name in [RTX_3060,RTX_3080,RTX_3090,RTX_A4000,RTX_A5000] reliability>=0.99 inet_down>=200 disk_space>=20 cpu_arch=amd64 rentable=true verified=true' -o 'dph+'
+```
+
+**Tạo máy.** Không cần SSH: TEI tự chạy theo `--args`, máy cá nhân gọi thẳng vào cổng mà Vast mở ra.
+`--raw` phải đứng **trước** `--args`, nếu không nó bị truyền vào container.
+
+```bash
+vastai create instance <ID> --image ghcr.io/huggingface/text-embeddings-inference:86-1.8 --disk 20 \
+  --env '-p 8081:8081' --raw --args --model-id BAAI/bge-reranker-v2-m3 --port 8081
+vastai show instance <TEI_INSTANCE> --raw | grep -E '"actual_status"|"public_ipaddr"|"HostPort"'
+```
+
+Lấy `public_ipaddr` và `HostPort` ứng với cổng `8081/tcp` (cổng ngoài, thường khác 8081). Máy tải
+image và mô hình mất vài phút.
+
+**Kiểm rồi mới dùng** (ở máy cá nhân, terminal đã `export` biến LLM ở mục 5):
+
+```bash
+curl -s http://<IP>:<HOSTPORT>/health && echo OK                     # TEI đã sẵn sàng
+export RERANKER_BACKEND=tei RERANKER_URL=http://<IP>:<HOSTPORT>
+make rerank-check                                                    # phải in KHỚP; KHÔNG KHỚP thì không dùng
+make agent-dev ARGS="--limit 0"                                      # rerank giờ chạy trên TEI
+```
+
+- `rerank-check` không ra `KHỚP` thì bỏ `RERANKER_BACKEND` và chạy CPU như mặc định; số chỉ so được
+  với các lượt trước khi điểm khớp (deviation #25).
+- Lượt so sánh A/B (ví dụ có và không có một quy tắc prompt) phải dùng **cùng một backend reranker**.
+- Gọi thẳng cổng ngoài nên mạng công ty cũng chặn y như SSH: dùng 4G/5G suốt buổi.
+- `config` của lượt chạy trong jsonl ghi `reranker_backend`; kiểm là `tei` trước khi đọc số.
 
 ## 6. Hủy máy (ngay khi xong)
 
 ```bash
 vastai destroy instance <INSTANCE> -y
+vastai destroy instance <TEI_INSTANCE> -y   # nếu đã bật mục 5b
 vastai show instances                   # phải ra "No instances found"
 ```
 
@@ -142,6 +191,8 @@ vastai show instances                   # phải ra "No instances found"
 | Một câu `LỖI` với `APITimeoutError` | vLLM chậm một lượt; lượt chạy vẫn tiếp. Xem trường `error` trong jsonl |
 | SSH chạy được một lúc rồi `Connection timed out` dù trước đó thông | Mạng cá nhân đổi từ 4G/5G sang Wi-Fi giữa buổi (`Test-NetConnection` cho thấy `InterfaceAlias: Wi-Fi`). Wi-Fi nhà/công ty có thể chặn cổng SSH của Vast dù internet vẫn bình thường (`Test-NetConnection 1.1.1.1 -Port 443` vẫn `True`). Chuyển lại 4G/5G và ngắt hẳn Wi-Fi trước khi SSH lại; nếu đổi mạng không nối lại được, kiểm trạng thái máy trên trang Instances rồi quyết định nối lại hay Destroy |
 | `vLLM` sập lúc nạp tokenizer, `AttributeError: Qwen2Tokenizer has no attribute all_special_tokens_extended` | Image không có sẵn vLLM, cài tay bằng `uv` kéo `transformers` bản 5.x không tương thích vLLM 0.11.0. Ghim `transformers>=4.56,<5` (mục 4) |
+| `curl http://<IP>:<HOSTPORT>/health` treo hoặc bị reset | TEI chưa tải xong mô hình (chờ thêm), hoặc mạng chặn cổng Vast (chuyển 4G/5G). Dùng `HostPort`, không dùng 8081 |
+| TEI báo lỗi tải mô hình "relative URL without a base" | Image sai bản; dùng `text-embeddings-inference:86-1.8` |
 
 ## Số liệu đã đo
 
