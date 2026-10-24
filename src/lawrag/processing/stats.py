@@ -16,6 +16,7 @@ Cách chạy:
 from __future__ import annotations
 
 import argparse
+import hashlib
 import math
 import sys
 from collections import Counter
@@ -30,6 +31,11 @@ from lawrag.storage.raw import RawStore
 
 CHARS_PER_TOKEN = 3
 UNKNOWN = "(không rõ)"
+# Văn bản có toàn văn luôn dài hơn nhiều: trong kho thật, văn bản có chunk ngắn nhất 471 ký tự chữ,
+# còn văn bản không có chunk dài nhất 94 (chỉ là khung HTML rỗng, toàn văn nằm trong file đính kèm).
+MIN_FULLTEXT_CHARS = 200
+REASON_NO_FULLTEXT = "nguồn không có toàn văn"
+REASON_PARSER = "parser không tách được"
 LEVEL_NAMES = {"article": "Điều", "clause": "Khoản", "appendix": "phụ lục"}
 
 
@@ -66,10 +72,25 @@ def decade_label(issue_date: date | None) -> str:
     return f"{start}–{start + 9}"
 
 
+def missing_reason(info: dict[str, Any] | None) -> str:
+    """Vì sao văn bản được giữ mà không ra chunk: nguồn không có toàn văn hay parser bỏ sót."""
+    chars = (info or {}).get("text_chars")
+    if chars is None:
+        return UNKNOWN
+    return REASON_NO_FULLTEXT if chars < MIN_FULLTEXT_CHARS else REASON_PARSER
+
+
 def collect(
-    chunks: Iterable[Chunk], *, raw_docs: int, scope_rows: list[dict[str, Any]]
+    chunks: Iterable[Chunk],
+    *,
+    raw_docs: int,
+    scope_rows: list[dict[str, Any]],
+    doc_info: dict[str, dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
-    """Gom mọi số liệu thành một dict thuần (đưa thẳng vào JSON được)."""
+    """Gom mọi số liệu thành một dict thuần (đưa thẳng vào JSON được).
+
+    `doc_info` (doc_id -> `doc_num`, `year`, `effect`, `text_chars`, `attachment`) chỉ dùng để mô tả
+    các văn bản được giữ mà không có chunk."""
     docs: dict[str, Chunk] = {}
     levels: Counter[str] = Counter()
     articles: set[tuple[str, str]] = set()
@@ -112,7 +133,17 @@ def collect(
     snapshots = sorted(
         {str(c.metadata.snapshot_date) for c in docs.values() if c.metadata.snapshot_date}
     )
-    kept = sum(bool(row.get("keep")) for row in scope_rows)
+    kept_ids = {str(row["doc_id"]) for row in scope_rows if row.get("keep")}
+    kept = len(kept_ids)
+    doc_info = doc_info or {}
+    without_chunks = [
+        {
+            "doc_id": doc_id,
+            **doc_info.get(doc_id, {}),
+            "reason": missing_reason(doc_info.get(doc_id)),
+        }
+        for doc_id in sorted(kept_ids - set(docs))
+    ]
     return {
         "snapshot_dates": snapshots,
         "funnel": {
@@ -120,8 +151,9 @@ def collect(
             "scope_decided": len(scope_rows),
             "scope_kept": kept,
             "docs_with_chunks": len(docs),
-            "kept_without_chunks": max(0, kept - len(docs)),
+            "kept_without_chunks": len(without_chunks),
         },
+        "without_chunks": without_chunks,
         "scope_dropped_by_rule": dict(dropped_rules.most_common()),
         "docs_by_type": dict(doc_types.most_common()),
         "docs_by_decade": dict(sorted(doc_decades.items())),
@@ -163,6 +195,37 @@ def _count_table(title_col: str, counts: dict[str, int], total: int) -> list[str
     return lines
 
 
+def _without_chunks_section(stats: dict[str, Any]) -> list[str]:
+    rows = stats["without_chunks"]
+    if not rows:
+        return []
+    reasons = Counter(row["reason"] for row in rows)
+    lines = [
+        "Văn bản giữ lại mà không có chunk, theo lý do (đo bằng số ký tự chữ của `documentContent`, "
+        f"ngưỡng {MIN_FULLTEXT_CHARS}):",
+        "",
+    ]
+    lines += _count_table("Lý do", dict(reasons.most_common()), len(rows)) + [""]
+    if REASON_NO_FULLTEXT in reasons:
+        lines += [
+            f'"{REASON_NO_FULLTEXT}": nguồn chỉ đăng khung HTML rỗng; toàn văn, nếu có, '
+            "nằm trong file đính kèm nên pipeline không có chữ để tách (không phải lỗi parser).",
+            "",
+        ]
+    lines += [
+        "| Số hiệu | Năm | Hiệu lực | Số ký tự chữ | File đính kèm | Lý do |",
+        "|---|---:|---|---:|---|---|",
+    ]
+    for row in sorted(rows, key=lambda r: (str(r.get("year") or ""), str(r.get("doc_num") or ""))):
+        attachment = row.get("attachment") or "không"
+        lines.append(
+            f"| {row.get('doc_num') or row['doc_id']} | {row.get('year') or '—'} "
+            f"| {row.get('effect') or UNKNOWN} | {_int(row.get('text_chars') or 0)} "
+            f"| {attachment} | {row['reason']} |"
+        )
+    return lines + [""]
+
+
 def render_markdown(stats: dict[str, Any]) -> str:
     """Bảng Markdown của `docs/notes/corpus-stats.md`."""
     funnel, chunks, length = stats["funnel"], stats["chunks"], stats["length"]
@@ -174,6 +237,9 @@ def render_markdown(stats: dict[str, Any]) -> str:
         "Sinh bởi `make corpus-stats` từ `data/processed/chunks.jsonl`, `data/processed/scope.jsonl` và "
         f"`data/raw/docs`. Snapshot: {snapshot}. Không sửa tay: chạy lại lệnh sau mỗi lần `make process`.",
         "",
+        f"Phiên bản dữ liệu: `chunks.jsonl` sha256 `{stats.get('chunks_sha256') or UNKNOWN}`, "
+        f"index `{stats.get('index_tag') or UNKNOWN}`.",
+        "",
         "## Phễu văn bản",
         "",
         "| Bước | Số văn bản |",
@@ -184,10 +250,8 @@ def render_markdown(stats: dict[str, Any]) -> str:
         f"| **Có chunk trong kho** | **{_int(docs)}** |",
         f"| Giữ lại nhưng không có chunk | {_int(funnel['kept_without_chunks'])} |",
         "",
-        "Văn bản giữ lại mà không có chunk là văn bản parser không tách được Điều, Khoản hay phụ lục "
-        "nào (`chunks = 0` trong `parser_report.jsonl`).",
-        "",
     ]
+    lines += _without_chunks_section(stats)
     if stats["scope_dropped_by_rule"]:
         lines += ["Văn bản bị loại theo luật phạm vi:", ""]
         dropped = funnel["scope_decided"] - funnel["scope_kept"]
@@ -265,6 +329,27 @@ def render_markdown(stats: dict[str, Any]) -> str:
     return "\n".join(lines) + "\n"
 
 
+def _doc_info(store: RawStore, doc_ids: set[str]) -> dict[str, dict[str, Any]]:
+    """Mô tả từ manifest và file thô, chỉ cho `doc_ids` (đọc file thô của các văn bản này thôi)."""
+    if not store.manifest.is_file():
+        return {}
+    info: dict[str, dict[str, Any]] = {}
+    for row in RawStore.read_jsonl(store.manifest):
+        doc_id = str(row.get("id"))
+        if doc_id not in doc_ids:
+            continue
+        doc = RawStore.read_json(store.docs / f"{doc_id}.json") or {}
+        attachment = doc.get("documentContentFileName") or doc.get("documentContentFileDocName")
+        info[doc_id] = {
+            "doc_num": row.get("docNum"),
+            "year": str(row.get("issueDate") or "")[:4] or None,
+            "effect": row.get("effStatusEffect"),
+            "text_chars": row.get("text_chars"),
+            "attachment": attachment,
+        }
+    return info
+
+
 def main(argv: list[str] | None = None) -> int:
     settings = get_settings()
     parser = argparse.ArgumentParser(description=__doc__)
@@ -273,6 +358,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--scope", type=Path, default=processed / "scope.jsonl")
     parser.add_argument("--raw-dir", type=Path, default=settings.raw_dir)
     parser.add_argument("--out", type=Path, default=Path("docs/notes/corpus-stats.md"))
+    parser.add_argument(
+        "--index-tag", default="", help="tag index Qdrant đang dùng, ví dụ index-2026-10-01-v8"
+    )
     args = parser.parse_args(argv)
 
     if not args.chunks.is_file():
@@ -280,7 +368,13 @@ def main(argv: list[str] | None = None) -> int:
     store = RawStore(args.raw_dir)
     raw_docs = sum(1 for _ in store.docs.glob("*.json")) if store.docs.is_dir() else 0
     chunks = (Chunk.model_validate(row) for row in RawStore.read_jsonl(args.chunks))
-    stats = collect(chunks, raw_docs=raw_docs, scope_rows=list(RawStore.read_jsonl(args.scope)))
+    scope_rows = list(RawStore.read_jsonl(args.scope))
+    kept_ids = {str(row["doc_id"]) for row in scope_rows if row.get("keep")}
+    stats = collect(
+        chunks, raw_docs=raw_docs, scope_rows=scope_rows, doc_info=_doc_info(store, kept_ids)
+    )
+    stats["chunks_sha256"] = hashlib.sha256(args.chunks.read_bytes()).hexdigest()[:12]
+    stats["index_tag"] = args.index_tag
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(render_markdown(stats), encoding="utf-8")
     funnel = stats["funnel"]

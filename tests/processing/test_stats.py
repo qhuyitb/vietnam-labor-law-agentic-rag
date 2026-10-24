@@ -199,3 +199,49 @@ def test_main_writes_markdown_and_reports_missing_chunks(tmp_path: Path, chunks,
     assert "3 văn bản, 4 Điều, 6 chunk" in capsys.readouterr().out
     with pytest.raises(SystemExit, match="make process"):
         main(["--chunks", str(tmp_path / "khong-co.jsonl"), "--out", str(out)])
+
+
+def test_kept_without_chunks_is_a_set_difference_and_gets_a_reason():
+    info = {
+        "d": {"doc_num": "13-TC/HCVX", "year": "1993", "effect": "expired_total",
+              "text_chars": 0, "attachment": "13.doc"},
+        "x": {"doc_num": "99/2000/ND-CP", "year": "2000", "effect": "in_force",
+              "text_chars": 5000, "attachment": None},
+    }  # fmt: skip
+    # "x" có chunk nhưng không được giữ theo phạm vi: không được làm số "thiếu chunk" lệch đi
+    chunks = [make_chunk("a:1", "a"), make_chunk("x:1", "x")]
+    scope = [
+        {"doc_id": "a", "keep": True},
+        {"doc_id": "d", "keep": True},
+        {"doc_id": "e", "keep": True},
+    ]
+
+    stats = collect(chunks, raw_docs=3, scope_rows=scope, doc_info=info)
+
+    assert stats["funnel"]["kept_without_chunks"] == 2
+    by_id = {row["doc_id"]: row for row in stats["without_chunks"]}
+    assert set(by_id) == {"d", "e"}
+    assert by_id["d"]["reason"] == "nguồn không có toàn văn"
+    assert by_id["e"]["reason"] == "(không rõ)"  # không có thông tin trong manifest
+
+
+def test_reason_separates_missing_fulltext_from_parser_failure():
+    from lawrag.processing.stats import missing_reason
+
+    assert missing_reason({"text_chars": 94}) == "nguồn không có toàn văn"
+    assert missing_reason({"text_chars": 471}) == "parser không tách được"
+    assert missing_reason(None) == "(không rõ)"
+
+
+def test_render_lists_documents_without_chunks_and_data_version(chunks):
+    info = {"d": {"doc_num": "13-TC/HCVX", "year": "1993", "effect": "expired_total",
+                  "text_chars": 0, "attachment": "13.doc"}}  # fmt: skip
+    stats = collect(chunks, raw_docs=7, scope_rows=SCOPE, doc_info=info)
+    stats["chunks_sha256"] = "abc123def456"
+    stats["index_tag"] = "index-2026-10-01-v8"
+
+    text = render_markdown(stats)
+
+    assert "`chunks.jsonl` sha256 `abc123def456`, index `index-2026-10-01-v8`" in text
+    assert "| 13-TC/HCVX | 1993 | expired_total | 0 | 13.doc | nguồn không có toàn văn |" in text
+    assert "parser không tách được Điều" not in text  # câu cũ viết cứng đã bỏ

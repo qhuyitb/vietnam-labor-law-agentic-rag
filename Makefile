@@ -88,7 +88,7 @@ knowledge:        ## Phase 2: relations, article-level validity and definitions 
 	$(PY) -m lawrag.processing.knowledge
 
 corpus-stats:     ## Phase 2: corpus statistics from chunks.jsonl and data/raw -> docs/notes/corpus-stats.md
-	$(PY) -m lawrag.processing.stats $(ARGS)
+	$(PY) -m lawrag.processing.stats --index-tag index-$(INDEX_ID) $(ARGS)
 
 migrate:          ## Apply Alembic migrations to POSTGRES_DSN (needs the database up)
 	.venv/bin/alembic upgrade head
