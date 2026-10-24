@@ -60,3 +60,9 @@ Model id và URL lấy theo tài liệu của từng provider, cần xác nhận
   lại `transformers>=4.56,<5` thì chạy được. `make llm-check` qua tunnel đạt 4/4 (xem bảng trên). Chi
   tiết, số liệu chạy `make agent-dev` và chi phí buổi: `docs/notes/vllm-on-gpu.md` và
   `docs/notes/retrieval-results.md` mục "Graph agentic chạy thật lần đầu".
+- `make langfuse-check` (2026-10-23, chạy sau buổi GPU): `OK: khóa Langfuse hợp lệ`, host
+  `https://cloud.langfuse.com`, mã thoát 0. Tuy vậy lúc chạy `make agent-dev` 45 câu stderr vẫn in
+  `Failed to export spans batch due to timeout, max retries or shutdown`: khóa đúng nên lỗi nằm ở
+  đường gửi trace (mạng hoặc máy bận CPU vì rerank), chưa xác định. Việc cần làm ở buổi GPU tới:
+  sau khi chạy mở Langfuse Cloud xem trace có lên theo session `agent-<giờ>` không; nếu không lên
+  thì thử gửi trace khi máy rảnh hoặc tăng timeout của exporter.
