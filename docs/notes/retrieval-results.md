@@ -383,8 +383,9 @@ hiệu lực 223). Lệnh: `make agent-dev ARGS="--limit 0"` → `docs/results/b
 | Các nhóm khác không tụt | **Chưa đạt**: tổng trúng nhãn 31/43 (bản cơ sở 34/43); nhóm 1 12/12→12/12, nhóm 2 13/13→10/13, nhóm 5 6/7→5/7 |
 
 Precision/recall trích dẫn (`make eval-citations`): tổng P 0,820 R 0,600 (bản cơ sở P 0,672 R 0,636);
-nhóm 1 P 0,700 R 1,000; nhóm 2 P 0,850 R 0,444; nhóm 3 P 1,000 R 0,500; nhóm 5 P 1,000 R 0,625. Độ trễ
-p50 47,4 s, p95 119,9 s, lớn nhất 137,7 s (rerank CPU chiếm phần lớn).
+nhóm 1 P 0,700 R 1,000; nhóm 2 P 0,850 R 0,444; nhóm 3 P 1,000 R 0,500; nhóm 5 P 1,000 R 0,625; số
+đúng nhóm 5 4/7 (0,571; bản cơ sở 2/7). Độ trễ p50 47,4 s, p95 119,9 s, lớn nhất 137,7 s (rerank
+CPU chiếm phần lớn).
 
 Bảy câu tụt nhãn so với bản cơ sở, cả bảy đều do vòng lặp không hội tụ: q2-05, q2-18, q2-21, q3-18,
 q3-22, q5-28, q5-30. Năm trong bảy (q2-21, q3-18, q3-22, q5-28, q5-30) dùng hết 12 lượt tool rồi ra
@@ -435,10 +436,13 @@ sửa: **5/5 câu gọi tool thật**, không đổi route hay nhãn trúng. Th�
   (ngữ cảnh của 4 câu này đều lạc đề, đúng vì kho không có căn cứ — nhóm 4 `has_basis=false`). Nên
   sửa ví dụ trong `grade_context.md` cho đa dạng hơn, hoặc nhắc rõ "không chép lại ví dụ"; cần hỏi
   trước khi đổi vì đụng prompt.
-- `citation_eval.number_correct` chưa hiểu số viết bằng chữ ("28 triệu đồng"): đếm q5-21 sai thành
-  không khớp dù câu trả lời đúng 28.000.000 đồng; đọc tay thì nhóm 5 đúng 4/7 (150k, 200k, 270k,
-  28 triệu), không phải 3/7 như bảng tự động. q5-10 cho sai thật (180.000 thay vì 360.000, tính
-  nhầm công thức/biến). Không sửa trong PR này, ghi lại cho lượt bảo trì `citation_eval` sau.
+- ~~`citation_eval.number_correct` chưa hiểu số viết bằng chữ ("28 triệu đồng")~~ **Đã sửa** ở commit
+  `fix(eval): parse Vietnamese number words in citation_eval`: `numbers_in` hiểu "nghìn/ngàn",
+  "triệu", "tỷ/tỉ" đứng ngay sau số ("28 triệu" = 28.000.000, "1,5 triệu" = 1.500.000). Trước khi
+  sửa bảng tự động báo nhóm 5 đúng 3/7 vì q5-21 bị đếm sai; sau khi sửa chạy lại trên cùng jsonl cho
+  **4/7** (q5-01 150.000, q5-02 200.000, q5-08 270.000, q5-21 28 triệu), khớp với đọc tay. Ba câu còn
+  lại: q5-10 sai thật (180.000 thay vì 360.000, tính nhầm công thức/biến), q5-28 và q5-30 ra `clarify`
+  nên không có số. Chưa gộp được dạng ghép "1 triệu 500 nghìn" (đọc thành hai số rời).
 
 ### Multi-hop đến Thông tư
 
