@@ -377,6 +377,20 @@ grep '"basis_review"' data/processed/scope.jsonl             # chờ người du
 Sau đó mở tay 5 văn bản mẫu (1 luật, 2 nghị định, 2 thông tư) đối chiếu với trang gốc trên
 vbpl.vn, ghi lỗi vào `docs/notes/parser-issues.md`.
 
+**Thống kê kho** (chạy sau `make process`):
+
+```bash
+make corpus-stats
+```
+
+Chỉ đọc `data/processed/chunks.jsonl`, `data/processed/scope.jsonl` và đếm file trong
+`data/raw/docs`, rồi ghi `docs/notes/corpus-stats.md`: phễu văn bản (đã tải, giữ theo phạm vi, có
+chunk), văn bản theo loại và thập kỷ, số Điều và chunk, độ dài chunk (ký tự và token ước lượng, 3
+ký tự một token), tỷ lệ chunk có tiêu đề do máy sinh, tỷ lệ theo hiệu lực. Kiểm tra: dòng
+"Có chunk trong kho" khớp số văn bản trong `parser_report.jsonl`, và "Số chunk" bằng
+`wc -l data/processed/chunks.jsonl`. Kết quả tất định, nên chạy lại không làm file đổi nếu dữ liệu
+không đổi.
+
 ### 3.1. Dựng bảng tra cứu
 
 ```bash
