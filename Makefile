@@ -1,4 +1,4 @@
-.PHONY: setup lock lint format test test-all up down gateway-check discover crawl coverage delta process generate-article-metadata metadata-pull metadata-push knowledge migrate migration index index-payload load-db reindex llm-check langfuse-check data-pull data-pull-raw data-push index-pull index-ensure index-push search rerank-check testset eval-retrieval eval-tune eval-plots eval-citations baseline-dev agent-dev
+.PHONY: setup lock lint format test test-all up down gateway-check discover crawl coverage delta process generate-article-metadata metadata-pull metadata-push knowledge corpus-stats migrate migration index index-payload load-db reindex llm-check langfuse-check data-pull data-pull-raw data-push index-pull index-ensure index-push search rerank-check testset eval-retrieval eval-tune eval-plots eval-citations baseline-dev agent-dev
 
 PY ?= .venv/bin/python
 PIP ?= .venv/bin/pip
@@ -87,6 +87,9 @@ metadata-push:  ## Upload generated Article metadata cache to the shared HF data
 knowledge:        ## Phase 2: relations, article-level validity and definitions -> data/processed
 	$(PY) -m lawrag.processing.knowledge
 
+corpus-stats:     ## Phase 2: corpus statistics from chunks.jsonl and data/raw -> docs/notes/corpus-stats.md
+	$(PY) -m lawrag.processing.stats --index-tag index-$(INDEX_ID) $(ARGS)
+
 migrate:          ## Apply Alembic migrations to POSTGRES_DSN (needs the database up)
 	.venv/bin/alembic upgrade head
 
@@ -135,7 +138,7 @@ baseline-dev:     ## Phase 4: run the baseline graph on 10 dev questions (needs 
 agent-dev:        ## Phase 4: run the agent graph (v0: as_of + filter_validity + verify) on 10 dev questions (needs vLLM up)
 	$(PY) -m lawrag.agent.run_baseline --graph agent --split dev --limit 10 $(ARGS)
 
-rerank-check:     ## Phase 3: TEI reranker must match the in-process one before RERANKER_BACKEND=tei
+rerank-check:     ## Phase 3: remote (tei or vllm) reranker must match the in-process one before enabling it
 	$(PY) -m lawrag.retrieval.rerank_check $(ARGS)
 
 llm-check:        ## Phase 1: test chat, thinking off, structured output and tool calling on LLM_BASE_URL (needs network)

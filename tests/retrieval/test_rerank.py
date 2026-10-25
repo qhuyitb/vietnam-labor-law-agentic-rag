@@ -9,7 +9,7 @@ import pytest
 from tests.retrieval.fakes import FakeReranker, make_chunk
 
 from lawrag.retrieval.hit import Hit
-from lawrag.retrieval.rerank import TEIReranker, make_reranker, rerank
+from lawrag.retrieval.rerank import TEIReranker, VLLMReranker, make_reranker, rerank
 
 
 def hits() -> list[Hit]:
@@ -112,3 +112,69 @@ def test_cross_encoder_scores_return_in_input_order_after_length_sorting(monkeyp
     scores = CrossEncoderReranker("m").score("q", texts)
     assert seen[0] == ["ngắn", "vừa vừa", "dài nhất ở đây"]  # mô hình nhận theo thứ tự ngắn -> dài
     assert scores == [float(len(t)) for t in texts]  # điểm trả về đúng vị trí đầu vào
+
+
+def _vllm_client(handler) -> httpx.Client:
+    return httpx.Client(base_url="http://vllm", transport=httpx.MockTransport(handler))
+
+
+def test_vllm_reranker_sends_cohere_style_body_and_maps_scores_back_by_index():
+    bodies: list[dict] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content)
+        assert request.url.path == "/rerank"
+        bodies.append(body)
+        # vLLM trả kết quả đã sắp theo điểm, không theo thứ tự gửi lên
+        scored = [
+            {"index": i, "document": {"text": t}, "relevance_score": len(t) / 10}
+            for i, t in enumerate(body["documents"])
+        ]
+        return httpx.Response(
+            200, json={"id": "r", "results": sorted(scored, key=lambda x: -x["relevance_score"])}
+        )
+
+    texts = ["a" * n for n in (3, 1, 4, 1, 5)]
+    reranker = VLLMReranker(
+        "http://vllm", "BAAI/bge-reranker-v2-m3", batch_size=2, client=_vllm_client(handler)
+    )
+
+    assert reranker.score("q", texts) == [0.3, 0.1, 0.4, 0.1, 0.5]
+    assert [len(b["documents"]) for b in bodies] == [2, 2, 1]
+    assert all(b["model"] == "BAAI/bge-reranker-v2-m3" and b["query"] == "q" for b in bodies)
+    assert VLLMReranker("http://vllm", "m", client=_vllm_client(handler)).score("q", []) == []
+
+
+def test_vllm_reranker_fails_loudly_when_a_score_is_missing():
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json={"results": [{"index": 0, "relevance_score": 0.5}]})
+
+    reranker = VLLMReranker("http://vllm", "m", client=_vllm_client(handler))
+    with pytest.raises(RuntimeError, match="không trả điểm"):
+        reranker.score("q", ["x", "y"])
+
+
+def test_vllm_reranker_raises_on_http_error():
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(500, json={"error": "boom"})
+
+    reranker = VLLMReranker("http://vllm", "m", client=_vllm_client(handler))
+    with pytest.raises(httpx.HTTPStatusError):
+        reranker.score("q", ["x"])
+
+
+def test_make_reranker_vllm_does_not_load_a_model_and_uses_the_reranker_model_name():
+    reranker = make_reranker(
+        "vllm", model_name="BAAI/bge-reranker-v2-m3", device="cpu", url="http://v"
+    )
+
+    assert isinstance(reranker, VLLMReranker)
+    assert reranker._model == "BAAI/bge-reranker-v2-m3"
+
+
+def test_settings_accept_the_vllm_backend():
+    from lawrag.config import Settings
+
+    assert Settings(reranker_backend="vllm").reranker_backend == "vllm"
+    with pytest.raises(ValueError):
+        Settings(reranker_backend="cohere")
