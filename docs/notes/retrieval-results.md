@@ -361,3 +361,171 @@ Nhận xét:
 - **`rrf_k` không có tác dụng.** Có rerank thì tập ứng viên chỉ phụ thuộc `top_k` nên `rrf_k` không đổi
   gì, đúng như thiết kế. Không rerank thì `rrf_k` chỉ đổi thứ tự vài chunk hòa điểm (chênh ≤ 0,013).
   Giữ 60.
+
+## Graph agentic chạy thật lần đầu, 45 câu dev (2026-10-23, issue #78)
+
+**Cấu hình đo:** Qwen3-14B-AWQ qua vLLM 0.11.0 trên RTX 3090 thuê (Vast.ai, image chung không có sẵn
+vLLM, phải cài tay và ghim `transformers<5`, xem `docs/notes/vllm-on-gpu.md`), `max-model-len` 16384,
+tool calling parser hermes, prefix caching bật. Embedding BGE-M3 và reranker chạy CPU máy cá nhân,
+qua tunnel SSH tới vLLM. `HITL_ENABLED=false`. Index Qdrant v8 (32.731 point), kho đã `make process`
+theo đúng code `main` (chunk 32.731, văn bản bị thay thế 126, quan hệ đọc từ câu chữ 546, cảnh báo
+hiệu lực 223). Lệnh: `make agent-dev ARGS="--limit 0"` → `docs/results/baseline/agent-dev-20261023-160420.jsonl`.
+
+### So với mục tiêu issue #78 và bản cơ sở (`dev-20261022-141447.jsonl`)
+
+| Mục tiêu | Kết quả |
+|---|---|
+| Route đúng gần 45/45 | **Đạt**: 45/45 |
+| Hai câu `refuse` ra `refused` | **Đạt**: 2/2 |
+| Nhóm 3: `as_of` đúng 6/6 | **Đạt**: 6/6 |
+| Nhóm 3 trúng nhiều hơn 3/6 | **Đạt**: 4/6 |
+| Nhóm 4 ít câu `answered` hơn bản cơ sở (4/5) | **Đạt**: 0/5 (4 `clarify`, 1 `no_basis`) |
+| Các nhóm khác không tụt | **Chưa đạt**: tổng trúng nhãn 31/38 (bản cơ sở 34/38; 38 là số câu có nhãn, 5 câu nhóm 4 không có nhãn nên không tính); nhóm 1 12/12→12/12, nhóm 2 13/13→10/13, nhóm 3 3/6→4/6, nhóm 5 6/7→5/7 |
+
+Precision/recall trích dẫn (`make eval-citations`): tổng P 0,820 R 0,600 (bản cơ sở P 0,672 R 0,636);
+nhóm 1 P 0,700 R 1,000; nhóm 2 P 0,850 R 0,444; nhóm 3 P 1,000 R 0,500; nhóm 5 P 1,000 R 0,625; số
+đúng nhóm 5 4/7 (0,571). Bản cơ sở chấm bằng cùng parser mới cũng ra 4/7 (q5-02, q5-08, q5-21,
+q5-28), nên về số đúng agent và bản cơ sở **hòa**: agent được thêm q5-01, mất q5-28. Độ trễ p50 47,4 s, p95 119,9 s, lớn nhất 137,7 s (rerank
+CPU chiếm phần lớn).
+
+Bảy câu tụt nhãn so với bản cơ sở, chia hai loại nguyên nhân:
+
+- **Vòng lặp không hội tụ (5 câu):** q2-21, q3-18, q3-22, q5-28, q5-30 dùng hết 12 lượt tool rồi ra
+  `clarify`/`no_basis` thay vì trả lời như bản cơ sở. Soát `tool_trace` thì q3-18, q3-22, q5-28 hết
+  lượt vì tool trả rỗng do filter sai giá trị hoặc gọi lặp `get_document_status` (xem mục ngân sách
+  bên dưới), không phải vì câu khó.
+- **Lỗi chọn trích dẫn của `generate` (2 câu):** q2-05 và q2-18 chỉ dùng 3–4 lượt tool,
+  `retrieval_eval = correct`, kết quả `answered`, ngữ cảnh đã có đoạn đúng nhưng câu trả lời trích
+  sai. q2-05 có Điều 98 BLLĐ và Điều 56 NĐ 145 trong ngữ cảnh mà trích Điều 57 (làm thêm ban đêm);
+  q2-18 có Điều 46 BLLĐ mà trích Điều 12 TT 10/2020. Hai câu này không do vòng lặp.
+
+### Ngân sách tool 4/3/12 so với p95 đo được
+
+Lượt tool/câu: trung bình 5,6; p50 4; **p90 = p95 = 12 (bằng trần)**; 10/43 câu dùng hết 12 lượt.
+Trong 10 câu chạm trần chỉ **2 trúng nhãn** (6 `clarify`, 2 `no_basis`); 33 câu dưới 12 lượt thì
+**29 trúng nhãn (88%)**.
+
+Hai loại "trần" cần phân biệt:
+
+| Nhóm | Dùng hết 12 lượt (`tool_call_count >= 12`) | Bị cắt ở 4 lượt/lần chạy (`truncated`) |
+|---|---:|---:|
+| 1 | 0 | 5 |
+| 2 | 1 | 6 |
+| 3 | 4 | 5 |
+| 4 | 3 | 3 |
+| 5 | 2 | 2 |
+| Tổng | **10** | **21** |
+
+Con số "5/12, 6/13, 5/6, 3/5, 2/7" ghi trước đây là số câu `truncated`, không phải số câu chạm trần
+12 lượt. Số vòng truy xuất ngoài: 1 vòng 29 câu, 2 vòng 8 câu, 3 vòng 6 câu (trần 3 vòng theo config,
+không câu nào vượt).
+
+**Nguyên nhân chạm trần (soát `tool_trace`, theo review PR #91):** tool trả rỗng vì filter sai giá
+trị, mô hình thấy rỗng thì đổi cách gọi cho tới hết ngân sách.
+
+- q3-18: `doc_types: ["law","decree","circular"]` rồi `["nghidinh","thongtu"]` → toàn "0 đoạn", trong
+  khi payload lưu `doc_type` là "Luật", "Nghị định", "Thông tư". Khoảng 9/12 lượt trả rỗng.
+- q5-28: 4 lượt đầu `domain: "social_insurance"` → 0 đoạn; cả kho chỉ có `domain = "labor"`
+  (32.731/32.731 chunk).
+- q3-22: 10/12 lượt là `get_document_status`, có 2 lượt lỗi `validity`.
+
+`RetrievalFilters.doc_types: list[str]` và `domain: str` nhận chuỗi bất kỳ nên giá trị sai không báo
+lỗi mà lặng lẽ trả rỗng. Sửa bằng `Literal` ở PR riêng `fix/tool-filter-values` (xem TODO GĐ 4).
+
+**Kết luận (đã sửa so với bản đầu): chạm trần 12 lượt do tool trả rỗng vì filter sai giá trị và gọi
+lặp, không phải do câu khó/mơ hồ.** Vẫn giữ nguyên 4/3/12 vì tăng ngân sách không sửa được nguyên
+nhân (mô hình tiếp tục gọi sai), nhưng lý do là nguyên nhân nằm ở tool chứ không ở ngân sách.
+
+### Ngưỡng `grade_skip_high`/`grade_skip_low` (0,95 / 0,05, deviation #45)
+
+14/43 câu bỏ qua LLM chấm (điểm rerank cao nhất ≥ 0,95): 12/14 trúng nhãn, cả 14 đều `answered`.
+Điểm rerank cao nhất của câu trúng nhãn thấp nhất là 0,72. Nhóm 4 (không có căn cứ) không câu nào
+lọt vùng bỏ qua, nhưng hai câu gần ngưỡng: q4-05 0,913, q4-08 0,782. `grade_skip_low` 0,05 chưa lần
+nào kích hoạt (câu thấp nhất của nhóm 4 là 0,058 và 0,116). **Giữ nguyên 0,95/0,05.**
+
+### Bug tìm thấy và đã sửa: mô hình không gọi tool thật (deviation #52)
+
+Prompt `agent_retrieve.md` viết ví dụ theo chữ `Action: search_legal {...}` (đúng định dạng bài
+ReAct gốc). Qwen3-14B-AWQ bắt chước định dạng chữ đó, viết `Action: ...` vào nội dung trả lời thay vì
+gọi hàm thật; `tool_calls` rỗng nên node tưởng mô hình không gọi tool và tự chạy `search_legal` thay.
+Kiểm trên 5 câu trước khi sửa: **0/5 câu gọi tool thật.** Sửa prompt: yêu cầu luôn dùng function
+calling, cấm viết `Action:` thành chữ, đổi mọi ví dụ sang dạng mô tả "gọi `tool` với tham số …". Sau
+sửa: **5/5 câu gọi tool thật**, không đổi route hay nhãn trúng. Thêm test
+`tests/agent/test_agent_retrieve_prompt.py` chặn ví dụ dạng `Action:`/`Thought:` quay lại. Kết quả
+45 câu chính thức ở trên đo trên bản đã sửa lỗi này (chưa có quy tắc "dừng sớm" bên dưới).
+
+### Bug tìm thấy, chưa sửa (ghi lại để làm tiếp)
+
+- **Tham số và giá trị filter của tool** (nguyên nhân chính của các câu chạm trần, xem mục ngân
+  sách): 4 lượt gọi sai tham số (`LỖI:` trong `tool_trace`): `keyword_search` gửi `filters.top_k`
+  không có trong schema (q3-18), `get_document_status` gửi `validity` không có trong schema (q3-22,
+  2 lượt), `check_source` gọi trước `get_document` (q4-05); cùng với `doc_types`/`domain` nhận giá
+  trị lạ. Hướng sửa đã chốt ở review: `doc_types` dùng `Literal` lấy từ `chunks.jsonl`, bỏ `domain`
+  khỏi schema mà mô hình thấy (kho chỉ có `labor`), giá trị lạ thì tool trả lỗi để mô hình sửa; làm
+  ở PR `fix/tool-filter-values`.
+- **`clarify_question` lặp lại nguyên văn ví dụ trong prompt, không theo câu hỏi thật.** Bốn câu
+  nhóm 4 hoàn toàn khác chủ đề (miễn thuế TNCN, xóa dữ liệu cá nhân, xử lý thông tin sai trên
+  website, chuyển dữ liệu ra nước ngoài) đều nhận đúng một câu hỏi lại: "Bạn có thể nói rõ thêm tình
+  huống của mình không (loại hợp đồng, ai chấm dứt hợp đồng, thời điểm xảy ra)...". Cụm "(loại hợp
+  đồng, thời điểm, vùng lương, ai chấm dứt hợp đồng)" là ví dụ minh họa "ambiguous" trong
+  `prompts/grade_context.md` dòng 12; mô hình chép lại cụm này thay vì đọc ngữ cảnh thật đã lấy
+  (ngữ cảnh của 4 câu này đều lạc đề, đúng vì kho không có căn cứ — nhóm 4 `has_basis=false`). **Đã chốt
+  ở review:** sửa `grade_context.md` bằng 2–3 ví dụ khác chủ đề và thêm câu "câu hỏi lại phải nêu đúng
+  chi tiết còn thiếu của câu hỏi này, không chép ví dụ"; làm ở PR riêng.
+- ~~`citation_eval.number_correct` chưa hiểu số viết bằng chữ ("28 triệu đồng")~~ **Đã sửa** ở commit
+  `fix(eval): parse Vietnamese number words in citation_eval`: `numbers_in` hiểu "nghìn/ngàn",
+  "triệu", "tỷ/tỉ" đứng ngay sau số ("28 triệu" = 28.000.000, "1,5 triệu" = 1.500.000). Trước khi
+  sửa bảng tự động báo nhóm 5 đúng 3/7 vì q5-21 bị đếm sai; sau khi sửa chạy lại trên cùng jsonl cho
+  **4/7** (q5-01 150.000, q5-02 200.000, q5-08 270.000, q5-21 28 triệu), khớp với đọc tay. Ba câu còn
+  lại: q5-10 sai thật (180.000 thay vì 360.000, tính nhầm công thức/biến), q5-28 và q5-30 ra `clarify`
+  nên không có số. Chưa gộp được dạng ghép "1 triệu 500 nghìn" (đọc thành hai số rời).
+
+### Multi-hop đến Thông tư
+
+Không câu nào trong 45 câu dev có nhãn là Thông tư, nên hop thứ hai (Nghị định → Thông tư) chưa có
+bằng chứng trên dữ liệu thật, chỉ có test offline (`test_multi_hop_luat_sang_nghi_dinh_huong_dan`,
+dừng ở Nghị định). `get_related_documents` được gọi ở 23/43 câu (53%), đôi khi không cần thiết (ví
+dụ các câu nhóm 4 ở trên). Cần thêm câu hỏi dev/test có nhãn Thông tư để đo được — việc của người
+viết bộ câu hỏi.
+
+### Thử quy tắc "dừng sớm" (mẫu nhỏ, chưa phải số chính thức)
+
+Thêm một quy tắc vào `agent_retrieve.md`: đủ ý thì trả lời "XONG" ngay, không gọi thêm
+`get_related_documents`/`get_document_status`/`get_document` "cho chắc" nếu câu hỏi không hỏi về
+hiệu lực, thay thế hay văn bản hướng dẫn. Chạy lại 13 câu (7 câu tụt nhãn ở trên + vài câu dễ từng
+chạm trần); tunnel SSH rớt giữa chừng nên chỉ 11/13 câu có kết quả:
+
+| Chỉ số (11 câu) | Trước | Sau |
+|---|---:|---:|
+| Chạm trần ngân sách | 7 | 4 |
+| Lượt tool trung bình/câu | 6,5 | 6,2 |
+| Trúng nhãn | 5 | 6 |
+| Giây/câu trung bình | 63 | 57 |
+
+Không câu nào đang đúng bị tụt; q2-18 từ không trúng nhãn thành trúng. Bốn câu khó nhất (q4-05,
+q2-21, q3-18, q3-22) vẫn dùng đủ 12 lượt và không đổi outcome — quy tắc này không đủ cho các câu mơ
+hồ thật sự, cần xem lại `grade_context`/`expand_or_rewrite`. **Quy tắc này đã gỡ khỏi `main`** (prompt
+hiện tại khớp đúng với kết quả 45 câu chính thức ở trên) vì chưa đo đủ 45 câu.
+
+**Nguyên văn quy tắc** (thêm vào `src/lawrag/agent/prompts/agent_retrieve.md`, ngay sau mục "Tên hoặc
+số hiệu khớp nhiều văn bản"), để buổi GPU sau chạy lại đúng bản này:
+
+```text
+- Dừng sớm: khi các đoạn đã lấy được trả lời đủ ý của VIỆC CẦN TRA thì trả lời đúng một chữ "XONG".
+  Không gọi thêm `get_related_documents`, `get_document_status` hay `get_document` "cho chắc" nếu
+  câu hỏi không hỏi về hiệu lực, thay thế, văn bản hướng dẫn hay một Điều đã biết số.
+```
+
+**Kế hoạch đo lại (chốt ở review PR #91, khóa chọn ghi trước khi chạy):** sau khi sửa filter của tool
+đã merge, chạy hai lượt trên đủ 45 câu dev, cùng một backend reranker (kiểm `config.reranker_backend`
+trong jsonl): (A) chỉ sửa filter, (B) sửa filter + dừng sớm. Chỉ số chính là **số câu trúng nhãn**
+(trên 38 câu có nhãn); phụ là số lượt tool trung bình và số câu dùng hết 12 lượt. Chạy dừng sớm khi
+chưa sửa filter thì không tách được tác dụng của từng thay đổi. Lượt A cũng là số mới để so với bản
+cơ sở.
+
+### Chi phí và thời gian
+
+Buổi khoảng 2 giờ (tạo máy, cài tay vLLM vì image không có sẵn ~15 phút, chạy 45 câu ~43 phút, thử
+quy tắc dừng sớm ~13 phút, phần còn lại là soát lỗi mạng/tunnel). Giá ước tính theo buổi trước
+(~0,27 USD/giờ RTX 3090 Vast.ai); không có số dư credit hay `$/hr` chính xác của buổi này vì không
+truy cập được trang Billing. Máy đã Destroy ngay sau khi tunnel không nối lại được.
