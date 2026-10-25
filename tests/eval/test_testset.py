@@ -11,9 +11,12 @@ from lawrag.eval.testset import (
     CorpusIndex,
     assign_split,
     check,
+    check_variants,
     chunk_matches,
     from_csv_row,
     parse_refs,
+    read_questions,
+    write_questions,
 )
 
 SNAPSHOT = date(2026, 10, 1)
@@ -114,3 +117,73 @@ def test_a_clause_label_does_not_match_a_lead_chunk_or_a_piece_without_that_clau
     assert not chunk_matches(lead, ref, "1") and not chunk_matches(piece, ref, "1")
     article_ref = parse_refs("45/2019/QH14 Điều 98")[0]
     assert chunk_matches(lead, article_ref, "1")
+
+
+def _variant_pair(**variant_kw):
+    base = from_csv_row(row(id="q1-16"), SNAPSHOT)
+    variant = from_csv_row(
+        row(
+            id="q1-16v", bien_the_cua="q1-16", cau_hoi="NLĐ thử việc tối đa bao lâu?", **variant_kw
+        ),
+        SNAPSHOT,
+    )
+    return base, variant
+
+
+def test_variant_column_sets_variant_of_and_shares_split_with_the_original():
+    base, variant = _variant_pair()
+
+    assert variant.variant_of == "q1-16" and variant.is_variant
+    assert not base.is_variant and base.variant_of is None
+    # split theo câu gốc chứ không băm id "q1-16v"
+    assert variant.split == base.split == assign_split("q1-16")
+
+
+def test_variant_id_and_column_must_agree():
+    with pytest.raises(ValueError, match="q1-16v"):
+        from_csv_row(row(id="q1-16v"), SNAPSHOT)  # đuôi v mà thiếu cột bien_the_cua
+    with pytest.raises(ValueError, match="q1-42"):
+        from_csv_row(row(id="q1-42", bien_the_cua="q1-16"), SNAPSHOT)  # id không phải q1-16v
+
+
+def test_check_variants_accepts_a_faithful_copy_of_the_original():
+    base, variant = _variant_pair()
+    assert check_variants([base, variant]) == []
+
+
+@pytest.mark.parametrize(
+    ("override", "field"),
+    [
+        ({"dieu_khoan_dung": "45/2019/QH14 Điều 26"}, "gold"),
+        ({"thoi_diem": "2024-07-01"}, "as_of"),
+        ({"route_ky_vong": "hỏi lại"}, "expected_route"),
+    ],
+)
+def test_check_variants_reports_a_label_that_differs_from_the_original(override, field):
+    base, variant = _variant_pair(**override)
+    errors = check_variants([base, variant])
+    assert any("q1-16v" in e and field in e and "q1-16" in e for e in errors), errors
+
+
+def test_check_variants_reports_missing_or_variant_original_and_other_split():
+    base, variant = _variant_pair()
+    assert any("không có trong bảng" in e for e in check_variants([variant]))
+    nested = variant.model_copy(update={"id": "q1-16vv", "variant_of": "q1-16v"})
+    assert any("cũng là biến thể" in e for e in check_variants([base, variant, nested]))
+    other_split = variant.model_copy(update={"split": "test" if base.split == "dev" else "dev"})
+    assert any("split khác" in e for e in check_variants([base, other_split]))
+
+
+def test_check_includes_the_variant_checks():
+    base, variant = _variant_pair(dieu_khoan_dung="45/2019/QH14 Điều 26")
+    index = CorpusIndex.from_chunks([])
+    assert any("khác câu gốc" in e for e in check([base, variant], index))
+
+
+def test_read_questions_skips_variants_unless_asked(tmp_path):
+    base, variant = _variant_pair()
+    path = tmp_path / "questions.jsonl"
+    write_questions(path, [base, variant])
+
+    assert [q.id for q in read_questions(path)] == ["q1-16"]
+    assert [q.id for q in read_questions(path, include_variants=True)] == ["q1-16", "q1-16v"]
