@@ -13,12 +13,12 @@ thật bằng `make search`; rerank trên CPU hiện mất khoảng 40 s mỗi c
 |---|---|
 | `hit.py` | `Hit`: chunk + điểm + nguồn điểm (`dense` / `sparse` / `hybrid` / `rerank`) + hạng. Điểm rerank để riêng ở `rerank_score` cho node `grade_context`. |
 | `embedder.py` | Protocol `Embedder` (dense + sparse) và `BGEM3Embedder` bọc FlagEmbedding, import lười; truyền `EMBEDDING_MAX_LENGTH` (8192) vì FlagEmbedding mặc định cắt ở 512 token. |
-| `filters.py` | `RetrievalFilters` và hai dạng của cùng một bộ lọc: vị từ thuần `matches()` và `to_qdrant()`. Thêm `valid_on(eff_from, eff_to, as_of)`: văn bản có hiệu lực vào ngày `as_of` khi `eff_from <= as_of < eff_to` (ngày rỗng là mở), dùng ở node `filter_validity` của agent. |
+| `filters.py` | `RetrievalFilters` (`doc_types` là `Literal` các loại văn bản có trong kho, giá trị lạ báo lỗi) và `ToolFilters`, phần bộ lọc mô hình được đặt qua tool (không có `domain`, có `to_retrieval()`); hai dạng của cùng một bộ lọc: vị từ thuần `matches()` và `to_qdrant()`. Thêm `valid_on(eff_from, eff_to, as_of)`: văn bản có hiệu lực vào ngày `as_of` khi `eff_from <= as_of < eff_to` (ngày rỗng là mở), dùng ở node `filter_validity` của agent. |
 | `semantic.py` | Tìm dense trên Qdrant. |
 | `keyword.py` | Tìm sparse trên Qdrant, cộng đọc số hiệu và số Điều trong câu hỏi: số hiệu thành lọc cứng, số Điều thành ưu tiên. Tool đã truyền `doc_nums` thì giữ của tool; lọc số hiệu ra rỗng thì tìm lại không lọc. `keyword_lookup` trả `KeywordResult` gồm hits và `hidden_doc_nums`: số hiệu hỏi đích danh mà bộ lọc hiệu lực đã ẩn (thăm dò lại với `validity="all"`), kết quả chính vẫn giữ bộ lọc; không lưu trạng thái dùng chung trên `Retriever`. |
 | `hybrid.py` | Reciprocal Rank Fusion, khử trùng lặp theo `chunk_id`. |
-| `rerank.py` | Protocol `Reranker` với hai backend chọn bằng `RERANKER_BACKEND`: `CrossEncoderReranker` bọc sentence-transformers trong tiến trình (mặc định; xếp cặp theo độ dài, chấm lô nhỏ để khỏi đệm theo chunk dài nhất) và `TEIReranker` gọi endpoint `/rerank` của một service TEI (dành cho GPU, deviation #30); hàm `rerank()` giữ `keep` chunk. |
-| `rerank_check.py` | `make rerank-check`: chấm cùng ứng viên thật bằng cả hai backend, so chênh điểm và thứ tự; phải in KHỚP trước khi bật `tei` (TEI dùng xấp xỉ GeLU khác sentence-transformers). |
+| `rerank.py` | Protocol `Reranker` với ba backend chọn bằng `RERANKER_BACKEND`: `CrossEncoderReranker` bọc sentence-transformers trong tiến trình (mặc định; xếp cặp theo độ dài, chấm lô nhỏ để khỏi đệm theo chunk dài nhất) `TEIReranker` gọi endpoint `/rerank` của một service TEI (dành cho GPU, deviation #30) và `VLLMReranker` gọi `/rerank` của một tiến trình `vllm serve BAAI/bge-reranker-v2-m3 --task score` chạy cùng card với LLM (định dạng `model`/`query`/`documents`, nhận `results[].relevance_score`; chưa chạy thật); hàm `rerank()` giữ `keep` chunk. |
+| `rerank_check.py` | `make rerank-check`: chấm cùng ứng viên thật bằng reranker trong tiến trình và reranker từ xa (`tei` hoặc `vllm`, theo `RERANKER_BACKEND` hoặc `--backend`), so chênh điểm, thứ tự và thang điểm 0–1; phải in KHỚP trước khi bật `tei` hoặc `vllm` (TEI dùng xấp xỉ GeLU khác sentence-transformers). |
 | `abbreviations.py` | Bảng khai triển từ viết tắt lao động (BHXH, NLĐ, BLLĐ...): `expand_query` nối dạng đầy đủ vào cuối câu hỏi, giữ nguyên phần người dùng gõ. `Retriever` gọi ở mọi đường truy xuất (tool, `make search`, `eval-retrieval`). Bộ kiểm thử hiện chưa có câu viết tắt nên bước này chưa có số đo (deviation #37). |
 | `retriever.py` | Facade `Retriever`: mở rộng viết tắt chung ở tầng truy xuất, dense + sparse → RRF (`candidates()`) → rerank khi gọi `search()`. `candidates()`/`hybrid_candidates()` trả `HybridResult` (hits, truy vấn sau mở rộng, `hidden_doc_nums`); tool `search_legal` chỉ lấy ứng viên để node rerank xử lý. `keyword_only()` trả `KeywordResult` cho `keyword_search`. `semantic_only()` là cấu hình so sánh số 2; `use_rerank=False` bỏ rerank; `last_timings` giữ thời gian từng chặng của lần tìm gần nhất. |
 | `search.py` | Lệnh `make search`: chạy truy xuất thật với mô hình thật trên Qdrant, in chunk tìm được (số hiệu, Điều/Khoản, hiệu lực, độ dài, đoạn đầu hoặc toàn văn với `--full`) và thời gian từng chặng. |
@@ -70,7 +70,7 @@ Mặc định reranker chạy trong tiến trình (`RERANKER_BACKEND=local`); l�
 
 `RERANKER_BACKEND=tei` gọi một service Text Embeddings Inference ở `RERANKER_URL`. Bản CPU của TEI
 không chạy được mô hình này trên máy 15 GB (deviation #30), nên backend này để dành cho lúc chạy
-trên GPU cạnh vLLM. Trước khi bật phải chạy `make rerank-check` và thấy `KHỚP`.
+trên GPU cạnh vLLM. `RERANKER_BACKEND=vllm` gọi `/rerank` của một tiến trình vLLM thứ hai chạy cùng card với LLM, để khỏi thuê máy thứ hai (`docs/notes/vllm-on-gpu.md` mục 5c). Trước khi bật một trong hai phải chạy `make rerank-check` và thấy `KHỚP`.
 
 ```bash
 make search Q="làm thêm giờ vào ban đêm được trả lương thế nào"

@@ -42,6 +42,8 @@ Model id và URL lấy theo tài liệu của từng provider, cần xác nhận
 | OpenRouter | | | | | | | | |
 | DeepInfra | | | | | | | | |
 | vLLM tự host (Vast.ai) | 2026-10-15 | PASS | PASS | PASS | PASS | 0.57 s | GPU thuê; chưa ghi nhận | Chưa ghi nhận |
+| vLLM tự host (Vast.ai) | 2026-10-22 | PASS | PASS | PASS | PASS | 2.23 s | GPU thuê; chưa ghi nhận | Chưa ghi nhận |
+| vLLM tự host (Vast.ai) | 2026-10-23 | PASS (3.77 s) | PASS (0.00 s) | PASS (2.89 s) | PASS (0.72 s) | 3.77 s | GPU thuê; chưa ghi nhận | Chưa ghi nhận |
 
 ## Provider dự phòng ngày demo đã chọn
 
@@ -51,3 +53,16 @@ Model id và URL lấy theo tài liệu của từng provider, cần xác nhận
 
 - Ngày 2026-10-15: `Qwen/Qwen3-14B-AWQ` chạy trên RTX 3090 24 GB; `make llm-check` đạt 4/4. Chat 0.57 s, structured 1.13 s, tool_call 0.55 s; cấu hình `--max-model-len 16384`, Hermes tool parser và prefix caching.
 - Đây là endpoint chính cho mọi khâu (deviation #38); provider dự phòng ngày demo kiểm riêng ở GĐ 6. Lần chạy 15/10 không dùng `--out`, nên file JSON kết quả không được lưu; chi phí thuê GPU chưa ghi nhận.
+- Ngày 2026-10-23 (buổi chạy thật GĐ 4, issue #78): máy thuê là image Vast chung, **không có sẵn vLLM**
+  (khác với image `vllm/vllm-openai:v0.11.0` ở mục "Tìm máy" của `vllm-on-gpu.md`). Cài tay bằng `uv`
+  vào `/root/venv`; lần đầu `vllm==0.11.0` kéo theo `transformers` mới nhất (bản 5.x) và vLLM sập lúc
+  nạp tokenizer: `AttributeError: Qwen2Tokenizer has no attribute all_special_tokens_extended`. Ghim
+  lại `transformers>=4.56,<5` thì chạy được. `make llm-check` qua tunnel đạt 4/4 (xem bảng trên). Chi
+  tiết, số liệu chạy `make agent-dev` và chi phí buổi: `docs/notes/vllm-on-gpu.md` và
+  `docs/notes/retrieval-results.md` mục "Graph agentic chạy thật lần đầu".
+- `make langfuse-check` (2026-10-23, chạy sau buổi GPU): `OK: khóa Langfuse hợp lệ`, host
+  `https://cloud.langfuse.com`, mã thoát 0. Tuy vậy lúc chạy `make agent-dev` 45 câu stderr vẫn in
+  `Failed to export spans batch due to timeout, max retries or shutdown`: khóa đúng nên lỗi nằm ở
+  đường gửi trace (mạng hoặc máy bận CPU vì rerank), chưa xác định. Việc cần làm ở buổi GPU tới:
+  sau khi chạy mở Langfuse Cloud xem trace có lên theo session `agent-<giờ>` không; nếu không lên
+  thì thử gửi trace khi máy rảnh hoặc tăng timeout của exporter.
