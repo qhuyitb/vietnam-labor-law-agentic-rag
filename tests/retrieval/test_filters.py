@@ -2,11 +2,22 @@
 
 from __future__ import annotations
 
+import json
+from pathlib import Path
+
 import pytest
+from pydantic import ValidationError
 from qdrant_client import QdrantClient, models
 from tests.retrieval.fakes import FakeEmbedder, corpus, make_chunk, seed
 
-from lawrag.retrieval.filters import RetrievalFilters, is_live, matches, to_qdrant
+from lawrag.retrieval.filters import (
+    DOC_TYPES,
+    RetrievalFilters,
+    ToolFilters,
+    is_live,
+    matches,
+    to_qdrant,
+)
 from lawrag.storage.qdrant import DENSE_VECTOR, payload_to_chunk
 
 COLLECTION = "test"
@@ -146,3 +157,39 @@ def test_valid_on_bien_trai_dong_bien_phai_mo() -> None:
     assert not valid_on(date(2022, 7, 1), date(2024, 7, 1), d)  # hết đúng ngày hỏi: không
     assert not valid_on(date(2024, 7, 2), None, d)  # chưa có hiệu lực
     assert valid_on(None, None, d)  # thiếu ngày coi là mở
+
+
+def test_doc_types_must_be_values_that_exist_in_the_corpus():
+    with pytest.raises(ValidationError, match="doc_types"):
+        RetrievalFilters(doc_types=["law", "decree"])
+    with pytest.raises(ValidationError, match="Nghị định"):  # lỗi nêu giá trị hợp lệ
+        RetrievalFilters(doc_types=["nghidinh"])
+
+
+def test_tool_filters_have_no_domain_and_reject_top_k():
+    schema = ToolFilters.model_json_schema()
+    assert "domain" not in schema["properties"]
+    assert set(schema["properties"]["doc_types"]["anyOf"][0]["items"]["enum"]) == set(DOC_TYPES)
+    for bad in ({"domain": "labor"}, {"top_k": 5}):
+        with pytest.raises(ValidationError):
+            ToolFilters(**bad)
+
+
+def test_tool_filters_convert_to_retrieval_filters_with_the_labor_default():
+    converted = ToolFilters(validity="all", doc_types=["Thông tư"], doc_nums=["10/2020/TT-BLĐTBXH"])
+
+    assert converted.to_retrieval() == RetrievalFilters(
+        validity="all", doc_types=["Thông tư"], doc_nums=["10/2020/TT-BLĐTBXH"], domain="labor"
+    )
+
+
+CHUNKS = Path(__file__).resolve().parents[2] / "data" / "processed" / "chunks.jsonl"
+
+
+@pytest.mark.skipif(not CHUNKS.is_file(), reason="chưa có data/processed/chunks.jsonl")
+def test_doc_type_literal_matches_the_corpus():
+    in_corpus = set()
+    for line in CHUNKS.read_text(encoding="utf-8").splitlines():
+        in_corpus.add(json.loads(line)["metadata"].get("doc_type"))
+
+    assert in_corpus == set(DOC_TYPES)

@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 from tests.retrieval.fakes import FakeEmbedder, FakeReranker, corpus, seed
 from tests.tools.fakes import make_context
 
+from lawrag.retrieval.filters import ToolFilters
 from lawrag.retrieval.keyword import SparseSearch
 from lawrag.retrieval.retriever import Retriever
 from lawrag.retrieval.semantic import SemanticSearch
@@ -178,3 +179,37 @@ def test_retrieval_tools_report_missing_dependencies():
         search_legal(ToolContext(), SearchLegalInput(query="thời gian thử việc"))
     with pytest.raises(ToolUnavailableError, match="cơ sở dữ liệu"):
         get_related_documents(ToolContext(), GetRelatedDocumentsInput(ref="45/2019/QH14"))
+
+
+@pytest.mark.parametrize("name", ["search_legal", "keyword_search"])
+def test_search_tools_reject_unknown_filter_values_and_list_the_valid_ones(name):
+    from lawrag.agent.toolbox import parse_args
+
+    with pytest.raises(ValueError, match="Nghị định"):
+        parse_args(name, {"query": "tiền lương", "filters": {"doc_types": ["law", "decree"]}})
+    with pytest.raises(ValueError, match="domain"):
+        parse_args(name, {"query": "tiền lương", "filters": {"domain": "social_insurance"}})
+    with pytest.raises(ValueError, match="top_k"):
+        parse_args(name, {"query": "tiền lương", "filters": {"top_k": 5}})
+
+
+@pytest.mark.parametrize("name", ["search_legal", "keyword_search"])
+def test_search_tool_schema_exposes_valid_doc_types_and_hides_domain(name):
+    from lawrag.agent.toolbox import tool_specs
+
+    spec = next(s for s in tool_specs() if s["function"]["name"] == name)
+    filters = str(spec["function"]["parameters"]["$defs"]["ToolFilters"])
+
+    assert "Nghị định" in filters and "Thông tư liên tịch" in filters
+    assert "domain" not in filters
+
+
+def test_search_tools_apply_valid_filters_through_to_retrieval(ctx):
+    filters = ToolFilters(doc_nums=["145/2020/NĐ-CP"])
+
+    legal = search_legal(ctx, SearchLegalInput(query="tiền lương", filters=filters))
+    keyword = keyword_search(ctx, KeywordSearchInput(query="tiền lương", filters=filters))
+
+    for result in (legal, keyword):
+        assert result.passages
+        assert {passage.doc_num for passage in result.passages} == {"145/2020/NĐ-CP"}
