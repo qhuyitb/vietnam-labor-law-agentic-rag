@@ -6,14 +6,18 @@ Cross-encoder đọc cặp (câu hỏi, chunk) cùng lúc nên chính xác hơn 
 `raw_scores`. Ngưỡng "điểm cao thì bỏ qua bước chấm bằng LLM" của `grade_context` phải được tinh
 chỉnh trên tập dev với đúng mô hình reranker này, đổi mô hình là phải chỉnh lại ngưỡng.
 
-Hai backend cùng một Protocol `Reranker`, chọn bằng `RERANKER_BACKEND`:
+Ba backend cùng một Protocol `Reranker`, chọn bằng `RERANKER_BACKEND`:
 
     local   sentence-transformers trong tiến trình (mặc định)
     tei     service Text Embeddings Inference, gọi qua HTTP; dành cho GPU, vì bản CPU của TEI hết
             RAM với mô hình này trên máy 15 GB (deviation #30)
+    vllm    `vllm serve BAAI/bge-reranker-v2-m3 --task score` chạy cùng card với vLLM của LLM, gọi
+            endpoint `/rerank` (định dạng Cohere, khác TEI); để khỏi thuê máy thứ hai
 
-Trước khi bật `tei` phải chạy `make rerank-check`: cùng ứng viên, điểm của hai backend phải khớp
-và thứ tự sau rerank phải trùng.
+Trước khi bật `tei` hoặc `vllm` phải chạy `make rerank-check`: cùng ứng viên, điểm của hai backend
+phải khớp và thứ tự sau rerank phải trùng. Riêng `vllm` còn phải kiểm thang điểm: vLLM áp sigmoid cho
+cross-encoder một nhãn nên điểm nằm trong (0, 1) như TEI `raw_scores=false`; nếu không phải thì
+ngưỡng `grade_skip_high`/`grade_skip_low` sai theo.
 
 Văn bản đưa vào rerank là `embedding_text` (chuỗi ngữ cảnh + nguyên văn), không phải `text`
 trần, để mô hình biết chunk thuộc văn bản nào. Tiêu đề máy sinh, nếu có, cũng nằm trong đó; đây
@@ -105,10 +109,52 @@ class TEIReranker:
         return [s for s in scores if s is not None]
 
 
+class VLLMReranker:
+    """Gọi endpoint `/rerank` của vLLM (`vllm serve <model> --task score`).
+
+    Định dạng khác TEI: gửi `model`, `query`, `documents`; nhận `results[].index` và
+    `results[].relevance_score`. Chia lô như `TEIReranker` để một request không quá lớn. Không có
+    tham số cắt văn bản: chunk dài nhất kho khoảng 3.000 token, dưới `--max-model-len` của reranker.
+    Nhận `client` từ ngoài để test chạy với transport giả.
+    """
+
+    def __init__(
+        self,
+        url: str,
+        model: str,
+        *,
+        timeout_s: float = 300.0,
+        batch_size: int = 32,
+        client: httpx.Client | None = None,
+    ):
+        self._client = client or httpx.Client(base_url=url, timeout=timeout_s)
+        self._model = model
+        self._batch_size = batch_size
+
+    def score(self, query: str, texts: list[str]) -> list[float]:
+        scores: list[float | None] = [None] * len(texts)
+        for start in range(0, len(texts), self._batch_size):
+            batch = texts[start : start + self._batch_size]
+            response = self._client.post(
+                "/rerank", json={"model": self._model, "query": query, "documents": batch}
+            )
+            response.raise_for_status()
+            for item in response.json()["results"]:
+                scores[start + int(item["index"])] = float(item["relevance_score"])
+        missing = [i for i, s in enumerate(scores) if s is None]
+        if missing:
+            raise RuntimeError(
+                f"vLLM không trả điểm cho {len(missing)} văn bản (vị trí {missing[:5]})"
+            )
+        return [s for s in scores if s is not None]
+
+
 def make_reranker(backend: str, *, model_name: str, device: str, url: str) -> Reranker:
-    """Reranker theo cấu hình. `tei` không tải mô hình trong tiến trình."""
+    """Reranker theo cấu hình. `tei` và `vllm` không tải mô hình trong tiến trình."""
     if backend == "tei":
         return TEIReranker(url)
+    if backend == "vllm":
+        return VLLMReranker(url, model_name)
     return CrossEncoderReranker(model_name, device)
 
 

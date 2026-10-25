@@ -364,6 +364,19 @@ def test_read_run_rows_reports_line_number_for_invalid_json(tmp_path: Path) -> N
         read_run_rows(path)
 
 
+def test_number_words_nghin_trieu_ty_are_understood() -> None:
+    assert numbers_in("28 triệu đồng") == [28_000_000.0]
+    assert numbers_in("1,5 triệu đồng") == [1_500_000.0]
+    assert numbers_in("500 nghìn đồng, 3 ngàn, 2 tỷ") == [500_000.0, 3_000.0, 2_000_000_000.0]
+    assert number_correct("Khoản tiền là 28 triệu đồng.", 28_000_000) is True
+    # "28 triệu" không còn bị đọc là 28 trần
+    assert number_correct("Khoản tiền là 28 triệu đồng.", 28) is False
+    # số không kèm đơn vị chữ giữ nguyên cách đọc cũ
+    assert numbers_in("12,5% và 1.500.000 đồng") == [12.5, 1_500_000.0]
+    # chữ "triệu" đứng trước số, không phải đơn vị của nó
+    assert numbers_in("triệu chứng 5") == [5.0]
+
+
 def test_cli_does_not_count_abbreviation_variants_in_coverage(tmp_path: Path) -> None:
     gold = [GoldRef(doc_num="45/2019/QH14", article="25")]
     original = question("q1-16", 1, gold=gold)

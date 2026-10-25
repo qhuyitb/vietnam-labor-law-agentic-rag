@@ -24,15 +24,33 @@ Quy tắc hiệu lực mặc định, là lý do `processing/` phải gắn hi�
 from __future__ import annotations
 
 from datetime import date
-from typing import Literal, Protocol
+from typing import Literal, Protocol, get_args
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 from qdrant_client import models
 
 from lawrag.schemas import ChunkLevel, ChunkMetadata
 
 # Mức hiệu lực còn dùng được, ở cả cấp văn bản lẫn cấp Điều.
 LIVE_EFFECTS = ("in_force", "expired_partial")
+
+# Mọi `doc_type` có trong kho (đếm trên `chunks.jsonl`). Dùng Literal để giá trị lạ ("law",
+# "nghidinh") báo lỗi ngay và hiện đủ giá trị hợp lệ trong JSON schema của tool, thay vì lặng lẽ
+# lọc ra 0 đoạn. Đổi kho thì cập nhật cả danh sách này; `tests/retrieval/test_filters.py` so với kho.
+DocType = Literal[
+    "Luật",
+    "Bộ luật",
+    "Nghị định",
+    "Thông tư",
+    "Thông tư liên tịch",
+    "Quyết định",
+    "Nghị quyết",
+    "Nghị quyết liên tịch",
+    "Chỉ thị",
+    "Pháp lệnh",
+    "Lệnh",
+]
+DOC_TYPES: tuple[str, ...] = get_args(DocType)
 
 
 class RetrievalFilters(BaseModel):
@@ -41,11 +59,42 @@ class RetrievalFilters(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     validity: Literal["in_force", "all"] = "in_force"
-    doc_types: list[str] | None = None
+    doc_types: list[DocType] | None = None
     doc_ids: list[str] | None = None
     doc_nums: list[str] | None = None
     domain: str | None = "labor"
     level: ChunkLevel | None = None
+
+
+# Phần bộ lọc mà mô hình được phép đặt khi gọi tool tìm kiếm.
+#
+# Không có `domain`: cả kho chỉ có lĩnh vực `labor` nên mô hình thấy tham số này chỉ tạo cơ hội gọi
+# sai (`domain: "social_insurance"` lọc ra 0 đoạn). `RetrievalFilters` bên trong vẫn giữ mặc định
+# `labor`; `to_retrieval()` chuyển sang đó. `top_k` không nằm trong bộ lọc mà là tham số riêng của
+# tool. Giữ ở dạng comment, không phải docstring, vì pydantic đưa docstring vào JSON schema mà mô
+# hình đọc.
+class ToolFilters(BaseModel):
+    """Bộ lọc kết quả tìm kiếm."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    validity: Literal["in_force", "all"] = Field(
+        default="in_force",
+        description='"in_force" chỉ lấy điều khoản còn dùng được (mặc định); "all" lấy cả đã hết hiệu lực.',
+    )
+    doc_types: list[DocType] | None = Field(
+        default=None, description="Chỉ lấy các loại văn bản này; để trống là mọi loại."
+    )
+    doc_ids: list[str] | None = Field(default=None, description="Chỉ lấy các văn bản có id này.")
+    doc_nums: list[str] | None = Field(
+        default=None, description='Chỉ lấy các văn bản có số hiệu này, ví dụ "145/2020/NĐ-CP".'
+    )
+    level: ChunkLevel | None = Field(
+        default=None, description="Chỉ lấy chunk cấp này (Điều, Khoản hoặc phụ lục)."
+    )
+
+    def to_retrieval(self) -> RetrievalFilters:
+        return RetrievalFilters(**self.model_dump())
 
 
 class HasEffect(Protocol):
