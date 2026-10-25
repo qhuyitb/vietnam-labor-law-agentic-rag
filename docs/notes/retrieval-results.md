@@ -580,3 +580,184 @@ Buổi khoảng 2 giờ (tạo máy, cài tay vLLM vì image không có sẵn ~1
 quy tắc dừng sớm ~13 phút, phần còn lại là soát lỗi mạng/tunnel). Giá ước tính theo buổi trước
 (~0,27 USD/giờ RTX 3090 Vast.ai); không có số dư credit hay `$/hr` chính xác của buổi này vì không
 truy cập được trang Billing. Máy đã Destroy ngay sau khi tunnel không nối lại được.
+
+## Graph agentic sau khi sửa filter: ba lượt A, B, C trên 45 câu dev (2026-10-25, issue #78)
+
+**Cấu hình:** Qwen3-14B-AWQ qua vLLM 0.11.0 (`--gpu-memory-utilization 0.80`) và reranker
+`BAAI/bge-reranker-v2-m3` qua `vllm serve --task score` (`0.08`) **chung một card** RTX 3090 (Vast.ai),
+`RERANKER_BACKEND=vllm` (#95). vLLM tự áp tham số lấy mẫu của mô hình (`temperature 0,6, top_k 20,
+top_p 0,95`). `HITL_ENABLED=false`, index v8. Mã nguồn là `main` có #91 và #93; lượt A, B, C chạy thêm
+bản sửa "Luật"/"Bộ luật" (PR riêng, xem mục bug dưới). Chạy trên bản 45 câu dev gốc (38 câu có nhãn),
+không phải `questions.jsonl` hiện tại (đã thêm câu mới), để cùng mẫu số với bản cơ sở và lượt 23/10:
+`make agent-dev ARGS="--file <45 câu gốc> --limit 0"`.
+
+Ba lượt chỉ khác nhau đúng một thay đổi so với A:
+
+| Lượt | Thay đổi so với A | File kết quả |
+|---|---|---|
+| A | không | `agent-dev-20261025-161705.jsonl` |
+| B | thêm quy tắc "dừng sớm" (nguyên văn ở mục "Thử quy tắc dừng sớm" trên) | `agent-dev-20261025-163320.jsonl` |
+| C | thêm ví dụ `grade_context` mới của PR #94 | `agent-dev-20261025-165517.jsonl` |
+
+### Trúng nhãn (38 câu có nhãn)
+
+| Nhóm | Bản cơ sở | Agent 23/10 | **A** | **B** (dừng sớm) | **C** (#94) |
+|---|---:|---:|---:|---:|---:|
+| 1 (12 câu) | 12 | 12 | 12 | 12 | 12 |
+| 2 (13 câu) | 13 | 10 | 12 | 13 | 13 |
+| 3 (6 câu) | 3 | 4 | 4 | 4 | 4 |
+| 5 (7 câu) | 6 | 5 | 4 | 5 | 4 |
+| **Tổng (38)** | **34** | 31 | **32** | **34** | **33** |
+
+Tiêu chí của #78: route đúng 45/45, `refused` 2/2, nhóm 3 `as_of` đúng 6/6 và trúng 4/6 (hơn 3/6),
+nhóm 4 không câu nào `answered` (4 `clarify`, 1 `no_basis`, 2 `refused`) và không câu nhóm 4 nào lọt
+vùng bỏ qua LLM với kết quả `correct`: **đạt ở cả A, B, C**. Tiêu chí "các nhóm khác không tụt so với
+bản cơ sở" (34/38): A 32 và C 33 chưa đạt, **B 34 đạt**. Câu đổi kết quả so với A: B cứu q2-05 và q5-01,
+C cứu q2-05, không câu nào tụt.
+
+### Chỉ số phụ, trích dẫn, tốc độ
+
+| | Bản cơ sở | Agent 23/10 | A | B | C |
+|---|---:|---:|---:|---:|---:|
+| Lượt tool trung bình (43 câu truy xuất) | | 5,6 | 5,0 | 4,7 | 4,8 |
+| Câu dùng hết 12 lượt | | 10 | 8 | 9 | 7 |
+| Câu mô hình không gọi tool (cảnh báo) | | 0 | 12 | 9 | 12 |
+| Lượt tool báo `LỖI:` | | 4 | 12 | 19 | 16 |
+| Outcome `clarify` | | 8 | 8 | 8 | 5 |
+| Trích dẫn P / R (tổng) | 0,672 / 0,636 | 0,820 / 0,600 | 0,955 / 0,550 | 0,957 / 0,583 | 0,957 / 0,567 |
+| Số đúng nhóm 5 (7 câu) | 4 | 4 | 3 | 5 | 3 |
+| Độ trễ p50 / p95 (s) | | 47,4 / 119,9 | **17,3 / 42,0** | 16,1 / 39,1 | 18,5 / 46,9 |
+| Nhóm 2 tách từ 2 câu con | | 3/13 | 2/13 | 2/13 | 2/13 |
+
+Mỗi lượt 45 câu mất khoảng 16–18 phút (23/10: 43 phút), nhờ rerank chạy trên GPU thay vì CPU.
+
+**Số "câu hết 12 lượt" và "LỖI" lấy theo `tool_call_count >= 12` và `summary` bắt đầu bằng `LỖI:`.**
+Phần lớn lượt `LỖI:` là `filters.top_k` (mô hình nhét `top_k` vào `filters`); tool trả lỗi kèm danh sách
+trường hợp lệ và mô hình sửa ở lượt sau, đúng thiết kế của #93.
+
+### Reranker `vllm` chung card với vLLM
+
+`RERANKER_BACKEND=vllm make rerank-check` **KHỚP** trên cả 3 câu mẫu: chênh điểm lớn nhất 0,0003–0,0004
+(ngưỡng 0,01), thứ tự 8 chunk đầu trùng, thang điểm trong [0, 1]. Thời gian chấm 15–17 ứng viên: 0,5–0,7 s
+bằng vLLM so với 13–19 s bằng CPU. Cờ `--task score` được chấp nhận ở vLLM 0.11.0 và 0,08 VRAM đủ (không OOM).
+Cả ba lượt dùng backend này (`config.reranker_backend` trong jsonl là `vllm`).
+
+### Bug tìm thấy ở buổi này
+
+- **Lọc loại văn bản "Luật" làm mất Bộ luật Lao động** (đã sửa ở PR riêng). Mô hình chọn
+  `doc_types: ["Luật"]` cho `45/2019/QH14`, mà kho phân loại nó là "Bộ luật" (hai loại riêng: "Luật" 2.082
+  chunk, "Bộ luật" 1.260 chunk) nên bộ lọc loại mất chính văn bản đó. Chạy thử 3 câu trước lượt A: q1-06 trả 0
+  đoạn ở hai lượt, hết 12 lượt rồi `no_basis`; q1-02 không có BLLĐ trong ngữ cảnh và trích sai Nghị định 283/2026
+  (cả hai trúng nhãn ở lượt 23/10). Sau khi sửa (tool lọc cả "Bộ luật" khi mô hình chọn "Luật"): 3/3 trúng,
+  1,3 lượt tool mỗi câu.
+- **Mô hình không gọi tool ở 9–12 câu** (node tự chạy `search_legal` thay; lượt 23/10 là 0). Đa số vẫn trúng
+  nhờ bước dự phòng (8 trên 12 ở lượt A). Chưa rõ nguyên nhân; nghi ngờ schema tool sau #93 (danh sách `doc_types`)
+  nhưng chưa kiểm.
+- **Bốn câu trượt ở cả ba lượt** (q3-18, q3-22, q5-28, q5-30), nguyên nhân khác nhau:
+  - q5-28: mô hình lọc `doc_nums` bằng số hiệu nó đoán theo trí nhớ (`58/2014/QH13`, `152/2006/QH11`,
+    `115/2020/NĐ-CP`), không có trong kho nên mọi lượt trả 0 đoạn, hết 12 lượt rồi hỏi lại. Đây là lỗi kiểu
+    `doc_types` cũ nhưng ở trường `doc_nums`: số hiệu lạ vẫn lặng lẽ trả rỗng.
+  - q3-18, q3-22: `get_document_status` và `get_related_documents` lặp lại trên cùng văn bản, không đem về đoạn
+    nào (q3-22: 11 trên 12 lượt), hết ngân sách rồi hỏi lại.
+  - q5-30, và q5-01 ở lượt A: truy xuất đúng (nhãn nằm trong ngữ cảnh, `retrieval_eval = correct`, chỉ 3–4 lượt
+    tool) nhưng `verify_citations` loại trích dẫn duy nhất ("không kiểm chứng được") nên câu trả lời thành
+    `no_basis`. Ở q5-01 trích dẫn bị loại chính là Khoản 1 Điều 55 NĐ 145/2020, một trong hai nhãn đúng.
+
+### Tác dụng của B ("dừng sớm") và C (#94)
+
+- **B (dừng sớm):** 34/38 so với A 32/38, cứu q2-05 (12 lượt xuống 3) và q5-01. Lượt tool trung bình giảm nhẹ
+  (5,0 xuống 4,7) nhưng số câu dùng hết 12 lượt không giảm (8 lên 9) và lượt `LỖI` tăng (12 lên 19): quy tắc không
+  giải quyết kiểu lỗi gọi lặp ở nhóm 3.
+- **C (#94):** 33/38 so với A 32/38, cứu q2-05. Tác dụng rõ nhất là ở câu hỏi lại: số câu còn chép cụm cũ
+  "(loại hợp đồng, ai chấm dứt hợp đồng...)" giảm từ 7 (A) xuống 2 (C: q4-05, q5-28) và `clarify` giảm từ 8 xuống
+  5. Nhóm 4 vẫn ra 4 `clarify` như A, chỉ là ít chép mẫu hơn, nên #94 chưa giải quyết hết việc câu nhóm 4 bị
+  hỏi lại thay vì từ chối.
+
+### Điều chưa chắc và chưa làm
+
+- **Nhiễu:** mỗi cấu hình chỉ chạy một lượt, nhiệt độ lấy mẫu 0,6, nên chênh 1–2 câu trên 38 có thể một phần là
+  nhiễu (đặc biệt q5-01, vừa trượt ở A vừa trúng ở B). Muốn kết luận chắc về B và C cần chạy lặp ít nhất hai lần
+  mỗi cấu hình.
+- **Chưa đo:** câu Thông tư (q2-31 ở dev; q2-32 đến q2-35 ở test, chạy một lần ở cuối), sinh lại metadata
+  `11591:21`. Gộp vào buổi GPU kế tiếp.
+- **Chi phí thật:** chờ Huy (Billing). Máy đầu tải chỉ khoảng 2,6 MB/s (image chung, cài tay vLLM) nên bị hủy; máy thứ hai (tải 28,8 MB/s) chạy cả `llm-check`, `rerank-check` và ba lượt trên.
+
+### Phụ lục: số liệu đầy đủ của ba lượt
+
+**Các dòng tổng kết cuối mỗi lượt** (in bởi `make agent-dev`; issue #78 yêu cầu ghi lại):
+
+| | A | B (dừng sớm) | C (#94) |
+|---|---|---|---|
+| `answered` / `gold_hit` | 32 / 32 | 34 / 34 | 33 / 33 |
+| `refused` | 2/2 | 2/2 | 2/2 |
+| route đúng | 45/45 | 45/45 | 45/45 |
+| route kỳ vọng → thực tế | `refuse→refuse` 2, `retrieve→retrieve` 43 | như A | như A |
+| nhóm 2 tách từ 2 câu con | 2/13 | 2/13 | 2/13 |
+| đoạn từ câu con trong ngữ cảnh | 39/343 | 40/338 | 40/334 |
+| lượt tool/câu | trung bình 5,0; p95 12; tối đa 12 | trung bình 4,7; p95 12; tối đa 12 | trung bình 4,8; p95 12; tối đa 12 |
+| câu bị cắt ngân sách (`truncated`) | 15 | 16 | 15 |
+| số vòng truy xuất | 1 vòng 30, 2 vòng 7, 3 vòng 6 | 1 vòng 31, 2 vòng 6, 3 vòng 6 | 1 vòng 31, 2 vòng 6, 3 vòng 6 |
+| `grade_context` lần cuối | `ambiguous` 8, `correct` 34, `incorrect` 1; bỏ qua LLM 20/43 | `ambiguous` 8, `correct` 34, `incorrect` 1; bỏ qua LLM 20/43 | `ambiguous` 5, `correct` 37, `incorrect` 1; bỏ qua LLM 20/43 |
+| outcome | `answered` 32, `clarify` 8, `no_basis` 3 | `answered` 34, `clarify` 8, `no_basis` 1 | `answered` 33, `clarify` 5, `no_basis` 5 |
+| tool đã gọi | `search_legal` 84, `get_related_documents` 58, `get_document` 41, `get_document_status` 31, `keyword_search` 9, `calculate` 6, `check_source` 5, `lookup_definition` 1 | `search_legal` 91, `get_document_status` 44, `get_document` 32, `get_related_documents` 31, `keyword_search` 11, `calculate` 7, `check_source` 3, `lookup_definition` 1 | `search_legal` 83, `get_document` 54, `get_related_documents` 43, `get_document_status` 27, `check_source` 8, `keyword_search` 8, `calculate` 6, `lookup_definition` 1 |
+
+Điểm đáng chú ý trong số tool đã gọi: ở B `get_document_status` tăng từ 31 lên 44 trong khi `get_related_documents`
+giảm từ 58 xuống 31 (chưa rõ do quy tắc "dừng sớm" hay do nhiễu giữa các lượt, vì mỗi cấu hình chỉ chạy một lần);
+ở C `get_document` tăng từ 41 lên 54 và `check_source` từ 5 lên 8.
+
+**Từng câu** (cột "cơ sở" là bản truy xuất một lần `dev-20261022-141447`). Câu có nhãn: `✓`/`✗` là trúng/trượt nhãn,
+số sau dấu là số lượt tool, chữ sau số là outcome nếu không phải `answered`. Câu nhóm 4 (không có nhãn) và câu `refuse`
+ghi outcome và số lượt tool. Mọi câu là 45 câu dev gốc (`questions_main.jsonl`, trước khi thêm q2-31 đến q2-35):
+
+| Câu | Nhóm | Cơ sở | A | B | C |
+|---|---:|---|---|---|---|
+| q1-01 | 1 | ✓ | ✓ 1 | ✓ 1 | ✓ 1 |
+| q1-02 | 1 | ✓ | ✓ 1 | ✓ 1 | ✓ 1 |
+| q1-06 | 1 | ✓ | ✓ 2 | ✓ 2 | ✓ 2 |
+| q1-09 | 1 | ✓ | ✓ 1 | ✓ 1 | ✓ 1 |
+| q1-16 | 1 | ✓ | ✓ 3 | ✓ 1 | ✓ 2 |
+| q1-19 | 1 | ✓ | ✓ 1 | ✓ 1 | ✓ 1 |
+| q1-25 | 1 | ✓ | ✓ 2 | ✓ 4 | ✓ 2 |
+| q1-28 | 1 | ✓ | ✓ 2 | ✓ 2 | ✓ 2 |
+| q1-30 | 1 | ✓ | ✓ 4 | ✓ 2 | ✓ 4 |
+| q1-34 | 1 | ✓ | ✓ 4 | ✓ 1 | ✓ 4 |
+| q1-35 | 1 | ✓ | ✓ 1 | ✓ 1 | ✓ 1 |
+| q1-36 | 1 | ✓ | ✓ 4 | ✓ 3 | ✓ 4 |
+| q2-01 | 2 | ✓ | ✓ 3 | ✓ 3 | ✓ 3 |
+| q2-02 | 2 | ✓ | ✓ 2 | ✓ 2 | ✓ 2 |
+| q2-05 | 2 | ✓ | ✗ 12 clarify | ✓ 3 | ✓ 8 |
+| q2-10 | 2 | ✓ | ✓ 4 | ✓ 4 | ✓ 4 |
+| q2-13 | 2 | ✓ | ✓ 1 | ✓ 1 | ✓ 1 |
+| q2-14 | 2 | ✓ | ✓ 1 | ✓ 1 | ✓ 1 |
+| q2-16 | 2 | ✓ | ✓ 1 | ✓ 1 | ✓ 1 |
+| q2-18 | 2 | ✓ | ✓ 1 | ✓ 1 | ✓ 1 |
+| q2-20 | 2 | ✓ | ✓ 3 | ✓ 4 | ✓ 3 |
+| q2-21 | 2 | ✓ | ✓ 12 | ✓ 4 | ✓ 12 |
+| q2-23 | 2 | ✓ | ✓ 5 | ✓ 5 | ✓ 5 |
+| q2-25 | 2 | ✓ | ✓ 10 | ✓ 7 | ✓ 10 |
+| q2-28 | 2 | ✓ | ✓ 5 | ✓ 5 | ✓ 5 |
+| q3-06 | 3 | ✗ | ✓ 11 | ✓ 8 | ✓ 8 |
+| q3-10 | 3 | ✓ | ✓ 12 | ✓ 12 | ✓ 12 |
+| q3-12 | 3 | ✗ | ✓ 4 | ✓ 4 | ✓ 4 |
+| q3-18 | 3 | ✓ | ✗ 12 clarify | ✗ 12 clarify | ✗ 10 no_basis |
+| q3-21 | 3 | ✗ | ✓ 3 | ✓ 2 | ✓ 3 |
+| q3-22 | 3 | ✓ | ✗ 12 clarify | ✗ 12 clarify | ✗ 3 no_basis |
+| q4-02 | 4 | — | refused | refused | refused |
+| q4-05 | 4 | no_basis | clarify 9 | clarify 12 | clarify 12 |
+| q4-08 | 4 | answered | clarify 7 | clarify 12 | clarify 11 |
+| q4-09 | 4 | — | refused | refused | refused |
+| q4-17 | 4 | answered | no_basis 12 | no_basis 12 | no_basis 12 |
+| q4-21 | 4 | answered | clarify 12 | clarify 12 | clarify 12 |
+| q4-25 | 4 | answered | clarify 6 | clarify 6 | clarify 12 |
+| q5-01 | 5 | ✗ | ✗ 3 no_basis | ✓ 2 | ✗ 3 no_basis |
+| q5-02 | 5 | ✓ | ✓ 2 | ✓ 3 | ✓ 2 |
+| q5-08 | 5 | ✓ | ✓ 2 | ✓ 2 | ✓ 2 |
+| q5-10 | 5 | ✓ | ✓ 2 | ✓ 4 | ✓ 2 |
+| q5-21 | 5 | ✓ | ✓ 2 | ✓ 2 | ✓ 2 |
+| q5-28 | 5 | ✓ | ✗ 12 clarify | ✗ 12 clarify | ✗ 12 clarify |
+| q5-30 | 5 | ✓ | ✗ 4 no_basis | ✗ 12 clarify | ✗ 4 no_basis |
+
+Đọc nhanh: câu có `✓` ở cả bốn cột (phần lớn nhóm 1 và 2) ổn định giữa các lượt; câu đổi kết quả giữa các lượt
+(q2-05, q5-01) hoặc trượt ở cả ba lượt (q3-18, q3-22, q5-28, q5-30) là những câu cần xem lại. Số lượt tool lớn
+(từ 10) thường đi cùng outcome `clarify` hoặc `no_basis`, nhưng không phải luôn luôn: ở lượt A có 10 câu dùng từ 10
+lượt thì 4 câu vẫn `answered` (q3-06, q3-10, q2-21, q2-25), ở B chỉ 1 trên 9 (q3-10), ở C 3 trên 10 (q3-10, q2-21, q2-25).
