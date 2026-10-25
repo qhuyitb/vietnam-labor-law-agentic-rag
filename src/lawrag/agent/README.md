@@ -1,12 +1,14 @@
 # `agent` — điều phối bằng LangGraph
 
-**Trạng thái: đủ 11 node, có test offline; graph agentic đầy đủ chưa chạy thật trên vLLM**:
+**Trạng thái: đủ 11 node, có test offline; graph agentic đầy đủ chạy thật lần đầu trên vLLM 23/10**:
 client LLM, State, `AgentDeps`, graph bản cơ sở (cấu hình 3, chạy thật 22/10) và graph agentic
 (cấu hình 4: `intake` gộp node 1–3, `agent_retrieve` ReAct, `filter_validity`, `rerank`,
 `grade_context`, `expand_or_rewrite`, `generate`, `verify_citations`, `self_critique`), cùng các bước
 ngoài 11 node: `finalize` (hội tụ nhánh kết thúc, #39), `ask_user` (HITL, #46), `record_escalation`
 (hàng đợi leo thang, #47), `retrieve_once` (chỉ bản cơ sở). Những chỗ vòng lặp khác chữ đề cương ghi
-ở deviation #44–#49.
+ở deviation #44–#49, #52. Kết quả chạy thật 45 câu dev (Qwen3-14B-AWQ, GPU thuê, HITL tắt):
+`docs/notes/retrieval-results.md` mục "Graph agentic chạy thật lần đầu", jsonl ở
+`docs/results/baseline/agent-dev-20261023-160420.jsonl`.
 
 Một Agent duy nhất, lõi ReAct đặt bên trong một `StateGraph`. Cách kết hợp này giữ được sự linh
 hoạt của ReAct khi chọn tool, đồng thời vẫn ràng buộc các bước kiểm soát bắt buộc theo hướng
