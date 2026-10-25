@@ -38,8 +38,9 @@ class Settings(BaseSettings):
     # cuối mà không báo; BGE-M3 nhận tới 8192, chunk dài nhất của kho khoảng 3.000 token.
     embedding_max_length: int = Field(default=8192, ge=16, le=8192)
     # Reranker chạy ở đâu: "local" là sentence-transformers trong tiến trình (mặc định), "tei" gọi
-    # service Text Embeddings Inference, dành cho GPU (deviation #30). Bật "tei" sau make rerank-check.
-    reranker_backend: Literal["local", "tei"] = "local"
+    # service Text Embeddings Inference, dành cho GPU (deviation #30); "vllm" gọi /rerank của một tiến
+    # trình vLLM chạy cùng card với LLM. Chỉ bật "tei" hoặc "vllm" sau make rerank-check.
+    reranker_backend: Literal["local", "tei", "vllm"] = "local"
     reranker_url: str = "http://localhost:8081"
 
     # Nơi lưu trữ. QDRANT_URL=":memory:" chạy Qdrant trong tiến trình, cho máy không có Docker.

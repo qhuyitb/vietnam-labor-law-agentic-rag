@@ -91,13 +91,21 @@ curl -s localhost:8000/v1/models | head -c 300                 # có "Qwen/Qwen3
 Cờ bắt buộc, thiếu là `make llm-check` trượt: `--enable-auto-tool-choice --tool-call-parser hermes`
 (tool calling), `--max-model-len 16384` (context 16k theo đề cương), `--enable-prefix-caching` (#21).
 
-`import vllm` báo không có module thì image sai; cài tay:
+`import vllm` báo không có module thì image sai (image chung của Vast, không phải
+`vllm/vllm-openai`); cài tay, ghim đúng bản đã test và `transformers<5` (xem lỗi dưới):
 
 ```bash
-curl -LsSf https://astral.sh/uv/install.sh | sh && source $HOME/.local/bin/env
-uv venv --python 3.12 /root/venv && uv pip install --python /root/venv/bin/python vllm
+command -v uv >/dev/null || (curl -LsSf https://astral.sh/uv/install.sh | sh && source $HOME/.local/bin/env)
+uv venv --python 3.12 /root/venv && uv pip install --no-cache --python /root/venv/bin/python vllm==0.11.0
 # chạy lại lệnh nohup ở trên, thay python3 bằng /root/venv/bin/python
 ```
+
+`uv pip install` kéo luôn `torch` và các gói đi kèm (~9 GB tải về); `--no-cache` tiết kiệm đĩa trên
+máy chỉ có 32 GB (image chung không cho chọn 60 GB như mục "Tìm máy"). 2026-10-23: cài xong `vllm`
+mà vLLM sập lúc nạp tokenizer với `AttributeError: Qwen2Tokenizer has no attribute
+all_special_tokens_extended` — `uv` kéo `transformers` mới nhất (bản 5.x), vLLM 0.11.0 viết cho bản
+4.x. Sửa: `uv pip install --no-cache --python /root/venv/bin/python "transformers>=4.56,<5"` rồi bật
+lại vLLM.
 
 ## 5. Nối từ máy cá nhân (terminal thứ hai, trong thư mục repo)
 
@@ -159,6 +167,46 @@ make agent-dev ARGS="--limit 0"                                      # rerank gi
 - Gọi thẳng cổng ngoài nên mạng công ty cũng chặn y như SSH: dùng 4G/5G suốt buổi.
 - `config` của lượt chạy trong jsonl ghi `reranker_backend`; kiểm là `tei` trước khi đọc số.
 
+## 5c. Reranker chạy chung card với vLLM (thử nghiệm, chưa đo)
+
+Chưa chạy thật lần nào (yêu cầu của @qhuyitb: thử ở buổi GPU sau buổi đo A/B). Mục đích: khỏi thuê
+máy thứ hai như 5b. Card 24 GB đủ VRAM: vLLM của LLM để `--gpu-memory-utilization 0.80`, reranker
+fp16 khoảng 1,1 GB nên một tiến trình vLLM thứ hai với `0.08` (khoảng 1,9 GB) là vừa. Trên Vast mỗi
+máy là một container và image vLLM không có TEI, nên reranker cũng chạy bằng vLLM.
+
+Bật **LLM trước** (mục 4, nhưng đổi `--gpu-memory-utilization 0.9` thành `0.80`), chờ
+`Application startup complete`, rồi mới bật reranker: vLLM kiểm lượng VRAM còn trống lúc khởi động,
+bật ngược thứ tự thì LLM không đủ chỗ.
+
+```bash
+nohup python3 -m vllm.entrypoints.openai.api_server   --model BAAI/bge-reranker-v2-m3 --task score   --gpu-memory-utilization 0.08 --host 0.0.0.0 --port 8081 > /root/vllm-rerank.log 2>&1 &
+tail -f /root/vllm-rerank.log
+curl -s localhost:8081/v1/models | head -c 200                       # có "BAAI/bge-reranker-v2-m3"
+curl -s localhost:8081/rerank -H 'Content-Type: application/json'   -d '{"model":"BAAI/bge-reranker-v2-m3","query":"nghỉ phép","documents":["nghỉ hằng năm","tiền lương"]}'
+```
+
+Cổng reranker là `8081` (cùng cổng như TEI ở 5b, khớp `RERANKER_URL` mặc định); thêm
+`-L 8081:localhost:8081` vào lệnh SSH ở mục 3 (cạnh `-L 8000`). Ở máy cá nhân:
+
+```bash
+export RERANKER_BACKEND=vllm RERANKER_URL=http://localhost:8081
+make rerank-check            # phải in KHỚP; KHÔNG KHỚP thì không dùng
+make agent-dev ARGS="--limit 0"
+```
+
+`make rerank-check` với `vllm` kiểm thêm **thang điểm**: mọi điểm phải trong [0, 1] (vLLM áp sigmoid
+cho cross-encoder một nhãn giống TEI `raw_scores=false`). Điểm ngoài khoảng đó nghĩa là vLLM trả logit
+thô, ngưỡng `grade_skip_high`/`grade_skip_low` sẽ sai theo, nên không dùng.
+
+Những điều **chưa kiểm** và có thể phải chỉnh khi chạy thật:
+- Cờ `--task score` có thể đã đổi tên ở vLLM 0.11.0 (xem log khởi động); lệnh nằm ở trên theo gợi ý
+  của review, chưa thử.
+- 0,08 có thể thiếu: reranker OOM lúc khởi động thì tăng lên `0.10` và giảm LLM xuống `0.78`. Chunk dài
+  nhất kho khoảng 3.000 token nên `--max-model-len` mặc định của reranker (8192) là đủ.
+- Hai lượt A/B phải dùng **cùng một backend reranker**; kiểm `reranker_backend` trong jsonl là `vllm`.
+- Quyết định sau buổi thử: `rerank-check` KHỚP thì chuyển hẳn sang một máy và cập nhật deviation #53;
+  không khớp thì giữ cách máy thứ hai ở mục 5b.
+
 ## 6. Hủy máy (ngay khi xong)
 
 ```bash
@@ -181,6 +229,8 @@ vastai show instances                   # phải ra "No instances found"
 | `llm-check` trượt `tool_call` | Thiếu `--enable-auto-tool-choice --tool-call-parser hermes` |
 | `run_baseline` dừng, mã 2, "không gọi được LLM" | Tunnel rớt giữa chừng. SSH lại, chạy lại; các câu đã xong vẫn nằm trong jsonl |
 | Một câu `LỖI` với `APITimeoutError` | vLLM chậm một lượt; lượt chạy vẫn tiếp. Xem trường `error` trong jsonl |
+| SSH chạy được một lúc rồi `Connection timed out` dù trước đó thông | Mạng cá nhân đổi từ 4G/5G sang Wi-Fi giữa buổi (`Test-NetConnection` cho thấy `InterfaceAlias: Wi-Fi`). Wi-Fi nhà/công ty có thể chặn cổng SSH của Vast dù internet vẫn bình thường (`Test-NetConnection 1.1.1.1 -Port 443` vẫn `True`). Chuyển lại 4G/5G và ngắt hẳn Wi-Fi trước khi SSH lại; nếu đổi mạng không nối lại được, kiểm trạng thái máy trên trang Instances rồi quyết định nối lại hay Destroy |
+| `vLLM` sập lúc nạp tokenizer, `AttributeError: Qwen2Tokenizer has no attribute all_special_tokens_extended` | Image không có sẵn vLLM, cài tay bằng `uv` kéo `transformers` bản 5.x không tương thích vLLM 0.11.0. Ghim `transformers>=4.56,<5` (mục 4) |
 | `curl http://<IP>:<HOSTPORT>/health` treo hoặc bị reset | TEI chưa tải xong mô hình (chờ thêm), hoặc mạng chặn cổng Vast (chuyển 4G/5G). Dùng `HostPort`, không dùng 8081 |
 | TEI báo lỗi tải mô hình "relative URL without a base" | Image sai bản; dùng `text-embeddings-inference:86-1.8` |
 
@@ -194,3 +244,6 @@ vastai show instances                   # phải ra "No instances found"
 | 2026-10-22 | RTX 3090 (Vast) | `make baseline-dev` ×2 (10 câu) | 10/10 answered, 9/10 gold; 17–43 s/câu (rerank CPU chiếm phần lớn) |
 | 2026-10-22 | RTX 3090 (Vast) | `make baseline-dev ARGS="--limit 0"` (43 câu dev) | 42 answered, 34/43 gold, 0 lỗi, 22 phút, 30,8 s/câu |
 | 2026-10-22 | cả buổi (~50 phút) | | credit 2,732 → 2,506 USD, tức **0,23 USD** |
+| 2026-10-23 | RTX 3090 (Vast, image chung, cài tay vLLM 0.11.0 + ghim `transformers<5`) | `make llm-check` qua tunnel | 4/4; chat 3,77 s, thinking_off 0,00 s, structured 2,89 s, tool_call 0,72 s |
+| 2026-10-23 | RTX 3090 (Vast) | `make agent-dev ARGS="--limit 0"` (45 câu dev, graph agentic đầy đủ, HITL tắt) | 33 answered, 8 clarify, 2 no_basis, 2 refused, 0 lỗi; 43 phút, p50 47,4 s/câu, p95 119,9 s/câu. Chi tiết: `docs/notes/retrieval-results.md` mục "Graph agentic chạy thật lần đầu" |
+| 2026-10-23 | cả buổi (~2 giờ, gồm cài tay vLLM, 2 lượt `agent-dev`, tunnel rớt giữa chừng) | | chi phí ước tính theo giá buổi trước (~0,27 USD/giờ), **không có số dư credit chính xác** của buổi này (không vào được trang Billing); Destroy ngay khi tunnel không nối lại được |

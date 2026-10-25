@@ -362,3 +362,16 @@ def test_read_run_rows_reports_line_number_for_invalid_json(tmp_path: Path) -> N
     path.write_text("{}\n{bad json}\n", encoding="utf-8")
     with pytest.raises(ValueError, match=r"broken.jsonl:1"):
         read_run_rows(path)
+
+
+def test_number_words_nghin_trieu_ty_are_understood() -> None:
+    assert numbers_in("28 triệu đồng") == [28_000_000.0]
+    assert numbers_in("1,5 triệu đồng") == [1_500_000.0]
+    assert numbers_in("500 nghìn đồng, 3 ngàn, 2 tỷ") == [500_000.0, 3_000.0, 2_000_000_000.0]
+    assert number_correct("Khoản tiền là 28 triệu đồng.", 28_000_000) is True
+    # "28 triệu" không còn bị đọc là 28 trần
+    assert number_correct("Khoản tiền là 28 triệu đồng.", 28) is False
+    # số không kèm đơn vị chữ giữ nguyên cách đọc cũ
+    assert numbers_in("12,5% và 1.500.000 đồng") == [12.5, 1_500_000.0]
+    # chữ "triệu" đứng trước số, không phải đơn vị của nó
+    assert numbers_in("triệu chứng 5") == [5.0]

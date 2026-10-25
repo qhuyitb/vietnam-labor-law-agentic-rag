@@ -8,7 +8,8 @@ Tài liệu cho người viết câu hỏi. Bộ câu hỏi dùng để đo hệ
 nhóm. Quy định gốc ở đề cương mục 3.5; tiến độ ở `TODO.md`, GĐ 2, mục "Bộ kiểm thử (đợt 1)".
 
 Kho dữ liệu dùng để đối chiếu là **snapshot 2026-10-01**: 2.156 văn bản trung ương về lao động lấy
-từ vbpl.vn.
+từ vbpl.vn giữ theo phạm vi, trong đó 2.103 văn bản có chunk để tìm kiếm (53 văn bản còn lại nguồn không
+có toàn văn, xem `docs/notes/corpus-stats.md`).
 
 **Nguyên tắc quan trọng nhất: đáp án chuẩn phải độc lập với hệ thống được đo.** Câu hỏi, điều khoản
 đúng và đáp án mẫu lấy từ **văn bản luật** (vbpl.vn, vanban.chinhphu.vn), không lấy từ kết quả của
