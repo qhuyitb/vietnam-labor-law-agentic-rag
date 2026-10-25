@@ -135,7 +135,7 @@ baseline-dev:     ## Phase 4: run the baseline graph on 10 dev questions (needs 
 agent-dev:        ## Phase 4: run the agent graph (v0: as_of + filter_validity + verify) on 10 dev questions (needs vLLM up)
 	$(PY) -m lawrag.agent.run_baseline --graph agent --split dev --limit 10 $(ARGS)
 
-rerank-check:     ## Phase 3: TEI reranker must match the in-process one before RERANKER_BACKEND=tei
+rerank-check:     ## Phase 3: remote (tei or vllm) reranker must match the in-process one before enabling it
 	$(PY) -m lawrag.retrieval.rerank_check $(ARGS)
 
 llm-check:        ## Phase 1: test chat, thinking off, structured output and tool calling on LLM_BASE_URL (needs network)

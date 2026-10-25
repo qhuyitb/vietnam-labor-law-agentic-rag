@@ -167,6 +167,46 @@ make agent-dev ARGS="--limit 0"                                      # rerank gi
 - Gọi thẳng cổng ngoài nên mạng công ty cũng chặn y như SSH: dùng 4G/5G suốt buổi.
 - `config` của lượt chạy trong jsonl ghi `reranker_backend`; kiểm là `tei` trước khi đọc số.
 
+## 5c. Reranker chạy chung card với vLLM (thử nghiệm, chưa đo)
+
+Chưa chạy thật lần nào (yêu cầu của @qhuyitb: thử ở buổi GPU sau buổi đo A/B). Mục đích: khỏi thuê
+máy thứ hai như 5b. Card 24 GB đủ VRAM: vLLM của LLM để `--gpu-memory-utilization 0.80`, reranker
+fp16 khoảng 1,1 GB nên một tiến trình vLLM thứ hai với `0.08` (khoảng 1,9 GB) là vừa. Trên Vast mỗi
+máy là một container và image vLLM không có TEI, nên reranker cũng chạy bằng vLLM.
+
+Bật **LLM trước** (mục 4, nhưng đổi `--gpu-memory-utilization 0.9` thành `0.80`), chờ
+`Application startup complete`, rồi mới bật reranker: vLLM kiểm lượng VRAM còn trống lúc khởi động,
+bật ngược thứ tự thì LLM không đủ chỗ.
+
+```bash
+nohup python3 -m vllm.entrypoints.openai.api_server   --model BAAI/bge-reranker-v2-m3 --task score   --gpu-memory-utilization 0.08 --host 0.0.0.0 --port 8081 > /root/vllm-rerank.log 2>&1 &
+tail -f /root/vllm-rerank.log
+curl -s localhost:8081/v1/models | head -c 200                       # có "BAAI/bge-reranker-v2-m3"
+curl -s localhost:8081/rerank -H 'Content-Type: application/json'   -d '{"model":"BAAI/bge-reranker-v2-m3","query":"nghỉ phép","documents":["nghỉ hằng năm","tiền lương"]}'
+```
+
+Cổng reranker là `8081` (cùng cổng như TEI ở 5b, khớp `RERANKER_URL` mặc định); thêm
+`-L 8081:localhost:8081` vào lệnh SSH ở mục 3 (cạnh `-L 8000`). Ở máy cá nhân:
+
+```bash
+export RERANKER_BACKEND=vllm RERANKER_URL=http://localhost:8081
+make rerank-check            # phải in KHỚP; KHÔNG KHỚP thì không dùng
+make agent-dev ARGS="--limit 0"
+```
+
+`make rerank-check` với `vllm` kiểm thêm **thang điểm**: mọi điểm phải trong [0, 1] (vLLM áp sigmoid
+cho cross-encoder một nhãn giống TEI `raw_scores=false`). Điểm ngoài khoảng đó nghĩa là vLLM trả logit
+thô, ngưỡng `grade_skip_high`/`grade_skip_low` sẽ sai theo, nên không dùng.
+
+Những điều **chưa kiểm** và có thể phải chỉnh khi chạy thật:
+- Cờ `--task score` có thể đã đổi tên ở vLLM 0.11.0 (xem log khởi động); lệnh nằm ở trên theo gợi ý
+  của review, chưa thử.
+- 0,08 có thể thiếu: reranker OOM lúc khởi động thì tăng lên `0.10` và giảm LLM xuống `0.78`. Chunk dài
+  nhất kho khoảng 3.000 token nên `--max-model-len` mặc định của reranker (8192) là đủ.
+- Hai lượt A/B phải dùng **cùng một backend reranker**; kiểm `reranker_backend` trong jsonl là `vllm`.
+- Quyết định sau buổi thử: `rerank-check` KHỚP thì chuyển hẳn sang một máy và cập nhật deviation #53;
+  không khớp thì giữ cách máy thứ hai ở mục 5b.
+
 ## 6. Hủy máy (ngay khi xong)
 
 ```bash
