@@ -23,7 +23,12 @@ ROUTES = ("retrieve", "clarify", "refuse")
 # Tiền tố cảnh báo `finalize` gắn vào câu `answered` khi self_critique thấy còn thiếu (deviation #48).
 INCOMPLETE_WARNING_PREFIX = "câu trả lời có thể chưa đầy đủ"
 NUMBER_TOLERANCE = 0.005
-_NUMBER_RE = re.compile(r"(?<![\w.,])(\d{1,3}(?:[.,]\d{3})+|\d+)(?:[.,](\d+))?")
+# Số, phần thập phân, và đơn vị bằng chữ đứng ngay sau ("28 triệu", "1,5 triệu", "500 nghìn").
+_NUMBER_RE = re.compile(
+    r"(?<![\w.,])(\d{1,3}(?:[.,]\d{3})+|\d+)(?:[.,](\d+))?(?:\s*(nghìn|ngàn|triệu|tỷ|tỉ)(?!\w))?",
+    re.IGNORECASE,
+)
+_NUMBER_WORDS = {"nghìn": 1e3, "ngàn": 1e3, "triệu": 1e6, "tỷ": 1e9, "tỉ": 1e9}
 _LOCATION_RE = re.compile(r"\s+")
 # Số chỉ vị trí hoặc định danh (Điều 113, khoản 7, năm 2019, số 45) không phải đáp án số.
 _REFERENCE_NUMBER_RE = re.compile(
@@ -146,14 +151,20 @@ def _strip_reference_numbers(text: str) -> str:
 
 
 def numbers_in(text: str) -> list[float]:
-    """Trích số, hiểu dấu phân cách nghìn và dấu phẩy thập phân thường dùng trong tiếng Việt."""
+    """Trích số, hiểu dấu phân cách nghìn, dấu phẩy thập phân và đơn vị bằng chữ.
+
+    "28 triệu" là 28.000.000, "1,5 triệu" là 1.500.000, "500 nghìn" là 500.000, "2 tỷ" là
+    2.000.000.000. Chỉ nhận một đơn vị đứng ngay sau số; "1 triệu 500 nghìn" thành hai số rời
+    (1.000.000 và 500.000), chưa gộp.
+    """
     values: list[float] = []
-    for whole, fraction in _NUMBER_RE.findall(_strip_reference_numbers(text)):
+    for whole, fraction, word in _NUMBER_RE.findall(_strip_reference_numbers(text)):
         digits = re.sub(r"[.,]", "", whole)
         try:
-            values.append(float(digits + ("." + fraction if fraction else "")))
+            value = float(digits + ("." + fraction if fraction else ""))
         except ValueError:
             continue
+        values.append(value * _NUMBER_WORDS.get(word.casefold(), 1))
     return values
 
 

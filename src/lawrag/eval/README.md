@@ -53,8 +53,10 @@ báo cáo nêu số câu thiếu so với split. Precision/recall là micro-aver
 các dòng lỗi có thời gian đo. Với `has_basis=false`, độ chính xác `no_basis` dùng nhãn testset,
 không dùng trường dự đoán `has_basis` trong kết quả chạy. Cột "từ chối đúng" đếm câu
 `expected_route=refuse` mà `outcome=refused`. Chấm số bỏ số hiệu văn bản và số đứng sau
-Điều/Khoản/Điểm/năm... trước khi so, để đáp án nhỏ (7, 14) không đúng oan. p50/p95 tính theo
-nearest-rank, cùng cách với `percentile` của `run_baseline`.
+Điều/Khoản/Điểm/năm... trước khi so, để đáp án nhỏ (7, 14) không đúng oan. Số kèm đơn vị bằng chữ
+được đổi ra số: "28 triệu" là 28.000.000, "1,5 triệu" là 1.500.000, "500 nghìn" (hoặc "ngàn") là
+500.000, "2 tỷ" (hoặc "tỉ") là 2.000.000.000; dạng ghép "1 triệu 500 nghìn" chưa gộp. p50/p95 tính
+theo nearest-rank, cùng cách với `percentile` của `run_baseline`.
 
 Chỉ số route chỉ có khi JSONL do graph agent ghi (có `route_label`, `expected_route`,
 `sub_questions`): độ chính xác route (nhãn kỳ vọng lấy từ testset), ma trận nhầm lẫn, tỷ lệ câu
