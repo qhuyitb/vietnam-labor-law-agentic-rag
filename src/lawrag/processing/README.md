@@ -23,6 +23,7 @@ và không sửa dữ liệu nguồn. Riêng lệnh `generate_article_metadata.p
 | `knowledge.py` | Lệnh dựng ba bảng tra cứu trên (`make knowledge`). |
 | `indexer.py` | Đọc `chunks.jsonl`, sắp theo độ dài, embedding BGE-M3 dense + sparse theo lô, upsert vào Qdrant (`make index`); `--resume` nạp tiếp sau khi dừng; `--payload-only` (`make index-payload`) chỉ ghi lại payload khi metadata đổi mà chữ embedding không đổi, kiểm khớp trước khi ghi. `--chunk-id <id>` chỉ embedding và upsert một chunk. Hình dạng collection lấy từ `storage/qdrant.py`, mô hình qua protocol `Embedder` của `retrieval/embedder.py`. Lỗi mạng khi gọi Qdrant (timeout, đứt kết nối) thì thử lại 3 lần, chờ 5/10/15 s; timeout mỗi request là `QDRANT_TIMEOUT_S`. |
 | `loader.py` | Dựng lại từ `data/raw` bằng đúng các hàm của `pipeline` và `knowledge`, rồi thay sáu bảng kho tri thức trong PostgreSQL trong một transaction (`make load-db`). Có thể nhận đường dẫn cache metadata qua `--generated-metadata`; mặc định dùng cache trong `data/processed`. `article_id` = `{doc_id}:{số Điều}` (số lặp thì thêm `@<thứ tự>`), trùng `chunk_id` trong Qdrant; cùng bộ lọc phạm vi với `pipeline`. |
+| `stats.py` | Thống kê kho từ `chunks.jsonl`, `scope.jsonl` và số file trong `data/raw/docs`: phễu văn bản, văn bản theo loại và thập kỷ, số Điều, chunk theo cấp, độ dài chunk (ký tự và token ước lượng 3 ký tự một token), tỷ lệ `generated_title`, tỷ lệ theo hiệu lực. Chỉ đọc, ghi `docs/notes/corpus-stats.md` (`make corpus-stats`). |
 
 ## Phạm vi kho
 
@@ -247,6 +248,7 @@ luật Lao động 2019).
 ```bash
 make process     # làm sạch, tách cấu trúc, chunk -> chunks.jsonl
 make knowledge   # quan hệ, hiệu lực cấp Điều, thuật ngữ -> 3 bảng + danh sách mâu thuẫn
+make corpus-stats # thống kê kho (văn bản, Điều, chunk, độ dài, hiệu lực) -> docs/notes/corpus-stats.md
 make index       # embedding chunks.jsonl bằng BGE-M3 -> collection Qdrant
 make index-payload # chỉ ghi lại payload, giữ vector (metadata đổi, chữ embedding không đổi)
 make load-db     # văn bản, Điều, Khoản, quan hệ, hiệu lực, thuật ngữ -> PostgreSQL
@@ -297,6 +299,7 @@ Embedding toàn kho trên CPU chậm (đo được ~30 chunk/phút với kho ch�
 | `data/processed/article_status.jsonl` | sự kiện hiệu lực cấp Điều, nguồn của node `filter_validity` |
 | `data/processed/definitions.jsonl` | bảng thuật ngữ, nguồn của tool `lookup_definition` |
 | `data/processed/validity_conflicts.txt` | văn bản có dữ liệu hiệu lực mâu thuẫn, chờ người duyệt |
+| `docs/notes/corpus-stats.md` | bảng thống kê kho do `make corpus-stats` sinh, tất định, không sửa tay |
 | collection Qdrant `QDRANT_COLLECTION` | mỗi chunk một point: vector `dense` + `sparse`, payload là Chunk làm phẳng (`make index`) |
 | PostgreSQL `POSTGRES_DSN` | sáu bảng `documents`, `articles`, `clauses`, `doc_relations`, `article_status`, `definitions` được thay toàn bộ; `snapshots` thêm hoặc cập nhật (`make load-db`) |
 
