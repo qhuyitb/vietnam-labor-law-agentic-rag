@@ -36,9 +36,9 @@ CÂU HỎI: Tôi bị cho thôi việc thì được trả trợ cấp thôi vi�
 NGỮ CẢNH: [139264:46:1] Khoản 1 Điều 46 Bộ luật Lao động ... mỗi năm làm việc được trợ cấp một nửa tháng tiền lương ...
 -> {"retrieval_eval": "ambiguous", "missing": "Chưa biết thời gian làm việc và tiền lương bình quân của người hỏi nên không tính được số tiền.", "clarify_question": "Bạn đã làm việc cho công ty này bao nhiêu năm và tiền lương bình quân 6 tháng gần nhất là bao nhiêu?"}
 
-CÂU HỎI: Hộ kinh doanh cá thể cần những giấy tờ gì để đăng ký thành lập?
+CÂU HỎI: Lao động nữ mang thai được nghỉ thai sản bao lâu và hưởng chế độ gì?
 NGỮ CẢNH: [139264:98:1] Khoản 1 Điều 98 Bộ luật Lao động ... làm thêm giờ ... ít nhất bằng 150% ...
--> {"retrieval_eval": "incorrect", "missing": "Không có đoạn về đăng ký hộ kinh doanh.", "clarify_question": null}
+-> {"retrieval_eval": "incorrect", "missing": "Không có đoạn về chế độ thai sản của lao động nữ.", "clarify_question": null}
 
 ## User prompt
 CÂU HỎI: {question}
