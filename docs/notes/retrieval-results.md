@@ -860,3 +860,20 @@ mô hình viết lời gọi tool thành chữ (26/10 chiều: 9–10 câu mỗi
 
 So với 26/10 chiều (q3-12, q5-10 mất ở cả hai lượt): soát v8 so với v9 cho cùng thứ hạng đoạn đúng ở mọi truy vấn của hai
 câu, nên không do index (TODO).
+
+### Phân loại lỗi của agent ở lượt vòng 2 (7 câu trượt và q5-28 sai số)
+
+| Câu | Loại lỗi | Ghi chú |
+|---|---|---|
+| q2-31 | Mô hình (chấm ngữ cảnh) | đủ 3 văn bản đúng, `grade_context` chấm mơ hồ 3 vòng → `clarify` |
+| q2-36 | Mô hình (chọn trích dẫn), một phần truy xuất | trích Điều 28 thay Điều 21; TT 10/2020 không được tìm ra |
+| q3-12 | Mô hình (viết truy vấn) và thiết kế truy xuất | truy vấn bỏ mất ngày; lọc ngày chạy sau khi tìm (#61) |
+| q3-18 | Thiết kế truy xuất và dữ liệu nguồn | 9/10 ứng viên bị lọc theo ngày; nguồn thiếu `eff_to` của 95/2013 (#61) |
+| q3-22 | Mô hình (chấm ngữ cảnh) | văn bản đúng có trong ngữ cảnh nhưng `clarify`; bug nhãn hiệu lực các lượt trước đã sửa |
+| q5-10 | Code (đã sửa sau lượt này, chưa đo) | số đúng; lý do loại quote bảo "sửa passage_id" nên trích văn bản sai |
+| q5-30 | Mô hình, một phần câu hỏi | nhiều mức đóng theo điều kiện, mô hình hỏi lại |
+| q5-28 (tính là trúng) | Mô hình (suy luận chọn nhánh) | 45% + 2%/năm thay vì 40% + 1%/năm; đang tắt thinking (#60) |
+
+Tổng: mô hình 5 câu, thiết kế truy xuất hoặc dữ liệu 2 câu (cùng nhóm 3, #61), code 1 câu (đã sửa). Kiểu lặp lại nhiều
+nhất là **`grade_context` chấm mơ hồ dù ngữ cảnh đủ** (q2-31, q3-22; q5-30 hỏi lại cùng hướng): xem có giảm khi bật
+thinking (#60) ở buổi GPU sau rồi mới tính đổi gì ở node này, không chỉnh prompt hay ngưỡng theo các câu trên.
