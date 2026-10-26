@@ -248,3 +248,13 @@ def test_prompt_cam_lay_quote_tu_nhan_va_ket_qua_tinh_va_vi_du_khong_trung_chu_d
     assert "không lấy dòng trong KẾT QUẢ TÍNH" in system
     assert "Vào ngày thường, ít nhất bằng 150%" not in system
     assert "139264:98" not in system
+
+
+def test_json_hong_het_luot_sua_thi_khong_nem_loi_ma_bao_khong_du_can_cu() -> None:
+    """Như grade_context / self_critique: StructuredOutputError không được làm hỏng cả câu hỏi."""
+    from langchain_core.messages import AIMessage
+
+    bad = AIMessage(content="không phải json")
+    out, _ = run([bad, bad], [P98])
+    assert out["has_basis"] is False and out["citations"] == []
+    assert any("generate lỗi" in w and "StructuredOutputError" in w for w in out["warnings"])

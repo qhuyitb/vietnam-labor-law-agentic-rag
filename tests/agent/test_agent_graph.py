@@ -387,3 +387,10 @@ def test_self_critique_thieu_y_khi_con_vong_thi_truy_xuat_them() -> None:
     assert stub.queries == [MIN_WAGE, "Mức lương tối thiểu vùng II"]
     assert state["iteration"] == 1 and state["outcome"] == "answered"
     assert state["regenerations"] == 0  # vòng mới sinh từ đầu, không phải lượt sinh lại
+
+
+def test_generate_json_hong_thi_ket_thuc_no_basis_khong_nem_loi() -> None:
+    bad = AIMessage(content="không phải json")
+    graph, _, _ = build([*happy()[:4], *[bad] * 8], max_iterations=1)
+    state = run_question(graph, MIN_WAGE, thread_id="t-gen-bad")
+    assert state["outcome"] == "no_basis"
