@@ -1,0 +1,72 @@
+"""Soát lời gọi calculate: bỏ sót số của câu hỏi, tỷ lệ không có trong đoạn luật (buổi đo 25/10)."""
+
+from __future__ import annotations
+
+from lawrag.agent.calc_check import (
+    calculation_notes,
+    rates_not_in_passage,
+    unused_question_numbers,
+)
+from lawrag.tools.calculate import CalculateInput
+
+ART98 = (
+    "1. Người lao động làm thêm giờ được trả lương được tính theo đơn giá tiền lương như sau:\n"
+    "a) Vào ngày thường, ít nhất bằng 150%;\n"
+    "b) Vào ngày nghỉ hằng tuần, ít nhất bằng 200%;\n"
+    "c) Vào ngày nghỉ lễ, tết, ngày nghỉ có hưởng lương, ít nhất bằng 300%"
+)
+TNLD = "1. Mức đóng bình thường bằng 0,5% quỹ tiền lương làm căn cứ đóng bảo hiểm xã hội."
+
+
+def calc(expression: str, variables: dict[str, float], pid: str = "139264:98") -> CalculateInput:
+    return CalculateInput(expression=expression, variables=variables, passage_id=pid)
+
+
+def test_q5_10_quen_so_gio_thi_nhac() -> None:
+    question = (
+        "Người lao động có mức lương 60.000 đồng một giờ làm thêm 2 giờ vào ngày lễ tết. "
+        "Tiền lương làm thêm tối thiểu là bao nhiêu?"
+    )
+    params = calc("luong_gio * 300%", {"luong_gio": 60000})
+    assert unused_question_numbers(question, params) == [2.0]
+    [note] = calculation_notes(question, params, ART98)
+    assert "câu hỏi có số 2" in note and "gọi lại calculate" in note
+
+
+def test_du_bien_thi_khong_nhac() -> None:
+    question = "Lương 60.000 đồng một giờ, làm thêm 2 giờ vào ngày lễ. Được trả bao nhiêu?"
+    params = calc("luong_gio * 300% * so_gio", {"luong_gio": 60000, "so_gio": 2})
+    assert calculation_notes(question, params, ART98) == []
+
+
+def test_so_viet_bang_chu_va_hang_so_trong_bieu_thuc_deu_tinh_la_da_dung() -> None:
+    question = "Phải trả thêm ít nhất 2 tháng tiền lương, lương 14 triệu đồng thì là bao nhiêu?"
+    assert unused_question_numbers(question, calc("luong_thang * 2", {"luong_thang": 14e6})) == []
+
+
+def test_ngay_thang_va_so_dieu_khong_tinh_la_du_kien() -> None:
+    question = "Ngày 14/04/2020, theo Điều 98, lương 50.000 đồng/giờ làm thêm 3 giờ được bao nhiêu?"
+    params = calc("don_gia * 150% * so_gio", {"don_gia": 50000, "so_gio": 3})
+    assert unused_question_numbers(question, params) == []
+
+
+def test_q5_30_ty_le_0_05_khong_co_trong_doan_ghi_0_5_phan_tram() -> None:
+    question = "Lương làm căn cứ đóng là 12 triệu đồng, doanh nghiệp đóng bao nhiêu vào quỹ?"
+    wrong = calc("luong * 0.05", {"luong": 12e6}, pid="143470:4:1")
+    assert rates_not_in_passage(wrong, TNLD) == [(0.05, 5.0)]
+    [note] = calculation_notes(question, wrong, TNLD)
+    assert "tỷ lệ 0,05 (5%)" in note and "143470:4:1" in note
+    # Viết đúng như luật (0.5% hay 0.005) thì không nhắc
+    assert rates_not_in_passage(calc("luong * 0.5%", {"luong": 12e6}), TNLD) == []
+    assert rates_not_in_passage(calc("luong * 0.005", {"luong": 12e6}), TNLD) == []
+
+
+def test_ty_le_co_trong_doan_va_mot_nua_khong_bi_nhac() -> None:
+    assert rates_not_in_passage(calc("don_gia * 150% * so_gio", {}), ART98) == []
+    half = "mỗi năm làm việc được trợ cấp một nửa tháng tiền lương"
+    assert rates_not_in_passage(calc("luong * 0.5 * so_nam", {}), half) == []
+
+
+def test_chua_co_doan_thi_bo_qua_phep_soat_ty_le() -> None:
+    question = "Lương 12 triệu đồng thì đóng bao nhiêu?"
+    assert calculation_notes(question, calc("luong * 0.05", {"luong": 12e6}), None) == []

@@ -96,6 +96,23 @@ class ToolFilters(BaseModel):
     def to_retrieval(self) -> RetrievalFilters:
         return RetrievalFilters(**self.model_dump())
 
+    def relaxed(self) -> tuple[ToolFilters, list[str]]:
+        """Bộ lọc đã bỏ phần chỉ định văn bản (`doc_nums`, `doc_ids`, `doc_types`), kèm mô tả phần đã
+        bỏ; không có gì để bỏ thì danh sách mô tả rỗng.
+
+        Dùng khi tìm có chỉ định văn bản mà ra 0 đoạn: mô hình hay đoán số hiệu từ trí nhớ (buổi đo
+        25/10, q5-28 lọc `14/2014/QH13` trong khi kho dùng `41/2024/QH15`). Giữ `validity` và
+        `level` vì đó không phải phần đoán văn bản.
+        """
+        dropped = [
+            f"{name}={value}"
+            for name in ("doc_nums", "doc_ids", "doc_types")
+            if (value := getattr(self, name))
+        ]
+        return self.model_copy(
+            update={"doc_nums": None, "doc_ids": None, "doc_types": None}
+        ), dropped
+
 
 class HasEffect(Protocol):
     """Thứ mang hiệu lực hai cấp: `ChunkMetadata` hoặc `Passage` của tool."""
