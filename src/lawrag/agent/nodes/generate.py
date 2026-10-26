@@ -6,22 +6,29 @@ verify_citations đối chiếu. Ngữ cảnh bị cắt theo ngân sách token,
 và tăng `regenerations`: phản hồi về trích dẫn bị loại (từ verify_citations), hoặc nhận xét của
 self_critique (khi đó tăng thêm `critique_rounds`). Phép tính của tool calculate vào prompt thành
 khối KẾT QUẢ TÍNH để mô hình chép đúng con số thay vì tự tính.
+
+Structured output hỏng sau mọi lượt sửa (`StructuredOutputError`, `ValidationError`) thì không ném
+ra ngoài mà coi như không đủ căn cứ (`has_basis=False`) kèm cảnh báo, như grade_context và
+self_critique; lỗi API của LLM và lỗi khác vẫn nổi lên.
 """
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable
 from typing import Any
 
 from langchain_core.messages import HumanMessage, SystemMessage
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, ValidationError
 
 from lawrag.agent.deps import AgentDeps
-from lawrag.agent.llm import invoke_structured, load_prompt
+from lawrag.agent.llm import StructuredOutputError, invoke_structured, load_prompt
 from lawrag.agent.nodes.retrieve import query_of
 from lawrag.agent.nodes.validity import PROMPT_WARNING_PREFIXES
 from lawrag.agent.state import Citation, State
 from lawrag.tools.base import Passage
+
+log = logging.getLogger(__name__)
 
 # Nhãn hiệu lực cấp văn bản. "expired_partial" ở cấp văn bản nghĩa là văn bản còn hiệu lực nhưng
 # một số điều đã hết; Điều không có trạng thái riêng thì vẫn áp dụng, nhãn phải nói rõ để mô hình
@@ -232,9 +239,26 @@ def generate(state: State, deps: AgentDeps) -> dict[str, Any]:
         calculations=calculations_block(state),
         feedback=_feedback(state),
     )
-    result = invoke_structured(
-        deps.llm, GeneratedAnswer, [SystemMessage(content=system), HumanMessage(content=user)]
-    )
+    try:
+        result = invoke_structured(
+            deps.llm, GeneratedAnswer, [SystemMessage(content=system), HumanMessage(content=user)]
+        )
+    except (StructuredOutputError, ValidationError) as exc:
+        log.warning("generate lỗi, coi như không đủ căn cứ", exc_info=True)
+        return {
+            "context": kept,
+            "draft_answer": "",
+            "citations": [],
+            "rejected_citations": [],
+            "has_basis": False,
+            "regenerations": regenerations,
+            "critique_rounds": rounds,
+            "critique": None,
+            "warnings": [
+                *warnings,
+                f"generate lỗi, coi như không đủ căn cứ: {type(exc).__name__}",
+            ],
+        }
     by_id = {p.passage_id: p for p in kept}
     return {
         "context": kept,

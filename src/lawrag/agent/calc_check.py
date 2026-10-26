@@ -9,12 +9,18 @@ không. Buổi đo 25/10 có hai kiểu sai mà tool không chặn được:
 
 Module này sinh lời nhắc gắn vào Observation của lượt `calculate` để mô hình tự gọi lại. Đây chỉ là
 lời nhắc, không chặn phép tính: số trong câu hỏi có thể không phải dữ kiện của phép tính.
+
+Tỷ lệ được soát với nguyên văn mọi đoạn đã truy xuất, không chỉ đoạn mang `passage_id`: công thức
+hay gộp tỷ lệ của nhiều Khoản (Điều 98 BLLĐ: 150% ở khoản 1, 30% ở khoản 2, 20% ở khoản 3), và
+Điều 56/57 NĐ 145/2020 mất dòng công thức nên prompt bảo mô hình trích đoạn giải thích của Nghị định
+mà lấy tỷ lệ từ Điều 98 BLLĐ. Đổi lại, tỷ lệ sai mà tình cờ có ở một đoạn khác thì không bị nhắc.
 """
 
 from __future__ import annotations
 
 import math
 import re
+from decimal import Decimal
 
 from lawrag.numbers import numbers_in
 from lawrag.tools.calculate import CalculateInput
@@ -36,7 +42,12 @@ def _fmt(value: float) -> str:
     """Số in cho mô hình đọc, kiểu Việt Nam: 60.000; 0,5."""
     if value == int(value):
         return f"{int(value):,}".replace(",", ".")
-    return f"{value:g}".replace(".", ",")
+    # Decimal(str()) giữ đúng chữ số như Python in ra, "f" không bao giờ ra dạng khoa học (1e-05)
+    text = format(Decimal(str(value)), "f").rstrip("0").rstrip(".")
+    whole, _, frac = text.partition(".")
+    sign = "-" if whole.startswith("-") else ""
+    whole = f"{int(whole.lstrip('-')):,}".replace(",", ".")
+    return f"{sign}{whole},{frac}" if frac else f"{sign}{whole}"
 
 
 def _literals(expression: str) -> list[tuple[float, bool]]:
@@ -77,11 +88,13 @@ def rates_not_in_passage(params: CalculateInput, passage_text: str) -> list[tupl
     return missing
 
 
-def calculation_notes(question: str, params: CalculateInput, passage_text: str | None) -> list[str]:
+def calculation_notes(
+    question: str, params: CalculateInput, retrieved_text: str | None
+) -> list[str]:
     """Lời nhắc cho mô hình sau một lượt `calculate` thành công; rỗng nếu không thấy gì đáng ngờ.
 
-    `passage_text` là nguyên văn đoạn mang `passage_id` của phép tính, None nếu đoạn chưa được truy
-    xuất (khi đó bỏ qua phép soát tỷ lệ; `agent_retrieve` đã cảnh báo riêng).
+    `retrieved_text` là nguyên văn mọi đoạn đã truy xuất ghép lại, None nếu chưa có đoạn nào (khi đó
+    bỏ qua phép soát tỷ lệ).
     """
     notes: list[str] = []
     unused = unused_question_numbers(question, params)
@@ -92,11 +105,11 @@ def calculation_notes(question: str, params: CalculateInput, passage_text: str |
             + " nhưng phép tính không dùng; nếu đó là dữ kiện của phép tính (số giờ, số năm, mức "
             "lương...) thì gọi lại calculate với biểu thức đủ biến."
         )
-    if passage_text is not None:
-        for value, rate in rates_not_in_passage(params, passage_text):
+    if retrieved_text is not None:
+        for value, rate in rates_not_in_passage(params, retrieved_text):
             notes.append(
-                f"LƯU Ý: tỷ lệ {_fmt(value)} ({_fmt(rate)}%) không có trong đoạn "
-                f"{params.passage_id}; lấy tỷ lệ đúng như điều luật viết (0,5% viết là 0.5%) và "
-                "dùng passage_id của đoạn chứa tỷ lệ đó."
+                f"LƯU Ý: tỷ lệ {_fmt(value)} ({_fmt(rate)}%) không có trong các đoạn đã truy xuất; "
+                "lấy tỷ lệ đúng như điều luật viết (0,5% viết là 0.5%), chưa có đoạn chứa tỷ lệ đó "
+                "thì tìm nó trước khi tính."
             )
     return notes

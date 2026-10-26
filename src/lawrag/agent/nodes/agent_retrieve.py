@@ -29,7 +29,8 @@ câu trả lời của mô hình để soát vì sao không gọi. Lời gọi n
 thường, kèm cảnh báo.
 
 Sau mỗi lượt `calculate`, `calc_check` soát biểu thức (bỏ sót số của câu hỏi, tỷ lệ không có trong
-đoạn luật) và gắn lời nhắc vào Observation để mô hình tự gọi lại.
+mọi đoạn đã truy xuất tới lúc đó, không chỉ đoạn mang `passage_id`) và gắn lời nhắc vào Observation
+để mô hình tự gọi lại.
 """
 
 from __future__ import annotations
@@ -115,14 +116,10 @@ class _Run:
             if r.name == "get_document" and r.found is False
         }
 
-    def passage_text(self, passage_id: str) -> str | None:
-        """Nguyên văn đoạn đã truy xuất theo id; id cấp Khoản mà chỉ có đoạn cả Điều thì lấy Điều."""
+    def retrieved_text(self) -> str | None:
+        """Nguyên văn mọi đoạn đã truy xuất (vòng trước và lần chạy này) ghép lại; None nếu chưa có."""
         passages = [*(self.state.get("retrieved") or []), *self.passages]
-        by_id = {p.passage_id: p.text for p in passages}
-        if passage_id in by_id:
-            return by_id[passage_id]
-        parent = passage_id.rsplit(":", 1)[0]
-        return by_id.get(parent) if parent != passage_id else None
+        return "\n".join(p.text for p in passages) if passages else None
 
     @property
     def total_left(self) -> int:
@@ -275,7 +272,7 @@ def _call(run: _Run, call: dict[str, Any], query_index: int | None) -> tuple[str
     observation = outcome.observation
     summary = outcome.error or f"{len(outcome.passages)} đoạn ({new} mới)"
     if isinstance(outcome.result, CalculateResult) and outcome.result.error is None:
-        notes = calculation_notes(query_of(run.state), params, run.passage_text(params.passage_id))
+        notes = calculation_notes(query_of(run.state), params, run.retrieved_text())
         if notes:
             observation += "\n" + "\n".join(notes)
             summary += f"; {len(notes)} lưu ý phép tính"
