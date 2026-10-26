@@ -38,6 +38,14 @@ vastai search offers 'num_gpus=1 gpu_name=RTX_3090 reliability>=0.995 cuda_vers>
   được trọng số.
 - Không lấy V100 dù rẻ: kernel AWQ của vLLM cần sm75 trở lên, V100 là sm70.
 - Không ra máy nào thì hạ `reliability>=0.99`.
+- **Đo tốc độ mạng ngay khi vào máy mới**, trước khi cài hay tải gì. `inet_down` do chủ máy tự khai và có thể
+  sai: ngày 2026-10-25 một máy khai đủ tiêu chí nhưng tải khoảng 2,6 MB/s (giảm còn dưới 1 MB/s), cài vLLM không
+  xong nổi, phải hủy. Máy thay thế tải 28,8 MB/s, tải gói và cài vLLM xong sau vài phút. Máy thuê thường không
+  có `curl`; đo bằng Python (`urllib`) tải thử 50 MB từ Hugging Face (`Range: bytes=0-50000000`); cần từ
+  20 MB/s, dưới 5 MB/s thì đổi máy ngay.
+- **Tạo máy bằng lệnh `vastai create instance ... --image vllm/vllm-openai:v0.11.0` ở mục 2**, đừng dùng mẫu
+  mặc định của giao diện web: mẫu mặc định cho image chung, đĩa chỉ 32 GB và chưa có vLLM (hai buổi 23/10 và
+  25/10 đều gặp), phải cài tay.
 
 ## 2. Tạo máy, tra IP và cổng
 
@@ -167,7 +175,7 @@ make agent-dev ARGS="--limit 0"                                      # rerank gi
 - Gọi thẳng cổng ngoài nên mạng công ty cũng chặn y như SSH: dùng 4G/5G suốt buổi.
 - `config` của lượt chạy trong jsonl ghi `reranker_backend`; kiểm là `tei` trước khi đọc số.
 
-## 5c. Reranker chạy chung card với vLLM (thử nghiệm, chưa đo)
+## 5c. Reranker chạy chung card với vLLM (đã chạy thật 2026-10-25)
 
 Chưa chạy thật lần nào; thử ngay đầu buổi đo A/B (Huy chốt 25/10). Mục đích: khỏi thuê máy thứ hai
 như 5b. Card 24 GB đủ VRAM: vLLM của LLM để `--gpu-memory-utilization 0.80`, reranker
@@ -198,15 +206,17 @@ make agent-dev ARGS="--limit 0"
 cho cross-encoder một nhãn giống TEI `raw_scores=false`). Điểm ngoài khoảng đó nghĩa là vLLM trả logit
 thô, ngưỡng `grade_skip_high`/`grade_skip_low` sẽ sai theo, nên không dùng.
 
-Những điều **chưa kiểm** và có thể phải chỉnh khi chạy thật:
-- Cờ `--task score` có thể đã đổi tên ở vLLM 0.11.0 (xem log khởi động); lệnh nằm ở trên theo gợi ý
-  của review, chưa thử.
-- 0,08 có thể thiếu: reranker OOM lúc khởi động thì tăng lên `0.10` và giảm LLM xuống `0.78`. Chunk dài
-  nhất kho khoảng 3.000 token nên `--max-model-len` mặc định của reranker (8192) là đủ.
-- Hai lượt A/B phải dùng **cùng một backend reranker**; kiểm `reranker_backend` trong jsonl.
-- Quyết định ngay đầu buổi: `RERANKER_BACKEND=vllm make rerank-check` in KHỚP thì chạy cả hai lượt
-  A/B bằng `vllm` (`reranker_backend` là `vllm`) và cập nhật deviation #53 (chuyển hẳn sang một máy);
-  không khớp thì thuê thêm máy rẻ chạy TEI theo mục 5b và cả hai lượt dùng `tei`.
+Điều đã kiểm ngày 2026-10-25 (RTX 3090, vLLM 0.11.0) và điều còn mở:
+- **Đã kiểm:** cờ `--task score` được chấp nhận ở vLLM 0.11.0 (`Supported_tasks: ['encode', 'classify',
+  'score']`); `make rerank-check` KHỚP, vLLM chấm 0,5–0,7 s so với 13–19 s trên CPU (số liệu ở
+  `docs/notes/retrieval-results.md`).
+- **Đã kiểm:** 0,08 đủ, reranker khởi động cùng lúc với LLM ở 0,80 mà không OOM. Nếu máy khác báo OOM thì
+  tăng lên `0.10` và giảm LLM xuống `0.78`. Chunk dài nhất kho khoảng 3.000 token nên `--max-model-len`
+  mặc định của reranker (8192) là đủ. Thứ tự bật: LLM trước, chờ `Application startup complete` (khoảng
+  3 phút kể từ lúc nạp mô hình, gồm tải trọng số), rồi bật reranker (khoảng 1,5 phút).
+- Hai lượt A/B phải dùng **cùng một backend reranker**; kiểm `reranker_backend` trong jsonl là `vllm`.
+- Quyết định sau buổi thử: `rerank-check` KHỚP thì chuyển hẳn sang một máy và cập nhật deviation #53;
+  không khớp thì giữ cách máy thứ hai ở mục 5b.
 
 ## 6. Hủy máy (ngay khi xong)
 
@@ -247,4 +257,7 @@ vastai show instances                   # phải ra "No instances found"
 | 2026-10-22 | cả buổi (~50 phút) | | credit 2,732 → 2,506 USD, tức **0,23 USD** |
 | 2026-10-23 | RTX 3090 (Vast, image chung, cài tay vLLM 0.11.0 + ghim `transformers<5`) | `make llm-check` qua tunnel | 4/4; chat 3,77 s, thinking_off 0,00 s, structured 2,89 s, tool_call 0,72 s |
 | 2026-10-23 | RTX 3090 (Vast) | `make agent-dev ARGS="--limit 0"` (45 câu dev, graph agentic đầy đủ, HITL tắt) | 33 answered, 8 clarify, 2 no_basis, 2 refused, 0 lỗi; 43 phút, p50 47,4 s/câu, p95 119,9 s/câu. Chi tiết: `docs/notes/retrieval-results.md` mục "Graph agentic chạy thật lần đầu" |
+| 2026-10-25 | RTX 3090 (Vast, image chung, cài tay vLLM, mạng 28,8 MB/s) | `make llm-check`; vLLM LLM (0,80) rồi reranker `vllm` (0,08) chung card; `make rerank-check` | 4/4 (chat 3,53 s, structured 1,92 s, tool_call 0,59 s); LLM sẵn sàng sau khoảng 3 phút kể từ lúc nạp mô hình, reranker sau khoảng 1,5 phút; `rerank-check` KHỚP (chênh điểm 0,0004, thứ tự trùng, thang 0–1), vLLM 0,5–0,7 s so với 13–19 s CPU |
+| 2026-10-25 | RTX 3090 (Vast) | `make agent-dev` ×3 (A: `main` sửa filter, B: thêm "dừng sớm", C: thêm #94), mỗi lượt 45 câu dev | 32/38, 34/38, 33/38 trúng nhãn; 16–18 phút mỗi lượt, p50 16–18 s/câu, p95 39–47 s (chi tiết `retrieval-results.md`) |
+| 2026-10-25 | cả buổi | | giờ thuê và chi phí thật: chờ Huy (Billing); máy đầu bị hủy vì mạng quá chậm |
 | 2026-10-23 | cả buổi (~2 giờ, gồm cài tay vLLM, 2 lượt `agent-dev`, tunnel rớt giữa chừng) | | chi phí ước tính theo giá buổi trước (~0,27 USD/giờ), **không có số dư credit chính xác** của buổi này (không vào được trang Billing); Destroy ngay khi tunnel không nối lại được |
