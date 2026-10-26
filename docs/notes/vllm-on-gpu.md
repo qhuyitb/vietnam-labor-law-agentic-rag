@@ -124,7 +124,7 @@ make agent-dev                          # graph agentic (intake + filter_validit
 ```
 
 Mặc định rerank chạy CPU ở máy cá nhân, khoảng 40–50 s mỗi câu; màn hình im lặng cho tới khi in
-bảng. Chạy đủ 45 câu hay chạy eval thì bật TEI theo mục 5b trước.
+bảng. Chạy đủ 45 câu hay chạy eval thì bật reranker GPU trước: chung card với vLLM ở mục 5c (thử trước), không khớp thì TEI trên máy thứ hai ở mục 5b.
 
 ## 5b. Reranker TEI trên máy thuê thứ hai (lượt chạy dài, eval, demo)
 
@@ -169,8 +169,8 @@ make agent-dev ARGS="--limit 0"                                      # rerank gi
 
 ## 5c. Reranker chạy chung card với vLLM (thử nghiệm, chưa đo)
 
-Chưa chạy thật lần nào (yêu cầu của @qhuyitb: thử ở buổi GPU sau buổi đo A/B). Mục đích: khỏi thuê
-máy thứ hai như 5b. Card 24 GB đủ VRAM: vLLM của LLM để `--gpu-memory-utilization 0.80`, reranker
+Chưa chạy thật lần nào; thử ngay đầu buổi đo A/B (Huy chốt 25/10). Mục đích: khỏi thuê máy thứ hai
+như 5b. Card 24 GB đủ VRAM: vLLM của LLM để `--gpu-memory-utilization 0.80`, reranker
 fp16 khoảng 1,1 GB nên một tiến trình vLLM thứ hai với `0.08` (khoảng 1,9 GB) là vừa. Trên Vast mỗi
 máy là một container và image vLLM không có TEI, nên reranker cũng chạy bằng vLLM.
 
@@ -203,9 +203,10 @@ Những điều **chưa kiểm** và có thể phải chỉnh khi chạy thật:
   của review, chưa thử.
 - 0,08 có thể thiếu: reranker OOM lúc khởi động thì tăng lên `0.10` và giảm LLM xuống `0.78`. Chunk dài
   nhất kho khoảng 3.000 token nên `--max-model-len` mặc định của reranker (8192) là đủ.
-- Hai lượt A/B phải dùng **cùng một backend reranker**; kiểm `reranker_backend` trong jsonl là `vllm`.
-- Quyết định sau buổi thử: `rerank-check` KHỚP thì chuyển hẳn sang một máy và cập nhật deviation #53;
-  không khớp thì giữ cách máy thứ hai ở mục 5b.
+- Hai lượt A/B phải dùng **cùng một backend reranker**; kiểm `reranker_backend` trong jsonl.
+- Quyết định ngay đầu buổi: `RERANKER_BACKEND=vllm make rerank-check` in KHỚP thì chạy cả hai lượt
+  A/B bằng `vllm` (`reranker_backend` là `vllm`) và cập nhật deviation #53 (chuyển hẳn sang một máy);
+  không khớp thì thuê thêm máy rẻ chạy TEI theo mục 5b và cả hai lượt dùng `tei`.
 
 ## 6. Hủy máy (ngay khi xong)
 
