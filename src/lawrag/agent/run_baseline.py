@@ -130,6 +130,7 @@ def record(
                 "sub_questions": state.get("sub_questions") or [],
                 "retrieval_eval": state.get("retrieval_eval"),
                 "grade_skipped": state.get("grade_skipped"),
+                "grade_log": [g.model_dump() for g in state.get("grade_log") or []],
                 "missing_kind": state.get("missing_kind"),
                 "iteration": state.get("iteration", 0),
                 "tool_call_count": state.get("tool_call_count", 0),
@@ -207,6 +208,7 @@ def main(argv: list[str] | None = None, *, deps: AgentDeps | None = None) -> int
                 "max_iterations": settings.max_iterations,
                 "max_tool_calls_per_run": settings.max_tool_calls_per_run,
                 "max_tool_calls_total": settings.max_tool_calls_total,
+                "max_unproductive_calls": settings.max_unproductive_calls,
                 "grade_skip_high": settings.grade_skip_high,
                 "grade_skip_low": settings.grade_skip_low,
             }
@@ -339,6 +341,16 @@ def _print_loop_stats(rows: list[dict[str, Any]]) -> None:
     print("outcome: " + ", ".join(f"{k} {v}" for k, v in sorted(outcomes.items())))
     tools = Counter(t["name"] for r in rows for t in r.get("tool_trace") or [])
     print("tool đã gọi: " + ", ".join(f"{k} {v}" for k, v in tools.most_common()))
+    print(
+        f"câu mô hình không gọi tool: {_rows_warned(rows, 'mô hình không gọi tool')}; "
+        f"đọc lời gọi từ phần chữ: {_rows_warned(rows, 'lời gọi tool từ phần chữ')}; "
+        f"dừng sớm vì không có đoạn mới: {_rows_warned(rows, 'liền không có đoạn mới')}"
+    )
+
+
+def _rows_warned(rows: list[dict[str, Any]], text: str) -> int:
+    """Số câu có ít nhất một cảnh báo chứa `text`."""
+    return sum(any(text in w for w in r.get("warnings") or []) for r in rows)
 
 
 if __name__ == "__main__":

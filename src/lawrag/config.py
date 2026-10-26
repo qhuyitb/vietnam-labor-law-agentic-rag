@@ -69,6 +69,9 @@ class Settings(BaseSettings):
     max_tool_calls_per_run: int = Field(default=4, ge=1)
     max_iterations: int = Field(default=3, ge=1)
     max_tool_calls_total: int = Field(default=12, ge=1)
+    # Dừng sớm một lần chạy ReAct sau ngần này lượt tool liền không đem về đoạn mới; 0 là tắt
+    # (deviation #55, buổi đo 25/10: Agent dò quanh `get_document_status` tới hết ngân sách)
+    max_unproductive_calls: int = Field(default=2, ge=0)
     # Ngân sách token cho phần ngữ cảnh trong prompt của node generate. vLLM chạy context 16k;
     # 10k để chừa chỗ cho system prompt, câu hỏi và max_tokens của câu trả lời.
     generate_context_budget_tokens: int = Field(default=10_000, ge=1_000)

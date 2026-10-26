@@ -189,8 +189,20 @@ def test_search_tools_reject_unknown_filter_values_and_list_the_valid_ones(name)
         parse_args(name, {"query": "tiền lương", "filters": {"doc_types": ["law", "decree"]}})
     with pytest.raises(ValueError, match="domain"):
         parse_args(name, {"query": "tiền lương", "filters": {"domain": "social_insurance"}})
-    with pytest.raises(ValueError, match="top_k"):
-        parse_args(name, {"query": "tiền lương", "filters": {"top_k": 5}})
+    with pytest.raises(ValueError, match="foo"):
+        parse_args(name, {"query": "tiền lương", "filters": {"foo": 1}})
+
+
+@pytest.mark.parametrize("name", ["search_legal", "keyword_search"])
+def test_top_k_dat_nham_trong_filters_duoc_chuyen_ra_ngoai(name):
+    """Buổi đo 25/10: 36/47 lượt LỖI là `filters.top_k`; sửa luôn thay vì tốn một lượt tool."""
+    from lawrag.agent.toolbox import parse_args
+
+    params = parse_args(name, {"query": "tiền lương", "filters": {"top_k": 5, "level": "article"}})
+    assert params.top_k == 5 and params.filters.level == "article"
+    # top_k ngoài đã có thì giữ giá trị ngoài
+    params = parse_args(name, {"query": "tiền lương", "top_k": 3, "filters": {"top_k": 7}})
+    assert params.top_k == 3
 
 
 @pytest.mark.parametrize("name", ["search_legal", "keyword_search"])
@@ -213,3 +225,34 @@ def test_search_tools_apply_valid_filters_through_to_retrieval(ctx):
     for result in (legal, keyword):
         assert result.passages
         assert {passage.doc_num for passage in result.passages} == {"145/2020/NĐ-CP"}
+
+
+@pytest.mark.parametrize("tool", ["search_legal", "keyword_search"])
+def test_loc_so_hieu_doan_sai_ra_0_doan_thi_tim_lai_khong_loc(ctx, tool):
+    """Buổi đo 25/10, q5-28: mô hình lọc `14/2014/QH13` (không có trong kho) và nhận 0 đoạn."""
+    filters = ToolFilters(doc_nums=["14/2014/QH13"], doc_types=["Luật"])
+    if tool == "search_legal":
+        result = search_legal(ctx, SearchLegalInput(query="tiền lương", filters=filters))
+    else:
+        result = keyword_search(ctx, KeywordSearchInput(query="tiền lương", filters=filters))
+
+    assert result.passages
+    assert result.relaxed_filters == ["doc_nums=['14/2014/QH13']", "doc_types=['Luật']"]
+    assert "đã tìm lại không có các bộ lọc đó" in result.message
+    assert "Không đoán số hiệu" in result.message
+
+
+def test_loc_dung_van_ban_co_ket_qua_thi_khong_noi_loc(ctx):
+    filters = ToolFilters(doc_nums=["145/2020/NĐ-CP"])
+    result = search_legal(ctx, SearchLegalInput(query="tiền lương", filters=filters))
+
+    assert result.passages and all(p.doc_num == "145/2020/NĐ-CP" for p in result.passages)
+    assert result.relaxed_filters == [] and result.message == ""
+
+
+def test_relaxed_giu_validity_va_level():
+    filters = ToolFilters(validity="all", level="clause", doc_ids=["1"], doc_nums=["x"])
+    relaxed, dropped = filters.relaxed()
+    assert relaxed == ToolFilters(validity="all", level="clause")
+    assert dropped == ["doc_nums=['x']", "doc_ids=['1']"]
+    assert ToolFilters().relaxed() == (ToolFilters(), [])
