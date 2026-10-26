@@ -800,3 +800,63 @@ ghi outcome và số lượt tool. Mọi câu là 45 câu dev gốc (`questions_
 (q2-05, q5-01) hoặc trượt ở cả ba lượt (q3-18, q3-22, q5-28, q5-30) là những câu cần xem lại. Số lượt tool lớn
 (từ 10) thường đi cùng outcome `clarify` hoặc `no_basis`, nhưng không phải luôn luôn: ở lượt A có 10 câu dùng từ 10
 lượt thì 4 câu vẫn `answered` (q3-06, q3-10, q2-21, q2-25), ở B chỉ 1 trên 9 (q3-10), ở C 3 trên 10 (q3-10, q2-21, q2-25).
+
+## Đo lại sau #105, #108 và hai vòng sửa bug (2026-10-26 tối)
+
+**Cấu hình chung:** Qwen3-14B-AWQ qua vLLM 0.11.0 (`--gpu-memory-utilization 0.80`) và reranker `vllm` (`0.08`)
+chung một RTX 3090 (Vast.ai, Tây Ban Nha, 0,2167 USD/giờ), `rerank-check` KHỚP (chênh điểm lớn nhất 0,0006),
+index **v9**, `HITL_ENABLED=false`, temperature 0,1, seed 42 (từ #108 ghi trong `config` của jsonl). 49 câu dev,
+42 câu có nhãn. **Mỗi cấu hình chạy một lượt** (người dùng chốt vì ngân sách), nên chênh 1–2 câu chưa kết luận được.
+
+| Lượt | Code | File |
+|---|---|---|
+| Agent L1 | `main` `4c19381` (#105, #108) | `agent-dev-20261026-211806.jsonl` |
+| Cơ sở | `main` `4c19381`, `--verify` | `dev-20261026-214117.jsonl` |
+| Agent vòng 1 | L1 + 4 bug code (nhãn hiệu lực theo `as_of`, số hiệu văn bản thay thế, passage_id ở `get_related_documents`, "Điều không có" không phải "không thấy văn bản") | `agent-dev-20261026-fix-L1.jsonl` |
+| Agent vòng 2 | vòng 1 + tự `search_legal` khi cả lượt không có đoạn, phép tính phải được trích, so id Khoản/Điều | `agent-dev-20261026-round2.jsonl` |
+
+Ba bản sửa sau lượt vòng 2 (gợi ý quote khi trùng đoạn khác, `closest_line` theo từ, bỏ `validity` thừa ở tool
+tra cứu) **chưa được đo**.
+
+### Trúng nhãn trên 42 câu có nhãn
+
+| Nhóm | Agent L1 | Agent vòng 1 | Agent vòng 2 | Cơ sở |
+|---|---:|---:|---:|---:|
+| 1 (12) | 12 | 12 | 12 | 12 |
+| 2 (16) | 14 | 14 | 14 | 16 |
+| 3 (6) | 2 | 2 | 3 | 2 |
+| 5 (8) | 7 | 7 | 6 | 8 |
+| **Tổng** | **35** | **35** | **35** | **38** |
+
+### `make eval-citations` (số chính, không dùng `gold_hit`)
+
+| | Agent L1 | Agent vòng 1 | Agent vòng 2 | Cơ sở |
+|---|---:|---:|---:|---:|
+| cit P / cit R | 0,900 / 0,522 | 0,906 / 0,522 | **0,922** / 0,522 | 0,746 / **0,551** |
+| Kết quả số đúng (nhóm 5) | **0,750** | **0,750** | 0,625 | 0,375 |
+| Nhóm 4 bị `answered` | **0/5** | **0/5** | **0/5** | 4/5 |
+| answered / clarify / refused / no_basis | 0,755 / 0,102 / 0,041 / 0,102 | 0,755 / 0,143 / 0,041 / 0,061 | 0,755 / 0,163 / 0,041 / 0,041 | 0,979 / 0 / 0 / 0,021 |
+| p50 / p95 (s) | 22,2 / 54,3 | 21,3 / 54,7 | 20,8 / 51,9 | 8,1 / 12,2 |
+| Lời gọi tool viết thành chữ không đọc được | 0 | 0 | 0 | — |
+
+`gold_hit` chỉ kiểm trích dẫn: q5-28 tính 5.100.000 đồng (đáp án 4.300.000, mô hình dựng 45% + 2%/năm dù trích đúng câu
+"40% … thêm 1%" cho nam 15–20 năm) vẫn là "trúng"; `eval-citations` tính sai. Từ #108 (gỡ `doc_types`) không còn câu nào
+mô hình viết lời gọi tool thành chữ (26/10 chiều: 9–10 câu mỗi lượt).
+
+### Câu có kết quả khác nhau (L1 | vòng 1 | vòng 2 | cơ sở)
+
+| Câu | Kết quả | Nguyên nhân |
+|---|---|---|
+| q2-31 | . . . T | `grade_context` chấm mơ hồ cả 3 vòng dù đủ 3 văn bản đúng → `clarify` (hành vi mô hình) |
+| q2-36 | . . . T | trích Điều 28 dù Điều 21 có trong ngữ cảnh (chọn trích dẫn) |
+| q3-06 | . T T . | vòng 1 sửa nhãn hiệu lực theo `as_of`: hết chép nhãn làm quote |
+| q3-10 | . . T T | vòng 2 tự `search_legal` khi cả lượt chỉ gọi tool hiệu lực/quan hệ |
+| q3-12 | T . . . | mô hình tìm bỏ mất ngày, 38/2022 không vào top 10 (deviation #61) |
+| q3-18 | . . . . | 9/10 ứng viên không có hiệu lực vào 14/04/2020, 95/2013 không vào top 10 (deviation #61) |
+| q3-21 | T T T . | |
+| q3-22 | . . . T | `clarify` (mơ hồ) |
+| q5-10 | . . . T | quote bỏ chữ của Điều 98 trùng nguyên văn 338/2025 Điều 22, lý do loại bảo "sửa passage_id" nên lượt sinh lại trích văn bản sai (đã sửa sau lượt vòng 2) |
+| q5-30 | T T . T | vòng 2: câu hỏi có nhiều mức đóng, mô hình hỏi lại (`clarify`) |
+
+So với 26/10 chiều (q3-12, q5-10 mất ở cả hai lượt): soát v8 so với v9 cho cùng thứ hạng đoạn đúng ở mọi truy vấn của hai
+câu, nên không do index (TODO).

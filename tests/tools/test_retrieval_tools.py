@@ -84,6 +84,20 @@ def test_related_documents_returns_in_and_out_edges_with_source_direction(ctx):
     assert result.related[0].in_corpus
 
 
+def test_related_documents_nhan_passage_id_va_quy_ve_van_ban(ctx):
+    """Lượt 26/10: mô hình truyền passage_id lấy từ Observation (`139264:98`) vào `ref`."""
+    for ref in ("139264:25", "139264:25:1"):
+        result = get_related_documents(
+            ctx, GetRelatedDocumentsInput(ref=ref, relation="guidance", direction="in")
+        )
+        assert result.found and result.document.doc_id == "139264"
+        assert [r.doc_id for r in result.related] == ["152668"]
+    missing = get_related_documents(
+        ctx, GetRelatedDocumentsInput(ref="139264:9999", relation="guidance", direction="in")
+    )
+    assert not missing.found and "truyền số hiệu" in missing.message
+
+
 def test_related_documents_reports_external_documents_and_filters_relation(ctx):
     result = get_related_documents(
         ctx,
@@ -275,3 +289,12 @@ def test_relaxed_giu_validity_va_level():
     assert relaxed == ToolFilters(validity="all", level="clause")
     assert dropped == ["doc_nums=['x']", "doc_ids=['1']"]
     assert ToolFilters().relaxed() == (ToolFilters(), [])
+
+
+@pytest.mark.parametrize("name", ["get_document", "get_document_status", "get_related_documents"])
+def test_validity_thua_o_tool_tra_cuu_duoc_bo(name):
+    """26/10 tối: 3 lượt LỖI vì mô hình chép `validity` của tool tìm kiếm sang get_document_status."""
+    from lawrag.agent.toolbox import parse_args
+
+    params = parse_args(name, {"ref": "45/2019/QH14", "validity": "all"})
+    assert params.ref == "45/2019/QH14"

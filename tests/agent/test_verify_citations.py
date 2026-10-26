@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from lawrag.agent.nodes.verify_citations import (
+    CALC_UNCITED,
     NEXT_AFTER_PASS,
     NEXT_AFTER_REGENERATE,
     closest_line,
@@ -10,7 +11,7 @@ from lawrag.agent.nodes.verify_citations import (
     route_after_verify,
     verify_citations,
 )
-from lawrag.agent.state import Citation, new_state
+from lawrag.agent.state import Calculation, Citation, new_state
 from lawrag.tools.base import Passage
 
 ART_98 = (
@@ -214,4 +215,86 @@ def test_closest_line_khong_goi_y_khi_khong_cau_nao_du_giong():
     assert closest_line("thời gian thử việc tối đa 180 ngày", ART_98) is None
     assert closest_line("Vào ngày thường, ít nhất bằng 150", ART_98) == (
         "a) Vào ngày thường, ít nhất bằng 150%;"
+    )
+
+
+def _calc(passage_id: str) -> Calculation:
+    return Calculation(
+        expression="luong_gio * 300% * so_gio",
+        variables={"luong_gio": 60000, "so_gio": 2},
+        passage_id=passage_id,
+        doc_id=passage_id.split(":")[0],
+        result_text="360000",
+    )
+
+
+def test_phep_tinh_dua_tren_doan_khong_duoc_trich_thi_sinh_lai():
+    """26/10 tối, q5-10: tính theo Điều 98 BLLĐ nhưng chỉ trích văn bản khác có câu chữ trùng."""
+    state = new_state("câu hỏi")
+    other = cite("139264:46:1", "mỗi năm làm việc được trợ cấp một nửa tháng tiền lương")
+    state.update(
+        context=CONTEXT,
+        citations=[other],
+        draft_answer="Tiền lương làm thêm tối thiểu là 360.000 đồng.",
+        calculations=[_calc("139264:98")],
+    )
+    out = verify_citations(state)
+    assert [c.passage_id for c in out["citations"]] == ["139264:46:1"]
+    assert [(c.passage_id, c.reject_reason) for c in out["rejected_citations"]] == [
+        ("139264:98", CALC_UNCITED)
+    ]
+    state.update(out)
+    assert route_after_verify(state) == NEXT_AFTER_REGENERATE
+    # Hết lượt sinh lại: cảnh báo riêng, không đếm vào "đã loại"
+    state.update(citations=[other], regenerations=1)
+    warnings = verify_citations(state)["warnings"]
+    assert warnings == ["câu trả lời không trích đoạn chứa công thức của phép tính: 139264:98"]
+
+
+def test_phep_tinh_da_duoc_trich_dung_dieu_thi_khong_bao():
+    state = new_state("câu hỏi")
+    state.update(
+        context=CONTEXT,
+        citations=[cite("139264:98", "Vào ngày thường, ít nhất bằng 150%")],
+        draft_answer="Theo Điều 98, ít nhất 150%.",
+        calculations=[_calc("139264:98")],
+    )
+    out = verify_citations(state)
+    assert out["rejected_citations"] == [] and len(out["citations"]) == 1
+
+
+def test_phep_tinh_tro_id_khoan_cua_dieu_trong_ngu_canh_van_duoc_kiem():
+    """26/10 tối, q5-08: calculate dùng `139264:98:1` trong khi ngữ cảnh có `139264:98`."""
+    from lawrag.agent.state import passage_id_prefixes
+
+    assert passage_id_prefixes("139264:98:1") == ["139264:98:1", "139264:98"]
+    assert passage_id_prefixes("139264:98") == ["139264:98"]
+    state = new_state("câu hỏi")
+    other = cite("139264:46:1", "mỗi năm làm việc được trợ cấp một nửa tháng tiền lương")
+    state.update(
+        context=CONTEXT,
+        citations=[other],
+        draft_answer="360.000 đồng.",
+        calculations=[_calc("139264:98:1")],
+    )
+    rejected = verify_citations(state)["rejected_citations"]
+    assert [(c.passage_id, c.reject_reason) for c in rejected] == [("139264:98", CALC_UNCITED)]
+
+
+def test_quote_trung_doan_khac_nhung_gan_cau_cua_doan_dang_trich_thi_noi_ca_hai():
+    """26/10 tối, q5-10: quote bỏ chữ của Điều 98 tình cờ trùng nguyên văn một Nghị định khác."""
+    from lawrag.agent.nodes.verify_citations import explain_quote_mismatch
+
+    other = passage(
+        "185562:22", "Điều 22. Chế độ làm thêm giờ\nVào ngày nghỉ lễ, tết, ít nhất bằng 300%."
+    )
+    quote = "vào ngày nghỉ lễ, tết, ít nhất bằng 300%"
+    reason = explain_quote_mismatch(quote, CONTEXT[0], [*CONTEXT, other])
+    assert "quote có trong đoạn 185562:22" in reason
+    assert 'nếu cần trích đoạn 139264:98 thì chép đúng câu của nó: "c) Vào ngày nghỉ lễ' in reason
+
+
+def test_closest_line_nhan_quote_ngan_trich_tu_cau_dai():
+    assert closest_line("vào ngày nghỉ lễ, tết, ít nhất bằng 300%", ART_98).startswith(
+        "c) Vào ngày nghỉ lễ, tết, ngày nghỉ có hưởng lương"
     )
