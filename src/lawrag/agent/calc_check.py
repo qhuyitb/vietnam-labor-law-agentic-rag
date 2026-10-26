@@ -1,0 +1,102 @@
+"""Soát lời gọi `calculate` của Agent, tất định, không gọi LLM.
+
+Tool `calculate` chỉ tính đúng biểu thức nó nhận; nó không biết biểu thức có đúng công thức của luật
+không. Buổi đo 25/10 có hai kiểu sai mà tool không chặn được:
+
+- bỏ sót dữ kiện của câu hỏi: q5-10 "60.000 đồng một giờ, làm thêm 2 giờ" nhưng biểu thức là
+  `luong_gio * 300%`, thiếu số giờ;
+- tự đổi tỷ lệ sai: q5-30 luật ghi 0,5% nhưng biểu thức dùng `0.05` (5%).
+
+Module này sinh lời nhắc gắn vào Observation của lượt `calculate` để mô hình tự gọi lại. Đây chỉ là
+lời nhắc, không chặn phép tính: số trong câu hỏi có thể không phải dữ kiện của phép tính.
+"""
+
+from __future__ import annotations
+
+import math
+import re
+
+from lawrag.numbers import numbers_in
+from lawrag.tools.calculate import CalculateInput
+
+# Số trong biểu thức: không đứng sau chữ (tên biến như `so_gio2`), có thể có `%` theo sau
+_LITERAL_RE = re.compile(r"(?<![\w.])(\d+(?:\.\d+)?)(\s*%)?")
+# Tỷ lệ phần trăm trong nguyên văn điều luật: "150%", "0,5 %"
+_PERCENT_RE = re.compile(r"(?<![\d.,])(\d+(?:[.,]\d+)?)\s*%")
+_DATE_RE = re.compile(r"\b\d{1,2}/\d{1,2}/\d{4}\b")
+# Cách luật viết tỷ lệ 0,5 mà không dùng dấu %
+_HALF_WORDS = ("một nửa", "1/2")
+
+
+def _close(a: float, b: float) -> bool:
+    return math.isclose(a, b, rel_tol=1e-6, abs_tol=1e-9)
+
+
+def _fmt(value: float) -> str:
+    """Số in cho mô hình đọc, kiểu Việt Nam: 60.000; 0,5."""
+    if value == int(value):
+        return f"{int(value):,}".replace(",", ".")
+    return f"{value:g}".replace(".", ",")
+
+
+def _literals(expression: str) -> list[tuple[float, bool]]:
+    """Các hằng số trong biểu thức, kèm cờ có viết `%` không."""
+    return [(float(num), bool(pct)) for num, pct in _LITERAL_RE.findall(expression)]
+
+
+def unused_question_numbers(question: str, params: CalculateInput) -> list[float]:
+    """Số trong câu hỏi mà biểu thức và các biến không dùng tới (so cả dạng phần trăm)."""
+    used: list[float] = list(params.variables.values())
+    for value, percent in _literals(params.expression):
+        used += [value, value / 100] if percent else [value, value * 100]
+    asked = numbers_in(_DATE_RE.sub(" ", question))
+    return [n for n in dict.fromkeys(asked) if not any(_close(n, u) for u in used)]
+
+
+def rates_not_in_passage(params: CalculateInput, passage_text: str) -> list[tuple[float, float]]:
+    """Tỷ lệ trong biểu thức (`150%`, hay số thập phân giữa 0 và 1) không có trong đoạn điều luật.
+
+    Trả cặp (hằng số như mô hình viết, giá trị phần trăm). Đoạn ghi "một nửa" hay "1/2" thì 0,5 coi
+    như có.
+    """
+    in_text = [float(n.replace(",", ".")) for n in _PERCENT_RE.findall(passage_text)]
+    lowered = passage_text.casefold()
+    missing: list[tuple[float, float]] = []
+    for value, percent in _literals(params.expression):
+        if percent:
+            rate = value
+        elif 0 < value < 1:
+            rate = value * 100
+        else:
+            continue
+        if any(_close(rate, r) for r in in_text):
+            continue
+        if _close(rate, 50) and any(w in lowered for w in _HALF_WORDS):
+            continue
+        missing.append((value, rate))
+    return missing
+
+
+def calculation_notes(question: str, params: CalculateInput, passage_text: str | None) -> list[str]:
+    """Lời nhắc cho mô hình sau một lượt `calculate` thành công; rỗng nếu không thấy gì đáng ngờ.
+
+    `passage_text` là nguyên văn đoạn mang `passage_id` của phép tính, None nếu đoạn chưa được truy
+    xuất (khi đó bỏ qua phép soát tỷ lệ; `agent_retrieve` đã cảnh báo riêng).
+    """
+    notes: list[str] = []
+    unused = unused_question_numbers(question, params)
+    if unused:
+        notes.append(
+            "LƯU Ý: câu hỏi có số "
+            + ", ".join(_fmt(n) for n in unused)
+            + " nhưng phép tính không dùng; nếu đó là dữ kiện của phép tính (số giờ, số năm, mức "
+            "lương...) thì gọi lại calculate với biểu thức đủ biến."
+        )
+    if passage_text is not None:
+        for value, rate in rates_not_in_passage(params, passage_text):
+            notes.append(
+                f"LƯU Ý: tỷ lệ {_fmt(value)} ({_fmt(rate)}%) không có trong đoạn "
+                f"{params.passage_id}; lấy tỷ lệ đúng như điều luật viết (0,5% viết là 0.5%) và "
+                "dùng passage_id của đoạn chứa tỷ lệ đó."
+            )
+    return notes

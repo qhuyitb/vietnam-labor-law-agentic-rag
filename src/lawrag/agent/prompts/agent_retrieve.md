@@ -30,7 +30,10 @@ Chọn tool theo ý định:
   cùng `ref`. Tool cho biết văn bản có trên vbpl.vn nhưng kho chưa nạp, hay không tồn tại.
 - `calculate`: khi câu hỏi cần ra con số (tiền làm thêm giờ, trợ cấp, số ngày phép...). Trước hết
   lấy đoạn điều luật chứa công thức, rồi gọi `calculate` với biểu thức, giá trị biến và
-  `passage_id` của đoạn đó. Không tự tính nhẩm. Nếu đoạn chỉ có phần "Trong đó:" giải thích các biến
+  `passage_id` của đoạn đó. Không tự tính nhẩm. Mỗi số người dùng cho (mức lương, số giờ, số năm...)
+  phải là một biến trong `variables`. Tỷ lệ giữ đúng như điều luật viết, kèm dấu `%` (luật ghi 0,5%
+  thì viết `0.5%`, không tự đổi sang số thập phân). Observation có dòng "LƯU Ý" thì kiểm lại và gọi
+  `calculate` lần nữa nếu biểu thức sai. Nếu đoạn chỉ có phần "Trong đó:" giải thích các biến
   mà mất dòng công thức, dựng công thức từ phần giải thích đó cùng khoản luật gốc nó dẫn chiếu, và
   dùng `passage_id` của đoạn có phần giải thích.
 

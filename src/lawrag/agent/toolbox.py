@@ -5,7 +5,8 @@ Tool vẫn là hàm thuần trong `tools/` (`tool(ctx, input) -> output`); modul
 - khai báo tên, mô tả, schema đầu vào cho tool calling (`tool_specs`, dạng OpenAI mà vLLM parser
   hermes đọc được);
 - chạy một lượt gọi theo tên với tham số mô hình đưa (`run_tool`), lỗi tham số hay lỗi tool thành
-  chữ trả lại cho mô hình chứ không làm hỏng graph;
+  chữ trả lại cho mô hình chứ không làm hỏng graph; chỗ đặt sai hay gặp mà sửa không đổi nghĩa
+  (`filters.top_k`) thì sửa luôn (`repair_args`);
 - rút gọn kết quả thành Observation đủ ngắn để vòng ReAct không tràn context 16k, và tách các
   `Passage` để cộng vào `retrieved`.
 
@@ -137,13 +138,28 @@ class ToolOutcome:
     error: str | None = None
 
 
+def repair_args(name: str, args: dict[str, Any]) -> dict[str, Any]:
+    """Sửa chỗ đặt tham số sai mà mô hình hay mắc, khi việc sửa không đổi nghĩa lời gọi.
+
+    Qwen3-14B hay đặt `top_k` vào trong `filters` của tool tìm kiếm (36/47 lượt `LỖI:` ở buổi đo
+    25/10), dù schema đã ghi "Không chứa top_k". Chuyển nó ra ngoài; `top_k` ngoài đã có thì giữ
+    giá trị ngoài. Các tham số thừa khác vẫn báo lỗi để mô hình tự sửa.
+    """
+    filters = args.get("filters")
+    if name not in SEARCH_TOOLS or not isinstance(filters, dict) or "top_k" not in filters:
+        return args
+    inner = dict(filters)
+    top_k = inner.pop("top_k")
+    return {"top_k": top_k, **args, "filters": inner}
+
+
 def parse_args(name: str, args: dict[str, Any]) -> BaseModel:
     """Kiểm tham số theo schema của tool; tên lạ hay tham số sai thì ném `ValueError`."""
     tool = TOOLS_BY_NAME.get(name)
     if tool is None:
         raise ValueError(f"không có tool tên {name!r}; chỉ dùng: {', '.join(TOOLS_BY_NAME)}")
     try:
-        return tool.input_model.model_validate(args)
+        return tool.input_model.model_validate(repair_args(name, args))
     except ValidationError as exc:
         raise ValueError(
             f"tham số của {name} không hợp lệ: {exc.errors(include_url=False)}"

@@ -17,18 +17,33 @@ tốn ngân sách tổng, và là dấu hiệu Agent đang lặp nên kết thú
 "Ngân sách gọi tool").
 `check_source` chỉ chạy khi một lượt `get_document` trước đó với cùng `ref` không thấy văn bản.
 
+Dừng sớm (deviation #55): `max_unproductive_calls` lượt tool liền nhau không đem về đoạn mới thì kết
+thúc lần chạy, vì đó là dấu hiệu Agent đang dò quanh (buổi đo 25/10: q3-22 gọi `get_document_status`
+9 lần, đổi dần `clause_number`). `calculate` và `check_source` không tính vào, cũng không xóa bộ
+đếm: chúng không có nhiệm vụ đem đoạn về. Lượt sai tham số cũng không tính.
+
 Mô hình không gọi tool nào trong cả lần chạy thì node tự chạy `search_legal` với việc cần tra: câu
-hỏi pháp lý bắt buộc truy xuất, không có đường trả lời bằng kiến thức nội tại.
+hỏi pháp lý bắt buộc truy xuất, không có đường trả lời bằng kiến thức nội tại. Cảnh báo ghi kèm đầu
+câu trả lời của mô hình để soát vì sao không gọi. Lời gọi nằm trong phần chữ dạng
+`<tool_call>{...}</tool_call>` (parser hermes của vLLM không nhận) thì đọc ra và chạy như lời gọi
+thường, kèm cảnh báo.
+
+Sau mỗi lượt `calculate`, `calc_check` soát biểu thức (bỏ sót số của câu hỏi, tỷ lệ không có trong
+đoạn luật) và gắn lời nhắc vào Observation để mô hình tự gọi lại.
 """
 
 from __future__ import annotations
 
+import json
 import logging
+import re
+import uuid
 from datetime import date
 from typing import Any
 
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, SystemMessage, ToolMessage
 
+from lawrag.agent.calc_check import calculation_notes
 from lawrag.agent.deps import AgentDeps
 from lawrag.agent.llm import load_prompt, strip_thinking
 from lawrag.agent.nodes.retrieve import query_of
@@ -52,6 +67,10 @@ log = logging.getLogger(__name__)
 
 MAX_KNOWN = 12  # số đoạn đã có liệt kê cho mô hình ở vòng sau
 MAX_MISSING_MATCHES = 3
+REPLY_SNIPPET_CHARS = 300  # đầu câu trả lời ghi vào cảnh báo khi mô hình không gọi tool
+# Tool không có nhiệm vụ đem đoạn về: không tính vào luật dừng sớm
+NO_PASSAGE_TOOLS = frozenset({"calculate", "check_source"})
+_TEXT_TOOL_CALL_RE = re.compile(r"<tool_call>\s*(\{.*?\})\s*</tool_call>", re.DOTALL)
 
 # Gợi ý chiến lược theo nguyên nhân thiếu ngữ cảnh mà expand_or_rewrite xác định
 _HINTS = {
@@ -95,6 +114,15 @@ class _Run:
             for r in state.get("tool_trace") or []
             if r.name == "get_document" and r.found is False
         }
+
+    def passage_text(self, passage_id: str) -> str | None:
+        """Nguyên văn đoạn đã truy xuất theo id; id cấp Khoản mà chỉ có đoạn cả Điều thì lấy Điều."""
+        passages = [*(self.state.get("retrieved") or []), *self.passages]
+        by_id = {p.passage_id: p.text for p in passages}
+        if passage_id in by_id:
+            return by_id[passage_id]
+        parent = passage_id.rsplit(":", 1)[0]
+        return by_id.get(parent) if parent != passage_id else None
 
     @property
     def total_left(self) -> int:
@@ -213,8 +241,12 @@ def _record_effects(run: _Run, name: str, params: Any, outcome: ToolOutcome) -> 
     return None
 
 
-def _call(run: _Run, call: dict[str, Any], query_index: int | None) -> tuple[str, bool]:
-    """Thực hiện một tool call; trả (Observation, có phải lượt trùng)."""
+def _call(run: _Run, call: dict[str, Any], query_index: int | None) -> tuple[str, bool, int | None]:
+    """Thực hiện một tool call; trả (Observation, có phải lượt trùng, số đoạn mới).
+
+    Số đoạn mới là None khi lượt này không xét cho luật dừng sớm: sai tham số, lỗi tool, hoặc tool
+    không có nhiệm vụ đem đoạn về (`NO_PASSAGE_TOOLS`).
+    """
     name = call.get("name") or ""
     args = call.get("args") or {}
     params, error = _prepare(run, name, args)
@@ -223,7 +255,7 @@ def _call(run: _Run, call: dict[str, Any], query_index: int | None) -> tuple[str
         run.records.append(
             ToolCallRecord(name=name, args=args, iteration=run.iteration, summary=error[:200])
         )
-        return error, False
+        return error, False, None
     key = cache_key(name, params.model_dump(mode="json"))
     if key in run.cache:
         run.records.append(
@@ -235,13 +267,19 @@ def _call(run: _Run, call: dict[str, Any], query_index: int | None) -> tuple[str
                 summary="trùng, từ cache",
             )
         )
-        return run.cache[key], True
+        return run.cache[key], True, None
     outcome = run_tool(run.ctx, name, params)
     run.total += 1
     new = run.add_passages(outcome.passages, query_index)
     found = _record_effects(run, name, params, outcome)
-    run.cache[key] = outcome.observation
+    observation = outcome.observation
     summary = outcome.error or f"{len(outcome.passages)} đoạn ({new} mới)"
+    if isinstance(outcome.result, CalculateResult) and outcome.result.error is None:
+        notes = calculation_notes(query_of(run.state), params, run.passage_text(params.passage_id))
+        if notes:
+            observation += "\n" + "\n".join(notes)
+            summary += f"; {len(notes)} lưu ý phép tính"
+    run.cache[key] = observation
     run.records.append(
         ToolCallRecord(
             name=name,
@@ -252,53 +290,115 @@ def _call(run: _Run, call: dict[str, Any], query_index: int | None) -> tuple[str
             found=found,
         )
     )
-    return outcome.observation, False
+    counted = outcome.error is None and name not in NO_PASSAGE_TOOLS
+    return observation, False, new if counted else None
 
 
-def _fallback_search(run: _Run, task: str, query_index: int | None) -> None:
-    """Mô hình không gọi tool nào: tự chạy search_legal với việc cần tra."""
+def _fallback_search(run: _Run, task: str, query_index: int | None, reply: str) -> None:
+    """Mô hình không gọi tool nào: tự chạy search_legal với việc cần tra.
+
+    Cảnh báo ghi kèm đầu câu trả lời của mô hình (`reply`) để soát vì sao không gọi tool mà không
+    cần mở trace trên Langfuse.
+    """
     params = SearchLegalInput(query=task)
     _call(run, {"name": "search_legal", "args": params.model_dump(mode="json")}, query_index)
+    snippet = " ".join(reply.split())[:REPLY_SNIPPET_CHARS]
     run.warnings.append(
         f"agent_retrieve: mô hình không gọi tool, tự chạy search_legal: {task[:80]}"
+        f" | mô hình trả lời: {snippet!r}"
     )
+
+
+def text_tool_calls(content: str) -> list[dict[str, Any]]:
+    """Lời gọi tool mô hình viết thành chữ dạng `<tool_call>{"name", "arguments"}</tool_call>`.
+
+    Đây là định dạng của chat template Qwen3; parser hermes của vLLM bỏ sót khi JSON hỏng nhẹ hay
+    khối nằm lẫn trong chữ. Khối nào không đọc được thành JSON có `name` thì bỏ qua.
+    """
+    calls: list[dict[str, Any]] = []
+    for raw in _TEXT_TOOL_CALL_RE.findall(content):
+        try:
+            data = json.loads(raw)
+        except json.JSONDecodeError:
+            continue
+        if not isinstance(data, dict) or not isinstance(data.get("name"), str):
+            continue
+        args = data.get("arguments", data.get("args", {}))
+        if isinstance(args, str):
+            try:
+                args = json.loads(args)
+            except json.JSONDecodeError:
+                continue
+        if not isinstance(args, dict):
+            continue
+        calls.append(
+            {
+                "name": data["name"],
+                "args": args,
+                "id": f"text-{uuid.uuid4().hex[:8]}",
+                "type": "tool_call",
+            }
+        )
+    return calls
 
 
 def _react(run: _Run, task: str, query_index: int | None) -> None:
     """Một lần chạy ReAct cho một việc cần tra."""
     per_run = run.settings.max_tool_calls_per_run
+    idle_limit = run.settings.max_unproductive_calls
     budget = min(per_run, run.total_left)
     llm = run.deps.llm.bind_tools(tool_specs())
     messages = build_messages(run.state, task, budget)
     used = 0
+    idle = 0  # số lượt tool liền nhau không đem về đoạn mới
     called = False
+    last_reply = ""
     while used < budget:
         reply = llm.invoke(messages)
+        content = strip_thinking(reply.content if isinstance(reply.content, str) else "")
+        last_reply = content
         calls = list(getattr(reply, "tool_calls", None) or [])
+        if not calls:
+            calls = text_tool_calls(content)
+            if calls:
+                run.warnings.append(
+                    f"agent_retrieve: đọc {len(calls)} lời gọi tool từ phần chữ của mô hình"
+                )
+                # Lời gọi đã nằm trong `tool_calls`, bỏ khỏi phần chữ để mô hình không thấy hai lần
+                content = _TEXT_TOOL_CALL_RE.sub("", content).strip()
         if not calls:
             break
         called = True
-        content = reply.content if isinstance(reply.content, str) else ""
-        messages.append(AIMessage(content=strip_thinking(content), tool_calls=calls))
-        stop = False
+        messages.append(AIMessage(content=content, tool_calls=calls))
+        stop = halted = False
         for call in calls:
+            if halted:
+                messages.append(ToolMessage(content="bỏ qua: dừng sớm", tool_call_id=call["id"]))
+                continue
             if used >= budget:
                 messages.append(
                     ToolMessage(content="bỏ qua: hết ngân sách gọi tool", tool_call_id=call["id"])
                 )
                 run.truncated = stop = True
                 continue
-            observation, duplicate = _call(run, call, query_index)
+            observation, duplicate, new = _call(run, call, query_index)
             used += 1
             stop = stop or duplicate
+            if new is not None:
+                idle = 0 if new else idle + 1
+            if idle_limit and idle >= idle_limit:
+                run.warnings.append(
+                    f"agent_retrieve: dừng lần chạy sau {idle} lượt tool liền không có đoạn mới"
+                )
+                halted = True
             messages.append(ToolMessage(content=observation, tool_call_id=call["id"]))
-        if stop:
+        if stop or halted:
             break
     else:
         # Thoát vì hết ngân sách chứ không phải vì mô hình báo xong
         run.truncated = True
     if not called and run.total_left > 0:
-        _fallback_search(run, task, query_index)
+        _fallback_search(run, task, query_index, last_reply)
 
 
 def agent_retrieve(state: State, deps: AgentDeps) -> dict[str, Any]:
