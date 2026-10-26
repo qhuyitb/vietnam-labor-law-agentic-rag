@@ -316,3 +316,62 @@ def test_calculate_bo_sot_so_cua_cau_hoi_thi_nhac_trong_observation() -> None:
     observation = llm.seen[2][-1].content
     assert "LƯU Ý: câu hỏi có số 2" in observation
     assert out["tool_trace"][1].summary.endswith("1 lưu ý phép tính")
+
+
+ART98_CLAUSES = [
+    make_chunk("139264", "98", "Vào ngày thường, ít nhất bằng 150%", clause="1"),
+    make_chunk(
+        "139264",
+        "98",
+        "Người lao động làm việc vào ban đêm thì được trả thêm ít nhất bằng 30% tiền lương",
+        clause="2",
+    ),
+    make_chunk(
+        "139264",
+        "98",
+        "Người lao động làm thêm giờ vào ban đêm còn được trả thêm 20% tiền lương",
+        clause="3",
+    ),
+]
+
+
+def run_clauses(replies, question="Làm thêm giờ ban đêm ngày thường thì trả lương thế nào?"):
+    llm = ScriptedChat(replies=replies)
+    retriever = make_retriever(ART98_CLAUSES)
+    deps = AgentDeps(settings=settings(), retriever=retriever, llm=llm)
+    return agent_retrieve(new_state(question), deps), llm
+
+
+def test_ty_le_gop_tu_nhieu_khoan_da_truy_xuat_thi_khong_nhac() -> None:
+    """Điều 98: 150% ở khoản 1, 30% ở khoản 2, 20% ở khoản 3, cả ba đoạn đều đã truy xuất.
+
+    Soát tỷ lệ theo mọi đoạn đã truy xuất (không chỉ đoạn mang passage_id) nên không nhắc nhầm."""
+    calc = tool_call(
+        "calculate",
+        {
+            "expression": "don_gia * (150% + 30% + 20%) * so_gio",
+            "variables": {"don_gia": 50000, "so_gio": 2},
+            "passage_id": "139264:98:1",
+        },
+        "k1",
+    )
+    out, llm = run_clauses([search("làm thêm giờ ban đêm"), calc, DONE])
+    assert len(out["retrieved"]) == 3
+    observation = llm.seen[2][-1].content
+    assert "LƯU Ý: tỷ lệ" not in observation
+
+
+def test_passage_id_cap_dieu_ma_chi_co_doan_khoan_van_soat_ty_le() -> None:
+    """passage_id cấp Điều (`139264:98`) khi chỉ có đoạn cấp Khoản: phép soát tỷ lệ vẫn chạy."""
+    calc = tool_call(
+        "calculate",
+        {
+            "expression": "don_gia * 250% * so_gio",
+            "variables": {"don_gia": 50000, "so_gio": 2},
+            "passage_id": "139264:98",
+        },
+        "k1",
+    )
+    out, llm = run_clauses([search("làm thêm giờ ban đêm"), calc, DONE])
+    observation = llm.seen[2][-1].content
+    assert "tỷ lệ 250 (250%) không có trong các đoạn đã truy xuất" in observation

@@ -55,7 +55,7 @@ def test_q5_30_ty_le_0_05_khong_co_trong_doan_ghi_0_5_phan_tram() -> None:
     wrong = calc("luong * 0.05", {"luong": 12e6}, pid="143470:4:1")
     assert rates_not_in_passage(wrong, TNLD) == [(0.05, 5.0)]
     [note] = calculation_notes(question, wrong, TNLD)
-    assert "tỷ lệ 0,05 (5%)" in note and "143470:4:1" in note
+    assert "tỷ lệ 0,05 (5%)" in note and "các đoạn đã truy xuất" in note
     # Viết đúng như luật (0.5% hay 0.005) thì không nhắc
     assert rates_not_in_passage(calc("luong * 0.5%", {"luong": 12e6}), TNLD) == []
     assert rates_not_in_passage(calc("luong * 0.005", {"luong": 12e6}), TNLD) == []
@@ -70,3 +70,13 @@ def test_ty_le_co_trong_doan_va_mot_nua_khong_bi_nhac() -> None:
 def test_chua_co_doan_thi_bo_qua_phep_soat_ty_le() -> None:
     question = "Lương 12 triệu đồng thì đóng bao nhiêu?"
     assert calculation_notes(question, calc("luong * 0.05", {"luong": 12e6}), None) == []
+
+
+def test_so_le_in_kieu_viet_nam_khong_dung_dang_khoa_hoc() -> None:
+    """Số không nguyên in kiểu 1.234.567,5 và 0,00001, không ra `1,23457e+06` hay `1e-05`."""
+    params = calc("luong * 0.00001", {"luong": 1}, pid="x:1")
+    notes = calculation_notes("Lương 1.234.567,5 đồng một tháng thì đóng bao nhiêu?", params, TNLD)
+    text = "\n".join(notes)
+    assert "e+" not in text and "e-" not in text
+    assert "câu hỏi có số 1.234.567,5 " in text
+    assert "tỷ lệ 0,00001 (0,001%)" in text

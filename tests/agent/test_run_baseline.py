@@ -125,13 +125,8 @@ def test_main_postgres_tat_thi_tra_2(tmp_path, monkeypatch, capsys) -> None:
 
 
 def test_main_ghi_jsonl_va_loi_mot_cau_khong_dung(tmp_path) -> None:
-    llm = ScriptedChat(
-        replies=[
-            answer_json("Ít nhất 150%.", [("139264:98", "ít nhất bằng 150%")]),
-            answer_json("x", []).model_copy(update={"content": "không phải json"}),
-            answer_json("x", []).model_copy(update={"content": "vẫn không phải json"}),
-        ]
-    )
+    # Câu thứ hai hết câu trả lời viết sẵn nên LLM ném lỗi (JSON hỏng thì generate đã tự xử lý)
+    llm = ScriptedChat(replies=[answer_json("Ít nhất 150%.", [("139264:98", "ít nhất bằng 150%")])])
     d = AgentDeps(settings=settings(), retriever=make_retriever([CHUNK]), llm=llm)
     out = tmp_path / "out.jsonl"
     code = main(
