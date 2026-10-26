@@ -8,7 +8,7 @@ và không sửa dữ liệu nguồn. Riêng lệnh `generate_article_metadata.p
 
 | Module | Việc |
 |---|---|
-| `cleaner.py` | Chuẩn hóa Unicode NFC, gộp khoảng trắng, bỏ đoạn trùng liền kề, bỏ style/script/ảnh, thu chuỗi chấm điền mẫu về `…`. Bảng nội dung thành dòng `\| ô \| ô \|` đúng chỗ (bỏ bảng quốc hiệu, bảng ký tên; bảng dàn trang một cột thì gỡ khung). Giữ nguyên `id` và `class` của thẻ. |
+| `cleaner.py` | Chuẩn hóa Unicode NFC, gộp khoảng trắng, bỏ đoạn trùng liền kề, bỏ style/script/ảnh, thu chuỗi chấm điền mẫu về `…`. Bảng nội dung thành dòng `\| ô \| ô \|` đúng chỗ (bỏ bảng quốc hiệu, bảng ký tên; bảng dàn trang một cột thì gỡ khung). Giữ nguyên `id` và `class` của thẻ. Chữ của đoạn và ô bảng lấy bằng `inline_text` như trình duyệt hiển thị: thẻ inline liền nhau nối liền (nguồn hay tách một chữ ra nhiều `<strong>`/`<span>`), dấu cách chỉ ở chỗ nguồn có khoảng trắng, ở ranh giới thẻ khối / ô / `<br>`, và giữa dấu câu với chữ cái của hai node liền nhau. |
 | `parser.py` | Tách Phần / Chương / Mục / Điều / Khoản / Điểm. Hai đường đi, chọn tự động. |
 | `chunker.py` | Chunking phân cấp parent-child, gắn chuỗi ngữ cảnh, metadata và hiệu lực cấp Điều. |
 | `scope.py` | Luật lọc phạm vi kho lúc đọc: loại văn bản địa phương và văn bản trôi sang lĩnh vực khác theo đường đi trong `discovered.jsonl`. Raw giữ nguyên. |
