@@ -37,6 +37,24 @@ class Reranker(Protocol):
     def score(self, query: str, texts: list[str]) -> list[float]: ...
 
 
+# Số lần gọi lại thêm khi service đóng kết nối giữa hai request. `httpx.Client` giữ kết nối để dùng
+# lại; service đóng kết nối nhàn rỗi thì lần gọi kế tiếp trượt với RemoteProtocolError dù service
+# vẫn khỏe. Buổi GPU 26/10: lượt cơ sở `--verify` lỗi 4 đến 6 câu trên 47 vì lý do này, log của
+# reranker không có dòng lỗi nào.
+CONNECTION_RETRIES = 2
+
+
+def post_with_retry(client: httpx.Client, path: str, body: dict) -> httpx.Response:
+    """POST, gọi lại khi mất kết nối; lỗi HTTP (4xx, 5xx) không gọi lại, để `raise_for_status` báo."""
+    for attempt in range(CONNECTION_RETRIES + 1):
+        try:
+            return client.post(path, json=body)
+        except (httpx.RemoteProtocolError, httpx.ConnectError):
+            if attempt == CONNECTION_RETRIES:
+                raise
+    raise AssertionError("không tới được")  # pragma: no cover
+
+
 class CrossEncoderReranker:
     """bge-reranker-v2-m3 qua sentence-transformers. Import lười, xem `embedder.py`.
 
@@ -94,9 +112,10 @@ class TEIReranker:
         scores: list[float | None] = [None] * len(texts)
         for start in range(0, len(texts), self._batch_size):
             batch = texts[start : start + self._batch_size]
-            response = self._client.post(
+            response = post_with_retry(
+                self._client,
                 "/rerank",
-                json={"query": query, "texts": batch, "truncate": True, "raw_scores": False},
+                {"query": query, "texts": batch, "truncate": True, "raw_scores": False},
             )
             response.raise_for_status()
             for item in response.json():
@@ -135,8 +154,10 @@ class VLLMReranker:
         scores: list[float | None] = [None] * len(texts)
         for start in range(0, len(texts), self._batch_size):
             batch = texts[start : start + self._batch_size]
-            response = self._client.post(
-                "/rerank", json={"model": self._model, "query": query, "documents": batch}
+            response = post_with_retry(
+                self._client,
+                "/rerank",
+                {"model": self._model, "query": query, "documents": batch},
             )
             response.raise_for_status()
             for item in response.json()["results"]:
