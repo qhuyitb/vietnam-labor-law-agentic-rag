@@ -193,3 +193,32 @@ def test_doc_type_literal_matches_the_corpus():
         in_corpus.add(json.loads(line)["metadata"].get("doc_type"))
 
     assert in_corpus == set(DOC_TYPES)
+
+
+def test_tool_filter_luat_also_matches_bo_luat_so_the_labor_code_is_not_filtered_out():
+    # Bộ luật Lao động có doc_type "Bộ luật": mô hình chọn "Luật" không được làm mất nó
+    bo_luat = make_chunk("bl", "1", "văn bản", doc_type="Bộ luật").metadata
+    thong_tu = make_chunk("tt", "1", "văn bản", doc_type="Thông tư").metadata
+
+    converted = ToolFilters(doc_types=["Luật"]).to_retrieval()
+
+    assert converted.doc_types == ["Luật", "Bộ luật"]
+    assert matches(bo_luat, converted) and not matches(thong_tu, converted)
+    condition = next(c for c in to_qdrant(converted).must if getattr(c, "key", "") == "doc_type")
+    assert set(condition.match.any) == {"Luật", "Bộ luật"}
+
+
+def test_tool_filter_alias_keeps_other_types_and_has_no_duplicates():
+    assert ToolFilters(doc_types=["Luật", "Nghị định"]).to_retrieval().doc_types == [
+        "Luật",
+        "Bộ luật",
+        "Nghị định",
+    ]
+    assert ToolFilters(doc_types=["Luật", "Bộ luật"]).to_retrieval().doc_types == [
+        "Luật",
+        "Bộ luật",
+    ]
+    assert ToolFilters(doc_types=["Bộ luật"]).to_retrieval().doc_types == ["Bộ luật"]
+    assert ToolFilters().to_retrieval().doc_types is None
+    # RetrievalFilters bên trong không tự mở rộng
+    assert RetrievalFilters(doc_types=["Luật"]).doc_types == ["Luật"]

@@ -8,7 +8,8 @@ Một câu hỏi đi qua graph như sau, mỗi bước ghi vào trường tươn
                                    passage_query, calculations, missing_docs
     filter_validity                validated, validity_notes, warnings
     rerank                         context (bản cơ sở xếp lại từ retrieved; graph agentic từ validated)
-    grade_context                  retrieval_eval, grade_feedback, grade_skipped, clarify_question
+    grade_context                  retrieval_eval, grade_feedback, grade_skipped, clarify_question,
+                                   grade_log
     expand_or_rewrite              missing_kind, retrieval_tasks, iteration (mỗi vòng ngoài cộng 1)
     ask_user (HITL)                standalone_question, retrieval_tasks, clarifications
     generate                       draft_answer, has_basis, citations, regenerations (mỗi lần sinh lại cộng 1)
@@ -18,10 +19,10 @@ Một câu hỏi đi qua graph như sau, mỗi bước ghi vào trường tươn
 
 Hai danh sách đoạn văn tách riêng: `retrieved` cộng dồn mọi đoạn các tool trả về (giữ dấu vết đã
 truy xuất những gì), còn `context` là danh sách sau lọc hiệu lực và rerank, node nào ghi thì ghi
-cả danh sách. Vì vậy chỉ `retrieved`, `tool_trace`, `warnings` dùng reducer cộng dồn; trả `None`
-cho chúng là xóa (dùng khi bỏ ngữ cảnh không dùng được rồi truy xuất lại). `validity_notes` là ghi
-chú hiệu lực cấp đoạn của filter_validity (khóa `doc_id` hoặc `doc_id:article_number`); `generate`
-chỉ đưa vào prompt ghi chú của đoạn còn trong ngữ cảnh.
+cả danh sách. Vì vậy chỉ `retrieved`, `tool_trace`, `grade_log`, `warnings` dùng reducer cộng dồn;
+trả `None` cho chúng là xóa (dùng khi bỏ ngữ cảnh không dùng được rồi truy xuất lại).
+`validity_notes` là ghi chú hiệu lực cấp đoạn của filter_validity (khóa `doc_id` hoặc
+`doc_id:article_number`); `generate` chỉ đưa vào prompt ghi chú của đoạn còn trong ngữ cảnh.
 
 Một thread của checkpointer giữ state qua nhiều câu hỏi trong cùng phiên, nên `new_state` phải ghi
 đè mọi trường riêng của một câu hỏi: danh sách cộng dồn nhận `None` (reducer hiểu là xóa, list rỗng
@@ -84,6 +85,21 @@ class ToolCallRecord(BaseModel):
     passages: int = 0  # số đoạn văn tool trả về
     summary: str = ""
     found: bool | None = None  # get_document có thấy văn bản không (điều kiện gọi check_source)
+
+
+class GradeRecord(BaseModel):
+    """Một lần grade_context chấm ngữ cảnh, giữ mọi vòng để soát vì sao câu đi nhánh hỏi lại hay
+    không đủ căn cứ (`retrieval_eval` trong state chỉ giữ lần chấm cuối)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    iteration: int
+    retrieval_eval: RetrievalEval
+    missing: str = ""
+    clarify_question: str | None = None
+    skipped: bool = False  # True khi chấm theo ngưỡng điểm rerank, không gọi LLM
+    top_score: float | None = None
+    truncated: bool = False  # vòng truy xuất vừa rồi bị cắt vì ngân sách
 
 
 class MissingDoc(BaseModel):
@@ -191,6 +207,7 @@ class State(TypedDict, total=False):
     grade_skipped: bool | None  # True khi điểm rerank đủ rõ, không gọi LLM
     missing_kind: MissingKind | None
     clarifications: int  # số lần đã hỏi lại người dùng (HITL) trong câu hỏi này
+    grade_log: Annotated[list[GradeRecord], _extend]  # mọi lần chấm, theo thứ tự
     warnings: Annotated[list[str], _extend]
 
     # Sinh và kiểm tra câu trả lời
@@ -213,7 +230,7 @@ class State(TypedDict, total=False):
 def new_state(question: str, chat_history: list[ChatTurn] | None = None) -> State:
     """State ban đầu của một câu hỏi: bộ đếm về 0, danh sách rỗng, chưa có kết quả.
 
-    Ghi đè đủ mọi trường để chạy lại trên thread cũ không mang theo gì của câu trước. Ba danh sách
+    Ghi đè đủ mọi trường để chạy lại trên thread cũ không mang theo gì của câu trước. Bốn danh sách
     cộng dồn nhận `None` để reducer xóa; sau khi vào graph chúng là list rỗng.
 
     `chat_history=None` (mặc định) thì không đặt khóa `chat_history`, để lịch sử trong checkpoint
@@ -246,6 +263,7 @@ def new_state(question: str, chat_history: list[ChatTurn] | None = None) -> Stat
         grade_skipped=None,
         missing_kind=None,
         clarifications=0,
+        grade_log=None,  # type: ignore[typeddict-item]
         warnings=None,  # type: ignore[typeddict-item]
         draft_answer=None,
         has_basis=None,

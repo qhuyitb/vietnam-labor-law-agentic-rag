@@ -173,3 +173,24 @@ def test_article_mentioned_but_not_in_context_only_warns():
     out, route = run([good], answer="Theo Điều 98 và Điều 107, làm thêm giờ được trả ít nhất 150%.")
     assert len(out["citations"]) == 1 and route == NEXT_AFTER_PASS
     assert out["warnings"] == ["câu trả lời nhắc Điều 107 không có trong ngữ cảnh đã truy xuất"]
+
+
+def test_ly_do_loai_quote_noi_ro_kieu_loi_da_gap_o_buoi_do_25_10():
+    """13/13 trích dẫn bị loại ngày 25/10 đúng passage_id nhưng quote bịa theo ba kiểu."""
+    out, route = run(
+        [
+            cite("139264:98", "chưa rõ hiệu lực"),  # nhãn trong ngoặc của dòng tiêu đề
+            cite(
+                "139264:98", "luong * 0.05 với {'luong': 12000000.0} = 600000"
+            ),  # dòng KẾT QUẢ TÍNH
+            cite("139264:46:1", "Vào ngày thường, ít nhất bằng 150%"),  # quote của đoạn khác
+            cite("139264:98", "ít nhất bằng 400%"),  # chép sai
+        ]
+    )
+    reasons = [c.reject_reason for c in out["rejected_citations"]]
+    assert all(r.startswith("quote không khớp nguyên văn của đoạn: ") for r in reasons)
+    assert "dòng tiêu đề hoặc nhãn trong ngoặc" in reasons[0]
+    assert "phép tính" in reasons[1]
+    assert "quote có trong đoạn 139264:98, không phải đoạn 139264:46:1" in reasons[2]
+    assert "chép đúng từng chữ" in reasons[3]
+    assert route == NEXT_AFTER_REGENERATE

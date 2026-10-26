@@ -52,6 +52,11 @@ DocType = Literal[
 ]
 DOC_TYPES: tuple[str, ...] = get_args(DocType)
 
+# Mô hình chọn "Luật" cho Bộ luật Lao động (45/2019/QH14, doc_type "Bộ luật") thì bộ lọc loại mất chính
+# văn bản đó và tool trả 0 đoạn (lượt thử 25/10: q1-02, q1-06). Hai loại này đều là luật của Quốc hội nên
+# tool lọc chung; chỉ áp cho đường tool (`ToolFilters.to_retrieval`), `RetrievalFilters` giữ nguyên nghĩa.
+DOC_TYPE_ALIASES: dict[str, tuple[str, ...]] = {"Luật": ("Luật", "Bộ luật")}
+
 
 class RetrievalFilters(BaseModel):
     """Điều kiện lọc mà tool `search_legal` nhận từ Agent. Mặc định là "còn hiệu lực, lao động"."""
@@ -83,7 +88,9 @@ class ToolFilters(BaseModel):
         description='"in_force" chỉ lấy điều khoản còn dùng được (mặc định); "all" lấy cả đã hết hiệu lực.',
     )
     doc_types: list[DocType] | None = Field(
-        default=None, description="Chỉ lấy các loại văn bản này; để trống là mọi loại."
+        default=None,
+        description='Chỉ lấy các loại văn bản này; để trống là mọi loại. "Luật" gồm cả "Bộ luật" '
+        "(Bộ luật Lao động 45/2019/QH14 thuộc nhóm này).",
     )
     doc_ids: list[str] | None = Field(default=None, description="Chỉ lấy các văn bản có id này.")
     doc_nums: list[str] | None = Field(
@@ -94,7 +101,32 @@ class ToolFilters(BaseModel):
     )
 
     def to_retrieval(self) -> RetrievalFilters:
-        return RetrievalFilters(**self.model_dump())
+        data = self.model_dump()
+        if data["doc_types"]:
+            expanded: list[str] = []
+            for doc_type in data["doc_types"]:
+                for name in DOC_TYPE_ALIASES.get(doc_type, (doc_type,)):
+                    if name not in expanded:
+                        expanded.append(name)
+            data["doc_types"] = expanded
+        return RetrievalFilters(**data)
+
+    def relaxed(self) -> tuple[ToolFilters, list[str]]:
+        """Bộ lọc đã bỏ phần chỉ định văn bản (`doc_nums`, `doc_ids`, `doc_types`), kèm mô tả phần đã
+        bỏ; không có gì để bỏ thì danh sách mô tả rỗng.
+
+        Dùng khi tìm có chỉ định văn bản mà ra 0 đoạn: mô hình hay đoán số hiệu từ trí nhớ (buổi đo
+        25/10, q5-28 lọc `14/2014/QH13` trong khi kho dùng `41/2024/QH15`). Giữ `validity` và
+        `level` vì đó không phải phần đoán văn bản.
+        """
+        dropped = [
+            f"{name}={value}"
+            for name in ("doc_nums", "doc_ids", "doc_types")
+            if (value := getattr(self, name))
+        ]
+        return self.model_copy(
+            update={"doc_nums": None, "doc_ids": None, "doc_types": None}
+        ), dropped
 
 
 class HasEffect(Protocol):

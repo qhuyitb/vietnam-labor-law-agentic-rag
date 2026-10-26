@@ -632,8 +632,10 @@ C cứu q2-05, không câu nào tụt.
 Mỗi lượt 45 câu mất khoảng 16–18 phút (23/10: 43 phút), nhờ rerank chạy trên GPU thay vì CPU.
 
 **Số "câu hết 12 lượt" và "LỖI" lấy theo `tool_call_count >= 12` và `summary` bắt đầu bằng `LỖI:`.**
-Phần lớn lượt `LỖI:` là `filters.top_k` (mô hình nhét `top_k` vào `filters`); tool trả lỗi kèm danh sách
-trường hợp lệ và mô hình sửa ở lượt sau, đúng thiết kế của #93.
+Phần lớn lượt `LỖI:` là `filters.top_k` (mô hình nhét `top_k` vào `filters`): 36/47 lượt `LỖI:` của cả ba lượt
+(soát lại 26/10). Tool trả lỗi kèm danh sách trường hợp lệ và mô hình sửa ở lượt sau, nhưng mỗi lượt lỗi vẫn trừ
+ngân sách (4 mỗi lần chạy, 12 mỗi câu), nên đây là một lý do khiến nhiều câu chạm trần. #99 sửa bằng
+`toolbox.repair_args`: chuyển `filters.top_k` ra ngoài trước khi kiểm tham số.
 
 ### Reranker `vllm` chung card với vLLM
 
@@ -651,23 +653,35 @@ Cả ba lượt dùng backend này (`config.reranker_backend` trong jsonl là `v
   (cả hai trúng nhãn ở lượt 23/10). Sau khi sửa (tool lọc cả "Bộ luật" khi mô hình chọn "Luật"): 3/3 trúng,
   1,3 lượt tool mỗi câu.
 - **Mô hình không gọi tool ở 9–12 câu** (node tự chạy `search_legal` thay; lượt 23/10 là 0). Đa số vẫn trúng
-  nhờ bước dự phòng (8 trên 12 ở lượt A). Chưa rõ nguyên nhân; nghi ngờ schema tool sau #93 (danh sách `doc_types`)
-  nhưng chưa kiểm.
+  nhờ bước dự phòng (8 trên 12 ở lượt A). Lặp đúng các câu q1-01, q1-09, q2-13, q2-14, q2-16, q2-18… ở cả ba lượt,
+  đều ở vòng 0, nên không phải ngẫu nhiên. Chưa rõ nguyên nhân (mô hình trả lời luôn, hay parser hermes không đọc
+  được lời gọi). #99 ghi 300 ký tự đầu câu trả lời của mô hình vào cảnh báo và đọc khối `<tool_call>` nằm trong
+  phần chữ; nguyên nhân xem ở buổi đo lại.
 - **Bốn câu trượt ở cả ba lượt** (q3-18, q3-22, q5-28, q5-30), nguyên nhân khác nhau:
   - q5-28: mô hình lọc `doc_nums` bằng số hiệu nó đoán theo trí nhớ (`58/2014/QH13`, `152/2006/QH11`,
-    `115/2020/NĐ-CP`), không có trong kho nên mọi lượt trả 0 đoạn, hết 12 lượt rồi hỏi lại. Đây là lỗi kiểu
-    `doc_types` cũ nhưng ở trường `doc_nums`: số hiệu lạ vẫn lặng lẽ trả rỗng.
+    `115/2020/NĐ-CP`, `14/2014/QH13`), không có trong kho hoặc đã hết hiệu lực nên mọi lượt trả 0 đoạn, hết 12 lượt
+    rồi hỏi lại. Đây là lỗi kiểu `doc_types` cũ nhưng ở trường `doc_nums`: số hiệu lạ vẫn lặng lẽ trả rỗng. #99:
+    lọc có chỉ định văn bản mà ra 0 đoạn thì tool tìm lại một lần không có phần đó (deviation #56).
   - q3-18, q3-22: `get_document_status` và `get_related_documents` lặp lại trên cùng văn bản, không đem về đoạn
-    nào (q3-22: 11 trên 12 lượt), hết ngân sách rồi hỏi lại.
-  - q5-30, và q5-01 ở lượt A: truy xuất đúng (nhãn nằm trong ngữ cảnh, `retrieval_eval = correct`, chỉ 3–4 lượt
-    tool) nhưng `verify_citations` loại trích dẫn duy nhất ("không kiểm chứng được") nên câu trả lời thành
-    `no_basis`. Ở q5-01 trích dẫn bị loại chính là Khoản 1 Điều 55 NĐ 145/2020, một trong hai nhãn đúng.
+    nào (q3-22: 11 trên 12 lượt, đổi dần `clause_number` tới `"0"`), hết ngân sách rồi hỏi lại. #99: luật dừng sớm
+    trong code, 2 lượt tool liền không có đoạn mới thì kết thúc lần chạy (deviation #55). Ở lượt C, q3-22 còn bị
+    loại 6 trích dẫn vì `quote` chép nhãn hiệu lực ("văn bản đã hết hiệu lực"). q3-18 còn một nguyên nhân chưa có
+    bản sửa: tìm kiếm không đem về NĐ 95/2013, nên lọc theo ngày 14/04/2020 ra rỗng.
+  - q5-30, và q5-01 ở lượt A, C: truy xuất đúng (nhãn nằm trong ngữ cảnh, chỉ 3–4 lượt tool) nhưng trích dẫn duy nhất
+    bị loại nên câu trả lời thành `no_basis`. **Soát lại 26/10: `verify_citations` không loại nhầm**; `passage_id`
+    đúng nhưng `quote` do mô hình bịa. q5-01 chép nguyên quote của ví dụ few-shot Điều 98 trong `generate.md`
+    ("Vào ngày thường, ít nhất bằng 150%") vào đoạn Khoản 1 Điều 55 NĐ 145/2020, đoạn không có câu này. q5-30 chép
+    dòng KẾT QUẢ TÍNH làm quote, và phép tính còn sai: viết 0,5% thành `0.05`, ra 600.000 thay vì 60.000. Cả ba
+    lượt có 13 trích dẫn bị loại, cả 13 đều là quote bịa: 8 lần chép nhãn hiệu lực trong ngoặc, 3 lần chép dòng
+    KẾT QUẢ TÍNH, 2 lần chép quote của ví dụ. #99 sửa ở prompt `generate`, lý do loại khi sinh lại, và lời nhắc
+    của `agent/calc_check.py` sau mỗi lượt `calculate`.
 
 ### Tác dụng của B ("dừng sớm") và C (#94)
 
 - **B (dừng sớm):** 34/38 so với A 32/38, cứu q2-05 (12 lượt xuống 3) và q5-01. Lượt tool trung bình giảm nhẹ
   (5,0 xuống 4,7) nhưng số câu dùng hết 12 lượt không giảm (8 lên 9) và lượt `LỖI` tăng (12 lên 19): quy tắc không
-  giải quyết kiểu lỗi gọi lặp ở nhóm 3.
+  giải quyết kiểu lỗi gọi lặp ở nhóm 3. Quyết định (@qhuyitb, 26/10): không đưa quy tắc này vào prompt; thay bằng
+  luật tất định trong `agent_retrieve` ở #99 (`MAX_UNPRODUCTIVE_CALLS=2`, deviation #55).
 - **C (#94):** 33/38 so với A 32/38, cứu q2-05. Tác dụng rõ nhất là ở câu hỏi lại: số câu còn chép cụm cũ
   "(loại hợp đồng, ai chấm dứt hợp đồng...)" giảm từ 7 (A) xuống 2 (C: q4-05, q5-28) và `clarify` giảm từ 8 xuống
   5. Nhóm 4 vẫn ra 4 `clarify` như A, chỉ là ít chép mẫu hơn, nên #94 chưa giải quyết hết việc câu nhóm 4 bị
@@ -677,10 +691,35 @@ Cả ba lượt dùng backend này (`config.reranker_backend` trong jsonl là `v
 
 - **Nhiễu:** mỗi cấu hình chỉ chạy một lượt, nhiệt độ lấy mẫu 0,6, nên chênh 1–2 câu trên 38 có thể một phần là
   nhiễu (đặc biệt q5-01, vừa trượt ở A vừa trúng ở B). Muốn kết luận chắc về B và C cần chạy lặp ít nhất hai lần
-  mỗi cấu hình.
+  mỗi cấu hình. Nhiệt độ cũng cần kiểm: `config.py` mặc định `LLM_TEMPERATURE` 0.1, nhưng lượt này ghi vLLM dùng
+  0,6; buổi sau ghi nhiệt độ thực tế gửi đi vào kết quả.
 - **Chưa đo:** câu Thông tư (q2-31 ở dev; q2-32 đến q2-35 ở test, chạy một lần ở cuối), sinh lại metadata
   `11591:21`. Gộp vào buổi GPU kế tiếp.
 - **Chi phí thật:** chờ Huy (Billing). Máy đầu tải chỉ khoảng 2,6 MB/s (image chung, cài tay vLLM) nên bị hủy; máy thứ hai (tải 28,8 MB/s) chạy cả `llm-check`, `rerank-check` và ba lượt trên.
+
+### Soát lại ngày 26/10 (sau PR #97)
+
+**So với bản cơ sở chưa công bằng:** lượt cơ sở `dev-20261022-141447` chạy `verify=False` (không kiểm trích dẫn) và
+trả lời 4/5 câu nhóm 4 ngoài phạm vi. Trên 43 câu chung của bản cơ sở và ba lượt A, B, C:
+
+| | Bản cơ sở | Agent A / B / C |
+|---|---:|---:|
+| Precision trích dẫn | 0,70 | 0,94 |
+| Recall trích dẫn | 0,63 | 0,56–0,59 |
+| Nhóm 4 không trả lời | 1/5 | 5/5 |
+| Nhóm 3 trúng nhãn | 3/6 | 4/6 |
+| Nhóm 5 đúng con số (`number_correct`) | 4/7 | 3 / 5 / 3 |
+
+Agent mất đúng bốn câu ở cả ba lượt so với bản cơ sở: q3-18, q3-22, q5-28, q5-30, và cả bốn đều do các lỗi ở mục
+"Bug tìm thấy ở buổi này" (gọi lặp tool, lọc theo số hiệu đoán sai, quote bịa, tính sai tỷ lệ). Agent thắng q3-06,
+q3-12, q3-21 (lượt B thắng thêm q5-01). Nhóm 1–2 bản cơ sở đã trúng 12/12 và 13/13 nên agent chỉ có thể bằng.
+
+**Bug dữ liệu phát hiện khi soát quote:** cleaner chèn dấu cách vào giữa chữ khi nguồn tách một chữ ra nhiều thẻ
+inline ("Đ i ều 24a", "h ợ p đ ồ ng" ở NĐ 88/2015); 874 văn bản bị ảnh hưởng. Sửa ở #100, cần xử lý lại và index
+lại thành v9.
+
+**Bản sửa:** #99 (tool calling, quote, `calculate`, dừng sớm, nới bộ lọc, `grade_log` trong jsonl) và #100
+(cleaner). Buổi đo lại làm theo issue #78 mục 6: agent và bản cơ sở `--verify`, mỗi cấu hình 2 lượt.
 
 ### Phụ lục: số liệu đầy đủ của ba lượt
 

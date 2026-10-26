@@ -34,7 +34,9 @@ def grade(replies, *, score, reranker=True, **state_fields):
 
 def test_diem_cao_va_thap_khong_goi_llm() -> None:
     out, llm = grade([], score=0.97)
+    log = out.pop("grade_log")
     assert out == {"retrieval_eval": "correct", "grade_feedback": "", "grade_skipped": True}
+    assert log[0].skipped and log[0].top_score == 0.97 and log[0].retrieval_eval == "correct"
     out, llm = grade([], score=0.01)
     assert out["retrieval_eval"] == "incorrect" and out["grade_skipped"] and llm.seen == []
 
@@ -43,6 +45,9 @@ def test_vung_xam_goi_llm_va_ghi_cau_hoi_lai() -> None:
     out, llm = grade([grade_json("ambiguous", "thiếu vùng", "Bạn ở vùng nào?")], score=0.5)
     assert out["retrieval_eval"] == "ambiguous" and out["clarify_question"] == "Bạn ở vùng nào?"
     assert out["grade_feedback"] == "thiếu vùng" and out["grade_skipped"] is False
+    [entry] = out["grade_log"]
+    assert entry.retrieval_eval == "ambiguous" and entry.clarify_question == "Bạn ở vùng nào?"
+    assert entry.missing == "thiếu vùng" and not entry.skipped and entry.top_score == 0.5
     assert "[139264:98]" in llm.seen[0][-1].content
 
 

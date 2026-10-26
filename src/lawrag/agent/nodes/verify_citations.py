@@ -15,6 +15,11 @@ Một trích dẫn (`Citation`) chỉ được giữ khi qua đủ bốn phép k
 Trích dẫn qua kiểm được ghi lại các trường hiển thị (số hiệu, chuỗi trích dẫn, link) lấy từ đoạn
 trong ngữ cảnh, không tin chuỗi LLM tự viết. Trích dẫn trượt vào `rejected_citations` kèm lý do.
 
+Quote không khớp thì lý do nói rõ kiểu lỗi đã gặp ở buổi đo 25/10 (13/13 trích dẫn bị loại đúng
+`passage_id` nhưng quote bịa), để lượt sinh lại biết phải sửa gì: quote lấy từ dòng tiêu đề hay nhãn
+hiệu lực của đoạn, quote là phép tính, hay quote nằm ở một đoạn khác trong ngữ cảnh. Lý do luôn bắt
+đầu bằng `QUOTE_MISMATCH` để đếm được.
+
 Ngoài ra, "Điều N" nhắc trong câu trả lời mà không có trong ngữ cảnh thì chỉ **cảnh báo**, không loại:
 có thể đó là Điều được chính đoạn trong ngữ cảnh dẫn chiếu tới.
 
@@ -31,6 +36,7 @@ import unicodedata
 from difflib import SequenceMatcher
 from typing import Any
 
+from lawrag.agent.nodes.generate import format_passage
 from lawrag.agent.state import Citation, State
 from lawrag.tools.base import Passage
 
@@ -42,6 +48,9 @@ _WS_RE = re.compile(r"\s+")
 _ELLIPSIS_RE = re.compile(r"\s*(?:\.{3,}|…)\s*")
 # "Điều 98", "điều 35a"; số La Mã của văn bản cũ không xét vì dễ bắt nhầm chữ thường
 _ARTICLE_MENTION_RE = re.compile(r"(?i:điều)\s+(\d{1,4}[a-z]?)\b")
+# Quote là phép tính: có dấu bằng, hay tên biến dạng `luong_thang`, hay số nhân/chia số
+_CALC_QUOTE_RE = re.compile(r"=|\b[a-z]+_[a-z_]+\b|\d\s*[*/×]\s*\w")
+QUOTE_MISMATCH = "quote không khớp nguyên văn của đoạn"
 _PUNCT = str.maketrans({"“": '"', "”": '"', "‘": "'", "’": "'", "–": "-", "—": "-", " ": " "})
 
 NEXT_AFTER_REGENERATE = "generate"
@@ -122,8 +131,34 @@ def check_citation(citation: Citation, passage: Passage | None) -> str | None:
     if not citation.quote.strip():
         return "thiếu quote nguyên văn"
     if not quote_in_text(citation.quote, passage.text):
-        return "quote không khớp nguyên văn của đoạn"
+        return QUOTE_MISMATCH
     return None
+
+
+def explain_quote_mismatch(quote: str, passage: Passage, context: list[Passage]) -> str:
+    """Lý do chi tiết khi quote không có trong nguyên văn đoạn được trích."""
+    header = format_passage(passage).split("\n", 1)[0]
+    if quote_in_text(quote, header):
+        return (
+            f"{QUOTE_MISMATCH}: quote lấy từ dòng tiêu đề hoặc nhãn trong ngoặc (tên văn bản, loại, "
+            "hiệu lực), không phải nguyên văn; chép một câu ở phần nguyên văn bên dưới dòng đó"
+        )
+    if _CALC_QUOTE_RE.search(quote):
+        return (
+            f"{QUOTE_MISMATCH}: quote là phép tính hoặc kết quả tính; trích câu của điều luật nêu "
+            "công thức hoặc tỷ lệ"
+        )
+    others = [
+        p.passage_id
+        for p in context
+        if p.passage_id != passage.passage_id and quote_in_text(quote, p.text)
+    ]
+    if others:
+        return (
+            f"{QUOTE_MISMATCH}: quote có trong đoạn {others[0]}, không phải đoạn "
+            f"{passage.passage_id}; sửa passage_id cho đúng đoạn chứa quote"
+        )
+    return f"{QUOTE_MISMATCH}: chép đúng từng chữ một câu có trong đoạn, không viết lại"
 
 
 def _canonical(citation: Citation, passage: Passage) -> Citation:
@@ -172,6 +207,8 @@ def verify_citations(state: State) -> dict[str, Any]:
         seen.add(key)
         passage = by_id.get(citation.passage_id)
         reason = check_citation(citation, passage)
+        if reason == QUOTE_MISMATCH and passage is not None:
+            reason = explain_quote_mismatch(citation.quote, passage, context)
         if reason is None and passage is not None:
             verified.append(_canonical(citation, passage))
         else:

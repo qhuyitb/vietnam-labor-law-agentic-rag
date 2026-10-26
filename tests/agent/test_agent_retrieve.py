@@ -63,14 +63,15 @@ def test_mot_luot_tim_roi_xong() -> None:
 
 def test_cham_gioi_han_mot_lan_chay_thi_cat_va_danh_dau() -> None:
     replies = [search(f"truy vấn {i}", call_id=f"s{i}") for i in range(5)]
-    out, llm = run(replies)
+    # Kho giả chỉ có một đoạn nên các lượt sau không có đoạn mới; tắt luật dừng sớm để đo ngân sách
+    out, llm = run(replies, max_unproductive_calls=0)
     assert out["tool_call_count"] == 4 and out["truncated"] is True
     assert len(llm.seen) == 4  # không hỏi thêm mô hình sau lượt thứ tư
 
 
 def test_nhieu_tool_mot_luot_vuot_ngan_sach_thi_bo_phan_thua() -> None:
     calls = [("search_legal", {"query": f"q{i}"}) for i in range(6)]
-    out, _ = run([tool_calls(calls)])
+    out, _ = run([tool_calls(calls)], max_unproductive_calls=0)
     assert out["tool_call_count"] == 4 and out["truncated"] is True
     assert len(out["tool_trace"]) == 4
 
@@ -230,3 +231,88 @@ def test_multi_hop_luat_sang_nghi_dinh_huong_dan() -> None:
     assert "145/2020/NĐ-CP" in related
     assert [p.passage_id for p in out["retrieved"]] == ["152668:57"]
     assert [r.name for r in out["tool_trace"]] == ["get_related_documents", "search_legal"]
+
+
+def test_hai_luot_lien_khong_co_doan_moi_thi_dung_som() -> None:
+    """Buổi đo 25/10: q3-22 dò quanh 9 lượt không thêm đoạn nào; luật dừng sớm cắt ở lượt thứ 2."""
+    replies = [search(f"truy vấn {i}", call_id=f"s{i}") for i in range(4)]
+    out, llm = run(replies)
+    assert out["tool_call_count"] == 3 and out["truncated"] is False
+    assert len(llm.seen) == 3  # không hỏi mô hình sau lượt dừng
+    assert any("2 lượt tool liền không có đoạn mới" in w for w in out["warnings"])
+
+
+def test_calculate_khong_tinh_vao_luat_dung_som() -> None:
+    calc = tool_call(
+        "calculate",
+        {
+            "expression": "don_gia * 150%",
+            "variables": {"don_gia": 50000},
+            "passage_id": "139264:98",
+        },
+        "k1",
+    )
+    out, _ = run([search("a", "s1"), search("b", "s2"), calc, search("c", "s3"), search("d", "s4")])
+    # a: 1 mới; b: 0 (1 lượt); calculate bỏ qua; c: 0 (2 lượt) → dừng, không chạy d
+    assert [r.name for r in out["tool_trace"]] == [
+        "search_legal",
+        "search_legal",
+        "calculate",
+        "search_legal",
+    ]
+
+
+def test_dung_som_bo_qua_cac_loi_goi_con_lai_trong_cung_luot() -> None:
+    calls = [("search_legal", {"query": f"q{i}"}) for i in range(4)]
+    out, llm = run([tool_calls(calls)])
+    assert out["tool_call_count"] == 3 and out["truncated"] is False
+    assert len(llm.seen) == 1
+
+
+def test_loi_goi_tool_viet_thanh_chu_duoc_doc_va_chay() -> None:
+    from langchain_core.messages import AIMessage
+
+    text = (
+        "Mình sẽ tìm.\n<tool_call>\n"
+        '{"name": "search_legal", "arguments": {"query": "làm thêm giờ ngày thường"}}\n'
+        "</tool_call>"
+    )
+    out, llm = run([AIMessage(content=text), DONE])
+    assert [r.name for r in out["tool_trace"]] == ["search_legal"]
+    assert out["retrieved"] and out["tool_trace"][0].args == {"query": "làm thêm giờ ngày thường"}
+    assert any("đọc 1 lời gọi tool từ phần chữ" in w for w in out["warnings"])
+    assert not any("mô hình không gọi tool" in w for w in out["warnings"])
+    assert llm.seen[1][-1].type == "tool"  # Observation đã trả về cho mô hình
+    assert llm.seen[1][-2].content == "Mình sẽ tìm."  # khối <tool_call> không lặp trong phần chữ
+
+
+def test_khoi_tool_call_hong_thi_bo_qua_va_chay_du_phong() -> None:
+    from langchain_core.messages import AIMessage
+
+    out, _ = run([AIMessage(content="<tool_call>{không phải json}</tool_call>")])
+    assert any("mô hình không gọi tool" in w for w in out["warnings"])
+
+
+def test_khong_goi_tool_thi_canh_bao_kem_dau_cau_tra_loi() -> None:
+    from langchain_core.messages import AIMessage
+
+    out, _ = run([AIMessage(content="Theo Điều 98 thì   ít nhất 150%.")])
+    [warning] = [w for w in out["warnings"] if "mô hình không gọi tool" in w]
+    assert "mô hình trả lời: 'Theo Điều 98 thì ít nhất 150%.'" in warning
+
+
+def test_calculate_bo_sot_so_cua_cau_hoi_thi_nhac_trong_observation() -> None:
+    s = new_state("Lương 50.000 đồng/giờ, làm thêm 2 giờ ngày thường thì được trả bao nhiêu?")
+    calc = tool_call(
+        "calculate",
+        {
+            "expression": "don_gia * 150%",
+            "variables": {"don_gia": 50000},
+            "passage_id": "139264:98",
+        },
+        "k1",
+    )
+    out, llm = run([search("làm thêm giờ"), calc, DONE], state=s)
+    observation = llm.seen[2][-1].content
+    assert "LƯU Ý: câu hỏi có số 2" in observation
+    assert out["tool_trace"][1].summary.endswith("1 lưu ý phép tính")
