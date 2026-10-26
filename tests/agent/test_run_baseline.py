@@ -246,6 +246,13 @@ def test_main_graph_agent_ghi_cau_hinh_va_as_of(tmp_path) -> None:
     assert "as_of" in row and row["as_of"] is None
     assert row["validity_notes"] == {}
     assert row["config"]["max_unproductive_calls"] == 2
+    assert row["config"]["max_metadata_calls_per_run"] == 2
+    # Đính chính 26/10: jsonl phải tự ghi nhiệt độ, seed, max_tokens và index đã dùng
+    config = row["config"]
+    assert config["llm_temperature"] == d.settings.llm_temperature
+    assert config["llm_seed"] == d.settings.llm_seed
+    assert config["llm_max_tokens"] == d.settings.llm_max_tokens
+    assert "index_id" in config
     assert isinstance(row["grade_log"], list)
 
 

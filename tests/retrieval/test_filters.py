@@ -169,17 +169,17 @@ def test_doc_types_must_be_values_that_exist_in_the_corpus():
 def test_tool_filters_have_no_domain_and_reject_top_k():
     schema = ToolFilters.model_json_schema()
     assert "domain" not in schema["properties"]
-    assert set(schema["properties"]["doc_types"]["anyOf"][0]["items"]["enum"]) == set(DOC_TYPES)
-    for bad in ({"domain": "labor"}, {"top_k": 5}):
+    assert "doc_types" not in schema["properties"]
+    for bad in ({"domain": "labor"}, {"top_k": 5}, {"doc_types": ["Thông tư"]}):
         with pytest.raises(ValidationError):
             ToolFilters(**bad)
 
 
 def test_tool_filters_convert_to_retrieval_filters_with_the_labor_default():
-    converted = ToolFilters(validity="all", doc_types=["Thông tư"], doc_nums=["10/2020/TT-BLĐTBXH"])
+    converted = ToolFilters(validity="all", doc_nums=["10/2020/TT-BLĐTBXH"])
 
     assert converted.to_retrieval() == RetrievalFilters(
-        validity="all", doc_types=["Thông tư"], doc_nums=["10/2020/TT-BLĐTBXH"], domain="labor"
+        validity="all", doc_types=None, doc_nums=["10/2020/TT-BLĐTBXH"], domain="labor"
     )
 
 
@@ -193,32 +193,3 @@ def test_doc_type_literal_matches_the_corpus():
         in_corpus.add(json.loads(line)["metadata"].get("doc_type"))
 
     assert in_corpus == set(DOC_TYPES)
-
-
-def test_tool_filter_luat_also_matches_bo_luat_so_the_labor_code_is_not_filtered_out():
-    # Bộ luật Lao động có doc_type "Bộ luật": mô hình chọn "Luật" không được làm mất nó
-    bo_luat = make_chunk("bl", "1", "văn bản", doc_type="Bộ luật").metadata
-    thong_tu = make_chunk("tt", "1", "văn bản", doc_type="Thông tư").metadata
-
-    converted = ToolFilters(doc_types=["Luật"]).to_retrieval()
-
-    assert converted.doc_types == ["Luật", "Bộ luật"]
-    assert matches(bo_luat, converted) and not matches(thong_tu, converted)
-    condition = next(c for c in to_qdrant(converted).must if getattr(c, "key", "") == "doc_type")
-    assert set(condition.match.any) == {"Luật", "Bộ luật"}
-
-
-def test_tool_filter_alias_keeps_other_types_and_has_no_duplicates():
-    assert ToolFilters(doc_types=["Luật", "Nghị định"]).to_retrieval().doc_types == [
-        "Luật",
-        "Bộ luật",
-        "Nghị định",
-    ]
-    assert ToolFilters(doc_types=["Luật", "Bộ luật"]).to_retrieval().doc_types == [
-        "Luật",
-        "Bộ luật",
-    ]
-    assert ToolFilters(doc_types=["Bộ luật"]).to_retrieval().doc_types == ["Bộ luật"]
-    assert ToolFilters().to_retrieval().doc_types is None
-    # RetrievalFilters bên trong không tự mở rộng
-    assert RetrievalFilters(doc_types=["Luật"]).doc_types == ["Luật"]
