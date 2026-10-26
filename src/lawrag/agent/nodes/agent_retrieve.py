@@ -22,6 +22,16 @@ thúc lần chạy, vì đó là dấu hiệu Agent đang dò quanh (buổi đo 
 9 lần, đổi dần `clause_number`). `calculate` và `check_source` không tính vào, cũng không xóa bộ
 đếm: chúng không có nhiệm vụ đem đoạn về. Lượt sai tham số cũng không tính.
 
+Tool tra hiệu lực và quan hệ (`get_document_status`, `get_related_documents`) trả thông tin chứ không
+trả đoạn, nên cũng không tính vào luật dừng sớm: buổi đo 26/10, q3-18 và q3-22 bị dừng sau hai lượt
+`get_document_status` trước khi kịp gọi `get_document`. Thay vào đó mỗi tool này chạy tối đa
+`max_metadata_calls_per_run` lượt một lần chạy; lượt vượt không chạy, Observation nhắc chuyển sang
+lấy nguyên văn, và lượt đó tính là không có đoạn mới (deviation #58).
+
+Prompt mỗi lần chạy liệt kê các lời gọi đã chạy ở lần chạy trước (câu con trước, vòng trước) kèm tóm
+tắt kết quả, để mô hình không gọi lại y hệt: buổi đo 26/10, q2-38 gọi
+`get_related_documents(45/2019/QH14, guidance, in)` 4 lần qua các lần chạy.
+
 Mô hình không gọi tool nào trong cả lần chạy thì node tự chạy `search_legal` với việc cần tra: câu
 hỏi pháp lý bắt buộc truy xuất, không có đường trả lời bằng kiến thức nội tại. Cảnh báo ghi kèm đầu
 câu trả lời của mô hình để soát vì sao không gọi. Lời gọi nằm trong phần chữ dạng
@@ -69,8 +79,11 @@ log = logging.getLogger(__name__)
 MAX_KNOWN = 12  # số đoạn đã có liệt kê cho mô hình ở vòng sau
 MAX_MISSING_MATCHES = 3
 REPLY_SNIPPET_CHARS = 300  # đầu câu trả lời ghi vào cảnh báo khi mô hình không gọi tool
+MAX_CALLED = 10  # số lời gọi đã chạy liệt kê cho mô hình ở lần chạy sau
 # Tool không có nhiệm vụ đem đoạn về: không tính vào luật dừng sớm
 NO_PASSAGE_TOOLS = frozenset({"calculate", "check_source"})
+# Tool trả thông tin hiệu lực, quan hệ: không tính vào luật dừng sớm, nhưng giới hạn số lượt mỗi lần chạy
+METADATA_TOOLS = frozenset({"get_document_status", "get_related_documents"})
 _TEXT_TOOL_CALL_RE = re.compile(r"<tool_call>\s*(\{.*?\})\s*</tool_call>", re.DOTALL)
 
 # Gợi ý chiến lược theo nguyên nhân thiếu ngữ cảnh mà expand_or_rewrite xác định
@@ -110,6 +123,8 @@ class _Run:
         self.missing = list(state.get("missing_docs") or [])
         self.warnings: list[str] = []
         self.truncated = False
+        # Số lượt từng tool metadata trong lần chạy hiện tại, đặt lại ở đầu mỗi lần chạy
+        self.metadata_calls: dict[str, int] = {}
         self.not_found_refs = {
             _norm_ref(str(r.args.get("ref", "")))
             for r in state.get("tool_trace") or []
@@ -157,8 +172,38 @@ def _known_block(state: State) -> str:
     return "ĐOẠN ĐÃ CÓ (không cần lấy lại):\n" + "\n".join(lines) + "\n"
 
 
-def build_messages(state: State, task: str, budget: int) -> list[BaseMessage]:
-    """Prompt một lần chạy: câu hỏi gốc, việc cần tra, thời điểm, gợi ý chiến lược, đoạn đã có."""
+def _format_args(args: dict[str, Any]) -> str:
+    parts = []
+    for key, value in args.items():
+        text = value if isinstance(value, str) else json.dumps(value, ensure_ascii=False)
+        parts.append(f"{key}={text}")
+    return ", ".join(parts)
+
+
+def _called_block(records: list[ToolCallRecord]) -> str:
+    """Các lời gọi đã chạy được (không tính lượt trùng, lượt lỗi), mới nhất trước, không lặp."""
+    lines: list[str] = []
+    seen: set[str] = set()
+    for record in reversed(records):
+        if record.cached or record.summary.startswith(("LỖI", "bỏ qua")):
+            continue
+        line = f"- {record.name}({_format_args(record.args)}): {record.summary}"
+        if line in seen:
+            continue
+        seen.add(line)
+        lines.append(line)
+        if len(lines) == MAX_CALLED:
+            break
+    if not lines:
+        return ""
+    return "LỜI GỌI ĐÃ CHẠY (gọi lại y hệt chỉ nhận lại kết quả cũ):\n" + "\n".join(lines) + "\n"
+
+
+def build_messages(
+    state: State, task: str, budget: int, called: list[ToolCallRecord] | None = None
+) -> list[BaseMessage]:
+    """Prompt một lần chạy: câu hỏi gốc, việc cần tra, thời điểm, gợi ý chiến lược, đoạn đã có, và
+    lời gọi đã chạy ở các lần chạy trước (`called`)."""
     system, user = load_prompt("agent_retrieve")
     as_of: date | None = state.get("as_of")
     as_of_line = (
@@ -178,7 +223,8 @@ def build_messages(state: State, task: str, budget: int) -> list[BaseMessage]:
                 task=task,
                 as_of=as_of_line,
                 hint=hint,
-                known=_known_block(state) if state.get("iteration", 0) > 0 else "",
+                known=(_known_block(state) if state.get("iteration", 0) > 0 else "")
+                + _called_block(called or []),
                 budget=budget,
             )
         ),
@@ -242,7 +288,8 @@ def _call(run: _Run, call: dict[str, Any], query_index: int | None) -> tuple[str
     """Thực hiện một tool call; trả (Observation, có phải lượt trùng, số đoạn mới).
 
     Số đoạn mới là None khi lượt này không xét cho luật dừng sớm: sai tham số, lỗi tool, hoặc tool
-    không có nhiệm vụ đem đoạn về (`NO_PASSAGE_TOOLS`).
+    không có nhiệm vụ đem đoạn về (`NO_PASSAGE_TOOLS`, `METADATA_TOOLS`). Lượt tool metadata vượt
+    `max_metadata_calls_per_run` không chạy và trả 0 đoạn mới.
     """
     name = call.get("name") or ""
     args = call.get("args") or {}
@@ -265,6 +312,19 @@ def _call(run: _Run, call: dict[str, Any], query_index: int | None) -> tuple[str
             )
         )
         return run.cache[key], True, None
+    limit = run.settings.max_metadata_calls_per_run
+    if name in METADATA_TOOLS and limit and run.metadata_calls.get(name, 0) >= limit:
+        run.total += 1
+        skipped = (
+            f"bỏ qua: {name} đã chạy {limit} lượt ở lần này, thông tin hiệu lực và quan hệ đã đủ; "
+            "lấy nguyên văn bằng get_document (đã biết số Điều) hoặc search_legal"
+        )
+        run.records.append(
+            ToolCallRecord(name=name, args=args, iteration=run.iteration, summary=skipped[:200])
+        )
+        return skipped, False, 0
+    if name in METADATA_TOOLS:
+        run.metadata_calls[name] = run.metadata_calls.get(name, 0) + 1
     outcome = run_tool(run.ctx, name, params)
     run.total += 1
     new = run.add_passages(outcome.passages, query_index)
@@ -287,7 +347,7 @@ def _call(run: _Run, call: dict[str, Any], query_index: int | None) -> tuple[str
             found=found,
         )
     )
-    counted = outcome.error is None and name not in NO_PASSAGE_TOOLS
+    counted = outcome.error is None and name not in NO_PASSAGE_TOOLS | METADATA_TOOLS
     return observation, False, new if counted else None
 
 
@@ -345,7 +405,9 @@ def _react(run: _Run, task: str, query_index: int | None) -> None:
     idle_limit = run.settings.max_unproductive_calls
     budget = min(per_run, run.total_left)
     llm = run.deps.llm.bind_tools(tool_specs())
-    messages = build_messages(run.state, task, budget)
+    run.metadata_calls = {}
+    previous = [*(run.state.get("tool_trace") or []), *run.records]
+    messages = build_messages(run.state, task, budget, previous)
     used = 0
     idle = 0  # số lượt tool liền nhau không đem về đoạn mới
     called = False

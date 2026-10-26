@@ -49,6 +49,9 @@ class Settings(BaseSettings):
     # Thời gian chờ mỗi request tới Qdrant (giây). Mặc định của qdrant-client chỉ vài giây, không đủ
     # khi máy GPU thuê ghi về Qdrant máy cá nhân qua SSH tunnel trên mạng yếu (lần index 2026-10-22).
     qdrant_timeout_s: int = 60
+    # Tag index đang nạp trong Qdrant (`INDEX_ID` của Makefile, ví dụ "2026-10-01-v9"). Chỉ để ghi vào
+    # `config` của kết quả chạy; `make baseline-dev` / `make agent-dev` truyền giá trị này vào.
+    index_id: str = ""
 
     # Truy xuất. Ba số này chỉ được tinh chỉnh trên tập dev (TODO GĐ 3). top_k 10 chọn ở lượt
     # `make eval-tune` 2026-10-14 (docs/notes/retrieval-results.md, deviation #35); rrf_k không có tác dụng.
@@ -72,6 +75,10 @@ class Settings(BaseSettings):
     # Dừng sớm một lần chạy ReAct sau ngần này lượt tool liền không đem về đoạn mới; 0 là tắt
     # (deviation #55, buổi đo 25/10: Agent dò quanh `get_document_status` tới hết ngân sách)
     max_unproductive_calls: int = Field(default=2, ge=0)
+    # Số lượt tối đa của mỗi tool tra hiệu lực/quan hệ (`get_document_status`,
+    # `get_related_documents`) trong một lần chạy ReAct; hai tool này không tính vào luật dừng sớm.
+    # 0 là không giới hạn (deviation #58, buổi đo 26/10: q3-18, q3-22 dừng trước khi gọi get_document)
+    max_metadata_calls_per_run: int = Field(default=2, ge=0)
     # Ngân sách token cho phần ngữ cảnh trong prompt của node generate. vLLM chạy context 16k;
     # 10k để chừa chỗ cho system prompt, câu hỏi và max_tokens của câu trả lời.
     generate_context_budget_tokens: int = Field(default=10_000, ge=1_000)

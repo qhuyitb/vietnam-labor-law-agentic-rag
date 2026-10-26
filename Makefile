@@ -133,10 +133,10 @@ eval-citations:   ## Phase 6: citation, numeric-answer and baseline outcome metr
 	$(PY) -m lawrag.eval.citation_eval $(ARGS)
 
 baseline-dev:     ## Phase 4: run the baseline graph on 10 dev questions (needs vLLM up) -> docs/results/baseline
-	$(PY) -m lawrag.agent.run_baseline --split dev --limit 10 $(ARGS)
+	INDEX_ID=$(INDEX_ID) $(PY) -m lawrag.agent.run_baseline --split dev --limit 10 $(ARGS)
 
 agent-dev:        ## Phase 4: run the agent graph (v0: as_of + filter_validity + verify) on 10 dev questions (needs vLLM up)
-	$(PY) -m lawrag.agent.run_baseline --graph agent --split dev --limit 10 $(ARGS)
+	INDEX_ID=$(INDEX_ID) $(PY) -m lawrag.agent.run_baseline --graph agent --split dev --limit 10 $(ARGS)
 
 rerank-check:     ## Phase 3: remote (tei or vllm) reranker must match the in-process one before enabling it
 	$(PY) -m lawrag.retrieval.rerank_check $(ARGS)

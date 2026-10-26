@@ -6,7 +6,7 @@ Tool vẫn là hàm thuần trong `tools/` (`tool(ctx, input) -> output`); modul
   hermes đọc được);
 - chạy một lượt gọi theo tên với tham số mô hình đưa (`run_tool`), lỗi tham số hay lỗi tool thành
   chữ trả lại cho mô hình chứ không làm hỏng graph; chỗ đặt sai hay gặp mà sửa không đổi nghĩa
-  (`filters.top_k`) thì sửa luôn (`repair_args`);
+  (`filters.top_k`) thì sửa luôn, `filters.doc_types` đã gỡ khỏi schema thì bỏ (`repair_args`);
 - rút gọn kết quả thành Observation đủ ngắn để vòng ReAct không tràn context 16k, và tách các
   `Passage` để cộng vào `retrieved`.
 
@@ -143,12 +143,21 @@ def repair_args(name: str, args: dict[str, Any]) -> dict[str, Any]:
 
     Qwen3-14B hay đặt `top_k` vào trong `filters` của tool tìm kiếm (36/47 lượt `LỖI:` ở buổi đo
     25/10), dù schema đã ghi "Không chứa top_k". Chuyển nó ra ngoài; `top_k` ngoài đã có thì giữ
-    giá trị ngoài. Các tham số thừa khác vẫn báo lỗi để mô hình tự sửa.
+    giá trị ngoài.
+
+    `filters.doc_types` đã gỡ khỏi schema (deviation #57) nhưng mô hình có thể vẫn gửi theo thói
+    quen; bỏ đi để tìm trên mọi loại văn bản, thay vì báo lỗi và tốn một lượt tool. Các tham số thừa
+    khác vẫn báo lỗi để mô hình tự sửa.
     """
     filters = args.get("filters")
-    if name not in SEARCH_TOOLS or not isinstance(filters, dict) or "top_k" not in filters:
+    if name not in SEARCH_TOOLS or not isinstance(filters, dict):
+        return args
+    if "top_k" not in filters and "doc_types" not in filters:
         return args
     inner = dict(filters)
+    inner.pop("doc_types", None)
+    if "top_k" not in inner:
+        return {**args, "filters": inner}
     top_k = inner.pop("top_k")
     return {"top_k": top_k, **args, "filters": inner}
 

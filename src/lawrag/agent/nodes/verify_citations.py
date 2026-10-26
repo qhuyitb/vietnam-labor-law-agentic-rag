@@ -17,8 +17,10 @@ trong ngữ cảnh, không tin chuỗi LLM tự viết. Trích dẫn trượt v�
 
 Quote không khớp thì lý do nói rõ kiểu lỗi đã gặp ở buổi đo 25/10 (13/13 trích dẫn bị loại đúng
 `passage_id` nhưng quote bịa), để lượt sinh lại biết phải sửa gì: quote lấy từ dòng tiêu đề hay nhãn
-hiệu lực của đoạn, quote là phép tính, hay quote nằm ở một đoạn khác trong ngữ cảnh. Lý do luôn bắt
-đầu bằng `QUOTE_MISMATCH` để đếm được.
+hiệu lực của đoạn, quote là phép tính, hay quote nằm ở một đoạn khác trong ngữ cảnh. Không thuộc
+kiểu nào thì lý do kèm câu gần nhất trong đoạn (`closest_line`) để lượt sinh lại chép đúng: buổi đo
+26/10, q5-10 bỏ mất cụm "ngày nghỉ có hưởng lương" giữa câu Điều 98, lượt sinh lại chỉ được nhắc
+"chép đúng từng chữ" nên trượt tiếp. Lý do luôn bắt đầu bằng `QUOTE_MISMATCH` để đếm được.
 
 Ngoài ra, "Điều N" nhắc trong câu trả lời mà không có trong ngữ cảnh thì chỉ **cảnh báo**, không loại:
 có thể đó là Điều được chính đoạn trong ngữ cảnh dẫn chiếu tới.
@@ -43,8 +45,13 @@ from lawrag.tools.base import Passage
 MAX_REGENERATIONS = 1
 MIN_FUZZY_CHARS = 40
 FUZZY_RATIO = 0.9
+# Câu gần nhất chỉ gợi ý khi đủ giống quote; dài quá thì cắt
+CLOSEST_LINE_RATIO = 0.6
+CLOSEST_LINE_CHARS = 300
 
 _WS_RE = re.compile(r"\s+")
+# Ranh giới câu trong nguyên văn: xuống dòng, hoặc sau dấu chấm, chấm phẩy, hai chấm
+_LINE_SPLIT_RE = re.compile(r"\n+|(?<=[.;:])\s+")
 _ELLIPSIS_RE = re.compile(r"\s*(?:\.{3,}|…)\s*")
 # "Điều 98", "điều 35a"; số La Mã của văn bản cũ không xét vì dễ bắt nhầm chữ thường
 _ARTICLE_MENTION_RE = re.compile(r"(?i:điều)\s+(\d{1,4}[a-z]?)\b")
@@ -158,7 +165,29 @@ def explain_quote_mismatch(quote: str, passage: Passage, context: list[Passage])
             f"{QUOTE_MISMATCH}: quote có trong đoạn {others[0]}, không phải đoạn "
             f"{passage.passage_id}; sửa passage_id cho đúng đoạn chứa quote"
         )
-    return f"{QUOTE_MISMATCH}: chép đúng từng chữ một câu có trong đoạn, không viết lại"
+    reason = f"{QUOTE_MISMATCH}: chép đúng từng chữ một câu có trong đoạn, không viết lại"
+    closest = closest_line(quote, passage.text)
+    if closest:
+        reason += (
+            f'; không bỏ chữ ở giữa (lược thì dùng "..."); câu gần nhất trong đoạn: "{closest}"'
+        )
+    return reason
+
+
+def closest_line(quote: str, text: str) -> str | None:
+    """Câu trong nguyên văn giống quote nhất (sau chuẩn hóa), None nếu không câu nào đủ giống."""
+    norm_quote = normalize_text(quote)
+    best, best_ratio = None, CLOSEST_LINE_RATIO
+    for line in _LINE_SPLIT_RE.split(text):
+        line = line.strip()
+        if not line:
+            continue
+        ratio = SequenceMatcher(None, norm_quote, normalize_text(line)).ratio()
+        if ratio >= best_ratio:
+            best, best_ratio = line, ratio
+    if best is None:
+        return None
+    return best if len(best) <= CLOSEST_LINE_CHARS else best[:CLOSEST_LINE_CHARS] + "…"
 
 
 def _canonical(citation: Citation, passage: Passage) -> Citation:
