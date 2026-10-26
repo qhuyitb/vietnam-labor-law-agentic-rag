@@ -113,3 +113,14 @@ def test_candidates_return_hidden_document_numbers_without_shared_state(parts):
     assert all(h.chunk.metadata.doc_num != "58/2014/QH13" for h in result.hits)
     assert not hasattr(retriever, "last_hidden_doc_nums")
     assert retriever.candidates("tr\u1ee3 c\u1ea5p th\u00f4i vi\u1ec7c").hidden_doc_nums == []
+
+
+def test_abbreviation_expansion_can_be_turned_off_for_measurement(parts):
+    dense, sparse, reranker = parts
+    query = "đóng BHXH bao lâu thì được hưởng lương hưu"
+
+    on = Retriever(dense, sparse, reranker, top_k=5, keep=3).candidates(query)
+    off = Retriever(dense, sparse, reranker, top_k=5, keep=3, expand_abbreviations=False)
+
+    assert on.expanded_query.startswith(query) and "bảo hiểm xã hội" in on.expanded_query
+    assert off.candidates(query).expanded_query == query

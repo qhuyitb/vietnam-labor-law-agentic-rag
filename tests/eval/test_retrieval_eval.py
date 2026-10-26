@@ -69,3 +69,40 @@ def test_a_question_with_no_hit_scores_zero_and_aggregate_averages():
     assert miss.mrr == 0.0 and miss.ndcg_at(5) == 0.0
     row = aggregate([miss, hit1])
     assert row["n"] == 2 and row["recall@1"] == 0.5 and row["mrr"] == 0.5
+
+
+def _question(qid: str, group: int, *, variant_of: str | None = None):
+    from datetime import date
+
+    from lawrag.eval.testset import GoldRef, Question
+
+    return Question(
+        id=qid,
+        group=group,
+        question="Câu hỏi kiểm thử offline có đủ độ dài?",
+        gold=[GoldRef(doc_num="45/2019/QH14", article="25")],
+        split="dev",
+        snapshot_date=date(2026, 10, 1),
+        drafted_by="test",
+        variant_of=variant_of,
+    )
+
+
+def test_variants_are_selected_only_by_only_variants():
+    from lawrag.eval.retrieval_eval import select_questions
+
+    original = _question("q1-16", 1)
+    variant = _question("q1-16v", 1, variant_of="q1-16")
+    other = _question("q1-17", 1)
+    questions = [original, variant, other]
+
+    assert variant.is_variant and not original.is_variant and not other.is_variant
+    default = select_questions(
+        [q for q in questions if not q.is_variant], split="dev", only_variants=False
+    )
+    assert [q.id for q in default] == ["q1-16", "q1-17"]
+    only = select_questions(questions, split="dev", only_variants=True)
+    assert [q.id for q in only] == ["q1-16v"]
+    assert [
+        q.id for q in select_questions(questions, split="dev", only_variants=False, limit=1)
+    ] == ["q1-16"]
