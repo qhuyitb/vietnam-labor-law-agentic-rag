@@ -60,6 +60,12 @@ Model id và URL lấy theo tài liệu của từng provider, cần xác nhận
   lại `transformers>=4.56,<5` thì chạy được. `make llm-check` qua tunnel đạt 4/4 (xem bảng trên). Chi
   tiết, số liệu chạy `make agent-dev` và chi phí buổi: `docs/notes/vllm-on-gpu.md` và
   `docs/notes/retrieval-results.md` mục "Graph agentic chạy thật lần đầu".
+- Ngày 2026-10-25 (buổi đo A/B/C, issue #78): RTX 3090 24 GB trên Vast.ai, image chung, cài tay `vllm==0.11.0` và ghim
+  `transformers>=4.56,<5` (4.57.6). LLM với `--gpu-memory-utilization 0.80`, cùng card có thêm reranker `vllm`
+  (`0.08`). `make llm-check` qua tunnel đạt 4/4: chat 3,53 s (lần gọi đầu), thinking_off 0,00 s, structured 1,92 s,
+  tool_call 0,59 s. vLLM tự áp tham số lấy mẫu của mô hình (`temperature 0,6, top_k 20, top_p 0,95`). Giá thuê theo
+  giờ và chi phí thật: chờ Huy (Billing). Chi tiết và số liệu `agent-dev`: `docs/notes/vllm-on-gpu.md` và
+  `docs/notes/retrieval-results.md`.
 - `make langfuse-check` (2026-10-23, chạy sau buổi GPU): `OK: khóa Langfuse hợp lệ`, host
   `https://cloud.langfuse.com`, mã thoát 0. Tuy vậy lúc chạy `make agent-dev` 45 câu stderr vẫn in
   `Failed to export spans batch due to timeout, max retries or shutdown`: khóa đúng nên lỗi nằm ở
