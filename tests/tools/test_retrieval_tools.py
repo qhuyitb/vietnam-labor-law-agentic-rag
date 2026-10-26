@@ -182,11 +182,9 @@ def test_retrieval_tools_report_missing_dependencies():
 
 
 @pytest.mark.parametrize("name", ["search_legal", "keyword_search"])
-def test_search_tools_reject_unknown_filter_values_and_list_the_valid_ones(name):
+def test_search_tools_reject_unknown_filter_fields(name):
     from lawrag.agent.toolbox import parse_args
 
-    with pytest.raises(ValueError, match="Nghị định"):
-        parse_args(name, {"query": "tiền lương", "filters": {"doc_types": ["law", "decree"]}})
     with pytest.raises(ValueError, match="domain"):
         parse_args(name, {"query": "tiền lương", "filters": {"domain": "social_insurance"}})
     with pytest.raises(ValueError, match="foo"):
@@ -206,14 +204,35 @@ def test_top_k_dat_nham_trong_filters_duoc_chuyen_ra_ngoai(name):
 
 
 @pytest.mark.parametrize("name", ["search_legal", "keyword_search"])
-def test_search_tool_schema_exposes_valid_doc_types_and_hides_domain(name):
+def test_doc_types_mo_hinh_van_gui_thi_bo_de_tim_moi_loai_van_ban(name):
+    """Buổi đo 26/10: 25/64 lượt lọc chỉ chọn Luật và Nghị định, tự loại Thông tư (deviation #57)."""
+    from lawrag.agent.toolbox import parse_args
+
+    params = parse_args(
+        name,
+        {
+            "query": "giới hạn giờ làm việc trong tuần",
+            "filters": {"doc_types": ["Luật", "Nghị định"], "validity": "all", "top_k": 4},
+        },
+    )
+    assert params.filters == ToolFilters(validity="all")
+    assert params.top_k == 4
+    assert parse_args(name, {"query": "tiền lương", "filters": {"doc_types": []}}).filters == (
+        ToolFilters()
+    )
+
+
+@pytest.mark.parametrize("name", ["search_legal", "keyword_search"])
+def test_search_tool_schema_hides_domain_and_doc_types(name):
     from lawrag.agent.toolbox import tool_specs
 
     spec = next(s for s in tool_specs() if s["function"]["name"] == name)
     filters = str(spec["function"]["parameters"]["$defs"]["ToolFilters"])
 
-    assert "Nghị định" in filters and "Thông tư liên tịch" in filters
+    assert "doc_nums" in filters and "validity" in filters
     assert "domain" not in filters
+    assert "doc_types" not in filters and "Thông tư" not in filters
+    assert "loại văn bản" not in str(spec)  # mô tả cũng không gợi ý lọc theo loại văn bản
 
 
 def test_search_tools_apply_valid_filters_through_to_retrieval(ctx):
@@ -230,14 +249,14 @@ def test_search_tools_apply_valid_filters_through_to_retrieval(ctx):
 @pytest.mark.parametrize("tool", ["search_legal", "keyword_search"])
 def test_loc_so_hieu_doan_sai_ra_0_doan_thi_tim_lai_khong_loc(ctx, tool):
     """Buổi đo 25/10, q5-28: mô hình lọc `14/2014/QH13` (không có trong kho) và nhận 0 đoạn."""
-    filters = ToolFilters(doc_nums=["14/2014/QH13"], doc_types=["Luật"])
+    filters = ToolFilters(doc_nums=["14/2014/QH13"])
     if tool == "search_legal":
         result = search_legal(ctx, SearchLegalInput(query="tiền lương", filters=filters))
     else:
         result = keyword_search(ctx, KeywordSearchInput(query="tiền lương", filters=filters))
 
     assert result.passages
-    assert result.relaxed_filters == ["doc_nums=['14/2014/QH13']", "doc_types=['Luật']"]
+    assert result.relaxed_filters == ["doc_nums=['14/2014/QH13']"]
     assert "đã tìm lại không có các bộ lọc đó" in result.message
     assert "Không đoán số hiệu" in result.message
 
