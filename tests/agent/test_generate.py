@@ -237,3 +237,14 @@ def test_sinh_lai_do_self_critique_dua_nhan_xet_va_dem_critique_rounds() -> None
         and "Bỏ ý về 300 giờ." in llm.seen[0][-1].content
     )
     assert out["critique_rounds"] == 1 and out["regenerations"] == 1 and out["critique"] is None
+
+
+def test_prompt_cam_lay_quote_tu_nhan_va_ket_qua_tinh_va_vi_du_khong_trung_chu_de_nhom_5() -> None:
+    """Buổi đo 25/10: quote chép nhãn hiệu lực, dòng KẾT QUẢ TÍNH và quote của ví dụ Điều 98."""
+    from lawrag.agent.llm import load_prompt
+
+    system, _ = load_prompt("generate")
+    assert "DƯỚI dòng `[passage_id=...]`" in system
+    assert "không lấy dòng trong KẾT QUẢ TÍNH" in system
+    assert "Vào ngày thường, ít nhất bằng 150%" not in system
+    assert "139264:98" not in system

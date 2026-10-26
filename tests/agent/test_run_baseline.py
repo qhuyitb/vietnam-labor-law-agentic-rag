@@ -250,6 +250,8 @@ def test_main_graph_agent_ghi_cau_hinh_va_as_of(tmp_path) -> None:
     assert code == 0 and row["config"]["graph"] == "agent" and row["config"]["verify"] is True
     assert "as_of" in row and row["as_of"] is None
     assert row["validity_notes"] == {}
+    assert row["config"]["max_unproductive_calls"] == 2
+    assert isinstance(row["grade_log"], list)
 
 
 def test_select_questions_graph_agent_lay_ca_cau_refuse() -> None:

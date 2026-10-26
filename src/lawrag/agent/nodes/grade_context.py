@@ -11,6 +11,9 @@ Bỏ qua LLM khi điểm rerank cao nhất đã rõ: ≥ `grade_skip_high` là `
 so được với ngưỡng, nên luôn gọi LLM. Vòng bị cắt vì ngân sách (`truncated`) thì luôn gọi LLM và báo
 cho mô hình biết. Structured output hỏng thì coi như `correct` kèm cảnh báo: chấm hỏng không được
 làm câu hỏi lặp thêm vòng, `self_critique` và `verify_citations` vẫn chặn phía sau.
+
+Mỗi lần chấm thêm một `GradeRecord` vào `grade_log` (cả khi bỏ qua LLM), để file kết quả của
+`make agent-dev` cho biết vòng nào bị chấm mơ hồ và vì sao, không phải mở trace trên Langfuse.
 """
 
 from __future__ import annotations
@@ -24,7 +27,7 @@ from pydantic import BaseModel, ConfigDict, ValidationError
 from lawrag.agent.deps import AgentDeps
 from lawrag.agent.llm import StructuredOutputError, invoke_structured, load_prompt
 from lawrag.agent.nodes.retrieve import query_of
-from lawrag.agent.state import State
+from lawrag.agent.state import GradeRecord, State
 from lawrag.config import Settings
 from lawrag.tools.base import Passage
 
@@ -95,37 +98,63 @@ def _skip(state: State, deps: AgentDeps, context: list[Passage]) -> str | None:
     return None
 
 
+def _record(
+    state: State,
+    context: list[Passage],
+    verdict: str,
+    missing: str,
+    *,
+    skipped: bool,
+    clarify: str | None = None,
+) -> dict[str, Any]:
+    """Phần trả về chung của một lần chấm, kèm một dòng `grade_log`."""
+    scores = [p.score for p in context if p.score is not None]
+    entry = GradeRecord(
+        iteration=state.get("iteration", 0),
+        retrieval_eval=verdict,  # type: ignore[arg-type]
+        missing=missing,
+        clarify_question=clarify,
+        skipped=skipped,
+        top_score=max(scores) if scores else None,
+        truncated=bool(state.get("truncated")),
+    )
+    return {
+        "retrieval_eval": verdict,
+        "grade_feedback": missing,
+        "grade_skipped": skipped,
+        "grade_log": [entry],
+    }
+
+
 def grade_context(state: State, deps: AgentDeps) -> dict[str, Any]:
-    """Ghi `retrieval_eval`, `grade_feedback`, `grade_skipped`, và `clarify_question` khi mơ hồ."""
+    """Ghi `retrieval_eval`, `grade_feedback`, `grade_skipped`, `grade_log`, và `clarify_question`
+    khi mơ hồ."""
     context = state.get("context") or []
     if not context:
-        return {
-            "retrieval_eval": "incorrect",
-            "grade_feedback": "không truy xuất được đoạn nào",
-            "grade_skipped": True,
-        }
+        return _record(state, context, "incorrect", "không truy xuất được đoạn nào", skipped=True)
     skipped = _skip(state, deps, context)
     if skipped is not None:
         feedback = "" if skipped == "correct" else "điểm rerank cao nhất dưới ngưỡng"
-        return {"retrieval_eval": skipped, "grade_feedback": feedback, "grade_skipped": True}
+        return _record(state, context, skipped, feedback, skipped=True)
     try:
         result = invoke_structured(deps.llm, GradeResult, build_messages(state, context))
     except (StructuredOutputError, ValidationError) as exc:
         log.warning("grade_context lỗi, coi như đủ", exc_info=True)
-        return {
-            "retrieval_eval": "correct",
-            "grade_feedback": "",
-            "grade_skipped": False,
-            "warnings": [f"grade_context lỗi, coi như ngữ cảnh đủ: {type(exc).__name__}"],
-        }
-    out: dict[str, Any] = {
-        "retrieval_eval": result.retrieval_eval,
-        "grade_feedback": result.missing.strip(),
-        "grade_skipped": False,
-    }
+        out = _record(state, context, "correct", "", skipped=False)
+        out["warnings"] = [f"grade_context lỗi, coi như ngữ cảnh đủ: {type(exc).__name__}"]
+        return out
     asked = (result.clarify_question or "").strip()
-    if result.retrieval_eval == "ambiguous" and asked:
-        out["clarify_question"] = asked
+    clarify = asked if result.retrieval_eval == "ambiguous" and asked else None
+    out = _record(
+        state,
+        context,
+        result.retrieval_eval,
+        result.missing.strip(),
+        skipped=False,
+        clarify=clarify,
+    )
+    if clarify:
+        out["clarify_question"] = clarify
     return out
 
 
