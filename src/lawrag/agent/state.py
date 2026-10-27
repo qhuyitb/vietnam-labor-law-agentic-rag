@@ -126,6 +126,15 @@ class Calculation(BaseModel):
     steps: list[str] = Field(default_factory=list)
 
 
+def passage_id_prefixes(passage_id: str) -> list[str]:
+    """Id đoạn và các id cha, từ cụ thể tới chung: `139264:98:1` → `139264:98:1`, `139264:98`.
+
+    Dừng ở cấp `doc_id:Điều`; không trả `doc_id` trơn vì đó không phải một đoạn.
+    """
+    parts = passage_id.split(":")
+    return [":".join(parts[:n]) for n in range(len(parts), 1, -1)]
+
+
 class Citation(BaseModel):
     """Một trích dẫn trong câu trả lời, trỏ về đúng đoạn đã đưa cho LLM.
 

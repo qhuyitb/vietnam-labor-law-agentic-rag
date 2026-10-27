@@ -19,7 +19,7 @@ from tests.tools.fakes import make_engine_with_corpus
 from tests.vbpl.fakes import FakeClient
 
 from lawrag.agent.deps import AgentDeps
-from lawrag.agent.nodes.agent_retrieve import agent_retrieve
+from lawrag.agent.nodes.agent_retrieve import agent_retrieve, text_tool_call_problem
 from lawrag.agent.state import ToolCallRecord, new_state
 from lawrag.agent.toolbox import TOOLS, cache_key, observation, tool_specs
 from lawrag.tools.base import ToolContext
@@ -111,7 +111,8 @@ def test_tham_so_sai_va_tool_la_tra_loi_cho_mo_hinh() -> None:
     observations = [m.content for m in llm.seen[1] if m.type == "tool"]
     assert observations[0].startswith("LỖI: tham số của search_legal không hợp lệ")
     assert "không có tool tên 'web_search'" in observations[1]
-    assert out["tool_call_count"] == 2
+    # Hai lượt sai không đem về đoạn nào nên node tự chạy search_legal (lượt thứ ba)
+    assert out["tool_call_count"] == 3 and out["tool_trace"][-1].name == "search_legal"
 
 
 def test_mo_hinh_khong_goi_tool_thi_tu_chay_search_legal() -> None:
@@ -252,7 +253,9 @@ def test_calculate_khong_tinh_vao_luat_dung_som() -> None:
         },
         "k1",
     )
-    out, _ = run([search("a", "s1"), search("b", "s2"), calc, search("c", "s3"), search("d", "s4")])
+    # Truy vấn phải từ 2 ký tự (`SearchLegalInput`), nếu không lượt tìm là LỖI và không xét dừng sớm
+    replies = [search("truy vấn a", "s1"), search("truy vấn b", "s2"), calc]
+    out, _ = run([*replies, search("truy vấn c", "s3"), search("truy vấn d", "s4")])
     # a: 1 mới; b: 0 (1 lượt); calculate bỏ qua; c: 0 (2 lượt) → dừng, không chạy d
     assert [r.name for r in out["tool_trace"]] == [
         "search_legal",
@@ -389,7 +392,8 @@ def test_tool_hieu_luc_khong_tinh_vao_luat_dung_som():
     ctx = ToolContext(engine=make_engine_with_corpus(), retriever=retriever)
     get_doc = tool_call("get_document", {"ref": "45/2019/QH14", "article_number": "98"}, "g1")
     out, _ = run(
-        [search("a", "s1"), _status("98", "t1"), _status("35", "t2"), get_doc, DONE], ctx=ctx
+        [search("làm thêm giờ", "s1"), _status("98", "t1"), _status("35", "t2"), get_doc, DONE],
+        ctx=ctx,
     )
     assert [r.name for r in out["tool_trace"]] == [
         "search_legal",
@@ -406,14 +410,16 @@ def test_tool_hieu_luc_vuot_gioi_han_moi_lan_chay_thi_bo_qua_va_tinh_la_khong_co
     ctx = ToolContext(engine=make_engine_with_corpus(), retriever=retriever)
     replies = [_status(str(n), f"t{n}") for n in range(1, 6)]
     out, llm = run(replies, ctx=ctx, max_tool_calls_per_run=6)
-    summaries = [r.summary for r in out["tool_trace"]]
+    # Không đoạn nào về nên cuối cùng node tự chạy search_legal
+    assert out["tool_trace"][-1].name == "search_legal"
+    summaries = [r.summary for r in out["tool_trace"]][:-1]
     assert len(summaries) == 4  # 2 lượt chạy, 2 lượt bỏ qua rồi dừng sớm
     assert all(not s.startswith("bỏ qua") for s in summaries[:2])
     assert all(s.startswith("bỏ qua: get_document_status đã chạy 2 lượt") for s in summaries[2:])
     observation = [m.content for m in llm.seen[-1] if m.type == "tool"][-1]
     assert "get_document" in observation
     assert any("2 lượt tool liền không có đoạn mới" in w for w in out["warnings"])
-    assert out["tool_call_count"] == 4
+    assert out["tool_call_count"] == 5
 
 
 def test_gioi_han_tool_hieu_luc_dem_lai_o_moi_lan_chay():
@@ -423,7 +429,8 @@ def test_gioi_han_tool_hieu_luc_dem_lai_o_moi_lan_chay():
     s["sub_questions"] = ["câu con 1", "câu con 2"]
     replies = [_status("1", "t1"), _status("2", "t2"), DONE, _status("3", "t3"), DONE]
     out, _ = run(replies, state=s, ctx=ctx)
-    assert [r.summary.startswith("bỏ qua") for r in out["tool_trace"]] == [False, False, False]
+    statuses = [r for r in out["tool_trace"] if r.name == "get_document_status"]
+    assert [r.summary.startswith("bỏ qua") for r in statuses] == [False, False, False]
 
 
 def test_lan_chay_sau_thay_loi_goi_da_chay_o_lan_truoc():
@@ -461,3 +468,62 @@ def test_loi_goi_trung_va_loi_khong_liet_ke_lai():
     prompt = llm.seen[0][-1].content
     assert prompt.count("- search_legal(") == 1
     assert "- search_legal(query=a): 1 đoạn (1 mới)" in prompt
+
+
+def test_van_ban_co_trong_kho_ma_khong_co_dieu_thi_khong_mo_check_source() -> None:
+    """Lượt q3-12 ngày 26/10: get_document báo Điều không có Khoản được hỏi, văn bản vẫn có trong kho."""
+    ctx = ToolContext(engine=make_engine_with_corpus(), gateway=FakeClient({}))
+    out, llm = run(
+        [
+            tool_call("get_document", {"ref": "45/2019/QH14", "article_number": "999"}, "g1"),
+            tool_call("check_source", {"ref": "45/2019/QH14"}, "c1"),
+            DONE,
+        ],
+        ctx=ctx,
+    )
+    assert out["tool_trace"][0].found is True  # thấy văn bản, chỉ không có Điều đó
+    second = [m.content for m in llm.seen[2] if m.type == "tool"][-1]
+    assert second.startswith("LỖI: check_source chỉ được gọi sau khi get_document")
+
+
+def test_loi_goi_dang_chu_hong_thi_ghi_ly_do():
+    """26/10: 9–10 câu mỗi lượt có `<tool_call>` trong phần chữ mà không đọc được, không rõ vì sao."""
+    assert text_tool_call_problem("không có lời gọi") is None
+    unclosed = text_tool_call_problem(
+        '<tool_call>\n{"name": "search_legal", "arguments": {"q": 1}}'
+    )
+    assert unclosed.startswith("thiếu thẻ đóng </tool_call>")
+    broken = text_tool_call_problem(
+        '<tool_call>\n{"name": "search_legal", "arguments": {"query": "a",}}\n</tool_call>'
+    )
+    assert broken.startswith("JSON hỏng (")
+    assert "query" in broken
+
+
+def test_co_goi_tool_ma_khong_doan_nao_thi_tu_chay_search_legal():
+    """26/10 tối, q3-10: chỉ gọi tool hiệu lực/quan hệ cả ba vòng, ngữ cảnh rỗng."""
+    ctx = ToolContext(engine=make_engine_with_corpus(), retriever=make_retriever([CHUNK]))
+    out, _ = run([_status("98", "t1"), DONE], ctx=ctx)
+    assert [r.name for r in out["tool_trace"]] == ["get_document_status", "search_legal"]
+    assert [p.passage_id for p in out["retrieved"]] == ["139264:98"]
+    assert any("không đem về đoạn nào, tự chạy search_legal" in w for w in out["warnings"])
+
+
+def test_van_ban_chua_nap_thi_khong_tu_tim_them():
+    """Nhánh "thiếu văn bản" giữ nguyên: check_source báo có trên vbpl.vn mà kho chưa nạp."""
+    gateway = FakeClient({})
+    gateway.catalog = [
+        {"id": "99123", "docNum": "999/2020/NĐ-CP", "title": "Nghị định 999/2020/NĐ-CP"}
+    ]
+    ctx = ToolContext(engine=make_engine_with_corpus(), gateway=gateway)
+    ref = "999/2020/NĐ-CP"
+    out, _ = run(
+        [
+            tool_call("get_document", {"ref": ref}, "g1"),
+            tool_call("check_source", {"ref": ref}, "c1"),
+            DONE,
+        ],
+        ctx=ctx,
+    )
+    assert [r.name for r in out["tool_trace"]] == ["get_document", "check_source"]
+    assert out["missing_docs"] and not out["retrieved"]

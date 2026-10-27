@@ -142,6 +142,9 @@ def test_replacer_that_was_itself_replaced_points_to_the_end_of_the_chain():
         s.get(Document, "500").superseded_by_doc_id = "34095"  # 27/2014 đã bị 145/2020 thay
     r = call(ctx, "500/2013/NĐ-CP")
     assert r.status == "superseded"
+    # Không có cạnh mã 12 (superseded suy từ câu chữ, deviation #50) vẫn phải nêu số hiệu, không nêu id:
+    # lượt q3-12 ngày 26/10 nhận "Đã bị 183939 thay thế" rồi đoán id khác để gọi get_document
+    assert "Đã bị 27/2014/NĐ-CP" in r.message and "34095" not in r.message
     assert "27/2014/NĐ-CP → 145/2020/NĐ-CP" in r.message
     assert "đang áp dụng là 145/2020/NĐ-CP" in r.message
 
@@ -155,3 +158,18 @@ def test_validity_hint_vao_thong_diep_va_document_info():
     r = call(context, "145/2020/NĐ-CP")
     assert r.document.validity_hint == "145/2020/NĐ-CP có thể đã được thay bởi X"
     assert "CẦN KIỂM: 145/2020/NĐ-CP có thể đã được thay bởi X." in r.message
+
+
+def test_ghi_chu_mau_thuan_doi_id_thanh_so_hieu():
+    """Lượt q3-12 ngày 26/10: Agent đọc "(139094)" trong ghi chú mâu thuẫn và "superseded_by_doc_id"."""
+    context = make_context()
+    with Session(context.engine) as s, s.begin():
+        doc = s.get(Document, "34095")
+        doc.validity_conflict = True
+        doc.validity_conflict_note = (
+            "ghi còn hiệu lực nhưng đã có văn bản bãi bỏ hoặc thay thế (152668, 999999)"
+        )
+    r = call(context, "27/2014/NĐ-CP")
+    assert "(145/2020/NĐ-CP, 999999)" in r.message  # id ngoài kho giữ nguyên
+    assert r.document.validity_conflict_note.endswith("(145/2020/NĐ-CP, 999999)")
+    assert r.document.superseded_by_doc_num == "145/2020/NĐ-CP"

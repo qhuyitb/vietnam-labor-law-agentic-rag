@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable
+from datetime import date
 from typing import Any
 
 from langchain_core.messages import HumanMessage, SystemMessage
@@ -26,6 +27,7 @@ from lawrag.agent.llm import StructuredOutputError, invoke_structured, load_prom
 from lawrag.agent.nodes.retrieve import query_of
 from lawrag.agent.nodes.validity import PROMPT_WARNING_PREFIXES
 from lawrag.agent.state import Citation, State
+from lawrag.retrieval.filters import valid_on
 from lawrag.tools.base import Passage
 
 log = logging.getLogger(__name__)
@@ -66,12 +68,27 @@ class GeneratedAnswer(BaseModel):
     has_basis: bool
 
 
-def validity_label(passage: Passage) -> str:
+def validity_label(passage: Passage, as_of: date | None = None) -> str:
     """Nhãn hiệu lực tiếng Việt của đoạn để đưa vào prompt.
 
     Thứ tự: văn bản đã bị thay thế > trạng thái riêng của Điều > trạng thái văn bản; kèm danh sách
-    Khoản đã hết hiệu lực nếu có.
+    Khoản đã hết hiệu lực nếu có. Nhãn đó là hiệu lực **hôm nay**. Câu hỏi có `as_of` mà văn bản có
+    hiệu lực vào ngày đó (cùng phép `valid_on` của `filter_validity`) thì nói điều đó trước, rồi mới
+    tới hiệu lực hôm nay: buổi đo 27/10, ở q3-06 và q3-22 đoạn đúng đã được `filter_validity` giữ lại
+    vì có hiệu lực vào ngày hỏi nhưng nhãn chỉ ghi "văn bản đã hết hiệu lực", mô hình chép nhãn đó
+    làm quote và mọi trích dẫn bị loại.
     """
+    label = _current_label(passage)
+    # Không có ngày bắt đầu hiệu lực thì không khẳng định được đoạn áp dụng vào ngày hỏi
+    known = passage.eff_from is not None
+    if as_of is not None and known and valid_on(passage.eff_from, passage.eff_to, as_of):
+        current = _DOC_VALIDITY.get("in_force")
+        if label != current:
+            return f"văn bản có hiệu lực vào ngày {as_of:%d/%m/%Y}, nay {label}"
+    return label
+
+
+def _current_label(passage: Passage) -> str:
     if passage.superseded_by_doc_id:
         label = "văn bản đã bị thay thế"
     elif passage.article_eff_effect:
@@ -114,20 +131,21 @@ def retrieval_warnings(state: State, context: list[Passage] | None = None) -> st
     )
 
 
-def _doc_label(passage: Passage) -> str:
+def _doc_label(passage: Passage, as_of: date | None = None) -> str:
     parts = []
     if passage.doc_type:
         parts.append(passage.doc_type)
     if passage.issue_date:
         parts.append(f"ban hành {passage.issue_date:%d/%m/%Y}")
     head = ", ".join(parts)
-    return f"{head}; {validity_label(passage)}" if head else validity_label(passage)
+    label = validity_label(passage, as_of)
+    return f"{head}; {label}" if head else label
 
 
-def format_passage(passage: Passage) -> str:
+def format_passage(passage: Passage, as_of: date | None = None) -> str:
     """Một đoạn trong prompt: mã, trích dẫn, loại văn bản, ngày ban hành, hiệu lực, nguyên văn."""
     return (
-        f"[passage_id={passage.passage_id}] {passage.citation} ({_doc_label(passage)})\n"
+        f"[passage_id={passage.passage_id}] {passage.citation} ({_doc_label(passage, as_of)})\n"
         f"{passage.text.strip()}"
     )
 
@@ -141,13 +159,16 @@ def as_of_block(state: State) -> str:
 
 
 def fit_context(
-    passages: list[Passage], count_tokens: Callable[[str], int], budget: int
+    passages: list[Passage],
+    count_tokens: Callable[[str], int],
+    budget: int,
+    as_of: date | None = None,
 ) -> tuple[list[Passage], int]:
     """Giữ đoạn theo thứ tự tới khi vượt `budget` token; đoạn đầu luôn giữ. Trả (giữ, số bỏ)."""
     kept: list[Passage] = []
     used = 0
     for passage in passages:
-        cost = count_tokens(format_passage(passage))
+        cost = count_tokens(format_passage(passage, as_of))
         if kept and used + cost > budget:
             break
         kept.append(passage)
@@ -227,12 +248,12 @@ def generate(state: State, deps: AgentDeps) -> dict[str, Any]:
             "critique": None,
         }
     kept, dropped = fit_context(
-        context, deps.count_tokens, deps.settings.generate_context_budget_tokens
+        context, deps.count_tokens, deps.settings.generate_context_budget_tokens, state.get("as_of")
     )
     warnings = [f"bỏ {dropped} đoạn cuối vì vượt ngân sách token ngữ cảnh"] if dropped else []
     system, user_template = load_prompt("generate")
     user = user_template.format(
-        context="\n\n".join(format_passage(p) for p in kept),
+        context="\n\n".join(format_passage(p, state.get("as_of")) for p in kept),
         question=query_of(state),
         warnings=retrieval_warnings(state, kept),
         as_of=as_of_block(state),

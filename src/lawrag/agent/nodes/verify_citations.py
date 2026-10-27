@@ -22,6 +22,11 @@ kiểu nào thì lý do kèm câu gần nhất trong đoạn (`closest_line`) đ
 26/10, q5-10 bỏ mất cụm "ngày nghỉ có hưởng lương" giữa câu Điều 98, lượt sinh lại chỉ được nhắc
 "chép đúng từng chữ" nên trượt tiếp. Lý do luôn bắt đầu bằng `QUOTE_MISMATCH` để đếm được.
 
+Phép tính của tool `calculate` dựa trên đoạn nào (`Calculation.passage_id`) thì câu trả lời phải
+trích đúng văn bản và Điều của đoạn đó (quy tắc 9 của prompt `generate`). Thiếu thì coi như một trích
+dẫn bị loại để sinh lại: buổi đo 26/10 tối, q5-10 tính theo Điều 98 BLLĐ nhưng chỉ trích một Nghị
+định khác có câu chữ trùng. Chỉ kiểm khi đoạn đó còn trong `context`.
+
 Ngoài ra, "Điều N" nhắc trong câu trả lời mà không có trong ngữ cảnh thì chỉ **cảnh báo**, không loại:
 có thể đó là Điều được chính đoạn trong ngữ cảnh dẫn chiếu tới.
 
@@ -35,11 +40,12 @@ from __future__ import annotations
 
 import re
 import unicodedata
+from datetime import date
 from difflib import SequenceMatcher
 from typing import Any
 
 from lawrag.agent.nodes.generate import format_passage
-from lawrag.agent.state import Citation, State
+from lawrag.agent.state import Citation, State, passage_id_prefixes
 from lawrag.tools.base import Passage
 
 MAX_REGENERATIONS = 1
@@ -47,6 +53,9 @@ MIN_FUZZY_CHARS = 40
 FUZZY_RATIO = 0.9
 # Câu gần nhất chỉ gợi ý khi đủ giống quote; dài quá thì cắt
 CLOSEST_LINE_RATIO = 0.6
+# Quote ngắn trích từ câu dài: đủ số từ và phần lớn từ có mặt đúng thứ tự trong câu
+CLOSEST_MIN_WORDS = 5
+CLOSEST_WORD_COVERAGE = 0.85
 CLOSEST_LINE_CHARS = 300
 
 _WS_RE = re.compile(r"\s+")
@@ -58,6 +67,10 @@ _ARTICLE_MENTION_RE = re.compile(r"(?i:điều)\s+(\d{1,4}[a-z]?)\b")
 # Quote là phép tính: có dấu bằng, hay tên biến dạng `luong_thang`, hay số nhân/chia số
 _CALC_QUOTE_RE = re.compile(r"=|\b[a-z]+_[a-z_]+\b|\d\s*[*/×]\s*\w")
 QUOTE_MISMATCH = "quote không khớp nguyên văn của đoạn"
+CALC_UNCITED = (
+    "phép tính dựa trên đoạn này nhưng câu trả lời không trích nó; trích câu của đoạn này nêu công "
+    "thức hoặc tỷ lệ"
+)
 _PUNCT = str.maketrans({"“": '"', "”": '"', "‘": "'", "’": "'", "–": "-", "—": "-", " ": " "})
 
 NEXT_AFTER_REGENERATE = "generate"
@@ -142,10 +155,13 @@ def check_citation(citation: Citation, passage: Passage | None) -> str | None:
     return None
 
 
-def explain_quote_mismatch(quote: str, passage: Passage, context: list[Passage]) -> str:
+def explain_quote_mismatch(
+    quote: str, passage: Passage, context: list[Passage], as_of: date | None = None
+) -> str:
     """Lý do chi tiết khi quote không có trong nguyên văn đoạn được trích."""
-    header = format_passage(passage).split("\n", 1)[0]
-    if quote_in_text(quote, header):
+    # Dòng tiêu đề đúng như prompt đã thấy (có `as_of` thì nhãn hiệu lực khác), cả dạng không có as_of
+    headers = {format_passage(passage, d).split("\n", 1)[0] for d in (None, as_of)}
+    if any(quote_in_text(quote, header) for header in headers):
         return (
             f"{QUOTE_MISMATCH}: quote lấy từ dòng tiêu đề hoặc nhãn trong ngoặc (tên văn bản, loại, "
             "hiệu lực), không phải nguyên văn; chép một câu ở phần nguyên văn bên dưới dòng đó"
@@ -160,13 +176,21 @@ def explain_quote_mismatch(quote: str, passage: Passage, context: list[Passage])
         for p in context
         if p.passage_id != passage.passage_id and quote_in_text(quote, p.text)
     ]
+    closest = closest_line(quote, passage.text)
     if others:
-        return (
+        reason = (
             f"{QUOTE_MISMATCH}: quote có trong đoạn {others[0]}, không phải đoạn "
             f"{passage.passage_id}; sửa passage_id cho đúng đoạn chứa quote"
         )
+        # Đoạn đang trích có câu gần giống thì nói cả hướng đó: buổi đo 26/10 tối, q5-10 trích Điều 98
+        # BLLĐ (đúng đoạn của phép tính) nhưng bỏ chữ, quote tình cờ trùng một Nghị định khác; chỉ
+        # nhắc "sửa passage_id" khiến lượt sinh lại chuyển sang trích văn bản sai
+        if closest:
+            reason += (
+                f'; nếu cần trích đoạn {passage.passage_id} thì chép đúng câu của nó: "{closest}"'
+            )
+        return reason
     reason = f"{QUOTE_MISMATCH}: chép đúng từng chữ một câu có trong đoạn, không viết lại"
-    closest = closest_line(quote, passage.text)
     if closest:
         reason += (
             f'; không bỏ chữ ở giữa (lược thì dùng "..."); câu gần nhất trong đoạn: "{closest}"'
@@ -175,14 +199,25 @@ def explain_quote_mismatch(quote: str, passage: Passage, context: list[Passage])
 
 
 def closest_line(quote: str, text: str) -> str | None:
-    """Câu trong nguyên văn giống quote nhất (sau chuẩn hóa), None nếu không câu nào đủ giống."""
+    """Câu trong nguyên văn giống quote nhất (sau chuẩn hóa), None nếu không câu nào đủ giống.
+
+    Hai cách đo, lấy cao hơn: tỉ lệ giống cả câu (`SequenceMatcher.ratio`), và tỉ lệ từ của quote xuất
+    hiện đúng thứ tự trong câu (quote ngắn bỏ vài chữ của một câu dài: tỉ lệ cả câu thấp dù quote là
+    trích từ câu đó, q5-10 ngày 26/10 tối: 40 ký tự so với câu 160 ký tự).
+    """
     norm_quote = normalize_text(quote)
+    quote_words = norm_quote.split()
     best, best_ratio = None, CLOSEST_LINE_RATIO
     for line in _LINE_SPLIT_RE.split(text):
         line = line.strip()
         if not line:
             continue
-        ratio = SequenceMatcher(None, norm_quote, normalize_text(line)).ratio()
+        norm_line = normalize_text(line)
+        ratio = SequenceMatcher(None, norm_quote, norm_line).ratio()
+        if len(quote_words) >= CLOSEST_MIN_WORDS:
+            words = SequenceMatcher(None, quote_words, norm_line.split(), autojunk=False)
+            covered = sum(block.size for block in words.get_matching_blocks()) / len(quote_words)
+            ratio = max(ratio, covered if covered >= CLOSEST_WORD_COVERAGE else 0.0)
         if ratio >= best_ratio:
             best, best_ratio = line, ratio
     if best is None:
@@ -237,7 +272,7 @@ def verify_citations(state: State) -> dict[str, Any]:
         passage = by_id.get(citation.passage_id)
         reason = check_citation(citation, passage)
         if reason == QUOTE_MISMATCH and passage is not None:
-            reason = explain_quote_mismatch(citation.quote, passage, context)
+            reason = explain_quote_mismatch(citation.quote, passage, context, state.get("as_of"))
         if reason is None and passage is not None:
             verified.append(_canonical(citation, passage))
         else:
@@ -245,6 +280,7 @@ def verify_citations(state: State) -> dict[str, Any]:
                 citation.model_copy(update={"verified": False, "reject_reason": reason})
             )
 
+    rejected += _uncited_calculations(state, by_id, verified)
     warnings: list[str] = []
     answer = state.get("draft_answer") or ""
     stray = stray_articles(answer, context)
@@ -253,11 +289,45 @@ def verify_citations(state: State) -> dict[str, Any]:
             "câu trả lời nhắc Điều " + ", ".join(stray) + " không có trong ngữ cảnh đã truy xuất"
         )
     if not needs_regeneration(answer, verified, rejected, state.get("regenerations", 0)):
-        if rejected:
-            warnings.append(f"đã loại {len(rejected)} trích dẫn không kiểm chứng được")
+        uncited = [c for c in rejected if c.reject_reason == CALC_UNCITED]
+        if len(rejected) > len(uncited):
+            warnings.append(
+                f"đã loại {len(rejected) - len(uncited)} trích dẫn không kiểm chứng được"
+            )
+        if uncited:
+            warnings.append(
+                "câu trả lời không trích đoạn chứa công thức của phép tính: "
+                + ", ".join(c.passage_id for c in uncited)
+            )
         if answer and not verified:
             warnings.append("câu trả lời không còn trích dẫn nào kiểm chứng được")
     return {"citations": verified, "rejected_citations": rejected, "warnings": warnings}
+
+
+def _uncited_calculations(
+    state: State, by_id: dict[str, Passage], verified: list[Citation]
+) -> list[Citation]:
+    """Đoạn chứa công thức của phép tính mà câu trả lời không trích (cùng văn bản và Điều)."""
+    cited = {(c.doc_id, c.article_number) for c in verified}
+    missing: list[Citation] = []
+    for calc in state.get("calculations") or []:
+        # Phép tính trỏ id cấp Khoản mà ngữ cảnh giữ cả Điều thì kiểm theo Điều đó
+        passage = next(
+            (by_id[pid] for pid in passage_id_prefixes(calc.passage_id) if pid in by_id), None
+        )
+        if passage is None or (passage.doc_id, passage.article_number) in cited:
+            continue
+        cited.add((passage.doc_id, passage.article_number))
+        missing.append(
+            Citation(
+                passage_id=passage.passage_id,
+                doc_id=passage.doc_id,
+                quote="",
+                verified=False,
+                reject_reason=CALC_UNCITED,
+            )
+        )
+    return missing
 
 
 def needs_regeneration(
