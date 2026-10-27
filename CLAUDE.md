@@ -38,7 +38,7 @@ là chuẩn. Xem `TODO.md` để biết việc kế tiếp.
   và pod template cố định; script `gpu-up` / `gpu-down` qua API; tạo pod mới mỗi lần, terminate
   khi xong, không stop/start. Danh sách card dự phòng 4090 → 3090 → A5000 → L4.
   Judge Qwen3-32B cần card 48GB (L40S/A6000).
-- **Hạ tầng ứng dụng:** Qdrant, PostgreSQL, Redis, FastAPI, Streamlit chạy Docker Compose
+- **Hạ tầng ứng dụng:** Qdrant, PostgreSQL, Redis, FastAPI, giao diện Next.js chạy Docker Compose
   trên máy cá nhân; **không có VPS**, demo mở ra Internet bằng Cloudflare Quick Tunnel,
   CD dừng ở build/push image lên GHCR (deviation #27). Embedding câu hỏi chạy CPU, phải kiểm vector
   khớp bản đã index (#25). **Reranker: dev chạy CPU trong tiến trình, eval và demo chạy trên GPU box
@@ -104,7 +104,7 @@ là chuẩn. Xem `TODO.md` để biết việc kế tiếp.
 
 ## Công nghệ
 
-Python 3.12+, LangGraph + LangChain, FastAPI, Streamlit, Qdrant, PostgreSQL, vLLM,
+Python 3.12+, LangGraph + LangChain, FastAPI, Next.js (React, giao diện; thay Streamlit từ 27/10, deviation #65), Qdrant, PostgreSQL, vLLM,
 Langfuse Cloud, Redis, Airflow, Prometheus + Grafana, Locust, RAGAS, Docker Compose,
 GitHub Actions, Cloudflare Tunnel. Không dùng pyvi/underthesea: BGE-M3 không cần tách từ,
 chuẩn hóa tiếng Việt là NFC trong cleaner (deviation #31).
@@ -144,7 +144,7 @@ src/lawrag/
   agent/             state, nodes/, prompts/, graph
   eval/              bộ kiểm thử và script đo
   api/               FastAPI
-  ui/                Streamlit
+  ui/                giao diện Next.js (chưa cài đặt; vị trí thư mục do người phụ trách GĐ 5 chọn)
 
 tests/               gương của src: tests/vbpl, tests/processing, tests/storage
   processing/fixtures/   HTML mẫu (kiểu mới có class prov-*, kiểu cũ dùng div)

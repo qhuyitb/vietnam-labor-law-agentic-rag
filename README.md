@@ -102,7 +102,7 @@ src/lawrag/
   tools/         8 tool của Agent
   agent/         state, nodes, prompts, graph
   eval/          bộ kiểm thử và độ đo
-  api/ ui/       FastAPI và Streamlit
+  api/ ui/       FastAPI và giao diện Next.js
 tests/           gương của src
 alembic/         migration
 docker/          docker-compose.yml
