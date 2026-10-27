@@ -43,6 +43,7 @@ def test_retrieve_once_ghi_retrieved_va_trace() -> None:
     assert out["tool_call_count"] == 1
     assert out["tool_trace"][0].name == "search_legal"
     assert out["tool_trace"][0].passages == len(out["retrieved"])
+    assert out["tool_trace"][0].passage_ids == [p.passage_id for p in out["retrieved"]]
 
 
 class StubRetriever:

@@ -357,6 +357,7 @@ def _call(run: _Run, call: dict[str, Any], query_index: int | None) -> tuple[str
             args=params.model_dump(mode="json", exclude_defaults=True),
             iteration=run.iteration,
             passages=len(outcome.passages),
+            passage_ids=[p.passage_id for p in outcome.passages],
             summary=summary[:200],
             found=found,
         )

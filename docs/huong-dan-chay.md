@@ -706,7 +706,7 @@ thread; `run_baseline` dùng một thread mỗi câu.
 Đầu ra là `docs/results/baseline/agent-dev-<giờ>.jsonl`, mỗi dòng có thêm `as_of`, `validity_notes`,
 `expected_route`, `route_label`, `refuse_kind`, `standalone_question`, `sub_questions`, `retrieval_eval`,
 `grade_skipped`, `missing_kind`, `iteration`, `tool_call_count`, `truncated`, `tool_trace` (từng lượt tool:
-tên, tham số, số đoạn, có từ cache không), `critique`, `calculations`, `missing_docs`,
+tên, tham số, số đoạn và `passage_ids` của chúng, có từ cache không), `critique`, `calculations`, `missing_docs`,
 `escalation_reason`; mỗi đoạn trong `context` có `query_index` (0 = câu độc lập, ≥ 1 = câu con). Bảng in
 cuối giống `baseline-dev` (`answered` / `gold_hit` chỉ đếm câu truy xuất), thêm các dòng:
 
