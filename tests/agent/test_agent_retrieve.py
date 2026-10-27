@@ -57,6 +57,7 @@ def test_mot_luot_tim_roi_xong() -> None:
     assert out["tool_call_count"] == 1 and out["truncated"] is False
     assert out["passage_query"] == {"139264:98": 0}
     assert out["tool_trace"][0].summary == "1 đoạn (1 mới)"
+    assert out["tool_trace"][0].passage_ids == ["139264:98"]
     assert "NGÂN SÁCH: tối đa 4 lượt" in llm.seen[0][-1].content
     assert "[passage_id=139264:98]" in llm.seen[1][-1].content  # Observation
 
