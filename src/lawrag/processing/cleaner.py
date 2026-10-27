@@ -12,7 +12,8 @@ Bốn việc, theo đúng thứ tự trong đề cương mục 3.1:
    nhận"). Bản cũ bỏ mọi bảng, làm mất khoảng 1.350 bảng số liệu ở 304 văn bản trong kho.
    Chuỗi chấm để điền tay của biểu mẫu (`... ... ...`, `……`) thu về một dấu `…`: chúng không mang
    chữ nào mà làm chunk dài ra hàng nghìn ký tự.
-3. Chuẩn hóa khoảng trắng: &nbsp; thành dấu cách thường, gộp dấu cách liên tiếp, bỏ đoạn rỗng.
+3. Chuẩn hóa khoảng trắng: &nbsp; thành dấu cách thường, gộp dấu cách liên tiếp, bỏ đoạn rỗng và
+   ký tự điều khiển C0 của nguồn.
    Chữ của một đoạn lấy như trình duyệt hiển thị (`inline_text`): các thẻ inline liền nhau
    (`<strong>Đ</strong><strong>i</strong><strong>ều</strong>`) nối liền thành "Điều", chỉ chèn dấu
    cách ở ranh giới thẻ khối, ô bảng và `<br>`. Bản cũ dùng `get_text(" ")` chèn dấu cách giữa mọi
@@ -57,11 +58,15 @@ _PUNCT_END = frozenset(".,;:)")
 
 _WS_RE = re.compile(r"[ \t ​]+")
 _NEWLINES_RE = re.compile(r"\n{3,}")
+# Ký tự điều khiển C0 (trừ \t, \n, \r) và DEL: rác của nguồn (37876 có `\x04`, `\x1f`), Qdrant không
+# giữ chúng trong payload nên để lại thì `text` của chunk lệch bản đã nạp
+_CONTROL_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 
 
 def normalize_text(text: str) -> str:
     """Chuẩn hóa NFC và khoảng trắng cho một đoạn văn bản thuần."""
     text = unicodedata.normalize("NFC", text)
+    text = _CONTROL_RE.sub("", text)
     text = text.replace(" ", " ").replace("​", "")
     text = _FILL_DOTS_RE.sub("… ", text)
     text = _WS_RE.sub(" ", text)
