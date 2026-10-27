@@ -44,6 +44,7 @@ Model id và URL lấy theo tài liệu của từng provider, cần xác nhận
 | vLLM tự host (Vast.ai) | 2026-10-15 | PASS | PASS | PASS | PASS | 0.57 s | GPU thuê; chưa ghi nhận | Chưa ghi nhận |
 | vLLM tự host (Vast.ai) | 2026-10-22 | PASS | PASS | PASS | PASS | 2.23 s | GPU thuê; chưa ghi nhận | Chưa ghi nhận |
 | vLLM tự host (Vast.ai) | 2026-10-23 | PASS (3.77 s) | PASS (0.00 s) | PASS (2.89 s) | PASS (0.72 s) | 3.77 s | GPU thuê; chưa ghi nhận | Chưa ghi nhận |
+| vLLM tự host (Vast.ai) | 2026-10-26 | PASS (1.61 s) | PASS (0.00 s) | PASS (1.90 s) | PASS (0.65 s) | 1.61 s | GPU thuê, 0,2410 USD/giờ; chưa ghi nhận | Chưa ghi nhận |
 
 ## Provider dự phòng ngày demo đã chọn
 
@@ -72,3 +73,14 @@ Model id và URL lấy theo tài liệu của từng provider, cần xác nhận
   đường gửi trace (mạng hoặc máy bận CPU vì rerank), chưa xác định. Việc cần làm ở buổi GPU tới:
   sau khi chạy mở Langfuse Cloud xem trace có lên theo session `agent-<giờ>` không; nếu không lên
   thì thử gửi trace khi máy rảnh hoặc tăng timeout của exporter.
+- Ngày 2026-10-26 (buổi đo lại sau #99, #100, #104, issue #78): RTX 3090 24 GB trên Vast.ai (0,2410 USD/giờ), image
+  `vastai/base-image:cuda-13.0.3-auto`, cài tay `vllm==0.11.0` và `transformers` 4.57.6. LLM với
+  `--gpu-memory-utilization 0.80`, cùng card có thêm reranker `vllm` (`0.08`). `make llm-check` qua tunnel đạt 4/4:
+  chat 1,61 s (lần gọi đầu), thinking_off 0,00 s, structured 1,90 s, tool_call 0,65 s. **Đính chính:** client gửi
+  `temperature 0,1` và `seed 42` (đọc từ `chat_model(settings)._default_params`), nên dòng "temperature 0,6" ở mục
+  25/10 phía trên chỉ là mặc định vLLM dùng khi client không gửi, không phải nhiệt độ thực tế (xem
+  `retrieval-results.md`). Chi phí và số liệu từng bước: `docs/notes/vllm-on-gpu.md`.
+- Ngày 2026-10-26 `make agent-dev` vẫn in `Failed to export spans batch due to timeout, max retries or shutdown`; lần
+  này kèm `HTTPSConnectionPool(host='cloud.langfuse.com', port=443): Read timed out` (timeout đọc 2,8–4,2 s), nên
+  nghiêng về mạng máy cá nhân chậm khi gửi trace. Không ảnh hưởng số đo (jsonl đủ câu). Chưa mở Langfuse Cloud xem
+  trace có lên theo session không.
