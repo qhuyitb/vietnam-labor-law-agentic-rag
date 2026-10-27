@@ -282,14 +282,16 @@ Thứ tự ưu tiên giảm dần. Mỗi bước phải chạy được và có 
 
 ## GĐ 5. Ứng dụng và triển khai (tuần 10–12)
 
+Phụ trách phần ứng dụng (`api/` và giao diện): **Nguyễn Văn Quang** (người dùng giao 2026-10-27). Giao diện đổi từ Streamlit sang **Next.js (React)** gọi FastAPI (deviation #65); bỏ dependency `streamlit`. Issue: #118 (backend FastAPI), #119 (giao diện Next.js).
+
 - [ ] `api/`: FastAPI với `/invoke` và `/stream` (SSE từng bước: đang truy xuất gì, đánh giá ra sao)
-- [ ] `ui/`: Streamlit chatbot gọi backend, hiển thị streaming các bước
+- [ ] Giao diện Next.js (React): chatbot gọi FastAPI `/invoke` và `/stream` (đọc SSE), hiển thị streaming các bước; app Node đặt ngoài `src/lawrag` (đề xuất thư mục `web/`), có hướng dẫn chạy và test riêng
 - [ ] Hiển thị trích dẫn: UI/API render từ `state.citations` (số hiệu, Điều/Khoản, `source_url`, `verified`) và `state.warnings`; `final_answer` giữ sạch, không ghép "Căn cứ:" hay disclaimer vào text để judge và bước chấm con số đọc thẳng (chốt 2026-10-22 khi so với nhánh `dev`). Đoạn nguyên văn, link tới vbpl.vn, trạng thái hiệu lực; cảnh báo không thay thế tư vấn pháp lý
 - [ ] UI hỗ trợ tạm dừng khi Agent hỏi lại (interrupt) và gửi câu trả lời của người dùng để resume graph
-- [ ] Trang quản trị Streamlit: xem hàng đợi leo thang (lọc theo lý do, xuất CSV)
+- [ ] Trang quản trị trong app Next.js: xem hàng đợi leo thang (lọc theo lý do, xuất CSV) qua endpoint admin của FastAPI
 - [ ] Khối trạng thái kho ở đầu trang quản trị (không phải dashboard): ngày snapshot, số văn bản, số Điều, số chunk, số văn bản có `validity_conflict`, số văn bản đổi từ lần `make delta` gần nhất
 - [ ] Langfuse tracing đầy đủ: routing, truy xuất, rerank, đánh giá, sinh; độ trễ, token. Dùng Langfuse Cloud với SDK bản hiện hành (deviations #12); không lấy tracer ghim SDK `<3` cho server v2 bên `dev`
-- [ ] Dockerfile cho api và ui; `docker-compose.yml` đầy đủ (app, Redis, service embedding/rerank; profile `monitoring`, `airflow`) chạy trên máy cá nhân
+- [ ] Dockerfile cho api và ui (ui là image Node build Next.js); `docker-compose.yml` đầy đủ (api, ui, Redis, service embedding/rerank; profile `monitoring`, `airflow`) chạy trên máy cá nhân
 - [ ] Endpoint GPU cấu hình qua `.env`; app vẫn khởi động được khi GPU tắt (báo lỗi rõ ràng)
 - [ ] API stateless (không giữ state trong tiến trình, chạy được nhiều bản sao); rate limit số câu hỏi đếm trên Redis theo `session_id` hoặc IP (chưa có đăng nhập), trả 429 kèm thời gian chờ (deviations #22)
 - [ ] (GPU) RunPod: tạo network volume 50 GB, tải sẵn trọng số Qwen3-14B-AWQ, trỏ cache vLLM/torch vào volume

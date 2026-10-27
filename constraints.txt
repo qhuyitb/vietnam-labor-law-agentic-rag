@@ -164,7 +164,6 @@ SQLAlchemy==2.1.1
 sqlite-vec==0.1.9
 sse-starlette==3.5.0
 starlette==1.7.0
-streamlit==1.64.0
 sympy==1.14.0
 tabulate==0.10.0
 tenacity==9.1.4
