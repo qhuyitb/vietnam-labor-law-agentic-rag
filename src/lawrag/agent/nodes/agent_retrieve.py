@@ -33,7 +33,10 @@ tắt kết quả, để mô hình không gọi lại y hệt: buổi đo 26/10,
 `get_related_documents(45/2019/QH14, guidance, in)` 4 lần qua các lần chạy.
 
 Mô hình không gọi tool nào trong cả lần chạy thì node tự chạy `search_legal` với việc cần tra: câu
-hỏi pháp lý bắt buộc truy xuất, không có đường trả lời bằng kiến thức nội tại. Cảnh báo ghi kèm đầu
+hỏi pháp lý bắt buộc truy xuất, không có đường trả lời bằng kiến thức nội tại. Cùng lý do, mô hình có
+gọi tool mà cả lượt node không đem về đoạn nào (chỉ tra hiệu lực, quan hệ; buổi đo 26/10 tối: q3-10
+cả ba vòng không có ngữ cảnh) thì node cũng tự chạy `search_legal` với việc đầu tiên, trừ khi đã biết
+văn bản người dùng hỏi chưa được nạp (`missing_docs`, để nhánh "thiếu văn bản" giữ nguyên). Cảnh báo ghi kèm đầu
 câu trả lời của mô hình để soát vì sao không gọi. Lời gọi nằm trong phần chữ dạng
 `<tool_call>{...}</tool_call>` (parser hermes của vLLM không nhận) thì đọc ra và chạy như lời gọi
 thường, kèm cảnh báo.
@@ -58,7 +61,7 @@ from lawrag.agent.calc_check import calculation_notes
 from lawrag.agent.deps import AgentDeps
 from lawrag.agent.llm import load_prompt, strip_thinking
 from lawrag.agent.nodes.retrieve import query_of
-from lawrag.agent.state import Calculation, MissingDoc, State, ToolCallRecord
+from lawrag.agent.state import Calculation, MissingDoc, State, ToolCallRecord, passage_id_prefixes
 from lawrag.agent.toolbox import (
     SEARCH_TOOLS,
     ToolOutcome,
@@ -251,12 +254,18 @@ def _prepare(run: _Run, name: str, args: dict[str, Any]) -> tuple[Any, str | Non
 
 
 def _record_effects(run: _Run, name: str, params: Any, outcome: ToolOutcome) -> bool | None:
-    """Ghi phép tính, văn bản thiếu, ref không thấy; trả `found` của get_document."""
+    """Ghi phép tính, văn bản thiếu, ref không thấy; trả get_document có thấy **văn bản** không.
+
+    `GetDocumentResult.found` cũng là False khi văn bản có trong kho mà không có Điều/Khoản được hỏi
+    (kèm `document`), ví dụ 90/2019/NĐ-CP Điều 3 không có Khoản 3 ở lượt q3-12 ngày 26/10. Khi đó văn bản
+    không thiếu, nên không được mở đường cho `check_source` hay ghi nhận là không thấy văn bản.
+    """
     result = outcome.result
     if isinstance(result, GetDocumentResult):
-        if not result.found and not result.candidates:
+        doc_found = result.found or result.document is not None
+        if not doc_found and not result.candidates:
             run.not_found_refs.add(_norm_ref(params.ref))
-        return result.found
+        return doc_found
     if isinstance(result, CheckSourceResult) and result.status == "exists_not_loaded":
         known = {m.url for m in run.missing}
         for match in result.matches[:MAX_MISSING_MATCHES]:
@@ -267,7 +276,8 @@ def _record_effects(run: _Run, name: str, params: Any, outcome: ToolOutcome) -> 
                     )
                 )
     if isinstance(result, CalculateResult) and result.error is None and result.result_text:
-        if result.passage_id not in run.seen:
+        # Id cấp Khoản (`139264:98:1`) của Điều đã truy xuất ở cấp Điều (`139264:98`) vẫn là đoạn đã có
+        if not any(pid in run.seen for pid in passage_id_prefixes(result.passage_id)):
             run.warnings.append(
                 f"calculate dùng passage_id {result.passage_id} không có trong kết quả truy xuất"
             )
@@ -360,10 +370,33 @@ def _fallback_search(run: _Run, task: str, query_index: int | None, reply: str) 
     params = SearchLegalInput(query=task)
     _call(run, {"name": "search_legal", "args": params.model_dump(mode="json")}, query_index)
     snippet = " ".join(reply.split())[:REPLY_SNIPPET_CHARS]
+    problem = text_tool_call_problem(reply)
     run.warnings.append(
         f"agent_retrieve: mô hình không gọi tool, tự chạy search_legal: {task[:80]}"
         f" | mô hình trả lời: {snippet!r}"
+        + (f" | lời gọi dạng chữ không đọc được: {problem}" if problem else "")
     )
+
+
+def text_tool_call_problem(content: str) -> str | None:
+    """Vì sao khối `<tool_call>` trong phần chữ không đọc được; None nếu không có khối nào.
+
+    Buổi đo 26/10: 9–10 câu mỗi lượt mô hình viết `<tool_call>{"name": "search_legal", ...` vào phần
+    chữ mà cả parser hermes lẫn `text_tool_calls` đều không đọc ra, còn cảnh báo chỉ giữ 300 ký tự đầu
+    nên không biết JSON hỏng ở đâu. Ghi lý do và đoạn quanh chỗ hỏng để soát được từ jsonl.
+    """
+    start = content.find("<tool_call>")
+    if start < 0:
+        return None
+    if "</tool_call>" not in content[start:]:
+        return f"thiếu thẻ đóng </tool_call>; đuôi: {content[-120:]!r}"
+    for raw in _TEXT_TOOL_CALL_RE.findall(content):
+        try:
+            json.loads(raw)
+        except json.JSONDecodeError as exc:
+            around = raw[max(0, exc.pos - 60) : exc.pos + 60]
+            return f"JSON hỏng ({exc.msg}, ký tự {exc.pos}/{len(raw)}): {around!r}"
+    return "JSON đọc được nhưng thiếu `name` hoặc `arguments` không phải object"
 
 
 def text_tool_calls(content: str) -> list[dict[str, Any]]:
@@ -460,6 +493,25 @@ def _react(run: _Run, task: str, query_index: int | None) -> None:
         _fallback_search(run, task, query_index, last_reply)
 
 
+def _ensure_passages(run: _Run, state: State) -> None:
+    """Có gọi tool mà không đoạn nào về (kể cả vòng trước): tự chạy search_legal một lần."""
+    if run.passages or state.get("retrieved") or run.missing or run.total_left <= 0:
+        return
+    if not run.records:
+        return  # mô hình không gọi tool nào: `_fallback_search` đã lo trong từng lần chạy
+    task, query_index = _tasks(state)[0]
+    params = SearchLegalInput(query=task)
+    if state.get("as_of") is not None:
+        params = params.model_copy(
+            update={"filters": params.filters.model_copy(update={"validity": "all"})}
+        )
+    _call(run, {"name": "search_legal", "args": params.model_dump(mode="json")}, query_index)
+    run.warnings.append(
+        f"agent_retrieve: {len(run.records) - 1} lượt tool không đem về đoạn nào, tự chạy "
+        f"search_legal: {task[:80]}"
+    )
+
+
 def agent_retrieve(state: State, deps: AgentDeps) -> dict[str, Any]:
     """Chạy ReAct cho từng việc cần tra; cộng đoạn mới vào `retrieved`, ghi dấu vết và bộ đếm."""
     run = _Run(state, deps)
@@ -469,6 +521,7 @@ def agent_retrieve(state: State, deps: AgentDeps) -> dict[str, Any]:
             run.warnings.append("agent_retrieve: chạm giới hạn tổng số lượt gọi tool")
             break
         _react(run, task, query_index)
+    _ensure_passages(run, state)
     if not run.passages and not state.get("retrieved"):
         run.warnings.append("không tìm thấy đoạn nào cho câu hỏi")
     return {

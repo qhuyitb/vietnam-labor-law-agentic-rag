@@ -258,3 +258,28 @@ def test_json_hong_het_luot_sua_thi_khong_nem_loi_ma_bao_khong_du_can_cu() -> No
     out, _ = run([bad, bad], [P98])
     assert out["has_basis"] is False and out["citations"] == []
     assert any("generate lỗi" in w and "StructuredOutputError" in w for w in out["warnings"])
+
+
+def test_validity_label_theo_thoi_diem_ap_dung() -> None:
+    """Buổi đo 27/10, q3-06, q3-22: đoạn có hiệu lực vào ngày hỏi nhưng nhãn chỉ ghi đã hết hiệu lực."""
+    from datetime import date
+
+    old = P98.model_copy(
+        update={
+            "eff_effect": "expired_total",
+            "eff_from": date(2024, 7, 1),
+            "eff_to": date(2026, 1, 1),
+        }
+    )
+    assert validity_label(old) == "văn bản đã hết hiệu lực"  # không có as_of: như cũ
+    assert validity_label(old, date(2024, 7, 1)) == (
+        "văn bản có hiệu lực vào ngày 01/07/2024, nay văn bản đã hết hiệu lực"
+    )
+    # Ngày hỏi nằm ngoài khoảng hiệu lực thì không nói có hiệu lực vào ngày đó
+    assert validity_label(old, date(2026, 3, 1)) == "văn bản đã hết hiệu lực"
+    # Văn bản còn hiệu lực thì nhãn không đổi
+    live = P98.model_copy(update={"eff_effect": "in_force", "eff_from": date(2021, 1, 1)})
+    assert validity_label(live, date(2024, 7, 1)) == validity_label(live)
+    assert "có hiệu lực vào ngày 01/07/2024" in format_passage(old, date(2024, 7, 1))
+    no_dates = P98.model_copy(update={"eff_effect": "expired_total", "eff_from": None})
+    assert validity_label(no_dates, date(2024, 7, 1)) == "văn bản đã hết hiệu lực"

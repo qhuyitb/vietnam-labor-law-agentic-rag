@@ -18,7 +18,7 @@ from typing import TYPE_CHECKING
 
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import Engine, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, object_session
 
 from lawrag.docnum import normalize_doc_num
 from lawrag.processing.definitions import normalize_term
@@ -149,6 +149,7 @@ class DocumentInfo(BaseModel):
     eff_effect: str | None = None
     # Có giá trị khi pipeline kiểm được văn bản đã bị văn bản khác thay thế, dù nguồn vẫn ghi còn
     superseded_by_doc_id: str | None = None
+    superseded_by_doc_num: str | None = None
     validity_conflict: bool = False
     validity_conflict_note: str | None = None
     # Cảnh báo hiệu lực không đủ chắc để loại (processing/validity.validity_hints)
@@ -161,6 +162,12 @@ class DocumentInfo(BaseModel):
 
     @classmethod
     def from_row(cls, doc: Document) -> DocumentInfo:
+        session = object_session(doc)
+        replacer = (
+            session.get(Document, doc.superseded_by_doc_id)
+            if session is not None and doc.superseded_by_doc_id
+            else None
+        )
         return cls(
             doc_id=doc.doc_id,
             doc_num=doc.doc_num,
@@ -174,11 +181,36 @@ class DocumentInfo(BaseModel):
             eff_status_name=doc.eff_status_name,
             eff_effect=doc.eff_effect,
             superseded_by_doc_id=doc.superseded_by_doc_id,
+            superseded_by_doc_num=replacer.doc_num if replacer else None,
             validity_conflict=doc.validity_conflict,
-            validity_conflict_note=doc.validity_conflict_note,
+            validity_conflict_note=readable_note(session, doc.validity_conflict_note),
             validity_hint=doc.validity_hint,
             source_url=doc.source_url,
         )
+
+
+# Danh sách id văn bản trong ngoặc của ghi chú mâu thuẫn (`processing/validity.check_conflicts`)
+_NOTE_IDS_RE = re.compile(r"\((\d+(?:, \d+)*)\)")
+
+
+def readable_note(session: Session | None, note: str | None) -> str | None:
+    """Ghi chú mâu thuẫn hiệu lực với id văn bản đổi thành số hiệu.
+
+    Ghi chú do `processing/validity.check_conflicts` sinh cho người duyệt nên dùng id nội bộ
+    ("đã có văn bản bãi bỏ hoặc thay thế (139094)"). Agent đọc thấy id thì dùng nó làm `ref` và đoán
+    sai (lượt q3-12 ngày 26/10). Id không có trong kho thì giữ nguyên.
+    """
+    if not note or session is None:
+        return note
+
+    def replace(match: re.Match[str]) -> str:
+        names = []
+        for doc_id in match.group(1).split(", "):
+            doc = session.get(Document, doc_id)
+            names.append(doc.doc_num if doc is not None and doc.doc_num else doc_id)
+        return f"({', '.join(names)})"
+
+    return _NOTE_IDS_RE.sub(replace, note)
 
 
 def citation_text(

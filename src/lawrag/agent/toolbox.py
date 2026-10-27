@@ -41,6 +41,7 @@ OBS_MAX_PASSAGES = 6
 OBS_PASSAGE_CHARS = 400
 OBS_JSON_CHARS = 2500
 SEARCH_TOOLS = frozenset({"search_legal", "keyword_search"})
+NO_VALIDITY_ARG_TOOLS = frozenset({"get_document", "get_document_status", "get_related_documents"})
 
 
 @dataclass(frozen=True)
@@ -149,6 +150,10 @@ def repair_args(name: str, args: dict[str, Any]) -> dict[str, Any]:
     quen; bỏ đi để tìm trên mọi loại văn bản, thay vì báo lỗi và tốn một lượt tool. Các tham số thừa
     khác vẫn báo lỗi để mô hình tự sửa.
     """
+    if name in NO_VALIDITY_ARG_TOOLS and "validity" in args:
+        # Tool tra cứu luôn trả đủ thông tin hiệu lực; mô hình chép `validity` từ tool tìm kiếm
+        # (3 lượt `LỖI:` ở buổi đo 26/10 tối với get_document_status), bỏ đi không đổi nghĩa lời gọi
+        args = {k: v for k, v in args.items() if k != "validity"}
     filters = args.get("filters")
     if name not in SEARCH_TOOLS or not isinstance(filters, dict):
         return args

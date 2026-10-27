@@ -272,8 +272,19 @@ def _summary(
         replacer = next(
             (r for r in result.replaced_by if r.doc_id == doc.superseded_by_doc_id), None
         )
-        name = replacer.doc_num if replacer and replacer.doc_num else doc.superseded_by_doc_id
-        when = f" (có hiệu lực từ {replacer.eff_from})" if replacer and replacer.eff_from else ""
+        # `superseded_by_doc_id` có thể suy từ câu chữ của văn bản mới (deviation #50), không có cạnh
+        # mã 12 nên không nằm trong `replaced_by`; khi đó lấy số hiệu từ chuỗi thay thế (`chain[0]` là
+        # chính văn bản đó), không để Agent nhận id nội bộ
+        direct = chain[0] if chain and chain[0].doc_id == doc.superseded_by_doc_id else None
+        name = (
+            (replacer.doc_num if replacer else None)
+            or (direct.doc_num if direct else None)
+            or doc.superseded_by_doc_id
+        )
+        eff_from = (replacer.eff_from if replacer else None) or (
+            direct.eff_from if direct else None
+        )
+        when = f" (có hiệu lực từ {eff_from})" if eff_from else ""
         parts.append(f"Đã bị {name}{when} thay thế; dùng văn bản thay thế.")
         if len(chain) > 1:
             # Văn bản thay thế trực tiếp cũng đã bị thay: chỉ tới văn bản cuối chuỗi
@@ -297,8 +308,10 @@ def _summary(
                 "khi dùng văn bản này."
             )
     if doc.validity_conflict:
+        # Ghi chú đã đổi id thành số hiệu (`DocumentInfo.from_row`)
+        conflict_note = result.document.validity_conflict_note if result.document else None
         parts.append(
-            f"CHÚ Ý: dữ liệu hiệu lực của nguồn mâu thuẫn ({doc.validity_conflict_note}); "
+            f"CHÚ Ý: dữ liệu hiệu lực của nguồn mâu thuẫn ({conflict_note}); "
             "nêu rõ với người dùng, không tự kết luận."
         )
     if doc.validity_hint:

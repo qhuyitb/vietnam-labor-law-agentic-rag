@@ -47,7 +47,9 @@ def build_messages(state: State) -> list[SystemMessage | HumanMessage]:
             content=user.format(
                 question=query_of(state),
                 as_of=f"{as_of}\n" if as_of else "",
-                context="\n\n".join(format_passage(p) for p in state.get("context") or []),
+                context="\n\n".join(
+                    format_passage(p, state.get("as_of")) for p in state.get("context") or []
+                ),
                 calculations=f"{calc}\n" if calc else "",
                 answer=state.get("draft_answer") or "",
             )

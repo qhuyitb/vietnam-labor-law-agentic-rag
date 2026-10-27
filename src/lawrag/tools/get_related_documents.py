@@ -7,6 +7,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.orm import Session
 
+from lawrag.storage.models import Article, Clause
 from lawrag.tools.base import DocumentInfo, ToolContext
 from lawrag.tools.refs import parse_ref
 from lawrag.tools.resolve import RelatedDoc, related_docs, resolve_document
@@ -77,6 +78,18 @@ def get_related_documents(
     """Đọc quan hệ theo mã nguồn và chiều cạnh, báo rõ văn bản chưa có trong kho."""
     with Session(ctx.require_engine()) as session:
         parsed = parse_ref(params.ref)
+        if parsed.internal_id and ":" in parsed.internal_id:
+            # id Điều/Khoản (passage_id) từ tool khác: quan hệ ở cấp văn bản nên quy về văn bản chứa nó,
+            # như get_document và get_document_status (lượt 26/10: q3-12 gọi với `126319:3`, q4-05 với
+            # `139264:98`, đều nhận "kho không có văn bản khớp")
+            clause = session.get(Clause, parsed.internal_id)
+            article = clause.article if clause else session.get(Article, parsed.internal_id)
+            if article is None:
+                return GetRelatedDocumentsResult(
+                    found=False,
+                    message=f"Không có Điều/Khoản id {parsed.internal_id}; truyền số hiệu văn bản.",
+                )
+            parsed = parse_ref(article.doc_id)
         resolution = resolve_document(ctx, session, params.ref, parsed)
         if resolution.document is None:
             return GetRelatedDocumentsResult(
