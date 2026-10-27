@@ -195,6 +195,10 @@ def main(argv: list[str] | None = None, *, deps: AgentDeps | None = None) -> int
     config = {
         "graph": args.graph,
         "model": settings.llm_model,
+        "llm_temperature": settings.llm_temperature,
+        "llm_seed": settings.llm_seed,
+        "llm_max_tokens": settings.llm_max_tokens,
+        "index_id": settings.index_id or None,
         "verify": verify,
         "top_k": settings.retrieval_top_k,
         "rerank_keep": settings.rerank_keep,
@@ -209,6 +213,7 @@ def main(argv: list[str] | None = None, *, deps: AgentDeps | None = None) -> int
                 "max_tool_calls_per_run": settings.max_tool_calls_per_run,
                 "max_tool_calls_total": settings.max_tool_calls_total,
                 "max_unproductive_calls": settings.max_unproductive_calls,
+                "max_metadata_calls_per_run": settings.max_metadata_calls_per_run,
                 "grade_skip_high": settings.grade_skip_high,
                 "grade_skip_low": settings.grade_skip_low,
             }

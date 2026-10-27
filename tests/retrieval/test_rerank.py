@@ -9,7 +9,13 @@ import pytest
 from tests.retrieval.fakes import FakeReranker, make_chunk
 
 from lawrag.retrieval.hit import Hit
-from lawrag.retrieval.rerank import TEIReranker, VLLMReranker, make_reranker, rerank
+from lawrag.retrieval.rerank import (
+    CONNECTION_RETRIES,
+    TEIReranker,
+    VLLMReranker,
+    make_reranker,
+    rerank,
+)
 
 
 def hits() -> list[Hit]:
@@ -161,6 +167,63 @@ def test_vllm_reranker_raises_on_http_error():
     reranker = VLLMReranker("http://vllm", "m", client=_vllm_client(handler))
     with pytest.raises(httpx.HTTPStatusError):
         reranker.score("q", ["x"])
+
+
+def _flaky_handler(failures: int, error: type[Exception]):
+    """Hỏng `failures` lần đầu bằng `error`, sau đó trả điểm hợp lệ."""
+    state = {"calls": 0}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        state["calls"] += 1
+        if state["calls"] <= failures:
+            raise error("Server disconnected without sending a response.", request=request)
+        return httpx.Response(200, json={"results": [{"index": 0, "relevance_score": 0.5}]})
+
+    return handler, state
+
+
+def test_vllm_reranker_retries_when_the_server_drops_the_connection():
+    handler, state = _flaky_handler(2, httpx.RemoteProtocolError)
+    reranker = VLLMReranker("http://vllm", "m", client=_vllm_client(handler))
+
+    assert reranker.score("q", ["x"]) == [0.5]
+    assert state["calls"] == 3  # hai lần mất kết nối, lần thứ ba thành công
+
+
+def test_vllm_reranker_gives_up_after_the_retries_are_used():
+    handler, state = _flaky_handler(99, httpx.RemoteProtocolError)
+    reranker = VLLMReranker("http://vllm", "m", client=_vllm_client(handler))
+
+    with pytest.raises(httpx.RemoteProtocolError):
+        reranker.score("q", ["x"])
+    assert state["calls"] == CONNECTION_RETRIES + 1
+
+
+def test_vllm_reranker_does_not_retry_http_errors():
+    calls = {"n": 0}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls["n"] += 1
+        return httpx.Response(500, json={"error": "boom"})
+
+    reranker = VLLMReranker("http://vllm", "m", client=_vllm_client(handler))
+    with pytest.raises(httpx.HTTPStatusError):
+        reranker.score("q", ["x"])
+    assert calls["n"] == 1
+
+
+def test_tei_reranker_retries_when_the_server_drops_the_connection():
+    state = {"calls": 0}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        state["calls"] += 1
+        if state["calls"] == 1:
+            raise httpx.RemoteProtocolError("Server disconnected", request=request)
+        return httpx.Response(200, json=[{"index": 0, "score": 0.5}])
+
+    reranker = TEIReranker("http://tei", client=_tei_client(handler))
+    assert reranker.score("q", ["x"]) == [0.5]
+    assert state["calls"] == 2
 
 
 def test_make_reranker_vllm_does_not_load_a_model_and_uses_the_reranker_model_name():
