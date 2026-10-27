@@ -20,7 +20,7 @@ from tests.vbpl.fakes import FakeClient
 
 from lawrag.agent.deps import AgentDeps
 from lawrag.agent.nodes.agent_retrieve import agent_retrieve
-from lawrag.agent.state import new_state
+from lawrag.agent.state import ToolCallRecord, new_state
 from lawrag.agent.toolbox import TOOLS, cache_key, observation, tool_specs
 from lawrag.tools.base import ToolContext
 from lawrag.tools.search_legal import SearchLegalResult
@@ -375,3 +375,89 @@ def test_passage_id_cap_dieu_ma_chi_co_doan_khoan_van_soat_ty_le() -> None:
     out, llm = run_clauses([search("làm thêm giờ ban đêm"), calc, DONE])
     observation = llm.seen[2][-1].content
     assert "tỷ lệ 250 (250%) không có trong các đoạn đã truy xuất" in observation
+
+
+def _status(article: str, call_id: str):
+    return tool_call(
+        "get_document_status", {"ref": "45/2019/QH14", "article_number": article}, call_id
+    )
+
+
+def test_tool_hieu_luc_khong_tinh_vao_luat_dung_som():
+    """Buổi đo 26/10: q3-18, q3-22 dừng sau hai lượt get_document_status, chưa kịp gọi get_document."""
+    retriever = make_retriever([CHUNK])
+    ctx = ToolContext(engine=make_engine_with_corpus(), retriever=retriever)
+    get_doc = tool_call("get_document", {"ref": "45/2019/QH14", "article_number": "98"}, "g1")
+    out, _ = run(
+        [search("a", "s1"), _status("98", "t1"), _status("35", "t2"), get_doc, DONE], ctx=ctx
+    )
+    assert [r.name for r in out["tool_trace"]] == [
+        "search_legal",
+        "get_document_status",
+        "get_document_status",
+        "get_document",
+    ]
+    assert not any("không có đoạn mới" in w for w in out["warnings"])
+
+
+def test_tool_hieu_luc_vuot_gioi_han_moi_lan_chay_thi_bo_qua_va_tinh_la_khong_co_doan_moi():
+    """Không có luật dừng sớm thì q3-22 (25/10) lại dò get_document_status 9 lần; chặn ở 2 lượt."""
+    retriever = make_retriever([CHUNK])
+    ctx = ToolContext(engine=make_engine_with_corpus(), retriever=retriever)
+    replies = [_status(str(n), f"t{n}") for n in range(1, 6)]
+    out, llm = run(replies, ctx=ctx, max_tool_calls_per_run=6)
+    summaries = [r.summary for r in out["tool_trace"]]
+    assert len(summaries) == 4  # 2 lượt chạy, 2 lượt bỏ qua rồi dừng sớm
+    assert all(not s.startswith("bỏ qua") for s in summaries[:2])
+    assert all(s.startswith("bỏ qua: get_document_status đã chạy 2 lượt") for s in summaries[2:])
+    observation = [m.content for m in llm.seen[-1] if m.type == "tool"][-1]
+    assert "get_document" in observation
+    assert any("2 lượt tool liền không có đoạn mới" in w for w in out["warnings"])
+    assert out["tool_call_count"] == 4
+
+
+def test_gioi_han_tool_hieu_luc_dem_lai_o_moi_lan_chay():
+    retriever = make_retriever([CHUNK])
+    ctx = ToolContext(engine=make_engine_with_corpus(), retriever=retriever)
+    s = new_state("q")
+    s["sub_questions"] = ["câu con 1", "câu con 2"]
+    replies = [_status("1", "t1"), _status("2", "t2"), DONE, _status("3", "t3"), DONE]
+    out, _ = run(replies, state=s, ctx=ctx)
+    assert [r.summary.startswith("bỏ qua") for r in out["tool_trace"]] == [False, False, False]
+
+
+def test_lan_chay_sau_thay_loi_goi_da_chay_o_lan_truoc():
+    """Buổi đo 26/10, q2-38 gọi lại get_related_documents y hệt 4 lần qua các câu con và vòng."""
+    retriever = make_retriever([CHUNK])
+    ctx = ToolContext(engine=make_engine_with_corpus(), retriever=retriever)
+    related = tool_call(
+        "get_related_documents",
+        {"ref": "45/2019/QH14", "relation": "guidance", "direction": "in"},
+        "r1",
+    )
+    s = new_state("q")
+    s["sub_questions"] = ["câu con 1", "câu con 2"]
+    _, llm = run([related, DONE, DONE], state=s, ctx=ctx)
+    first, second = llm.seen[0][-1].content, llm.seen[2][-1].content
+    assert "LỜI GỌI ĐÃ CHẠY" not in first
+    assert "LỜI GỌI ĐÃ CHẠY" in second
+    assert "- get_related_documents(ref=45/2019/QH14, relation=guidance, direction=in)" in second
+
+
+def test_loi_goi_trung_va_loi_khong_liet_ke_lai():
+    s = new_state("q")
+    s.update(
+        {
+            "iteration": 1,
+            "retrieval_tasks": ["việc mới"],
+            "tool_trace": [
+                ToolCallRecord(name="search_legal", args={"query": "a"}, summary="1 đoạn (1 mới)"),
+                ToolCallRecord(name="search_legal", args={"query": "a"}, cached=True),
+                ToolCallRecord(name="search_legal", args={"q": "x"}, summary="LỖI: tham số"),
+            ],
+        }
+    )
+    _, llm = run([DONE], state=s)
+    prompt = llm.seen[0][-1].content
+    assert prompt.count("- search_legal(") == 1
+    assert "- search_legal(query=a): 1 đoạn (1 mới)" in prompt

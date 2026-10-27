@@ -1,6 +1,6 @@
 """Tool tìm ứng viên hybrid pháp lý lao động để node rerank chấm một lần.
 
-Tìm có chỉ định văn bản (`doc_nums`, `doc_ids`, `doc_types`) mà ra 0 đoạn thì tìm lại một lần không
+Tìm có chỉ định văn bản (`doc_nums`, `doc_ids`) mà ra 0 đoạn thì tìm lại một lần không
 có phần chỉ định đó và nói rõ trong `message` (`relaxed_filters`), vì mô hình hay đoán số hiệu từ trí
 nhớ; lượt tìm lại không tốn thêm ngân sách gọi tool.
 """
@@ -19,7 +19,7 @@ class SearchLegalInput(BaseModel):
     query: str = Field(min_length=2, description="Câu hỏi hoặc nội dung pháp lý cần tìm.")
     filters: ToolFilters = Field(
         default_factory=ToolFilters,
-        description="Bộ lọc hiệu lực, loại văn bản, số hiệu và cấp chunk. Không chứa top_k.",
+        description="Bộ lọc hiệu lực, số hiệu và cấp chunk. Không chứa top_k.",
     )
     top_k: int = Field(default=10, ge=1, le=30, description="Số ứng viên hybrid tối đa cần trả về.")
 

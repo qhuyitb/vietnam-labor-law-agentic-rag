@@ -5,6 +5,7 @@ from __future__ import annotations
 from lawrag.agent.nodes.verify_citations import (
     NEXT_AFTER_PASS,
     NEXT_AFTER_REGENERATE,
+    closest_line,
     quote_in_text,
     route_after_verify,
     verify_citations,
@@ -194,3 +195,23 @@ def test_ly_do_loai_quote_noi_ro_kieu_loi_da_gap_o_buoi_do_25_10():
     assert "quote có trong đoạn 139264:98, không phải đoạn 139264:46:1" in reasons[2]
     assert "chép đúng từng chữ" in reasons[3]
     assert route == NEXT_AFTER_REGENERATE
+
+
+def test_quote_bo_chu_o_giua_thi_ly_do_kem_cau_gan_nhat_de_chep_lai():
+    """Buổi đo 26/10, q5-10: quote bỏ cụm "ngày nghỉ có hưởng lương" giữa câu, sinh lại vẫn trượt."""
+    quote = "vào ngày nghỉ lễ, tết, ít nhất bằng 300% đối với người lao động hưởng lương ngày."
+    out, route = run([cite("139264:98", quote)])
+    reason = out["rejected_citations"][0].reject_reason
+    assert reason.startswith("quote không khớp nguyên văn của đoạn: chép đúng từng chữ")
+    assert (
+        'câu gần nhất trong đoạn: "c) Vào ngày nghỉ lễ, tết, ngày nghỉ có hưởng lương, ít nhất'
+        in (reason)
+    )
+    assert route == NEXT_AFTER_REGENERATE
+
+
+def test_closest_line_khong_goi_y_khi_khong_cau_nao_du_giong():
+    assert closest_line("thời gian thử việc tối đa 180 ngày", ART_98) is None
+    assert closest_line("Vào ngày thường, ít nhất bằng 150", ART_98) == (
+        "a) Vào ngày thường, ít nhất bằng 150%;"
+    )
