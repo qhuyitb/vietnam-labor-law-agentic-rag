@@ -6,15 +6,19 @@ Quy ước hướng: **văn bản tác động luôn là `source`**. Cạnh chi�
 Nhãn và nhóm tra từ `vbpl/vocab.py`, không tự đặt. Gặp mã lạ thì dừng, vì một cạnh bị đọc nhầm
 "bãi bỏ" thành "sửa đổi" sẽ làm sai toàn bộ suy luận hiệu lực phía sau.
 
-Đầu ra là nguồn dữ liệu của tool `get_related_documents`.
+Đầu ra là nguồn dữ liệu của tool `get_related_documents`. `external_documents` giữ tên và số hiệu
+của văn bản ở đầu cạnh mà kho không nạp, lấy từ `name` trong `/diagram` đã tải lúc discover, để tool
+không chỉ trả mỗi id (Agent từng lấy id đó gọi `get_document` rồi `check_source`, q3-06 ngày 26/10).
 """
 
 from __future__ import annotations
 
+import unicodedata
 from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import Any
 
+from lawrag.docnum import DOC_NUM_RE
 from lawrag.processing.validity_overrides import is_false_replacement_edge
 from lawrag.vbpl.vocab import reference_type
 
@@ -86,3 +90,40 @@ def outgoing(
         for r in relations
         if r.source_doc_id == doc_id and (codes is None or r.reference_type in codes)
     ]
+
+
+# Hai khóa của `/diagram`: văn bản tác động lên văn bản đang xét, và văn bản nó tác động lên
+DIAGRAM_KEYS = ("documentNamesBySource", "documentNamesByType")
+
+
+def diagram_names(diagrams: Iterable[JsonDict]) -> dict[str, str]:
+    """Tên của mọi văn bản nhắc trong các diagram, theo id; tên đầu tiên gặp được giữ (NFC)."""
+    names: dict[str, str] = {}
+    for diagram in diagrams:
+        for key in DIAGRAM_KEYS:
+            for items in (diagram.get(key) or {}).values():
+                for item in items or []:
+                    if not isinstance(item, dict) or not item.get("id"):
+                        continue
+                    name = unicodedata.normalize("NFC", str(item.get("name") or "")).strip()
+                    if name:
+                        names.setdefault(str(item["id"]), name)
+    return names
+
+
+def external_documents(
+    relations: Iterable[Relation], names: dict[str, str], corpus_ids: set[str]
+) -> list[JsonDict]:
+    """Văn bản ở đầu cạnh mà kho không nạp, kèm tên và số hiệu tách từ tên (nếu có dạng số/năm/ký hiệu).
+
+    Văn bản không có tên trong diagram nào thì bỏ: tool vẫn trả id và link như trước.
+    """
+    ids = {r.source_doc_id for r in relations} | {r.target_doc_id for r in relations}
+    rows = []
+    for doc_id in sorted(ids - corpus_ids):
+        name = names.get(doc_id)
+        if not name:
+            continue
+        match = DOC_NUM_RE.search(name)
+        rows.append({"doc_id": doc_id, "name": name, "doc_num": match.group(1) if match else None})
+    return rows

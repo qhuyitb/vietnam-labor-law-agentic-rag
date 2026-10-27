@@ -6,6 +6,7 @@ chunk để embedding thì sinh ba bảng tra cứu mà Agent sẽ dùng:
 | Đầu ra | Phục vụ |
 |---|---|
 | `relations.jsonl` | tool `get_related_documents`, và bước suy hiệu lực |
+| `external_documents.jsonl` | tên, số hiệu của văn bản ở đầu cạnh mà kho không nạp (từ `/diagram`) |
 | `article_status.jsonl` | node `filter_validity`, tool `get_document_status` |
 | `definitions.jsonl` | tool `lookup_definition` |
 | `validity_conflicts.txt` | danh sách chờ người duyệt, không phải lỗi hệ thống |
@@ -32,7 +33,7 @@ from pathlib import Path
 from lawrag.config import get_settings
 from lawrag.processing.definitions import extract_definitions
 from lawrag.processing.parser import parse_document
-from lawrag.processing.relations import build_relations
+from lawrag.processing.relations import build_relations, diagram_names, external_documents
 from lawrag.processing.scope import scope_for_store
 from lawrag.processing.validity import build_validity
 from lawrag.storage.raw import RawStore
@@ -84,6 +85,14 @@ def main(argv: list[str] | None = None) -> int:
     # 1. Quan hệ văn bản: dựng một lần cho cả kho, các bước sau tra trên đó
     relations = build_relations(store.read_jsonl(store.edges))
     RawStore.write_jsonl(args.out_dir / "relations.jsonl", [r.as_row() for r in relations])
+    # Chỉ đúng khi chạy cả kho: với --doc-ids thì văn bản trong kho ngoài danh sách bị coi là ngoài kho
+    externals = []
+    if not args.doc_ids:
+        names = diagram_names(
+            store.read_json(p) or {} for p in sorted(store.diagrams.glob("*.json"))
+        )
+        externals = external_documents(relations, names, {p.stem for p in paths})
+        RawStore.write_jsonl(args.out_dir / "external_documents.jsonl", externals)
 
     status_rows: list[dict] = []
     definition_rows: list[dict] = []
@@ -114,6 +123,7 @@ def main(argv: list[str] | None = None) -> int:
 
     print(f"văn bản xử lý: {len(paths)}")
     print(f"quan hệ: {len(relations)} -> relations.jsonl")
+    print(f"văn bản ngoài kho có tên: {len(externals)} -> external_documents.jsonl")
     print(f"sự kiện hiệu lực cấp Điều: {len(status_rows)} -> article_status.jsonl")
     print(f"thuật ngữ: {len(definition_rows)} -> definitions.jsonl")
     print(f"văn bản có mâu thuẫn hiệu lực: {docs_with_conflict} -> validity_conflicts.txt")

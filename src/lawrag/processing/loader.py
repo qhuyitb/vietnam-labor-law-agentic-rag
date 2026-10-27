@@ -1,5 +1,5 @@
-"""Nạp kho tri thức vào PostgreSQL: data/raw -> 7 bảng documents, articles, clauses, doc_relations,
-article_status, definitions, snapshots.
+"""Nạp kho tri thức vào PostgreSQL: data/raw -> 8 bảng documents, articles, clauses, doc_relations,
+external_documents, article_status, definitions, snapshots.
 
 Qdrant giữ chunk để tìm kiếm; PostgreSQL giữ phần tra cứu có cấu trúc mà tool cần hỏi đích danh
 (văn bản số hiệu X còn hiệu lực không, Điều N thuộc Chương nào, thuật ngữ Y định nghĩa ở đâu).
@@ -16,12 +16,13 @@ Số lặp (luật sửa đổi trích lại nhiều Điều, mỗi Điều có 
 bằng đúng hàm `unique_key` của chunker, nên không dòng nào bị bỏ và khóa vẫn trùng `chunk_id`.
 
 Chỉ nạp văn bản trong phạm vi kho, cùng bộ lọc `processing/scope.py` với `make process`, để
-PostgreSQL và Qdrant chứa cùng một tập văn bản. `doc_relations` thì giữ cả đồ thị.
+PostgreSQL và Qdrant chứa cùng một tập văn bản. `doc_relations` thì giữ cả đồ thị, và
+`external_documents` giữ tên của văn bản ở đầu cạnh mà kho không nạp.
 
-Mỗi lần chạy thay toàn bộ sáu bảng nội dung trong một transaction (xóa rồi chèn lại): kho tri
+Mỗi lần chạy thay toàn bộ bảy bảng nội dung trong một transaction (xóa rồi chèn lại): kho tri
 thức dựng lại được từ `data/raw` nên không cần upsert, và không sót dòng của văn bản đã bị loại.
 Với `--doc-ids` thì chỉ thay các dòng của những văn bản đó, phần còn lại của kho giữ nguyên;
-`doc_relations` không thuộc riêng văn bản nào nên chỉ nạp lại khi chạy cả kho. Bảng `snapshots`
+`doc_relations` và `external_documents` không thuộc riêng văn bản nào nên chỉ nạp lại khi chạy cả kho. Bảng `snapshots`
 thì chỉ thêm hoặc cập nhật, vì đó là lịch sử các lần thu thập. Ba bảng vận hành (sessions,
 query_logs, escalations) không bao giờ bị đụng tới.
 
@@ -64,7 +65,12 @@ from lawrag.processing.pipeline import (
     corpus_issue_dates,
     corpus_text_relations,
 )
-from lawrag.processing.relations import Relation, build_relations
+from lawrag.processing.relations import (
+    Relation,
+    build_relations,
+    diagram_names,
+    external_documents,
+)
 from lawrag.processing.scope import ScopeDecision, scope_for_store
 from lawrag.processing.validity import build_validity
 from lawrag.storage.db import make_engine
@@ -76,13 +82,24 @@ from lawrag.storage.models import (
     Definition,
     DocRelation,
     Document,
+    ExternalDocument,
     Snapshot,
 )
 from lawrag.storage.raw import JsonDict, RawStore
 from lawrag.vbpl.vocab import UnknownCodeError, eff_status
 
 # Thứ tự xóa: bảng con trước bảng cha (clauses -> articles -> documents) để không vướng khóa ngoại.
-CONTENT_TABLES = (Definition, ArticleStatus, DocRelation, Clause, Article, Document)
+CONTENT_TABLES = (
+    Definition,
+    ArticleStatus,
+    ExternalDocument,
+    DocRelation,
+    Clause,
+    Article,
+    Document,
+)
+# Bảng của cả đồ thị, không thuộc riêng văn bản nào: nạp một phần (--doc-ids) thì giữ nguyên
+GRAPH_TABLES = (DocRelation, ExternalDocument)
 
 
 @dataclass
@@ -96,6 +113,7 @@ class KnowledgeRows:
     articles: list[JsonDict] = field(default_factory=list)
     clauses: list[JsonDict] = field(default_factory=list)
     relations: list[JsonDict] = field(default_factory=list)
+    external_documents: list[JsonDict] = field(default_factory=list)
     statuses: list[JsonDict] = field(default_factory=list)
     definitions: list[JsonDict] = field(default_factory=list)
 
@@ -106,6 +124,7 @@ class KnowledgeRows:
             (Article, self.articles),
             (Clause, self.clauses),
             (DocRelation, self.relations),
+            (ExternalDocument, self.external_documents),
             (ArticleStatus, self.statuses),
             (Definition, self.definitions),
         ]
@@ -228,6 +247,11 @@ def build_rows(
     issue_dates = corpus_issue_dates(store, paths)
     eff_froms = corpus_eff_froms(store, paths)
     text_relations = corpus_text_relations(store, paths, issue_dates)
+    if doc_ids is None:
+        names = diagram_names(
+            store.read_json(p) or {} for p in sorted(store.diagrams.glob("*.json"))
+        )
+        rows.external_documents = external_documents(relations, names, {p.stem for p in paths})
     docs_info = corpus_docs(
         store,
         paths,
@@ -380,7 +404,7 @@ def load(session: Session, rows: KnowledgeRows) -> None:
 
     Cả kho (`rows.doc_ids` là None): xóa sạch sáu bảng rồi chèn lại. Một phần: chỉ xóa dòng có
     `doc_id` thuộc phạm vi, kể cả id không còn trong data/raw (văn bản đã bị loại), và để nguyên
-    `doc_relations`.
+    `doc_relations`, `external_documents`.
     """
     for table, table_rows in rows.by_table():
         check_lengths(table, table_rows)
@@ -394,7 +418,7 @@ def load(session: Session, rows: KnowledgeRows) -> None:
     for table in CONTENT_TABLES:
         if rows.doc_ids is None:
             session.execute(delete(table))
-        elif table is not DocRelation:
+        elif table not in GRAPH_TABLES:
             session.execute(delete(table).where(table.doc_id.in_(rows.doc_ids)))
     for table, table_rows in rows.by_table():
         if table_rows:
@@ -525,7 +549,9 @@ def main(argv: list[str] | None = None) -> int:
         print(f"{name}: {counts[name]}")
     if doc_ids is not None:
         loaded = {d["doc_id"] for d in rows.documents}
-        print(f"nạp một phần: {len(loaded)} văn bản, doc_relations giữ nguyên")
+        print(
+            f"nạp một phần: {len(loaded)} văn bản, doc_relations và external_documents giữ nguyên"
+        )
         for missing in sorted(doc_ids - loaded):
             print(f"  {missing}: không có trong {store.docs} hoặc ngoài phạm vi, đã xóa khỏi bảng")
     conflicts = sum(1 for d in rows.documents if d["validity_conflict"])

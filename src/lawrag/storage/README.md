@@ -5,7 +5,7 @@
 | Module | Việc |
 |---|---|
 | `raw.py` | Bố cục thư mục `data/raw` và các hàm đọc ghi json/jsonl. |
-| `models.py` | 10 bảng PostgreSQL (SQLAlchemy 2.0). `Base.metadata` là nguồn cho Alembic. |
+| `models.py` | 11 bảng PostgreSQL (SQLAlchemy 2.0). `Base.metadata` là nguồn cho Alembic. |
 | `db.py` | Biến `POSTGRES_DSN` thành engine SQLAlchemy; đổi `postgresql://` sang driver psycopg 3 (dự án không cài psycopg2). Loader và Alembic cùng dùng. |
 | `qdrant.py` | Hình dạng collection Qdrant: hai named vector `dense` và `sparse`, payload là Chunk làm phẳng, id point là UUID5 của `chunk_id`. Dùng chung cho indexer và retrieval. `ensure_payload_indexes` (và `make index-ensure`) bổ sung payload index còn thiếu cho collection đã có, ví dụ khôi phục từ snapshot cũ. `make_client(url, timeout)` nhận `QDRANT_TIMEOUT_S`. |
 
@@ -25,7 +25,7 @@ data/raw/
 Nguyên tắc: tách **tải về** khỏi **diễn giải**. Không bước nào trong pipeline được xóa
 `data/raw`; loại trừ văn bản là bỏ qua lúc đọc, không phải xóa file.
 
-## 10 bảng (`models.py`)
+## 11 bảng (`models.py`)
 
 Kho tri thức, dựng lại được từ `data/raw`:
 
@@ -36,6 +36,7 @@ Kho tri thức, dựng lại được từ `data/raw`:
 | `articles` | một Điều một dòng, kèm Phần/Chương/Mục và chuỗi ngữ cảnh |
 | `clauses` | một Khoản một dòng, trỏ về Điều cha |
 | `doc_relations` | cạnh quan hệ, đã chuẩn hóa chiều (văn bản tác động luôn là `source`) |
+| `external_documents` | tên và số hiệu của văn bản ở đầu cạnh mà kho không nạp, lấy từ `name` trong `/diagram` (số hiệu tách từ tên, không có dạng số/năm/ký hiệu thì rỗng); tool `get_related_documents` trả kèm |
 | `article_status` | sự kiện hiệu lực cấp Điều: điều nào chết, từ khi nào, do văn bản nào |
 | `definitions` | thuật ngữ từ điều "Giải thích từ ngữ", nguồn của tool `lookup_definition` |
 
@@ -83,7 +84,7 @@ local.
 
 ```bash
 make up                       # PostgreSQL lên trước (cần Docker)
-make migrate                  # alembic upgrade head, tạo 10 bảng
+make migrate                  # alembic upgrade head, tạo 11 bảng
 make migration M="add bang x" # sinh migration mới, autogenerate offline trên SQLite
 make index-ensure             # tạo payload index Qdrant còn thiếu (python -m lawrag.storage.qdrant)
 ```
