@@ -22,6 +22,11 @@ def test_normalize_text_collapses_nbsp_and_spaces():
     assert normalize_text("Bộ  luật   Lao​ động ") == "Bộ luật Lao động"
 
 
+def test_normalize_text_bo_ky_tu_dieu_khien():
+    """Chunk 37876:5 có `\\x04`, `\\x1f` trong đoạn rác của nguồn; Qdrant bỏ chúng khỏi payload."""
+    assert normalize_text("pt;\x04A-a\x1fv\x7f lao\x10 động") == "pt;A-av lao động"
+
+
 def test_clean_html_drops_the_header_table_but_keeps_prov_attributes():
     html = (
         "<table><tr><td>QUỐC HỘI</td><td>CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</td></tr></table>"
