@@ -877,3 +877,154 @@ câu, nên không do index (TODO).
 Tổng: mô hình 5 câu, thiết kế truy xuất hoặc dữ liệu 2 câu (cùng nhóm 3, #61), code 1 câu (đã sửa). Kiểu lặp lại nhiều
 nhất là **`grade_context` chấm mơ hồ dù ngữ cảnh đủ** (q2-31, q3-22; q5-30 hỏi lại cùng hướng): xem có giảm khi bật
 thinking (#60) ở buổi GPU sau rồi mới tính đổi gì ở node này, không chỉnh prompt hay ngưỡng theo các câu trên.
+
+## Đo lại sau #99, #100, #104: hai lượt agent và hai lượt cơ sở trên 49 câu dev (2026-10-26, issue #78)
+
+**Cấu hình:** Qwen3-14B-AWQ qua vLLM 0.11.0 (`--gpu-memory-utilization 0.80`) và reranker
+`BAAI/bge-reranker-v2-m3` qua `vllm serve --task score` (`0.08`) chung một card RTX 3090 (Vast.ai,
+0,2410 USD/giờ), `RERANKER_BACKEND=vllm`. Mã nguồn là `main` ở `17a170d` (có #99, #100, #103, #104),
+index **v9** (32.729 point, đã index lại sau #100), `HITL_ENABLED=false`. Chạy trên `questions.jsonl`
+hiện tại: **49 câu dev** (45 câu gốc và 4 câu mới q2-31, q2-36, q2-38, q5-33), trong đó **42 câu có nhãn**
+(38 gốc và 4 mới). Mỗi cấu hình chạy hai lượt.
+
+| Lượt | Lệnh | File kết quả |
+|---|---|---|
+| Agent L1 | `make agent-dev ARGS="--limit 0"` | `agent-dev-20261026-171325.jsonl` |
+| Agent L2 | như trên | `agent-dev-20261026-173102.jsonl` |
+| Cơ sở L1 | `make baseline-dev ARGS="--verify --limit 0"` | `dev-20261026-180931.jsonl` |
+| Cơ sở L2 | như trên | `dev-20261026-181616.jsonl` |
+
+Bản cơ sở chạy 47 câu (không có hai câu `refuse` q4-02 và q4-09). Hai lượt cơ sở chạy đầu tiên
+(`dev-20261026-174942.jsonl`, `dev-20261026-175453.jsonl`) lỗi 4 và 6 câu vì mất kết nối với reranker,
+**không dùng để so sánh**: xem mục "Bug tìm thấy ở buổi này".
+
+### Đính chính: nhiệt độ lấy mẫu thực tế là 0,1, không phải 0,6
+
+Các mục 25/10 ở trên (và `llm-setup.md`) ghi vLLM "tự áp `temperature 0,6`". Số 0,6 là tham số mặc định
+vLLM in ra lúc khởi động, chỉ dùng khi client **không** gửi `temperature`. Client của repo có gửi:
+`chat_model(settings)._default_params` cho `{'model': 'Qwen/Qwen3-14B-AWQ', 'temperature': 0.1, 'seed': 42}`
+(`src/lawrag/agent/llm.py`, `LLM_TEMPERATURE=0.1` trong `.env`). Vậy nhiệt độ thực tế là **0,1** và seed 42;
+`top_k 20` và `top_p 0,95` vẫn là mặc định của vLLM vì client không gửi. File jsonl **không ghi**
+`temperature`, `seed` hay `max_tokens` vào `config`, nên chỉ kiểm lại được bằng cách đọc mã như trên.
+Đề xuất: thêm `llm_temperature` và `llm_seed` vào `config` của `run_baseline` (chưa làm).
+
+### Trúng nhãn trên 42 câu có nhãn
+
+| Nhóm | Agent L1 | Agent L2 | Cơ sở L1 | Cơ sở L2 |
+|---|---:|---:|---:|---:|
+| 1 (12 câu) | 12 | 12 | 12 | 12 |
+| 2 (16 câu) | 15 | 15 | 16 | 16 |
+| 3 (6 câu) | 3 | 2 | 2 | 2 |
+| 5 (8 câu) | 6 | 5 | 8 | 8 |
+| **Tổng (42)** | **36** | **34** | **38** | **38** |
+
+**Nhóm 4** (5 câu không nên trả lời, không tính vào bảng trên): số câu bị `answered` là **0** ở cả hai lượt
+agent (5 câu `clarify`), và **4** ở cả hai lượt cơ sở (1 câu `no_basis`). Route đúng 49/49 và `refused` 2/2
+ở cả hai lượt agent.
+
+### Trúng nhãn trên 38 câu gốc (cùng mẫu số với lượt 25/10)
+
+| Nhóm | Cơ sở 22/10 | A 25/10 | B 25/10 | C 25/10 | Agent L1 | Agent L2 | Cơ sở L1 | Cơ sở L2 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| 1 (12 câu) | 12 | 12 | 12 | 12 | 12 | 12 | 12 | 12 |
+| 2 (13 câu) | 13 | 12 | 13 | 13 | 13 | 13 | 13 | 13 |
+| 3 (6 câu) | 3 | 4 | 4 | 4 | 3 | 2 | 2 | 2 |
+| 5 (7 câu) | 6 | 4 | 5 | 4 | 5 | 5 | 7 | 7 |
+| **Tổng (38)** | **34** | **32** | **34** | **33** | **33** | **32** | **34** | **34** |
+
+Trên 38 câu gốc, agent 33 và 32 nằm trong vùng của A, B, C (32, 33, 34); bản cơ sở có `--verify` đạt 34, bằng
+lượt cơ sở 22/10. **Bản sửa chưa cho thấy agent trúng nhãn nhiều hơn bản cơ sở**; chỗ agent hơn là nhóm 4
+(không trả lời nhầm) và q3-21.
+
+### Chỉ số phụ
+
+| | A 25/10 | B 25/10 | C 25/10 | Agent L1 | Agent L2 |
+|---|---:|---:|---:|---:|---:|
+| Lượt tool trung bình (câu truy xuất) | 5,0 | 4,7 | 4,8 | 4,2 | 4,2 |
+| Câu dùng hết 12 lượt | 8 | 9 | 7 | 2 | 2 |
+| Câu mô hình không gọi tool (cảnh báo) | 12 | 9 | 12 | 9 | 10 |
+| Lượt tool báo `LỖI:` | 12 | 19 | 16 | 1 | 1 |
+| Câu dừng sớm vì không có đoạn mới | | | | 25 | 25 |
+| Outcome `answered` / `clarify` / `no_basis` | 32 / 8 / 3 | 34 / 8 / 1 | 33 / 5 / 5 | 38 / 6 / 3 | 36 / 6 / 5 |
+| Độ trễ p50 / p95 (s) | 17,3 / 42,0 | 16,1 / 39,1 | 18,5 / 46,9 | 15,5 / 45,2 | 15,4 / 41,8 |
+| Tổng `latency_s` cả lượt (phút) | 15,1 | 15,2 | 16,8 | 17,1 | 17,0 |
+
+Cột 25/10 chạy 45 câu, cột L1 và L2 chạy 49 câu. Thời gian `real` của lệnh: agent L1 17 phút 36 giây, L2 17 phút
+26 giây. Độ trễ agent tính trên 49 câu gồm 2 câu `refuse` (khoảng 2 giây), nên p50 thấp hơn so với tính riêng
+câu truy xuất.
+
+Cơ sở: trúng nhãn như bảng trên; `answered` 46, `no_basis` 1 ở cả hai lượt; độ trễ p50 / p95 là 6,9 / 11,7 s
+(L1) và 6,6 / 10,7 s (L2); tổng `latency_s` 6,0 và 5,6 phút; `real` 6 phút 44 giây và 6 phút 16 giây.
+
+**Số lượt tool báo `LỖI:` giảm từ 12–19 xuống 1** và số câu dùng hết 12 lượt giảm từ 7–9 xuống 2: khớp với
+mục đích của `toolbox.repair_args` ở #99 (chuyển `filters.top_k` ra ngoài). Số câu mô hình không gọi tool
+(9–10) gần như không đổi so với 25/10 (9–12).
+
+### Các câu có kết quả khác nhau giữa agent và cơ sở
+
+Chỉ liệt kê câu có nhãn mà một trong bốn lượt trượt. Phần còn lại (33 câu) trúng ở cả bốn lượt.
+
+| Câu | Nhóm | Agent L1 / L2 | Cơ sở L1 / L2 | Ghi chú |
+|---|---:|---|---|---|
+| q2-38 (mới) | 2 | trượt / trượt | trúng / trúng | Agent lọc `doc_types` `["Luật","Nghị định"]` ở lần tìm đầu, không ra TT18/2021, trích NĐ 145/2020 |
+| q3-06 | 3 | trúng / trượt | trượt / trượt | Agent L2: `no_basis` |
+| q3-12 | 3 | trượt / trượt | trượt / trượt | Agent `clarify`; ngữ cảnh thiếu NĐ 38/2022 (25/10 có) |
+| q3-18 | 3 | trượt / trượt | trượt / trượt | Agent `no_basis`, kết thúc bằng hai lượt `get_document_status`, chưa gọi `get_document` |
+| q3-21 | 3 | trúng / trúng | trượt / trượt | |
+| q3-22 | 3 | trượt / trượt | trúng / trúng | Agent `no_basis`, kết thúc bằng hai lượt `get_document_status`, chưa gọi `get_document` |
+| q5-10 | 5 | trượt / trượt | trúng / trúng | Agent `no_basis`: ngữ cảnh đủ (Điều 98 và NĐ 145) nhưng câu trích Điều 98 bị loại vì mô hình cắt bớt chữ khi trích |
+| q5-30 | 5 | trượt / trượt | trúng / trúng | Agent `answered` số đúng (60.000 đồng) nhưng trích `88/2020/NĐ-CP`; điểm rerank cao nhất 0,992 nên `grade_context` bỏ qua LLM |
+| q5-33 (mới) | 5 | trúng / trượt | trúng / trúng | Agent L2: `no_basis` |
+
+**So với 25/10:** lấy lại **q5-28** (cả hai lượt), đúng kỳ vọng của #78; q2-05 trúng cả hai lượt. **Mất q3-12
+và q5-10** ở cả hai lượt (A, B, C 25/10 đều trúng): hai lần chạy giống nhau nên không phải nhiễu. Giữa hai buổi
+đổi hai thứ cùng lúc (index v9 sau #100 và mã #99, #104) nên chưa quy được nguyên nhân. Chưa lấy lại q3-22,
+q5-30; q3-18 vẫn trượt như cũ. Agent đổi kết quả giữa hai lượt ở q3-06 và q5-33 (nhiễu).
+
+### Reranker `vllm` chung card
+
+`RERANKER_BACKEND=vllm make rerank-check` **KHỚP** trên 3 câu mẫu: chênh điểm lớn nhất 0,0003–0,0004 (ngưỡng
+0,01), thứ tự 8 chunk đầu trùng, thang điểm trong [0, 1]. vLLM chấm 1,2–1,9 s mỗi câu so với 14–28 s của
+reranker local trên CPU máy cá nhân (lần 25/10: 0,5–0,7 s và 13–19 s).
+
+### Bug tìm thấy ở buổi này
+
+- **Mất kết nối với reranker làm hỏng câu của bản cơ sở** (sửa ở #105). Hai lượt `baseline-dev --verify`
+  đầu lỗi 4 câu (q1-36, q2-16, q5-28, q5-33) và 6 câu (thêm q1-09, q2-10) với
+  `RemoteProtocolError: Server disconnected without sending a response`, lỗi sau khoảng 0,6 giây. Log của
+  reranker vLLM không có dòng lỗi và server vẫn khỏe. Sau khi `VLLMReranker` và `TEIReranker` tự gọi lại tối
+  đa 2 lần khi mất kết nối thì hai lượt chạy lại đều 0 lỗi. Nguyên nhân là suy luận từ việc lỗi biến mất
+  sau khi sửa (nhiều khả năng service đóng kết nối nhàn rỗi), chưa có bằng chứng trực tiếp.
+- Cảnh báo `Failed to export spans batch` vẫn in; lần này kèm
+  `HTTPSConnectionPool(host='cloud.langfuse.com', port=443): Read timed out`, nên nghiêng về mạng máy cá nhân
+  chậm khi gửi trace. Không ảnh hưởng số đo (jsonl đủ 49 câu). Chưa mở Langfuse xem trace có lên không.
+
+### Phát hiện cần quyết
+
+1. **Agent hay loại Thông tư khỏi tìm kiếm.** Trong 79 (L1) và 80 (L2) lần `search_legal`/`keyword_search`,
+   64 lần ở mỗi lượt có lọc `doc_types`, trong đó **25 lần (39%) chỉ chọn `["Luật","Nghị định"]`**, ở 15 câu,
+   hai lượt giống nhau. q2-38 (đáp án ở TT18/2021) lọc kiểu này ở lần tìm đầu nên không ra TT18; bản cơ sở không lọc
+   thì trúng. Cần sửa prompt hoặc công cụ; theo quy tắc sửa thiết kế lớn phải hỏi @qhuyitb trước.
+2. **Luật dừng sớm** (`MAX_UNPRODUCTIVE_CALLS=2`) cắt 25 câu mỗi lượt; riêng nhóm 2 và 3 có 14 câu, 4 câu trượt
+   (q2-38, q3-12, q3-18, q3-22). q3-18 và q3-22 dừng sau hai lượt `get_document_status` liền nhau mà chưa lần
+   nào gọi `get_document`; q2-38 lặp lời gọi y hệt 5 lần (trả từ cache). Cân nhắc miễn `get_document_status`
+   và `get_related_documents` khỏi bộ đếm.
+3. **q5-30:** điểm rerank 0,992 nên `grade_context` bỏ qua LLM, nhưng trích nhầm văn bản; chỉ một câu nên chưa
+   đủ để đổi `GRADE_SKIP_HIGH`. q2-05 (câu bị nghi chấm mơ hồ dù đủ dữ kiện) cũng bỏ qua LLM với điểm 0,999 và
+   trúng cả hai lượt: không bị chấm mơ hồ ở lần chạy này.
+4. **`generate` lỗi JSON:** 0 ở cả hai lượt agent, chưa cần tăng `LLM_MAX_TOKENS`.
+
+### Điều chưa chắc và chưa làm
+
+- Số mẫu nhỏ, một lượt dao động 1–2 câu (q3-06 và q5-33 đổi kết quả giữa hai lượt agent), nên chênh 1–2 câu
+  giữa các cấu hình chưa kết luận được.
+- "Trúng nhãn" chỉ đo đoạn đúng có nằm trong ngữ cảnh hay không, chưa đo câu trả lời đúng hay sai.
+- Nguyên nhân mất q3-12 và q5-10 so với 25/10 chưa rõ (index v9 hay mã #99, #104).
+- 9 câu test của #103 chưa chạy (theo quy tắc test chỉ chạy một lần ở cuối); mới có 4 câu dev (q2-31, q2-36,
+  q2-38, q5-33). Ở lượt agent L1, q2-31 và q2-36 trích Thông tư (TT19/2016, TT10/2020), q5-33 chỉ trích
+  Luật 84/2015 dù trúng nhãn, q2-38 không có Thông tư trong trích dẫn.
+- Chưa soát lời nhắc tỷ lệ nhóm 5 của #104: q5-04, q5-05, q5-11, q5-12 không nằm trong tập dev.
+
+### Chi phí và thời gian
+
+Giá thuê, giờ thuê, số liệu từng bước: `docs/notes/vllm-on-gpu.md`, dòng 2026-10-26.
