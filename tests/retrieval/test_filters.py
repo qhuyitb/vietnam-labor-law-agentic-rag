@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from datetime import date
 from pathlib import Path
 
 import pytest
@@ -164,6 +165,83 @@ def test_doc_types_must_be_values_that_exist_in_the_corpus():
         RetrievalFilters(doc_types=["law", "decree"])
     with pytest.raises(ValidationError, match="Nghị định"):  # lỗi nêu giá trị hợp lệ
         RetrievalFilters(doc_types=["nghidinh"])
+
+
+# ---- lọc theo thời điểm áp dụng ngay trong truy vấn (deviation #61) ------------------------------
+
+
+def dated(doc_id, frm=None, to=None, inferred=None, eff="in_force", superseded=None):
+    chunk = make_chunk(doc_id, "3", "mức lương tối thiểu vùng", eff_effect=eff)
+    meta = chunk.metadata.model_copy(
+        update={
+            "eff_from": frm,
+            "eff_to": to,
+            "eff_to_inferred": inferred,
+            "superseded_by_doc_id": superseded,
+        }
+    )
+    return chunk.model_copy(update={"metadata": meta})
+
+
+# Chuỗi lương tối thiểu: 157/2018 và 90/2019 nguồn để trống `eff_to`, có ngày suy ra; 38/2022 có
+# `eff_to` của nguồn; 293/2025 còn hiệu lực; văn bản cuối không có ngày nào.
+CHAIN = [
+    dated("132862", date(2019, 1, 1), inferred=date(2020, 1, 1), superseded="183939"),
+    dated("139094", date(2020, 1, 1), inferred=date(2022, 7, 1), superseded="183939"),
+    dated("154245", date(2022, 7, 1), date(2024, 7, 1), eff="expired_total"),
+    dated("183939", date(2026, 1, 1)),
+    dated("1", None),
+]
+
+
+@pytest.mark.parametrize(
+    ("as_of", "expected"),
+    [
+        (date(2022, 7, 1), {"154245:3", "1:3"}),
+        (date(2021, 3, 1), {"139094:3", "1:3"}),
+        (date(2019, 6, 1), {"132862:3", "1:3"}),
+        (date(2026, 10, 27), {"183939:3", "1:3"}),
+        (date(2015, 1, 1), {"1:3"}),
+    ],
+)
+def test_as_of_loc_theo_ngay_ca_python_va_qdrant(as_of, expected):
+    client = QdrantClient(":memory:")
+    seed(client, COLLECTION, CHAIN, FakeEmbedder())
+    filters = RetrievalFilters(validity="all", as_of=as_of)
+
+    assert python_ids(CHAIN, filters) == expected
+    assert qdrant_ids(client, filters) == expected
+
+
+def test_as_of_ngay_cua_nguon_thang_ngay_suy_ra():
+    """Nguồn có `eff_to` thì dùng nó, kể cả khi trường suy ra (không lẽ có) nói khác."""
+    both = dated("9", date(2010, 1, 1), to=date(2012, 1, 1), inferred=date(2015, 1, 1))
+    client = QdrantClient(":memory:")
+    seed(client, COLLECTION, [both], FakeEmbedder())
+    filters = RetrievalFilters(validity="all", as_of=date(2013, 1, 1))
+
+    assert python_ids([both], filters) == set() == qdrant_ids(client, filters)
+
+
+def test_payload_cu_thieu_truong_ngay_suy_ra_van_loc_duoc():
+    """Index nạp trước #63 không có khóa `eff_to_inferred`: tính là trống, không loại nhầm."""
+    chunk = dated("2", date(2010, 1, 1))
+    client = QdrantClient(":memory:")
+    seed(client, COLLECTION, [chunk], FakeEmbedder())
+    point = client.scroll(COLLECTION, limit=1)[0][0]
+    client.delete_payload(COLLECTION, keys=["eff_to_inferred"], points=[point.id])
+
+    assert qdrant_ids(client, RetrievalFilters(validity="all", as_of=date(2020, 1, 1))) == {
+        chunk.chunk_id
+    }
+
+
+def test_tool_filters_an_as_of_khoi_schema_ma_mo_hinh_thay():
+    """`as_of` do graph đặt từ câu hỏi, mô hình không thấy và không phải tự điền."""
+    assert "as_of" not in ToolFilters.model_json_schema()["properties"]
+    hidden = ToolFilters(validity="all", as_of=date(2022, 7, 1))
+    assert hidden.to_retrieval().as_of == date(2022, 7, 1)
+    assert hidden.relaxed()[0].as_of == date(2022, 7, 1)
 
 
 def test_tool_filters_have_no_domain_and_reject_top_k():

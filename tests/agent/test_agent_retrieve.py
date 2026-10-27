@@ -126,7 +126,39 @@ def test_as_of_ep_bo_loc_validity_all() -> None:
     s["as_of"] = date(2024, 7, 1)
     out, llm = run([search("lương tối thiểu"), DONE], state=s)
     assert out["tool_trace"][0].args["filters"]["validity"] == "all"
+    assert out["tool_trace"][0].args["filters"]["as_of"] == "2024-07-01"
     assert "THỜI ĐIỂM ÁP DỤNG: 01/07/2024" in llm.seen[0][-1].content
+
+
+def dated_chunk(doc_id, frm, inferred=None):
+    chunk = make_chunk(doc_id, "3", "mức lương tối thiểu vùng III", doc_num=f"{doc_id}/NĐ-CP")
+    meta = chunk.metadata.model_copy(update={"eff_from": frm, "eff_to_inferred": inferred})
+    return chunk.model_copy(update={"metadata": meta})
+
+
+def test_as_of_loc_ngay_ngay_trong_truy_van_tim_kiem() -> None:
+    """q3-12: mô hình tìm không kèm ngày; tool vẫn chỉ trả văn bản có hiệu lực vào ngày hỏi."""
+    old = dated_chunk("139094", date(2020, 1, 1), inferred=date(2022, 7, 1))
+    new = dated_chunk("154245", date(2022, 7, 1))
+    s = new_state("Ngày 01/07/2022 mức lương tối thiểu vùng III?")
+    for as_of, kept in ((date(2022, 7, 1), "154245:3"), (date(2021, 1, 1), "139094:3")):
+        s["as_of"] = as_of
+        llm = ScriptedChat(replies=[search("mức lương tối thiểu vùng III"), DONE])
+        deps = AgentDeps(settings=settings(), retriever=make_retriever([old, new]), llm=llm)
+        out = agent_retrieve(s, deps)
+        assert [p.passage_id for p in out["retrieved"]] == [kept]
+
+
+def test_khong_as_of_thi_khong_loc_ngay_va_mo_hinh_khong_dien_duoc() -> None:
+    out, _ = run(
+        [
+            tool_call(
+                "search_legal", {"query": "làm thêm giờ", "filters": {"as_of": "2010-01-01"}}
+            ),
+            DONE,
+        ]
+    )
+    assert "as_of" not in out["tool_trace"][0].args.get("filters", {})
 
 
 def test_vong_sau_co_goi_y_va_doan_da_co() -> None:
