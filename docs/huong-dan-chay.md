@@ -109,8 +109,14 @@ make data-pull SNAPSHOT=2026-10-01   # chọn snapshot khác
   `payload index tạo thêm: ...` hoặc `không có, đã đủ`.
 
 Mong đợi: `manifest: 2313 văn bản, snapshot 2026-10-01` và `index: 32729 point, green` (tag `index-2026-10-01-v9`). Sau đó
-`make migrate`, rồi mục 3 (`make process && make knowledge`), rồi mục 3.3 (`make load-db`). Không
-chạy `make index`. Đặt `SNAPSHOT_DATE` trong `.env` trùng ngày snapshot đã tải.
+`make metadata-pull` (tiêu đề và tóm tắt máy sinh cho Điều không có tiêu đề, 678 dòng bản 26/10), `make migrate`,
+rồi mục 3 (`make process && make knowledge`), rồi mục 3.3 (`make load-db`). Không chạy `make index`. Đặt
+`SNAPSHOT_DATE` trong `.env` trùng ngày snapshot đã tải.
+
+Thiếu `metadata-pull` thì `chunks.jsonl` và PostgreSQL không có tiêu đề máy sinh, lệch với payload của index
+(khoảng 700 chunk). Máy đã có `data/processed/generated_article_metadata.jsonl` cũ thì `metadata-pull` dừng để
+không ghi đè: dời file cũ đi rồi chạy lại. Mong đợi ở `make process`: `metadata Điều do máy sinh đã áp dụng: 664;
+cache cũ/không khớp: 0` và `chunks.jsonl` có 32.729 dòng.
 
 **Máy đã chạy Qdrant 1.12 từ trước** (image đổi sang `v1.19.2` ngày 2026-10-23): dữ liệu trong
 volume cũ và snapshot `v6` tạo bằng 1.12 không mở thẳng được bằng 1.19 (lỗi `unknown variant on_disk`).
