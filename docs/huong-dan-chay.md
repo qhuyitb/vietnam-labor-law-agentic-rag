@@ -477,6 +477,15 @@ trước `make index-payload`: payload có trường `validity_hint` mà code c�
 ('90/2019/NĐ-CP','122/2015/NĐ-CP','19/2014/TT-BLĐTBXH','7/LĐTBXH-TT');"`: ba văn bản đầu có
 `superseded_by_doc_id`, văn bản cuối có `validity_hint`.
 
+Đổi ngày 2026-10-27 (ngày hết hiệu lực suy ra và hai rào cho cạnh thay thế, deviation #63) thêm cột
+`documents.eff_to_inferred`, `documents.eff_to_inferred_by`, chạy cùng thứ tự: `make migrate` →
+`make process` (in thêm dòng `văn bản đã chết suy được ngày hết hiệu lực: 128 (...)`, dòng `văn bản bị
+thay thế ...` còn 120, `quan hệ đọc từ câu chữ: 544 (...)`) → `make knowledge && make load-db` →
+`make index-payload`. Kiểm `psql -U lawrag -c "SELECT doc_num, eff_to, eff_to_inferred,
+superseded_by_doc_id FROM documents WHERE doc_num IN ('122/2015/NĐ-CP','90/2019/NĐ-CP','102/NQ-CP',
+'111/2022/NĐ-CP');"`: hai văn bản đầu có `eff_to` rỗng và `eff_to_inferred` là 2017-01-01 và
+2022-07-01; hai văn bản sau không còn `superseded_by_doc_id`.
+
 Lệnh kiểm trước khi ghi: mọi chunk phải có sẵn point, `embedding_text` trùng từng ký tự với bản
 đã nạp, và số point bằng số chunk. Lệch thì dừng với dòng `thiếu … point, … chunk đổi chữ
 embedding, thừa … point`, không ghi gì; khi đó phải chạy `make index` (GPU). Chạy đúng thì in

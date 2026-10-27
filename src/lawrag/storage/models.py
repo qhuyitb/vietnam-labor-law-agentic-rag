@@ -78,6 +78,10 @@ class Document(Base):
     issue_date: Mapped[date | None] = mapped_column(Date)
     eff_from: Mapped[date | None] = mapped_column(Date)
     eff_to: Mapped[date | None] = mapped_column(Date)
+    # Ngày hết hiệu lực suy từ văn bản thay trực tiếp khi nguồn để trống `eff_to`, và văn bản đó
+    # (processing/validity.inferred_eff_to); cùng giá trị với hai trường cùng tên của chunk
+    eff_to_inferred: Mapped[date | None] = mapped_column(Date)
+    eff_to_inferred_by: Mapped[str | None] = mapped_column(String(64))
 
     # Hiệu lực: giữ cả mã gốc lẫn nghĩa quy chuẩn, xem vocab.eff_status
     eff_status_code: Mapped[str | None] = mapped_column(String(20), index=True)

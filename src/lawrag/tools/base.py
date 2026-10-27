@@ -143,6 +143,9 @@ class DocumentInfo(BaseModel):
     issue_date: date | None = None
     eff_from: date | None = None
     eff_to: date | None = None
+    # Ngày hết hiệu lực suy từ văn bản thay trực tiếp khi nguồn để trống `eff_to`, và văn bản đó
+    eff_to_inferred: date | None = None
+    eff_to_inferred_by: str | None = None
     # Hiệu lực nguồn ghi: mã gốc, tên và nghĩa quy chuẩn (in_force, expired_partial...)
     eff_status_code: str | None = None
     eff_status_name: str | None = None
@@ -177,6 +180,8 @@ class DocumentInfo(BaseModel):
             issue_date=doc.issue_date,
             eff_from=doc.eff_from,
             eff_to=doc.eff_to,
+            eff_to_inferred=doc.eff_to_inferred,
+            eff_to_inferred_by=doc.eff_to_inferred_by,
             eff_status_code=doc.eff_status_code,
             eff_status_name=doc.eff_status_name,
             eff_effect=doc.eff_effect,
@@ -266,12 +271,19 @@ class Passage(BaseModel):
     issue_date: date | None = None
     eff_from: date | None = None
     eff_to: date | None = None
+    # Suy từ văn bản thay trực tiếp khi nguồn để trống `eff_to` (processing/validity.inferred_eff_to)
+    eff_to_inferred: date | None = None
     source_url: str | None = None
     score: float | None = None
     # Tiêu đề/tóm tắt máy sinh cho Điều không có tên (PR #60). Chỉ để dựng `rerank_text`, không
     # bao giờ là chữ của luật: không đưa vào prompt sinh câu trả lời, không dùng làm trích dẫn.
     generated_title: str | None = None
     generated_summary: str | None = None
+
+    @property
+    def eff_end(self) -> date | None:
+        """Ngày hết hiệu lực dùng để lọc theo thời điểm: của nguồn, nguồn để trống thì ngày suy ra."""
+        return self.eff_to or self.eff_to_inferred
 
     @property
     def effective_status(self) -> str | None:
@@ -319,6 +331,7 @@ class Passage(BaseModel):
             issue_date=meta.issue_date,
             eff_from=meta.eff_from,
             eff_to=meta.eff_to,
+            eff_to_inferred=meta.eff_to_inferred,
             source_url=meta.source_url,
             generated_title=meta.generated_title,
             generated_summary=meta.generated_summary,
@@ -388,5 +401,6 @@ def _doc_fields(doc: Document) -> dict:
         "issue_date": doc.issue_date,
         "eff_from": doc.eff_from,
         "eff_to": doc.eff_to,
+        "eff_to_inferred": doc.eff_to_inferred,
         "source_url": doc.source_url,
     }

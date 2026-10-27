@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from datetime import date
+
 import pytest
 
 from lawrag.docnum import normalize_doc_num
@@ -24,13 +26,18 @@ KHO = {
     "126/2007/NĐ-CP": "126",
     "115/2013/TT-BTC": "115",
     "21/2021/TT-BLĐTBXH": "2121",
+    "102/NQ-CP": "102",
+    "04/2019/TT-BNV": "0419",
 }
 INDEX = {normalize_doc_num(k): v for k, v in KHO.items()}
 
 
-def rels(*lines: str, doc_id: str = "new"):
+def rels(*lines: str, doc_id: str = "new", issue_dates: dict | None = None):
     out = extract_text_relations(
-        doc_id, [("5", "\n".join(lines))], lambda n: INDEX.get(normalize_doc_num(n))
+        doc_id,
+        [("5", "\n".join(lines))],
+        lambda n: INDEX.get(normalize_doc_num(n)),
+        issue_dates=issue_dates,
     )
     return {(r.target_doc_id, r.kind, r.provisions) for r in out}
 
@@ -159,3 +166,43 @@ def test_parse_provisions() -> None:
     )
     assert parse_provisions("điểm a khoản 1 Điều 5 của ") is None
     assert parse_provisions('cụm từ "sổ hộ khẩu" tại Điều 5 ') is None
+
+
+# ---- số hiệu trùng nhau: ngày ghi ngay sau số hiệu phải khớp văn bản trong kho -------------------
+
+NQ102 = (
+    "d) Nghị quyết số 102/NQ-CP ngày 03 tháng 7 năm 2020 của Chính phủ về giải pháp đối với biên "
+    "chế sự nghiệp giáo dục và y tế hết hiệu lực kể từ ngày Nghị định này có hiệu lực."
+)
+
+
+def test_nam_ban_hanh_lech_thi_la_van_ban_khac_cung_so_hieu() -> None:
+    """111/2022/NĐ-CP nói Nghị quyết 102/NQ-CP năm 2020; kho có Nghị quyết 102/NQ-CP năm 2018."""
+    assert rels(NQ102, issue_dates={"102": date(2018, 8, 3)}) == set()
+    assert rels(NQ102, issue_dates={"102": date(2020, 7, 3)}) == {("102", "expire", ())}
+
+
+def test_khong_biet_ngay_ban_hanh_hoac_cau_khong_ghi_ngay_thi_giu_nhu_cu() -> None:
+    assert rels(NQ102) == {("102", "expire", ())}
+    assert rels(NQ102, issue_dates={}) == {("102", "expire", ())}
+    line = "Nghị quyết số 102/NQ-CP hết hiệu lực kể từ ngày Nghị định này có hiệu lực."
+    assert rels(line, issue_dates={"102": date(2018, 8, 3)}) == {("102", "expire", ())}
+
+
+def test_so_hieu_chua_nam_cua_cau_thi_tin_so_hieu_hon_ngay_ban_hanh_trong_kho() -> None:
+    """04/2019/TT-BNV trong kho ghi ngày ban hành 2001: lỗi metadata, không phải văn bản khác."""
+    line = (
+        "Thông tư này thay thế Thông tư số 04/2019/TT-BNV ngày 24 tháng 5 năm 2019 của Bộ trưởng "
+        "Bộ Nội vụ hướng dẫn thực hiện mức lương cơ sở."
+    )
+    assert rels(line, issue_dates={"0419": date(2001, 4, 1)}) == {("0419", "replace", ())}
+
+
+def test_ngay_viet_tat_va_loi_go_nam_van_doc_duoc() -> None:
+    short = "Bãi bỏ Nghị quyết số 102/NQ-CP ngày 03/7/2020 của Chính phủ."
+    typo = (
+        "Nghị quyết số 102/NQ-CP ngày 03 tháng 7 nãm 2020 của Chính phủ hết hiệu lực kể từ ngày "
+        "Nghị định này có hiệu lực."
+    )
+    assert rels(short, issue_dates={"102": date(2018, 8, 3)}) == set()
+    assert rels(typo, issue_dates={"102": date(2018, 8, 3)}) == set()
