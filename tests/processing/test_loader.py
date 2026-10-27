@@ -444,3 +444,4 @@ def test_documents_ghi_ngay_het_hieu_luc_suy_ra(tmp_path):
     [doc] = rows.documents
     assert doc["eff_to"] is None
     assert (doc["eff_to_inferred"], doc["eff_to_inferred_by"]) == (date(2020, 1, 1), "301")
+    assert doc["replaced_directly_by_doc_id"] == "301"
