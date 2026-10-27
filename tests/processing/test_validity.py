@@ -591,3 +591,39 @@ def test_build_validity_ghi_ngay_suy_ra_vao_bao_cao() -> None:
         text_relations=[text_rel("2", "1")],
     )
     assert plain.eff_to_inferred is None and plain.eff_to_inferred_by is None
+
+
+def test_van_ban_thay_truc_tiep_co_ca_khi_nguon_da_ghi_ngay_het() -> None:
+    """38/2022 có `effTo` của nguồn nên không cần suy ngày, nhưng vẫn cần biết 74/2024 thay nó."""
+    from lawrag.processing.validity import direct_replacer
+
+    kw = dict(
+        relations=[],
+        corpus_effects={"1": "expired_total", "2": "in_force"},
+        eff_froms={"1": date(2022, 7, 1), "2": date(2024, 7, 1)},
+        text_relations=[text_rel("2", "1")],
+        superseded=None,
+    )
+    dated = doc(effFrom="2022-07-01", effTo="2024-07-01T00:00:00")
+    assert direct_replacer(doc=dated, **kw) == (date(2024, 7, 1), "2")
+    assert eff_to(doc=dated, **kw) is None
+    report = build_validity(
+        dated,
+        history(),
+        [],
+        **{k: kw[k] for k in ("corpus_effects", "eff_froms", "text_relations")},
+    )
+    assert report.replaced_directly_by == "2" and report.eff_to_inferred is None
+
+
+def test_van_ban_thay_truc_tiep_thieu_ngay_hieu_luc_van_tra_id() -> None:
+    from lawrag.processing.validity import direct_replacer
+
+    assert direct_replacer(
+        doc=doc(effFrom="2016-01-01"),
+        relations=[],
+        corpus_effects={"1": "expired_total", "2": "in_force"},
+        eff_froms={"1": date(2016, 1, 1)},
+        text_relations=[text_rel("2", "1")],
+        superseded=None,
+    ) == (None, "2")

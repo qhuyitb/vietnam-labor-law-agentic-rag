@@ -75,7 +75,9 @@ local.
    tên ban hành sau; hướng dẫn văn bản nay đã hết hiệu lực), cùng giá trị với trường của chunk.
    Cột `eff_to_inferred`, `eff_to_inferred_by` (2026-10-27, migration `54119b9780d4`) ghi ngày hết
    hiệu lực suy từ văn bản thay trực tiếp khi nguồn để trống `eff_to`, và văn bản đó
-   (`processing/validity.inferred_eff_to`); `eff_to` luôn là ngày của nguồn.
+   (`processing/validity.inferred_eff_to`); `eff_to` luôn là ngày của nguồn. Cột
+   `replaced_directly_by_doc_id` (migration `7c47bc0202ca`) ghi văn bản thay trực tiếp văn bản đã chết
+   (`processing/validity.direct_replacer`), khác `superseded_by_doc_id` là văn bản cuối chuỗi.
 
 ## Cách chạy
 
