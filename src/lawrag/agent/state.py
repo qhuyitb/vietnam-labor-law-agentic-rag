@@ -83,6 +83,9 @@ class ToolCallRecord(BaseModel):
     iteration: int = 0
     cached: bool = False  # lượt gọi trùng, trả từ cache
     passages: int = 0  # số đoạn văn tool trả về
+    # passage_id của các đoạn đó theo thứ tự tool trả, để soát văn bản đúng có được tìm ra rồi bị lọc
+    # ở node sau hay chưa từng được tìm ra
+    passage_ids: list[str] = Field(default_factory=list)
     summary: str = ""
     found: bool | None = None  # get_document có thấy văn bản không (điều kiện gọi check_source)
 

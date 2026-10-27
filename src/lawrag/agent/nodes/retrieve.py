@@ -43,6 +43,7 @@ def _search(
         args=args,
         iteration=iteration,
         passages=len(passages),
+        passage_ids=[p.passage_id for p in passages],
         summary=f"{len(passages)} ứng viên hybrid",
     )
     return passages, record, warnings
