@@ -11,7 +11,7 @@ from lawrag.docnum import VBPL_DOCUMENT_URL
 from lawrag.storage.models import Article, Clause, Document
 from lawrag.tools.base import DocumentInfo, ToolContext
 from lawrag.tools.refs import parse_ref
-from lawrag.tools.resolve import RelatedDoc, related_docs, resolve_document
+from lawrag.tools.resolve import RelatedDoc, external_names, related_docs, resolve_document
 from lawrag.vbpl.vocab import (
     CONSOLIDATION_CODE,
     GUIDANCE_CODE,
@@ -123,7 +123,12 @@ def get_related_documents(
         if truncated:
             message += ", đã cắt theo giới hạn"
         if missing:
-            message += f", {missing} chưa nạp vào kho (chỉ có id và link nguồn)"
+            # Trace q3-06 (26/10 tối): mô hình lấy id văn bản ngoài kho gọi get_document rồi
+            # check_source, tốn hai lượt mà chỉ biết lại điều tool này đã nói
+            message += (
+                f", {missing} chưa nạp vào kho (chỉ có tên và số hiệu khi nguồn ghi, cùng link nguồn; "
+                "get_document không đọc được nội dung các văn bản này)"
+            )
         return GetRelatedDocumentsResult(
             found=True,
             document=DocumentInfo.from_row(resolution.document),
@@ -138,13 +143,14 @@ def get_related_documents(
 def _direct_replacement(session: Session, doc_id: str) -> RelatedDoc:
     """Văn bản thay trực tiếp, cùng dạng với một phần tử của `related` (chiều vào, mã 12)."""
     doc = session.get(Document, doc_id)
+    external = None if doc else external_names(session, [doc_id]).get(doc_id)
     return RelatedDoc(
         doc_id=doc_id,
         reference_type=12,
         label="Văn bản thay thế trực tiếp",
         in_corpus=doc is not None,
-        doc_num=doc.doc_num if doc else None,
-        title=doc.title if doc else None,
+        doc_num=doc.doc_num if doc else (external.doc_num if external else None),
+        title=doc.title if doc else (external.name if external else None),
         doc_type=doc.doc_type if doc else None,
         eff_effect=doc.eff_effect if doc else None,
         eff_from=doc.eff_from.isoformat() if doc and doc.eff_from else None,

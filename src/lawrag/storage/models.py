@@ -1,6 +1,6 @@
 """Schema PostgreSQL của hệ thống (SQLAlchemy 2.0).
 
-Mười bảng theo TODO.md GĐ 1, chia làm ba nhóm:
+Mười một bảng (mười bảng theo TODO.md GĐ 1, thêm `external_documents`), chia làm ba nhóm:
 
 Kho tri thức (dựng lại được từ data/raw, xóa đi chạy lại pipeline là có):
     snapshots       mỗi lần thu thập một dòng, để kho nói được "dữ liệu tính đến ngày nào"
@@ -8,6 +8,7 @@ Kho tri thức (dựng lại được từ data/raw, xóa đi chạy lại pipel
     articles        một Điều một dòng, kèm chuỗi ngữ cảnh Phần > Chương > Mục
     clauses         một Khoản một dòng, trỏ về Điều cha (quan hệ parent-child của chunking)
     doc_relations   cạnh quan hệ giữa hai văn bản, đã chuẩn hóa chiều
+    external_documents  tên và số hiệu của văn bản ở đầu cạnh mà kho không nạp (lấy từ /diagram)
     article_status  sự kiện hiệu lực ở cấp Điều: điều nào chết, từ khi nào, do văn bản nào
     definitions     bảng thuật ngữ trích từ điều "Giải thích từ ngữ", phục vụ tool lookup_definition
 
@@ -201,6 +202,20 @@ class DocRelation(Base):
             "source_doc_id", "target_doc_id", "reference_type", name="uq_relation_triple"
         ),
     )
+
+
+class ExternalDocument(Base):
+    """Văn bản ở đầu cạnh quan hệ mà kho không nạp: chỉ có tên và số hiệu, không có nội dung.
+
+    Tên lấy từ `name` trong `/diagram` (đã tải lúc discover), số hiệu tách từ tên. Tool
+    `get_related_documents` trả kèm để Agent biết văn bản đó là gì mà không phải tra thêm.
+    """
+
+    __tablename__ = "external_documents"
+
+    doc_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    name: Mapped[str] = mapped_column(Text)
+    doc_num: Mapped[str | None] = mapped_column(String(120), index=True)
 
 
 class ArticleStatus(Base):

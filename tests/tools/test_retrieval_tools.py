@@ -107,7 +107,9 @@ def test_related_documents_reports_external_documents_and_filters_relation(ctx):
     assert len(result.related) == 1
     assert not result.related[0].in_corpus
     assert result.related[0].source_url.endswith("179262")
-    assert "chưa nạp" in result.message
+    assert result.related[0].doc_num == "28/2018/QH14"
+    assert result.related[0].title.startswith("Luật số 28/2018/QH14")
+    assert "chưa nạp" in result.message and "get_document không đọc được" in result.message
 
 
 def test_related_documents_prioritizes_genealogy_and_reports_both_directions_and_limit(ctx):

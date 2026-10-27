@@ -23,6 +23,7 @@ from lawrag.storage.models import (
     Definition,
     DocRelation,
     Document,
+    ExternalDocument,
     QueryLog,
     Snapshot,
 )
@@ -102,6 +103,17 @@ def seed(tmp_path: Path) -> RawStore:
         ],
     )
     store.write_jsonl(store.manifest, [{"id": "139264", "snapshot_date": "2026-09-14"}])
+    # diagram cho tên văn bản ngoài kho; 139264 có trong kho nên không vào external_documents
+    store.write_json(
+        store.diagrams / "139264.json",
+        {
+            "documentNamesBySource": {
+                "10": [{"id": "179262", "name": "Luật số 28/2018/QH14 sửa đổi 11 luật"}],
+                "9": [{"id": "152668", "name": "Nghị định số 145/2020/NĐ-CP"}],
+            },
+            "documentNamesByType": {"3": [{"id": "139264", "name": "Bộ luật Lao động"}]},
+        },
+    )
     return store
 
 
@@ -161,6 +173,9 @@ def test_loads_all_knowledge_tables(tmp_path, db, capsys):
         assert any(x.source != "history" and x.article_id is None for x in statuses)
 
         assert s.scalars(select(DocRelation)).all()
+        externals = {e.doc_id: e for e in s.scalars(select(ExternalDocument))}
+        assert set(externals) == {"152668", "179262"}
+        assert externals["179262"].doc_num == "28/2018/QH14"
         definition = s.scalars(select(Definition)).one()
         assert definition.article_id == "139264:3"
 
@@ -252,6 +267,7 @@ def test_doc_ids_replaces_only_those_documents(tmp_path, db, capsys):
         assert "(đã sửa)" in s.get(Article, "139264:35").title
         assert s.get(Document, "175027") is not None  # văn bản ngoài phạm vi giữ nguyên
         assert len(s.scalars(select(DocRelation)).all()) == 2  # cạnh thay thế sai đã bị loại
+        assert len(s.scalars(select(ExternalDocument)).all()) == 2  # bảng của cả đồ thị, giữ nguyên
         assert len(s.scalars(select(Article)).all()) == 2
         counts = {
             x.snapshot_date.isoformat(): x.document_count for x in s.scalars(select(Snapshot))

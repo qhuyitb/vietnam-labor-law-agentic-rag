@@ -15,6 +15,7 @@ from lawrag.storage.models import (
     Definition,
     DocRelation,
     Document,
+    ExternalDocument,
 )
 from lawrag.tools.base import ToolContext
 
@@ -197,6 +198,12 @@ def make_engine_with_corpus() -> Engine:
                     reference_type=9,
                     label_vi="Văn bản được quy định chi tiết, hướng dẫn thi hành",
                     group="genealogy",
+                ),
+                # Văn bản ngoài kho: chỉ có tên và số hiệu lấy từ /diagram
+                ExternalDocument(
+                    doc_id="179262",
+                    name="Luật số 28/2018/QH14 sửa đổi, bổ sung một số điều của 11 luật",
+                    doc_num="28/2018/QH14",
                 ),
                 ArticleStatus(
                     doc_id="139264",

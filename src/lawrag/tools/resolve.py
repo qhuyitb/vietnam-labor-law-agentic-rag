@@ -20,7 +20,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from lawrag.docnum import VBPL_DOCUMENT_URL
-from lawrag.storage.models import DocRelation, Document
+from lawrag.storage.models import DocRelation, Document, ExternalDocument
 from lawrag.tools.base import DocumentInfo, ToolContext
 from lawrag.tools.refs import (
     ARTICLE_RE,
@@ -166,7 +166,11 @@ def _issued_in(session: Session, doc_ids: list[str], year: str) -> list[str]:
 
 
 class RelatedDoc(BaseModel):
-    """Một văn bản ở đầu kia của cạnh quan hệ. Văn bản ngoài kho chỉ có id và link vbpl.vn."""
+    """Một văn bản ở đầu kia của cạnh quan hệ.
+
+    Văn bản ngoài kho có id, link vbpl.vn, và tên, số hiệu lấy từ `/diagram` khi có
+    (`external_documents`); không có hiệu lực hay ngày vì kho không tải văn bản đó.
+    """
 
     model_config = ConfigDict(extra="forbid")
 
@@ -181,6 +185,14 @@ class RelatedDoc(BaseModel):
     eff_from: str | None = None
     source_url: str
     direction: Literal["in", "out"] = "in"
+
+
+def external_names(session: Session, doc_ids: list[str]) -> dict[str, ExternalDocument]:
+    """Tên và số hiệu của văn bản ngoài kho, theo id; id không có tên thì không có trong kết quả."""
+    if not doc_ids:
+        return {}
+    stmt = select(ExternalDocument).where(ExternalDocument.doc_id.in_(doc_ids))
+    return {e.doc_id: e for e in session.scalars(stmt)}
 
 
 def related_docs(
@@ -210,16 +222,18 @@ def related_docs(
             d.doc_id: d
             for d in session.scalars(select(Document).where(Document.doc_id.in_(other_ids)))
         }
+        externals = external_names(session, [i for i in other_ids if i not in docs])
         for edge, other_id in zip(edges, other_ids, strict=True):
             doc = docs.get(other_id)
+            external = externals.get(other_id)
             out.append(
                 RelatedDoc(
                     doc_id=other_id,
                     reference_type=edge.reference_type,
                     label=edge.label_vi,
                     in_corpus=doc is not None,
-                    doc_num=doc.doc_num if doc else None,
-                    title=doc.title if doc else None,
+                    doc_num=doc.doc_num if doc else (external.doc_num if external else None),
+                    title=doc.title if doc else (external.name if external else None),
                     doc_type=doc.doc_type if doc else None,
                     eff_effect=doc.eff_effect if doc else None,
                     eff_from=doc.eff_from.isoformat() if doc and doc.eff_from else None,
