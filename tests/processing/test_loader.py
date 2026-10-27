@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from datetime import date
 from pathlib import Path
 
 import pytest
@@ -411,3 +412,35 @@ def test_cau_chu_cua_van_ban_moi_va_canh_bao_vao_documents(tmp_path):
     by_id = {d["doc_id"]: d for d in rows.documents}
     assert by_id["300"]["superseded_by_doc_id"] == "301"
     assert "hướng dẫn 303/2012/NĐ-CP, nay đã hết hiệu lực" in by_id["302"]["validity_hint"]
+
+
+def test_documents_ghi_ngay_het_hieu_luc_suy_ra(tmp_path):
+    """Cùng cách suy với `make process`, kể cả khi chỉ nạp riêng văn bản bị thay."""
+    store = seed(tmp_path)
+    docs = {
+        "300": ("2014-01-01", "<p>Điều 1. Phạm vi</p><p>Nội dung cũ.</p>"),
+        "301": (
+            "2020-01-01",
+            "<p>Điều 1. Hiệu lực thi hành</p><p>Nghị định số 300/2014/NĐ-CP ngày 01 tháng 01 năm "
+            "2014 của Chính phủ hết hiệu lực kể từ ngày Nghị định này có hiệu lực.</p>",
+        ),
+    }
+    for doc_id, (day, html) in docs.items():
+        store.write_json(
+            store.docs / f"{doc_id}.json",
+            {
+                "id": doc_id,
+                "docNum": f"{doc_id}/{day[:4]}/NĐ-CP",
+                "title": f"Nghị định {doc_id}",
+                "docType": {"name": "Nghị định"},
+                "effStatus": {"code": "CHL"},
+                "issueDate": f"{day}T00:00:00",
+                "effFrom": f"{day}T00:00:00",
+                "documentContent": {"content": html},
+            },
+        )
+
+    rows = build_rows(store, snapshot_date=None, today=None, doc_ids={"300"})
+    [doc] = rows.documents
+    assert doc["eff_to"] is None
+    assert (doc["eff_to_inferred"], doc["eff_to_inferred_by"]) == (date(2020, 1, 1), "301")

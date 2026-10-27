@@ -21,7 +21,13 @@ _DOCUMENT_OVERRIDES: dict[str, dict[str, Any]] = {
     }
 }
 
-_FALSE_REPLACEMENT_EDGES = {("179273", "175027", 12)}
+_FALSE_REPLACEMENT_EDGES = {
+    ("179273", "175027", 12),
+    # Điều 16 khoản 2 NĐ 235/2026/NĐ-CP: chỉ "các quy định liên quan về hợp đồng ... trong đơn vị
+    # sự nghiệp công lập quy định tại Nghị định số 111/2022/NĐ-CP" hết hiệu lực; phần về cơ quan
+    # hành chính của NĐ 111/2022 vẫn còn. Gateway ghi cạnh thay thế cả văn bản.
+    ("ced51c40-7a19-11f1-88f2-57aec1a21e5e", "158651", 12),
+}
 
 
 def override_document_validity(doc: JsonDict) -> JsonDict:

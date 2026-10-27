@@ -44,6 +44,8 @@ def make_engine_with_corpus() -> Engine:
                     eff_status_code="CHL",
                     eff_status_name="Còn hiệu lực",
                     superseded_by_doc_id="152668",
+                    eff_to_inferred=date(2021, 2, 1),
+                    eff_to_inferred_by="152668",
                     validity_conflict=True,
                     validity_conflict_note="ghi còn hiệu lực nhưng đã có văn bản bãi bỏ hoặc thay thế (152668)",
                 ),

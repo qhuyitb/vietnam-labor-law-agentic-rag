@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import unicodedata
+from datetime import date
 
 import pytest
 from tests.retrieval.fakes import make_chunk
@@ -61,6 +62,10 @@ def test_superseded_document_says_who_replaced_it(ctx):
     r = call(ctx, "Điều 5 27/2014/NĐ-CP")
     assert r.found and r.document.eff_effect == "in_force"
     assert r.document.superseded_by_doc_id == "152668"
+    # ngày hết hiệu lực suy ra đi cùng văn bản và từng đoạn, nguồn vẫn để trống
+    assert (r.document.eff_to, r.document.eff_to_inferred) == (None, date(2021, 2, 1))
+    assert r.document.eff_to_inferred_by == "152668"
+    assert r.passages and all(p.eff_end == date(2021, 2, 1) for p in r.passages)
 
 
 def test_numbers_written_differently_by_the_source_still_match(ctx):

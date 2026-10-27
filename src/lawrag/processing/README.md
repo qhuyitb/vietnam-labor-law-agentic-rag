@@ -16,9 +16,9 @@ và không sửa dữ liệu nguồn. Riêng lệnh `generate_article_metadata.p
 | `generated_metadata.py` | Đọc cache metadata, kiểm tra hash nguyên văn và bỏ qua dữ liệu lỗi thời. |
 | `generate_article_metadata.py` | Lệnh gọi LLM sinh tiêu đề/tóm tắt cho Điều thiếu tiêu đề (`make generate-article-metadata`). Prompt nằm ở `agent/prompts/article_metadata.md`. |
 | `relations.py` | Chuẩn hóa cạnh quan hệ văn bản, gắn nhãn từ bảng mã, tra được hai chiều. |
-| `validity.py` | Suy hiệu lực cấp Điều và phát hiện mâu thuẫn trong dữ liệu hiệu lực của nguồn; suy văn bản bị thay thế (cạnh mã 12 hoặc câu chữ, đi hết chuỗi thay thế); cảnh báo B, C (`validity_hints`). |
+| `validity.py` | Suy hiệu lực cấp Điều và phát hiện mâu thuẫn trong dữ liệu hiệu lực của nguồn; suy văn bản bị thay thế (cạnh mã 12 hoặc câu chữ, đi hết chuỗi thay thế); suy ngày hết hiệu lực khi nguồn để trống (`inferred_eff_to`); cảnh báo B, C (`validity_hints`). |
 | `text_relations.py` | Đọc câu "thay thế / bãi bỏ / ... hết hiệu lực" kèm số hiệu trong văn bản mới, ra quan hệ cả văn bản hoặc từng Điều/Khoản (deviation #50). Hàm thuần, không gọi mạng. |
-| `validity_overrides.py` | Ngoại lệ duyệt tay cho lỗi metadata hiệu lực đã đối chiếu văn bản (hiện chỉ Luật BHXH 41/2024), áp lúc đọc, raw giữ nguyên. |
+| `validity_overrides.py` | Ngoại lệ duyệt tay cho lỗi metadata hiệu lực đã đối chiếu văn bản (Luật BHXH 41/2024; cạnh thay thế NĐ 235/2026 → NĐ 111/2022), áp lúc đọc, raw giữ nguyên. |
 | `definitions.py` | Trích bảng thuật ngữ từ điều "Giải thích từ ngữ". |
 | `knowledge.py` | Lệnh dựng ba bảng tra cứu trên (`make knowledge`). |
 | `indexer.py` | Đọc `chunks.jsonl`, sắp theo độ dài, embedding BGE-M3 dense + sparse theo lô, upsert vào Qdrant (`make index`); `--resume` nạp tiếp sau khi dừng; `--payload-only` (`make index-payload`) chỉ ghi lại payload khi metadata đổi mà chữ embedding không đổi, kiểm khớp trước khi ghi. `--chunk-id <id>` chỉ embedding và upsert một chunk. Hình dạng collection lấy từ `storage/qdrant.py`, mô hình qua protocol `Embedder` của `retrieval/embedder.py`. Lỗi mạng khi gọi Qdrant (timeout, đứt kết nối) thì thử lại 3 lần, chờ 5/10/15 s; timeout mỗi request là `QDRANT_TIMEOUT_S`. |
@@ -203,6 +203,25 @@ một phần thành sự kiện cấp Điều/Khoản `source="text"`. Snapshot 
 có hiệu lực riêng cấp Điều/Khoản 291 → 345, chunk trong tìm kiếm mặc định 18.759 → 17.922. Danh sách
 để soát tay: `data/processed/text_relations.jsonl` (mỗi dòng kèm câu làm bằng chứng).
 
+**Hai rào cho cạnh thay thế** (2026-10-27, deviation #63, `docs/notes/eff-to-review.md`):
+- Số hiệu không có năm trùng giữa nhiều văn bản (102/NQ-CP năm 2018 và 2020, 58/CP năm 1996 và
+  1997). Câu ghi ngày ngay sau số hiệu ("số X ngày 03 tháng 7 năm 2020") mà năm lệch năm ban hành của
+  văn bản trong kho thì `text_relations` không nhận; số hiệu tự chứa năm của câu thì vẫn nhận
+  (`same_document`). Snapshot 26/10: bỏ 6 cạnh, cả 6 là trùng số hiệu.
+- Cạnh mã 12 mà câu chữ của chính văn bản nguồn chỉ bãi bỏ vài Điều hoặc "trừ ..." thì không coi là
+  thay cả văn bản (`partial_in_text`; 74/2025/QH15 → 38/2013/QH13, 18/2023/TT-BCT → 09/2017/TT-BCT).
+
+**Ngày hết hiệu lực suy ra** (2026-10-27, deviation #63). `superseded_by_doc_id` trỏ tới văn bản cuối
+chuỗi, nhưng văn bản hết hiệu lực vào ngày văn bản thay **trực tiếp** có hiệu lực, và nguồn hay để
+trống `effTo` của văn bản đã bị thay. `inferred_eff_to` suy ngày đó cho văn bản đã chết (bị thay, hoặc
+nguồn ghi hết hiệu lực toàn bộ) mà nguồn để trống: ngày ghi thẳng trong câu chữ ("hết hiệu lực kể từ
+ngày 01 tháng 7 năm 2024"), không có thì ngày có hiệu lực sớm nhất của văn bản thay trực tiếp (cạnh mã
+12 hoặc câu chữ cả văn bản, qua cùng các rào), và phải sau ngày có hiệu lực của chính văn bản. Ghi ở
+trường riêng `eff_to_inferred` (kèm `eff_to_inferred_by`), không ghi đè `eff_to` của nguồn. Snapshot
+26/10: 126/201 văn bản đã chết thiếu `effTo` có ngày suy ra; NĐ 122/2015, 141/2017, 157/2018, 90/2019
+hết ngày 01/01/2017, 01/01/2019, 01/01/2020, 01/07/2022. Soát mẫu 20 văn bản: 18 đúng, 2 sai do cạnh
+đầu vào (đã chặn bằng hai rào và `validity_overrides`).
+
 **Cảnh báo B, C** (`validity_hints`, chỉ cảnh báo, không loại): (B) có văn bản cùng loại, cùng cơ
 quan, tên gần trùng (Jaccard từ ≥ 0,8, bỏ tên văn bản sửa đổi và cùng một văn bản đăng hai id), ban
 hành sau và đang có hiệu lực; (C) văn bản hướng dẫn (cạnh mã 9) một văn bản nay đã hết hiệu lực hoặc
@@ -226,6 +245,7 @@ bốn trường sau có sẵn trong payload Qdrant, không phải tra bảng lú
 | `repealed_by_doc_id` | văn bản đã sửa hoặc bãi bỏ điều khoản này |
 | `expired_clauses` | các Khoản đã hết hiệu lực nằm trong chunk cả Điều (Điều không tách xuống Khoản). Chunk vẫn được giữ vì Khoản khác còn sống; node `filter_validity` và `generate` dùng để cảnh báo |
 | `superseded_by_doc_id` | văn bản cuối chuỗi đã thay thế cả văn bản này (quy tắc ở trên); có thì bộ lọc mặc định loại |
+| `eff_to_inferred`, `eff_to_inferred_by` | ngày hết hiệu lực suy ra khi nguồn để trống `eff_to`, và văn bản thay trực tiếp cho ra ngày đó; `filter_validity` lọc theo thời điểm bằng `eff_to or eff_to_inferred` (`Passage.eff_end`) |
 | `validity_hint` | cảnh báo B, C ở trên; không ảnh hưởng bộ lọc |
 | `validity_conflict` | cờ cấp văn bản, bật cho mọi chunk của văn bản có dữ liệu hiệu lực mâu thuẫn |
 

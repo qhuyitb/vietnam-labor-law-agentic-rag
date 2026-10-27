@@ -24,13 +24,20 @@ hay ";"), không nhận số hiệu nằm trong phần mô tả của văn bản
 mới khi phần mô tả của văn bản đứng trước không nhắc văn bản nào khác ("Thông tư số A hướng dẫn Luật
 X và Nghị định số B": B thuộc phần mô tả của A, không nhận). Câu "thay thế" kèm Điều/Khoản là thay nội dung điều khoản (sửa đổi), không
 nhận.
+
+Số hiệu không có năm có thể trùng giữa nhiều văn bản ("Nghị quyết số 102/NQ-CP" năm 2018 và năm
+2020, "Nghị định số 58/CP" năm 1996 và 1997). Câu thường ghi ngày ngay sau số hiệu ("số X ngày
+03 tháng 7 năm 2020"), nên năm đó lệch năm ban hành của văn bản trong kho thì không nhận: đó là văn
+bản khác cùng số hiệu (docs/notes/eff-to-review.md). Số hiệu tự chứa năm của câu thì vẫn nhận, vì
+khi đó ngày ban hành trong kho mới là chỗ sai (04/2019/TT-BNV ghi ban hành năm 2001).
 """
 
 from __future__ import annotations
 
 import re
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
+from datetime import date
 from typing import Literal
 
 TextRelationKind = Literal["replace", "repeal", "expire", "repeal_provisions", "whole_except"]
@@ -65,6 +72,11 @@ _POINT_WORDS = re.compile(
 _PROVISION_FILLER_RE = re.compile(
     r"(?i)\b(?:các|quy\s+định|tại|của|và|điều|khoản|kèm\s+theo|ban\s+hành|nội\s+dung|toàn\s+bộ|"
     r"đã\s+được\s+sửa\s+đổi,?\s*bổ\s+sung)\b|[\d,;:.()\s]|[a-z]\b"
+)
+
+# Ngày ghi ngay sau số hiệu: "ngày 03 tháng 7 năm 2020", "ngày 03/7/2020"; nguồn có chỗ gõ "nãm"
+_STATED_DATE_RE = re.compile(
+    r"(?i)^\s*,?\s*ngày\s+\d{1,2}\s*(?:tháng\s*|[/.-])\s*\d{1,2}\s*(?:n\w{1,2}m\s*|[/.-])\s*(\d{4})"
 )
 
 MAX_EVIDENCE_CHARS = 300
@@ -244,16 +256,36 @@ def _classify(sentence: str, start: int, end: int, inherited: str | None):
     return None
 
 
+def stated_year(after: str) -> int | None:
+    """Năm của ngày ghi ngay sau số hiệu ("số X ngày 03 tháng 7 năm 2020 ..."), None nếu không có."""
+    m = _STATED_DATE_RE.match(after)
+    return int(m.group(1)) if m else None
+
+
+def same_document(num: str, year: int | None, issued: date | None) -> bool:
+    """Số hiệu trong câu có đúng là văn bản trong kho không, xét năm ghi sau số hiệu.
+
+    Thiếu một trong hai năm thì tin như trước. Số hiệu tự chứa năm của câu thì tin số hiệu.
+    """
+    if year is None or issued is None or issued.year == year:
+        return True
+    return re.search(rf"(?<!\d){year}(?!\d)", num) is not None
+
+
 def extract_text_relations(
     doc_id: str,
     articles: Iterable[tuple[str | None, str]],
     resolve: Callable[[str], str | None],
+    *,
+    issue_dates: Mapping[str, date | None] | None = None,
 ) -> list[TextRelation]:
     """Quan hệ hiệu lực mà văn bản `doc_id` nói về văn bản khác.
 
     `articles` là (số Điều, nguyên văn); `resolve` đổi số hiệu trong câu thành doc_id trong kho
     (None nếu không có hoặc khớp nhiều văn bản). Văn bản nói về chính nó thì bỏ qua.
+    `issue_dates` (doc_id -> ngày ban hành) để bỏ số hiệu trùng của văn bản khác, xem `same_document`.
     """
+    dates = issue_dates or {}
     found: dict[tuple[str, str, tuple], TextRelation] = {}
     for article_number, text in articles:
         for sentence, inherited in _sentences(text):
@@ -262,6 +294,8 @@ def extract_text_relations(
             for start, end, num in mentions(sentence):
                 target = resolve(num)
                 if not target or target == doc_id:
+                    continue
+                if not same_document(num, stated_year(sentence[end:]), dates.get(target)):
                     continue
                 classified = _classify(sentence, start, end, inherited)
                 if classified is None:
