@@ -66,6 +66,9 @@ _ELLIPSIS_RE = re.compile(r"\s*(?:\.{3,}|…)\s*")
 _ARTICLE_MENTION_RE = re.compile(r"(?i:điều)\s+(\d{1,4}[a-z]?)\b")
 # Quote là phép tính: có dấu bằng, hay tên biến dạng `luong_thang`, hay số nhân/chia số
 _CALC_QUOTE_RE = re.compile(r"=|\b[a-z]+_[a-z_]+\b|\d\s*[*/×]\s*\w")
+# Ngày ("14/04/2020") và số hiệu ("95/2013/NĐ-CP") có dấu "/" giữa hai số, không phải phép chia; bỏ
+# đi trước khi tìm dấu hiệu phép tính (trace q3-18 26/10 tối: nhãn hiệu lực có ngày bị coi là phép tính)
+_NOT_CALC_RE = re.compile(r"\b\d{1,2}/\d{1,2}/\d{2,4}\b|\b\d+/\d{4}/\S+")
 QUOTE_MISMATCH = "quote không khớp nguyên văn của đoạn"
 CALC_UNCITED = (
     "phép tính dựa trên đoạn này nhưng câu trả lời không trích nó; trích câu của đoạn này nêu công "
@@ -159,14 +162,16 @@ def explain_quote_mismatch(
     quote: str, passage: Passage, context: list[Passage], as_of: date | None = None
 ) -> str:
     """Lý do chi tiết khi quote không có trong nguyên văn đoạn được trích."""
-    # Dòng tiêu đề đúng như prompt đã thấy (có `as_of` thì nhãn hiệu lực khác), cả dạng không có as_of
-    headers = {format_passage(passage, d).split("\n", 1)[0] for d in (None, as_of)}
+    # Tiêu đề đúng như prompt đã thấy (có `as_of` thì nhãn hiệu lực khác), cả dạng không có as_of. Lấy
+    # cả phần trước nguyên văn chứ không chỉ dòng đầu: tên văn bản có thể chứa ký tự xuống dòng
+    # (88/2015/NĐ-CP), đẩy nhãn hiệu lực xuống dòng sau
+    headers = {format_passage(passage, d).removesuffix(passage.text.strip()) for d in (None, as_of)}
     if any(quote_in_text(quote, header) for header in headers):
         return (
             f"{QUOTE_MISMATCH}: quote lấy từ dòng tiêu đề hoặc nhãn trong ngoặc (tên văn bản, loại, "
             "hiệu lực), không phải nguyên văn; chép một câu ở phần nguyên văn bên dưới dòng đó"
         )
-    if _CALC_QUOTE_RE.search(quote):
+    if _CALC_QUOTE_RE.search(_NOT_CALC_RE.sub(" ", quote)):
         return (
             f"{QUOTE_MISMATCH}: quote là phép tính hoặc kết quả tính; trích câu của điều luật nêu "
             "công thức hoặc tỷ lệ"
