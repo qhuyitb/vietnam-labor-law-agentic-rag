@@ -2,7 +2,8 @@
 
 Đi đúng đường của tool `search_legal` (`Retriever.candidates`: dense + sparse, RRF, bộ lọc hiệu lực
 mặc định), ghi một `ToolCallRecord` để trace cùng dạng với graph agentic sau này.
-Có thời điểm áp dụng (`as_of`) thì tìm cả văn bản hết hiệu lực. Graph agentic không dùng node
+Có thời điểm áp dụng (`as_of`) thì tìm cả văn bản hết hiệu lực nhưng chỉ văn bản có hiệu lực vào
+ngày đó (`RetrievalFilters.as_of`, deviation #61). Graph agentic không dùng node
 này mà dùng `agent_retrieve` (ReAct).
 """
 
@@ -26,7 +27,7 @@ def _search(
     query: str, as_of: date | None, deps: AgentDeps, iteration: int
 ) -> tuple[list[Passage], ToolCallRecord, list[str]]:
     """Một lượt hybrid: đoạn chưa rerank, dấu vết, cảnh báo văn bản bị bộ lọc hiệu lực ẩn."""
-    filters = RetrievalFilters(validity="all") if as_of is not None else None
+    filters = RetrievalFilters(validity="all", as_of=as_of) if as_of is not None else None
     result = deps.retriever.candidates(query, filters=filters)
     passages = [Passage.from_hit(hit) for hit in result.hits]
     warnings: list[str] = []

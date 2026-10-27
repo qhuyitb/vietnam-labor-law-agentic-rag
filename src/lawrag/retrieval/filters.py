@@ -18,7 +18,13 @@ Quy tắc hiệu lực mặc định, là lý do `processing/` phải gắn hi�
   kho) bị loại dù nguồn vẫn ghi "còn hiệu lực": nguồn hay quên cập nhật văn bản cũ.
 - Văn bản hết hiệu lực toàn bộ, chưa có hiệu lực, hoặc mã lạ (không suy ra được `eff_effect`)
   đều bị loại khi lọc mặc định. Câu hỏi nhóm 3 về hiệu lực theo thời điểm thì dùng
-  `validity="all"` rồi để node `filter_validity` phân xử.
+  `validity="all"` kèm `as_of`, rồi để node `filter_validity` phân xử phần còn lại.
+
+Lọc theo thời điểm (`as_of`, deviation #61): chỉ lấy văn bản có hiệu lực vào ngày đó, `eff_from <=
+as_of < ngày hết`, ngày hết là `eff_to` của nguồn, nguồn để trống thì `eff_to_inferred`; ngày rỗng
+là mở, như `valid_on`. Lọc ngay trong truy vấn chứ không sau top k: lọc sau thì văn bản mới cùng chủ
+đề chiếm hết top 10 rồi bị loại gần hết (q3-18 ngày 14/04/2020: 9/10 đoạn bị `filter_validity` loại,
+95/2013/NĐ-CP không vào top 10; trace Langfuse buổi đo 26/10 tối).
 """
 
 from __future__ import annotations
@@ -27,6 +33,7 @@ from datetime import date
 from typing import Literal, Protocol, get_args
 
 from pydantic import BaseModel, ConfigDict, Field
+from pydantic.json_schema import SkipJsonSchema
 from qdrant_client import models
 
 from lawrag.schemas import ChunkLevel, ChunkMetadata
@@ -64,6 +71,8 @@ class RetrievalFilters(BaseModel):
     doc_nums: list[str] | None = None
     domain: str | None = "labor"
     level: ChunkLevel | None = None
+    # Chỉ lấy văn bản có hiệu lực vào ngày này (xem docstring module)
+    as_of: date | None = None
 
 
 # Phần bộ lọc mà mô hình được phép đặt khi gọi tool tìm kiếm.
@@ -94,6 +103,9 @@ class ToolFilters(BaseModel):
     level: ChunkLevel | None = Field(
         default=None, description="Chỉ lấy chunk cấp này (Điều, Khoản hoặc phụ lục)."
     )
+    # Thời điểm áp dụng do graph đặt từ câu hỏi (`state["as_of"]`), không nằm trong schema mô hình
+    # thấy: mô hình hay viết truy vấn bỏ mất ngày (q3-12), nên không để nó tự điền.
+    as_of: SkipJsonSchema[date | None] = None
 
     def to_retrieval(self) -> RetrievalFilters:
         return RetrievalFilters(**self.model_dump())
@@ -158,6 +170,10 @@ def matches(
     """Vị từ thuần. `level` truyền riêng vì nó là trường của Chunk chứ không phải ChunkMetadata."""
     if filters.validity == "in_force" and not is_live(meta):
         return False
+    if filters.as_of and not valid_on(
+        meta.eff_from, meta.eff_to or meta.eff_to_inferred, filters.as_of
+    ):
+        return False
     if filters.doc_types and meta.doc_type not in filters.doc_types:
         return False
     if filters.doc_ids and meta.doc_id not in filters.doc_ids:
@@ -190,6 +206,43 @@ def _live_condition() -> models.Filter:
     )
 
 
+def _is_empty(field: str) -> models.IsEmptyCondition:
+    """Trường rỗng, null hoặc không có khóa (payload nạp trước khi có trường đó)."""
+    return models.IsEmptyCondition(is_empty=models.PayloadField(key=field))
+
+
+def _date_range(field: str, **bounds: date) -> models.FieldCondition:
+    return models.FieldCondition(
+        key=field,
+        range=models.DatetimeRange(**{k: v.isoformat() for k, v in bounds.items()}),
+    )
+
+
+def _valid_on_condition(as_of: date) -> models.Filter:
+    """Dịch `valid_on(eff_from, eff_to or eff_to_inferred, as_of)` sang Qdrant."""
+    return models.Filter(
+        must=[
+            models.Filter(should=[_is_empty("eff_from"), _date_range("eff_from", lte=as_of)]),
+            models.Filter(
+                should=[
+                    _date_range("eff_to", gt=as_of),
+                    models.Filter(
+                        must=[
+                            _is_empty("eff_to"),
+                            models.Filter(
+                                should=[
+                                    _is_empty("eff_to_inferred"),
+                                    _date_range("eff_to_inferred", gt=as_of),
+                                ]
+                            ),
+                        ]
+                    ),
+                ]
+            ),
+        ]
+    )
+
+
 def to_qdrant(filters: RetrievalFilters) -> models.Filter | None:
     """Dịch bộ lọc sang Filter của Qdrant. Trả None khi không có điều kiện nào."""
     must: list[models.Condition] = []
@@ -213,4 +266,6 @@ def to_qdrant(filters: RetrievalFilters) -> models.Filter | None:
         must.append(
             models.FieldCondition(key="level", match=models.MatchValue(value=filters.level))
         )
+    if filters.as_of:
+        must.append(_valid_on_condition(filters.as_of))
     return models.Filter(must=must) if must else None
