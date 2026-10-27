@@ -108,7 +108,7 @@ make data-pull SNAPSHOT=2026-10-01   # chọn snapshot khác
   trước khi thêm trường lọc như `superseded_by_doc_id` không có index đó); in
   `payload index tạo thêm: ...` hoặc `không có, đã đủ`.
 
-Mong đợi: `manifest: 2313 văn bản, snapshot 2026-10-01` và `index: 32729 point, green` (tag `index-2026-10-01-v9`). Sau đó
+Mong đợi: `manifest: 2313 văn bản, snapshot 2026-10-01` và `index: 32729 point, green` (tag `index-2026-10-01-v10`). Sau đó
 `make metadata-pull` (tiêu đề và tóm tắt máy sinh cho Điều không có tiêu đề, 678 dòng bản 26/10), `make migrate`,
 rồi mục 3 (`make process && make knowledge`), rồi mục 3.3 (`make load-db`). Không chạy `make index`. Đặt
 `SNAPSHOT_DATE` trong `.env` trùng ngày snapshot đã tải.
@@ -121,12 +121,12 @@ cache cũ/không khớp: 0` và `chunks.jsonl` có 32.729 dòng.
 **Máy đã chạy Qdrant 1.12 từ trước** (image đổi sang `v1.19.2` ngày 2026-10-23): dữ liệu trong
 volume cũ và snapshot `v6` tạo bằng 1.12 không mở thẳng được bằng 1.19 (lỗi `unknown variant on_disk`).
 Index chỉ là bản sao của HF, nên xóa volume rồi nạp lại index trên HF (từ `v7` là định dạng 1.19; `v8`
-thêm payload hiệu lực đọc từ câu chữ; `v9` đánh chỉ mục lại sau khi sửa chữ bị tách ở #100):
+thêm payload hiệu lực đọc từ câu chữ; `v9` đánh chỉ mục lại sau khi sửa chữ bị tách ở #100; `v10` cùng vector với v9, payload thêm ngày hết hiệu lực suy ra cho bộ lọc `as_of`):
 
 ```bash
 make down
 docker volume rm lawrag_qdrant_data      # chỉ xóa index Qdrant; PostgreSQL ở volume khác, giữ nguyên
-make up && make index-pull               # tải và nạp index-2026-10-01-v9
+make up && make index-pull               # tải và nạp index-2026-10-01-v10
 ```
 
 Mong đợi `index: 32729 point, green` và không còn cảnh báo `qdrant-client ... is incompatible with
@@ -485,12 +485,13 @@ thay thế ...` còn 120, `quan hệ đọc từ câu chữ: 544 (...)`) → `ma
 `make index-payload`. Kiểm `psql -U lawrag -c "SELECT doc_num, eff_to, eff_to_inferred,
 superseded_by_doc_id FROM documents WHERE doc_num IN ('122/2015/NĐ-CP','90/2019/NĐ-CP','102/NQ-CP',
 '111/2022/NĐ-CP');"`: hai văn bản đầu có `eff_to` rỗng và `eff_to_inferred` là 2017-01-01 và
-2022-07-01; hai văn bản sau không còn `superseded_by_doc_id`.
+2022-07-01; hai văn bản sau không còn `superseded_by_doc_id`. Index `index-2026-10-01-v10` trên HF đã có
+payload này (chạy 2026-10-27), máy mới chỉ cần `make index-pull` rồi các bước trên trừ `index-payload`.
 
 Lệnh kiểm trước khi ghi: mọi chunk phải có sẵn point, `embedding_text` trùng từng ký tự với bản
 đã nạp, và số point bằng số chunk. Lệch thì dừng với dòng `thiếu … point, … chunk đổi chữ
 embedding, thừa … point`, không ghi gì; khi đó phải chạy `make index` (GPU). Chạy đúng thì in
-`đã ghi lại payload cho 32731 point, vector giữ nguyên`.
+`đã ghi lại payload cho 32729 point, vector giữ nguyên`.
 
 **Chạy trên GPU thuê** (deviation #13, #19). Runbook gộp và phần sự cố nằm ở `docs/notes/gpu-setup.md`. CPU đo được khoảng 1 chunk/giây (50 chunk mất 51 s),
 32.715 chunk mất hơn 9 giờ, nên bước này lên GPU. Embedding câu hỏi lúc chạy Agent và reranker vẫn ở
