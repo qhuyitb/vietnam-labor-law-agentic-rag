@@ -37,10 +37,12 @@ def test_every_article_of_a_superseded_document_is_dead(ctx):
     assert r.provisions[0].effective_status == "superseded"
 
 
-def test_amending_document_outside_the_corpus_has_a_link_but_no_number(ctx):
+def test_amending_document_outside_the_corpus_has_a_link_and_the_diagram_name(ctx):
     r = call(ctx, "45/2019/QH14")
     [amender] = r.amended_by
-    assert not amender.in_corpus and amender.doc_num is None
+    assert not amender.in_corpus and amender.eff_from is None
+    # tên, số hiệu lấy từ external_documents (q3-06: trước chỉ có id)
+    assert amender.doc_num == "28/2018/QH14" and amender.title.startswith("Luật số 28/2018")
     assert amender.source_url.endswith("179262")
     assert r.replaced_by == [] and r.repealed_by == []
     # cạnh hướng dẫn (mã 9) không phải cạnh hiệu lực

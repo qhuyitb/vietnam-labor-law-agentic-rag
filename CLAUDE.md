@@ -15,7 +15,7 @@ Kế hoạch công việc nằm ở `TODO.md`. Xem mục "Quy trình làm việc
 
 Trên `main` (cập nhật 30/09/2026): GĐ 2 gần xong trên dữ liệu thật (`vbpl/` discover, crawl,
 coverage, delta; `processing/` cleaner, parser, chunker, knowledge, indexer, loader; `storage/`
-10 bảng + Qdrant; kho ~2.150 văn bản, ~32.700 chunk). GĐ 3 có code `retrieval/` (semantic,
+11 bảng + Qdrant; kho ~2.150 văn bản, ~32.700 chunk). GĐ 3 có code `retrieval/` (semantic,
 keyword, hybrid, filters, rerank) chưa chạy với mô hình thật. GĐ 4–6 (`agent/`, `tools/`, `api/`,
 `ui/`, `eval/`) chưa có logic; bản nháp chạy nhanh nằm ở branch `dev`, khi mâu thuẫn thì `main`
 là chuẩn. Xem `TODO.md` để biết việc kế tiếp.
@@ -136,7 +136,7 @@ src/lawrag/
 
   storage/           LƯU TRỮ — hình dạng dữ liệu nằm ở đâu
     raw.py           bố cục thư mục data/raw, đọc ghi json/jsonl
-    models.py        10 bảng PostgreSQL (SQLAlchemy), Base cho Alembic
+    models.py        11 bảng PostgreSQL (SQLAlchemy), Base cho Alembic
     db.py            DSN -> engine (driver psycopg 3), dùng chung cho loader và Alembic
 
   retrieval/         semantic, keyword, hybrid (RRF), lọc metadata, rerank

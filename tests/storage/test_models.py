@@ -29,13 +29,14 @@ def session():
         yield s
 
 
-def test_all_ten_tables_are_declared():
+def test_all_eleven_tables_are_declared():
     assert set(Base.metadata.tables) == {
         "snapshots",
         "documents",
         "articles",
         "clauses",
         "doc_relations",
+        "external_documents",
         "article_status",
         "definitions",
         "sessions",

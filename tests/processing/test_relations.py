@@ -4,7 +4,13 @@ from __future__ import annotations
 
 import pytest
 
-from lawrag.processing.relations import build_relations, incoming, outgoing
+from lawrag.processing.relations import (
+    build_relations,
+    diagram_names,
+    external_documents,
+    incoming,
+    outgoing,
+)
 from lawrag.vbpl.vocab import UnknownCodeError
 
 
@@ -58,4 +64,44 @@ def test_false_decree_235_2026_replacement_edge_to_decree_111_2022_is_excluded()
 
     assert [(r.source_doc_id, r.target_doc_id, r.reference_type) for r in relations] == [
         (nd235, "158651", 10)
+    ]
+
+
+def test_external_documents_lay_ten_va_so_hieu_tu_diagram():
+    """q3-06 (26/10 tối): văn bản ngoài kho chỉ có id nên Agent gọi get_document rồi check_source."""
+    diagrams = [
+        {
+            "documentNamesByType": {
+                "3": [{"id": "176817", "name": "Quyết định số 41/2025/QĐ-UBND Quy định mức chi"}]
+            },
+            "documentNamesBySource": {
+                "12": [{"id": "900", "name": "Thông tư 26/TT-LB về tiền lương"}]
+            },
+        },
+        # tên gặp trước được giữ; tên rỗng thì bỏ
+        {
+            "documentNamesByType": {
+                "9": [{"id": "901", "name": ""}, {"id": "176817", "name": "khác"}]
+            }
+        },
+    ]
+    names = diagram_names(diagrams)
+    assert names["176817"].startswith("Quyết định số 41/2025")
+    relations = build_relations(
+        [
+            {"source": "1", "target": "176817", "code": 3},
+            {"source": "900", "target": "1", "code": 12},
+            {"source": "901", "target": "1", "code": 9},
+            {"source": "2", "target": "1", "code": 9},
+        ]
+    )
+    rows = external_documents(relations, names, corpus_ids={"1", "2"})
+    assert rows == [
+        {
+            "doc_id": "176817",
+            "name": "Quyết định số 41/2025/QĐ-UBND Quy định mức chi",
+            "doc_num": "41/2025/QĐ-UBND",
+        },
+        # số hiệu không có năm thì không tách được, vẫn giữ tên
+        {"doc_id": "900", "name": "Thông tư 26/TT-LB về tiền lương", "doc_num": None},
     ]

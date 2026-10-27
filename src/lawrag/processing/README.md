@@ -15,7 +15,7 @@ và không sửa dữ liệu nguồn. Riêng lệnh `generate_article_metadata.p
 | `pipeline.py` | Lệnh chạy cả ba bước trên cho các văn bản trong phạm vi (`make process`). |
 | `generated_metadata.py` | Đọc cache metadata, kiểm tra hash nguyên văn và bỏ qua dữ liệu lỗi thời. |
 | `generate_article_metadata.py` | Lệnh gọi LLM sinh tiêu đề/tóm tắt cho Điều thiếu tiêu đề (`make generate-article-metadata`). Prompt nằm ở `agent/prompts/article_metadata.md`. |
-| `relations.py` | Chuẩn hóa cạnh quan hệ văn bản, gắn nhãn từ bảng mã, tra được hai chiều. |
+| `relations.py` | Chuẩn hóa cạnh quan hệ văn bản, gắn nhãn từ bảng mã, tra được hai chiều. `diagram_names` và `external_documents` lấy tên, số hiệu của văn bản ở đầu cạnh mà kho không nạp từ `name` trong `/diagram` đã tải. |
 | `validity.py` | Suy hiệu lực cấp Điều và phát hiện mâu thuẫn trong dữ liệu hiệu lực của nguồn; suy văn bản bị thay thế (cạnh mã 12 hoặc câu chữ, đi hết chuỗi thay thế); suy ngày hết hiệu lực khi nguồn để trống (`inferred_eff_to`); cảnh báo B, C (`validity_hints`). |
 | `text_relations.py` | Đọc câu "thay thế / bãi bỏ / ... hết hiệu lực" kèm số hiệu trong văn bản mới, ra quan hệ cả văn bản hoặc từng Điều/Khoản (deviation #50). Hàm thuần, không gọi mạng. |
 | `validity_overrides.py` | Ngoại lệ duyệt tay cho lỗi metadata hiệu lực đã đối chiếu văn bản (Luật BHXH 41/2024; cạnh thay thế NĐ 235/2026 → NĐ 111/2022), áp lúc đọc, raw giữ nguyên. |
@@ -316,19 +316,20 @@ Embedding toàn kho trên CPU chậm (đo được ~30 chunk/phút với kho ch�
 | `data/processed/text_relations.jsonl` | quan hệ đọc từ câu chữ: văn bản nói, văn bản bị tác động, loại, Điều/Khoản, câu làm bằng chứng (`make process`) |
 | `data/processed/validity_hints.jsonl` | văn bản có cảnh báo B, C (`make process`) |
 | `data/processed/relations.jsonl` | cạnh quan hệ đã chuẩn hóa, nguồn của tool `get_related_documents` |
+| `data/processed/external_documents.jsonl` | tên và số hiệu của văn bản ngoài kho ở đầu cạnh (`make knowledge`, chỉ khi chạy cả kho); 15.070 dòng trên snapshot 2026-10-01 |
 | `data/processed/article_status.jsonl` | sự kiện hiệu lực cấp Điều, nguồn của node `filter_validity` |
 | `data/processed/definitions.jsonl` | bảng thuật ngữ, nguồn của tool `lookup_definition` |
 | `data/processed/validity_conflicts.txt` | văn bản có dữ liệu hiệu lực mâu thuẫn, chờ người duyệt |
 | `docs/notes/corpus-stats.md` | bảng thống kê kho do `make corpus-stats` sinh, tất định, không sửa tay |
 | collection Qdrant `QDRANT_COLLECTION` | mỗi chunk một point: vector `dense` + `sparse`, payload là Chunk làm phẳng (`make index`) |
-| PostgreSQL `POSTGRES_DSN` | sáu bảng `documents`, `articles`, `clauses`, `doc_relations`, `article_status`, `definitions` được thay toàn bộ; `snapshots` thêm hoặc cập nhật (`make load-db`) |
+| PostgreSQL `POSTGRES_DSN` | bảy bảng `documents`, `articles`, `clauses`, `doc_relations`, `external_documents`, `article_status`, `definitions` được thay toàn bộ; `snapshots` thêm hoặc cập nhật (`make load-db`) |
 
 Lệnh ghi đè toàn bộ đầu ra mỗi lần chạy. Riêng `index` là upsert: chunk cùng `chunk_id` được
 ghi đè, chunk đã bị bỏ khỏi `chunks.jsonl` **vẫn còn** trong collection cho tới khi chạy
 `--recreate`. `load-db` thì ngược lại: xóa rồi chèn lại cả sáu bảng, nên văn bản bị loại khỏi
 `data/raw/docs` biến mất khỏi PostgreSQL ngay lần chạy sau; ba bảng vận hành không bị đụng tới.
 Với `--doc-ids` chỉ dòng của các văn bản đó bị thay (id không còn trong `data/raw` thì bị xóa),
-`doc_relations` giữ nguyên vì quan hệ không thuộc riêng văn bản nào; đổi `edges.jsonl` thì chạy
+`doc_relations` và `external_documents` giữ nguyên vì quan hệ không thuộc riêng văn bản nào; đổi `edges.jsonl` thì chạy
 lại cả kho.
 Dòng trùng khóa (số Điều hoặc số Khoản lặp trong một văn bản) bị bỏ và in ra cuối lệnh. Giá trị dài hơn cột VARCHAR làm lệnh dừng, không tự cắt.
 

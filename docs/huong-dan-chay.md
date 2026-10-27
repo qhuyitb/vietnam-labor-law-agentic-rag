@@ -488,6 +488,12 @@ superseded_by_doc_id FROM documents WHERE doc_num IN ('122/2015/NĐ-CP','90/2019
 2022-07-01; hai văn bản sau không còn `superseded_by_doc_id`. Index `index-2026-10-01-v10` trên HF đã có
 payload này (chạy 2026-10-27), máy mới chỉ cần `make index-pull` rồi các bước trên trừ `index-payload`.
 
+Đổi ngày 2026-10-27 (tên văn bản ngoài kho cho `get_related_documents`) thêm bảng `external_documents`:
+`make migrate` → `make knowledge && make load-db`, không đụng Qdrant. `make knowledge` in thêm `văn bản
+ngoài kho có tên: 15070 -> external_documents.jsonl`, `make load-db` in `external_documents: 15070`. Kiểm
+`psql -U lawrag -c "SELECT doc_num, name FROM external_documents WHERE doc_id = '176817';"` ra
+`41/2025/QĐ-UBND`.
+
 Lệnh kiểm trước khi ghi: mọi chunk phải có sẵn point, `embedding_text` trùng từng ký tự với bản
 đã nạp, và số point bằng số chunk. Lệch thì dừng với dòng `thiếu … point, … chunk đổi chữ
 embedding, thừa … point`, không ghi gì; khi đó phải chạy `make index` (GPU). Chạy đúng thì in
@@ -556,13 +562,13 @@ with server version 1.12.4` không làm hỏng việc ghi. Kiểm tra xong ở m
 ### 3.3. Nạp kho tri thức vào PostgreSQL
 
 ```bash
-make up && make migrate                # PostgreSQL phải đang chạy và đã có 10 bảng (mục 4)
+make up && make migrate                # PostgreSQL phải đang chạy và đã có 11 bảng (mục 4)
 make load-db
 ```
 
 Không cần mô hình, chạy vài giây. Đọc `data/raw`, dựng lại bằng đúng các hàm của `make process`
 và `make knowledge`, rồi thay toàn
-bộ sáu bảng `documents`, `articles`, `clauses`, `doc_relations`, `article_status`, `definitions`
+bộ bảy bảng `documents`, `articles`, `clauses`, `doc_relations`, `external_documents`, `article_status`, `definitions`
 trong một transaction; bảng `snapshots` chỉ thêm hoặc cập nhật. Ba bảng vận hành (`sessions`,
 `query_logs`, `escalations`) không bị đụng tới. Chỉ nạp văn bản trong phạm vi kho, cùng bộ lọc
 với `make process` (`--all-docs` để tắt). `article_id` có dạng `{doc_id}:{số Điều}`, trùng
@@ -576,6 +582,7 @@ documents: <số văn bản trong phạm vi, 127 trên snapshot 23/09/2026>
 articles: <số Điều>
 clauses: <số Khoản>
 doc_relations: <bằng số dòng relations.jsonl>
+external_documents: <bằng số dòng external_documents.jsonl>
 article_status: <bằng số dòng article_status.jsonl>
 definitions: <bằng số dòng definitions.jsonl>
 văn bản có mâu thuẫn hiệu lực: <bằng số văn bản trong validity_conflicts.txt>
@@ -598,7 +605,7 @@ Sau một lần `make crawl` chỉ đổi vài văn bản (xem `make delta`), n�
 .venv/bin/python -m lawrag.processing.loader --doc-ids 139264 175027
 ```
 
-Lệnh in thêm `nạp một phần: <n> văn bản, doc_relations giữ nguyên`; id nào không còn file trong
+Lệnh in thêm `nạp một phần: <n> văn bản, doc_relations và external_documents giữ nguyên`; id nào không còn file trong
 `data/raw/docs` thì bị xóa khỏi bảng và được liệt kê. Các số in ra vẫn là số dòng của cả kho.
 Cạnh quan hệ (`edges.jsonl`) đổi thì phải chạy `make load-db` không cờ.
 
@@ -822,7 +829,7 @@ Cần Docker. Bản đầy đủ gồm cài Docker, tạo khóa Langfuse Cloud, 
 
 ```bash
 make up                                     # Qdrant, PostgreSQL
-make migrate                                # tạo 10 bảng
+make migrate                                # tạo 11 bảng
 make down                                   # dừng khi xong
 ```
 
