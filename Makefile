@@ -19,12 +19,14 @@ SNAPSHOT ?= 2026-10-01
 # Qdrant 1.19. v6 đã xóa 2026-10-23; v7 xóa sau khi INDEX_ID chuyển sang v8.
 # `2026-10-01-v9` embedding lại toàn bộ 2026-10-26 (GPU) sau khi #100 nối lại chữ bị tách ở 874 văn bản:
 # 32.729 chunk (v8 có 32.731), tiêu đề máy sinh của 15 Điều sinh lại. v8 vẫn còn trên HF.
+# `2026-10-01-v10` cùng vector với v9, payload thêm `eff_to_inferred`, `eff_to_inferred_by` (deviation #63, PR #110)
+# cho bộ lọc `as_of` trong truy vấn (#111) và bỏ ký tự điều khiển C0 khỏi `text` (#115), 2026-10-27.
 # COLLECTION là collection nhận index khi restore (đổi được để thử vào collection tạm).
 QDRANT_URL ?= http://localhost:6333
 COLLECTION ?= labor_law
 INDEX_DIR ?= data/index
 INDEX_NAME ?= labor_law
-INDEX_ID ?= $(SNAPSHOT)-v9
+INDEX_ID ?= $(SNAPSHOT)-v10
 INDEX_FILE = $(INDEX_NAME)-$(INDEX_ID).snapshot
 
 setup:            ## Create venv and install the package with dev extras
