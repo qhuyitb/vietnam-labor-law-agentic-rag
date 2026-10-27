@@ -298,3 +298,39 @@ def test_closest_line_nhan_quote_ngan_trich_tu_cau_dai():
     assert closest_line("vào ngày nghỉ lễ, tết, ít nhất bằng 300%", ART_98).startswith(
         "c) Vào ngày nghỉ lễ, tết, ngày nghỉ có hưởng lương"
     )
+
+
+def test_quote_chep_nhan_hieu_luc_khi_ten_van_ban_co_xuong_dong():
+    """Trace q3-18 (26/10 tối): tên 88/2015/NĐ-CP có ký tự xuống dòng nên nhãn hiệu lực nằm ở dòng
+    thứ hai của tiêu đề; lý do loại thành "quote là phép tính" và lượt sinh lại chép y hệt."""
+    from datetime import date
+
+    from lawrag.agent.nodes.verify_citations import explain_quote_mismatch
+
+    title = (
+        "Nghị định số 88/2015/NĐ-CP Sửa đổi, bổ sung một số điều của Nghị định số 95/2013/NĐ-CP \n"
+        "của Chính phủ quy định xử phạt vi phạm hành chính trong lĩnh vực lao động"
+    )
+    amended = passage(
+        "85953:1:13",
+        "13. Sửa đổi, bổ sung Điều 17 như sau: phạt tiền từ 20.000.000 đồng đến 25.000.000 đồng.",
+        clause="13",
+        eff_effect="expired_total",
+        eff_from=date(2015, 11, 25),
+    ).model_copy(update={"doc_title": title, "citation": f"Khoản 13 Điều 1 {title} 88/2015/NĐ-CP"})
+    quote = "văn bản có hiệu lực vào ngày 14/04/2020, nay văn bản đã hết hiệu lực"
+    reason = explain_quote_mismatch(quote, amended, [amended], date(2020, 4, 14))
+    assert "dòng tiêu đề hoặc nhãn" in reason and "phép tính" not in reason
+
+
+def test_ngay_thang_va_so_hieu_trong_quote_khong_bi_coi_la_phep_tinh():
+    from lawrag.agent.nodes.verify_citations import explain_quote_mismatch
+
+    for quote in (
+        "Nghị định này có hiệu lực thi hành kể từ ngày 15/04/2020",
+        "thay thế Nghị định số 95/2013/NĐ-CP về xử phạt",
+    ):
+        assert "phép tính" not in explain_quote_mismatch(quote, CONTEXT[0], CONTEXT)
+    # phép tính thật vẫn nhận ra
+    for quote in ("60.000 * 2 * 300% = 360.000", "luong_gio * 300%", "60000 / 8 giờ"):
+        assert "phép tính" in explain_quote_mismatch(quote, CONTEXT[0], CONTEXT)

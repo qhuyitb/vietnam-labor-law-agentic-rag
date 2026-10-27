@@ -878,6 +878,25 @@ Tổng: mô hình 5 câu, thiết kế truy xuất hoặc dữ liệu 2 câu (c�
 nhất là **`grade_context` chấm mơ hồ dù ngữ cảnh đủ** (q2-31, q3-22; q5-30 hỏi lại cùng hướng): xem có giảm khi bật
 thinking (#60) ở buổi GPU sau rồi mới tính đổi gì ở node này, không chỉnh prompt hay ngưỡng theo các câu trên.
 
+### Soát lại bằng trace Langfuse (2026-10-27)
+
+Đọc từng bước của 7 câu trượt trong session `agent-20261026-221159` (lượt vòng 2) qua
+`GET /api/public/v2/observations` (API cũ đã khóa với tổ chức tạo sau 16/09/2026). Bảng trên đoán một phần
+nguyên nhân từ jsonl; dưới đây là thứ trace cho thấy.
+
+| Câu | Bug (đã có bản sửa) | Hành vi mô hình (không sửa) |
+|---|---|---|
+| q3-12 | 4 nghị định cũ thiếu `eff_to` nên `filter_validity` giữ "không rõ ngày" (`fix/derive-eff-to`); lọc ngày sau top 10 nên 38/2022 không vào (`feature/as-of-filter`); `get_related_documents(90/2019, replacement, out)` trả 157/2018 (văn bản 90/2019 đã thay) và không thấy quan hệ câu chữ 38/2022 → 90/2019 (`fix/related-direct-replacer`) | truy vấn bỏ mất ngày |
+| q3-18 | lọc ngày sau top 10: 95/2013 ngoài top 10, `filter_validity` loại 9/10 (#61); 88/2015 thiếu `eff_to`; quote chép nhãn hiệu lực bị chẩn đoán là "phép tính" (tên 88/2015 có ký tự xuống dòng, ngày "14/04/2020" khớp mẫu chia) nên lượt sinh lại chép y hệt (`fix/quote-label-reason`) | truy vấn bỏ mất ngày; gọi song song 4 `get_document_status`; `grade_context` chấm `correct` khi chỉ còn một Khoản của 88/2015 |
+| q3-22 | 28/2020 và 88/2015 thiếu `eff_to` nên giữ ở 09/09/2026 (`fix/derive-eff-to`); quote chép nhãn hiệu lực (#109 và `fix/quote-label-reason`); `validity` thừa ở `get_document_status` báo `LỖI` (#109) | |
+| q5-10 | lý do loại chỉ bảo "sửa passage_id" nên lượt sinh lại trích 338/2025 (#109) | quote bỏ 26 ký tự giữa câu; bị loại nhất quán ở mọi vị trí và bước cửa sổ, không do `_fuzzy_in` |
+| q2-31 | | `grade_context` nói câu hỏi không nêu quy mô dù prompt có "400 người lao động" (đã kiểm prompt gửi đi) |
+| q2-36 | | Điều 21 đứng hạng 1 sau rerank nhưng `generate` trích Điều 28; TT 10/2020 không trong 10 kết quả tìm |
+| q5-30 | | ngữ cảnh có 58/2020 Điều 4 (hạng 2), câu hỏi nói "mức bình thường", `grade_context` vẫn chấm mơ hồ 3 vòng |
+
+Kiểu lặp lại của hành vi mô hình: `grade_context` chấm sai (q2-31, q5-30, q3-18 theo chiều ngược lại) và
+chọn trích dẫn (q2-36). Không chỉnh prompt hay ngưỡng theo các câu này (TODO).
+
 ## Đo lại sau #99, #100, #104: hai lượt agent và hai lượt cơ sở trên 49 câu dev (2026-10-26, issue #78)
 
 **Cấu hình:** Qwen3-14B-AWQ qua vLLM 0.11.0 (`--gpu-memory-utilization 0.80`) và reranker
