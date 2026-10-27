@@ -16,6 +16,12 @@ chắn với dữ liệu suy luận:
    thay thế (bù cạnh nguồn bỏ sót, phân biệt bãi bỏ toàn bộ với mã 1); loại một phần thành sự kiện
    cấp Điều/Khoản `source="text"`.
 
+`superseded_by` trỏ tới văn bản **cuối** chuỗi thay thế (văn bản đang áp dụng), còn ngày văn bản
+hết hiệu lực là ngày văn bản thay **trực tiếp** nó có hiệu lực. Nguồn hay để trống `effTo` của văn bản
+đã bị thay (122/2015, 141/2017, 157/2018, 90/2019 lương tối thiểu vùng), nên câu hỏi theo thời điểm
+coi chúng còn hiệu lực mãi. `inferred_eff_to` suy ngày đó, ghi riêng, không ghi đè `effTo` của nguồn
+(soát mẫu ở docs/notes/eff-to-review.md).
+
 Ngoài ra `validity_hints` gắn cảnh báo, **không loại** văn bản, cho hai trường hợp không có căn cứ
 chắc: (B) có văn bản cùng loại, cùng cơ quan, tên gần trùng, ban hành sau và đang có hiệu lực (không tính cùng một văn bản nguồn đăng hai lần); (C) văn bản hướng dẫn
 (cạnh mã 9) một văn bản nay đã hết hiệu lực — văn bản hướng dẫn không tự chết theo văn bản được
@@ -106,6 +112,10 @@ class ValidityReport:
     superseded_by_doc_id: str | None = None
     # Cảnh báo hiệu lực không đủ chắc để loại văn bản (tín hiệu B, C), đưa vào prompt để nhắc kiểm
     hints: list[str] = field(default_factory=list)
+    # Ngày hết hiệu lực suy từ văn bản thay trực tiếp khi nguồn để trống `effTo` (`inferred_eff_to`),
+    # và văn bản cho ra ngày đó
+    eff_to_inferred: date | None = None
+    eff_to_inferred_by: str | None = None
 
     @property
     def has_conflict(self) -> bool:
@@ -295,6 +305,25 @@ MAX_CHAIN = 10  # số bước tối đa khi đi theo chuỗi thay thế
 # chết. Văn bản thay thế không có trong kho, hoặc chính nó đã hết hiệu lực, thì chỉ gắn cờ mâu thuẫn.
 REPLACER_LIVE_EFFECTS = ("in_force", "expired_partial")
 
+# "hết hiệu lực (thi hành) (kể) từ ngày 01 tháng 7 năm 2024": ngày ghi thẳng trong câu chữ
+_EXPIRY_DATE_RE = re.compile(
+    r"(?i)hết\s+hiệu\s+lực(?:\s+thi\s+hành)?\s+(?:kể\s+)?từ\s+ngày\s+(\d{1,2})\s*"
+    r"(?:tháng\s*|[/.-])\s*(\d{1,2})\s*(?:n\w{1,2}m\s*|[/.-])\s*(\d{4})"
+)
+
+
+def partial_in_text(
+    source: str, target: str, text_relations: list[TextRelation] | tuple[TextRelation, ...]
+) -> bool:
+    """Câu chữ của `source` nói về `target` nhưng chỉ bãi bỏ vài Điều hoặc "trừ ...".
+
+    Khi đó cạnh mã 12 của nguồn giữa hai văn bản là nhập sai loại (74/2025/QH15 → 38/2013/QH13,
+    18/2023/TT-BCT → 09/2017/TT-BCT): không coi `source` thay cả `target`. Câu chữ không nhắc gì
+    thì vẫn tin cạnh như trước.
+    """
+    mine = [r for r in text_relations if r.source_doc_id == source and r.target_doc_id == target]
+    return bool(mine) and not any(r.whole for r in mine)
+
 
 def superseded_by(
     doc: JsonDict,
@@ -342,6 +371,8 @@ def superseded_by(
             return False
         if any(r.source_doc_id == doc_id for r in incoming(relations, replacer, {12})):
             return False  # hai văn bản thay thế lẫn nhau: nguồn nhập sai
+        if partial_in_text(replacer, doc_id, text_relations):
+            return False
         replacer_issued = dates.get(replacer)
         return not (issued and replacer_issued and replacer_issued < issued)
 
@@ -368,6 +399,7 @@ def superseded_by(
                     for r in incoming(relations, current, {12})
                     if corpus_effects.get(r.source_doc_id)
                     in (*REPLACER_LIVE_EFFECTS, *DEAD_EFFECTS)
+                    and not partial_in_text(r.source_doc_id, current, text_relations)
                 ),
                 *text_successors(current),
             ]
@@ -389,6 +421,74 @@ def superseded_by(
         candidates, key=lambda c: (corpus_effects.get(c) not in REPLACER_LIVE_EFFECTS, c)
     )
     return replacers[0] if replacers else None
+
+
+def stated_expiry_date(evidence: str) -> date | None:
+    """Ngày hết hiệu lực ghi thẳng trong câu ("hết hiệu lực kể từ ngày 01 tháng 7 năm 2024")."""
+    m = _EXPIRY_DATE_RE.search(evidence or "")
+    if not m:
+        return None
+    try:
+        return date(int(m.group(3)), int(m.group(2)), int(m.group(1)))
+    except ValueError:
+        return None
+
+
+def inferred_eff_to(
+    doc: JsonDict,
+    relations: list[Relation],
+    corpus_effects: dict[str, str | None],
+    *,
+    eff_froms: dict[str, date | None],
+    superseded: str | None,
+    text_relations: list[TextRelation] | tuple[TextRelation, ...] = (),
+    issue_dates: dict[str, date | None] | None = None,
+) -> tuple[date, str] | None:
+    """Ngày văn bản đã chết hết hiệu lực khi nguồn để trống `effTo`, kèm văn bản cho ra ngày đó.
+
+    Chỉ suy cho văn bản đã chết: bị thay thế (`superseded`, kết quả `superseded_by`) hoặc nguồn ghi
+    hết hiệu lực toàn bộ. Văn bản thay **trực tiếp** là văn bản trong kho có cạnh mã 12 hoặc câu chữ
+    thay thế / bãi bỏ / hết hiệu lực cả văn bản trỏ vào văn bản này, qua cùng các rào của
+    `superseded_by` (cạnh thay thế lẫn nhau, câu chữ chỉ nói một phần, văn bản thay ban hành trước).
+    Ngày lấy theo thứ tự: ngày ghi thẳng trong câu chữ; không có thì ngày có hiệu lực sớm nhất của
+    văn bản thay trực tiếp. Ngày phải sau ngày có hiệu lực của chính văn bản này.
+    """
+    doc_id = str(doc.get("id") or "")
+    if _as_date(doc.get("effTo")):
+        return None
+    if superseded is None and corpus_effects.get(doc_id) not in DEAD_EFFECTS:
+        return None
+    own_from = _as_date(doc.get("effFrom"))
+    issued = _as_date(doc.get("issueDate")) or own_from
+    dates = issue_dates or {}
+
+    def usable(replacer: str) -> bool:
+        if replacer not in corpus_effects:
+            return False
+        replacer_issued = dates.get(replacer)
+        return not (issued and replacer_issued and replacer_issued < issued)
+
+    def after_own(day: date | None) -> bool:
+        return day is not None and (own_from is None or day > own_from)
+
+    texts = [
+        r for r in incoming_text(text_relations, doc_id, whole=True) if usable(r.source_doc_id)
+    ]
+    stated = [
+        (day, r.source_doc_id) for r in texts if after_own(day := stated_expiry_date(r.evidence))
+    ]
+    if stated:
+        return min(stated)
+    replacers = {r.source_doc_id for r in texts}
+    replacers |= {
+        r.source_doc_id
+        for r in incoming(relations, doc_id, {12})
+        if usable(r.source_doc_id)
+        and not any(e.source_doc_id == doc_id for e in incoming(relations, r.source_doc_id, {12}))
+        and not partial_in_text(r.source_doc_id, doc_id, text_relations)
+    }
+    dated = [(day, replacer) for replacer in replacers if after_own(day := eff_froms.get(replacer))]
+    return min(dated) if dated else None
 
 
 def text_statuses(
@@ -536,11 +636,12 @@ def build_validity(
     issue_dates: dict[str, date | None] | None = None,
     text_relations: list[TextRelation] | tuple[TextRelation, ...] = (),
     corpus_docs: dict[str, CorpusDoc] | None = None,
+    eff_froms: dict[str, date | None] | None = None,
 ) -> ValidityReport:
     """`corpus_effects` (doc_id -> eff_effect của mọi văn bản trong kho) để None thì không suy
     văn bản bị thay thế, chỉ gắn cờ mâu thuẫn như trước. `text_relations` là quan hệ đọc từ câu
     chữ của cả kho; `corpus_docs` (thông tin cấp văn bản cả kho) để None thì không gắn cảnh báo
-    B, C."""
+    B, C; `eff_froms` (doc_id -> ngày có hiệu lực cả kho) để None thì không suy ngày hết hiệu lực."""
     doc = override_document_validity(doc)
     doc_id = str(doc.get("id") or "")
     status = doc.get("effStatus") or {}
@@ -563,6 +664,18 @@ def build_validity(
             else None
         ),
     )
+    if corpus_effects is not None and eff_froms is not None:
+        inferred = inferred_eff_to(
+            doc,
+            relations,
+            corpus_effects,
+            eff_froms=eff_froms,
+            superseded=report.superseded_by_doc_id,
+            text_relations=text_relations,
+            issue_dates=issue_dates,
+        )
+        if inferred:
+            report.eff_to_inferred, report.eff_to_inferred_by = inferred
     if corpus_effects is not None:
         issued = _as_date(doc.get("issueDate")) or _as_date(doc.get("effFrom"))
         report.statuses.extend(

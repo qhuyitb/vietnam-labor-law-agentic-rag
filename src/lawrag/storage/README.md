@@ -73,6 +73,9 @@ local.
    trị với trường của chunk trong Qdrant (`processing/validity.superseded_by`). Cột `validity_hint`
    (2026-10-23, migration `26ad5bb0135b`) ghi cảnh báo hiệu lực không đủ chắc để loại (văn bản cùng
    tên ban hành sau; hướng dẫn văn bản nay đã hết hiệu lực), cùng giá trị với trường của chunk.
+   Cột `eff_to_inferred`, `eff_to_inferred_by` (2026-10-27, migration `54119b9780d4`) ghi ngày hết
+   hiệu lực suy từ văn bản thay trực tiếp khi nguồn để trống `eff_to`, và văn bản đó
+   (`processing/validity.inferred_eff_to`); `eff_to` luôn là ngày của nguồn.
 
 ## Cách chạy
 

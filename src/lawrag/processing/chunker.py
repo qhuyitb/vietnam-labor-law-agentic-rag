@@ -413,6 +413,8 @@ def chunk_document(
                 "validity_conflict": validity.has_conflict,
                 "superseded_by_doc_id": validity.superseded_by_doc_id,
                 "validity_hint": "; ".join(validity.hints) or None,
+                "eff_to_inferred": validity.eff_to_inferred,
+                "eff_to_inferred_by": validity.eff_to_inferred_by,
             }
         )
     index = validity_index(validity)

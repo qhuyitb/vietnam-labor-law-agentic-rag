@@ -285,7 +285,7 @@ def test_replacer_issued_before_the_replaced_document_is_not_trusted():
 # ---- quan hệ đọc từ câu chữ và cảnh báo B, C (deviation #50) --------------------------------
 
 
-def text_rel(source, target, kind="expire", provisions=()):
+def text_rel(source, target, kind="expire", provisions=(), evidence=""):
     from lawrag.processing.text_relations import TextRelation
 
     return TextRelation(
@@ -294,6 +294,7 @@ def text_rel(source, target, kind="expire", provisions=()):
         kind=kind,
         target_num=target,
         provisions=provisions,
+        evidence=evidence,
     )
 
 
@@ -433,3 +434,160 @@ def test_canh_bao_c_huong_dan_van_ban_da_het_hieu_luc() -> None:
         corpus_docs=corpus,
     )
     assert report.superseded_by_doc_id == "x" and report.hints == []
+
+
+# ---- cạnh mã 12 mà câu chữ nói một phần; suy ngày hết hiệu lực (docs/notes/eff-to-review.md) ----
+
+
+def test_canh_ma_12_ma_cau_chu_cung_van_ban_noi_mot_phan_thi_khong_thay_ca_van_ban() -> None:
+    """74/2025/QH15 có cạnh mã 12 tới 38/2013/QH13 nhưng câu chữ chỉ bãi bỏ vài Điều."""
+    from lawrag.processing.validity import superseded_by
+
+    effects = {"1": "in_force", "2": "in_force"}
+    rel = edges(("2", "1", 12))
+    partial = [text_rel("2", "1", "repeal_provisions", (("5", None),))]
+    assert superseded_by(doc(), rel, effects, text_relations=partial) is None
+    assert (
+        superseded_by(doc(), rel, effects, text_relations=[text_rel("2", "1", "whole_except")])
+        is None
+    )
+    # câu chữ cũng nói thay cả văn bản, hay không nhắc gì: tin cạnh như trước
+    assert superseded_by(doc(), rel, effects, text_relations=[*partial, text_rel("2", "1")]) == "2"
+    assert superseded_by(doc(), rel, effects) == "2"
+
+
+def test_canh_ma_12_noi_mot_phan_khong_dung_khi_di_theo_chuoi() -> None:
+    from lawrag.processing.validity import superseded_by
+
+    effects = {"1": "in_force", "2": "in_force", "3": "in_force"}
+    rel = edges(("2", "1", 12), ("3", "2", 12))
+    partial = [text_rel("3", "2", "repeal_provisions", (("5", None),))]
+    assert superseded_by(doc(), rel, effects, text_relations=partial) == "2"
+
+
+def eff_to(**kw):
+    from lawrag.processing.validity import inferred_eff_to
+
+    return inferred_eff_to(**kw)
+
+
+CHAIN_EFFECTS = {"1": "in_force", "2": "expired_total", "3": "in_force", "4": "in_force"}
+CHAIN_FROM = {
+    "1": date(2016, 1, 1),
+    "2": date(2017, 1, 1),
+    "3": date(2018, 1, 25),
+    "4": date(2019, 1, 1),
+}
+
+
+def test_ngay_het_hieu_luc_la_ngay_van_ban_thay_truc_tiep_co_hieu_luc_khong_phai_cuoi_chuoi() -> (
+    None
+):
+    """122/2015 ← 153/2016 ← 141/2017 ← 157/2018: `superseded_by` của 122/2015 là 157/2018, nhưng
+    122/2015 hết hiệu lực ngày 153/2016 có hiệu lực."""
+    texts = [text_rel("2", "1"), text_rel("3", "2")]
+    rel = edges(("4", "3", 12))
+    assert eff_to(
+        doc=doc(effFrom="2016-01-01"),
+        relations=rel,
+        corpus_effects=CHAIN_EFFECTS,
+        eff_froms=CHAIN_FROM,
+        text_relations=texts,
+        superseded="4",
+    ) == (date(2017, 1, 1), "2")
+    assert eff_to(
+        doc=doc(id="3", effFrom="2018-01-25"),
+        relations=rel,
+        corpus_effects=CHAIN_EFFECTS,
+        eff_froms=CHAIN_FROM,
+        text_relations=texts,
+        superseded="4",
+    ) == (date(2019, 1, 1), "4")
+
+
+def test_ngay_ghi_ro_trong_cau_chu_thang_ngay_co_hieu_luc_cua_van_ban_thay() -> None:
+    """74/2024 Điều 4: 38/2022 hết hiệu lực "kể từ ngày 01 tháng 7 năm 2024"."""
+    said = text_rel(
+        "2",
+        "1",
+        evidence=(
+            "Nghị định số 38/2022/NĐ-CP ngày 12 tháng 6 năm 2022 của Chính phủ quy định mức lương "
+            "tối thiểu đối với người lao động hết hiệu lực kể từ ngày 01 tháng 7 năm 2024."
+        ),
+    )
+    assert eff_to(
+        doc=doc(effFrom="2022-07-01"),
+        relations=[],
+        corpus_effects={"1": "expired_total", "2": "in_force"},
+        eff_froms={"1": date(2022, 7, 1), "2": date(2024, 6, 1)},
+        text_relations=[said],
+        superseded=None,
+    ) == (date(2024, 7, 1), "2")
+
+
+def test_khong_suy_khi_nguon_da_ghi_ngay_hoac_van_ban_con_song() -> None:
+    kw = dict(
+        relations=[],
+        eff_froms=CHAIN_FROM,
+        text_relations=[text_rel("2", "1")],
+    )
+    effects = {"1": "expired_total", "2": "in_force"}
+    dated = doc(effFrom="2016-01-01", effTo="2016-12-31T00:00:00")
+    assert eff_to(doc=dated, corpus_effects=effects, superseded=None, **kw) is None
+    # nguồn ghi còn hiệu lực và pipeline không coi là bị thay: không đoán ngày chết
+    live = {"1": "in_force", "2": "in_force"}
+    assert eff_to(doc=doc(effFrom="2016-01-01"), corpus_effects=live, superseded=None, **kw) is None
+
+
+def test_van_ban_nguon_ghi_het_hieu_luc_toan_bo_cung_duoc_suy_ngay() -> None:
+    """`superseded_by` chỉ áp cho văn bản nguồn ghi còn sống; văn bản nguồn đã ghi chết thiếu
+    `effTo` vẫn suy ngày từ văn bản thay trực tiếp."""
+    assert eff_to(
+        doc=doc(effFrom="2016-01-01"),
+        relations=edges(("2", "1", 12)),
+        corpus_effects={"1": "expired_total", "2": "expired_total"},
+        eff_froms=CHAIN_FROM,
+        text_relations=[],
+        superseded=None,
+    ) == (date(2017, 1, 1), "2")
+
+
+def test_bo_van_ban_thay_co_hieu_luc_truoc_va_canh_khong_tin() -> None:
+    effects = {"1": "expired_total", "2": "in_force", "3": "in_force"}
+    froms = {"1": date(2016, 1, 1), "2": date(2015, 1, 1), "3": date(2020, 1, 1)}
+    base = dict(
+        doc=doc(effFrom="2016-01-01"), corpus_effects=effects, eff_froms=froms, superseded=None
+    )
+    # văn bản thay có hiệu lực trước chính văn bản này: bỏ, lấy văn bản kế tiếp
+    assert eff_to(relations=edges(("2", "1", 12), ("3", "1", 12)), text_relations=[], **base) == (
+        date(2020, 1, 1),
+        "3",
+    )
+    # cạnh mã 12 mà câu chữ nói một phần, hay văn bản thay không có trong kho: không suy
+    partial = [text_rel("3", "1", "repeal_provisions", (("5", None),))]
+    assert eff_to(relations=edges(("3", "1", 12)), text_relations=partial, **base) is None
+    assert eff_to(relations=edges(("9", "1", 12)), text_relations=[], **base) is None
+    # câu chữ chỉ bãi bỏ vài Điều thì không phải văn bản thay
+    assert eff_to(relations=[], text_relations=partial, **base) is None
+
+
+def test_build_validity_ghi_ngay_suy_ra_vao_bao_cao() -> None:
+    report = build_validity(
+        doc(effFrom="2016-01-01"),
+        history(),
+        [],
+        corpus_effects={"1": "in_force", "2": "in_force"},
+        eff_froms={"1": date(2016, 1, 1), "2": date(2017, 1, 1)},
+        text_relations=[text_rel("2", "1")],
+    )
+    assert report.superseded_by_doc_id == "2"
+    assert (report.eff_to_inferred, report.eff_to_inferred_by) == (date(2017, 1, 1), "2")
+    # không truyền eff_froms thì không suy, như trước
+    plain = build_validity(
+        doc(),
+        history(),
+        [],
+        corpus_effects={"1": "in_force", "2": "in_force"},
+        text_relations=[text_rel("2", "1")],
+    )
+    assert plain.eff_to_inferred is None and plain.eff_to_inferred_by is None

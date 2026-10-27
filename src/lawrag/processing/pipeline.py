@@ -97,11 +97,38 @@ def corpus_issue_dates(store: RawStore, paths: list[Path]) -> dict[str, date | N
     return dates
 
 
-def corpus_text_relations(store: RawStore, paths: list[Path]) -> list[TextRelation]:
+def corpus_eff_froms(store: RawStore, paths: list[Path]) -> dict[str, date | None]:
+    """Ngày có hiệu lực của mọi văn bản sẽ vào kho, để suy ngày văn bản bị thay hết hiệu lực
+    (`validity.inferred_eff_to`). Không lấy ngày ban hành thay khi thiếu: ngày ban hành sớm hơn ngày
+    có hiệu lực, dùng nó sẽ cắt văn bản cũ sớm hơn thực tế. Đọc như `corpus_effects`."""
+    wanted = {p.stem for p in paths}
+    dates: dict[str, date | None] = {}
+
+    def eff_from(row: dict) -> date | None:
+        try:
+            return datetime.fromisoformat(str(row["effFrom"]).replace("Z", "")).date()
+        except (KeyError, TypeError, ValueError):
+            return None
+
+    if store.manifest.exists():
+        for row in store.read_jsonl(store.manifest):
+            if str(row.get("id")) in wanted:
+                dates[str(row["id"])] = eff_from(row)
+    for path in paths:
+        if dates.get(path.stem) is None:
+            dates[path.stem] = eff_from(store.read_json(path) or {})
+    return dates
+
+
+def corpus_text_relations(
+    store: RawStore, paths: list[Path], issue_dates: dict[str, date | None] | None = None
+) -> list[TextRelation]:
     """Quan hệ "thay thế / bãi bỏ / hết hiệu lực" đọc từ câu chữ của mọi văn bản sẽ vào kho.
 
     Số hiệu trong câu chỉ được đổi thành doc_id khi khớp đúng một văn bản trong kho (sau chuẩn hóa):
     văn bản ngoài kho không ảnh hưởng tìm kiếm, số hiệu trùng nhiều văn bản thì không đoán.
+    `issue_dates` để bỏ số hiệu trùng với văn bản khác ngoài kho (năm ghi sau số hiệu lệch năm
+    ban hành, `text_relations.same_document`).
     """
     index: dict[str, list[str]] = {}
     docs: dict[str, dict] = {}
@@ -119,7 +146,12 @@ def corpus_text_relations(store: RawStore, paths: list[Path]) -> list[TextRelati
     for doc_id, doc in docs.items():
         parsed = parse_document(doc)
         out.extend(
-            extract_text_relations(doc_id, [(a.number, a.text) for a in parsed.articles], resolve)
+            extract_text_relations(
+                doc_id,
+                [(a.number, a.text) for a in parsed.articles],
+                resolve,
+                issue_dates=issue_dates,
+            )
         )
     return out
 
@@ -214,11 +246,12 @@ def main(argv: list[str] | None = None) -> int:
     # thì văn bản thay thế nằm ngoài tập đó sẽ không được tính.
     effects = corpus_effects(store, paths)
     issue_dates = corpus_issue_dates(store, paths)
+    eff_froms = corpus_eff_froms(store, paths)
     try:
         today: date | None = datetime.fromisoformat(str(settings.snapshot_date)).date()
     except ValueError:
         today = None
-    text_relations = corpus_text_relations(store, paths)
+    text_relations = corpus_text_relations(store, paths, issue_dates)
     RawStore.write_jsonl(
         args.out_dir / "text_relations.jsonl", [r.as_row() for r in text_relations]
     )
@@ -242,7 +275,7 @@ def main(argv: list[str] | None = None) -> int:
     generated_stale: set[str] = set()
 
     total_chunks = fallback_docs = docs_with_warnings = appendix_chunks = 0
-    docs_with_conflict = dated_chunks = superseded_docs = 0
+    docs_with_conflict = dated_chunks = superseded_docs = inferred_docs = 0
     reports: list[dict] = []
     issue_lines: list[str] = []
 
@@ -260,6 +293,7 @@ def main(argv: list[str] | None = None) -> int:
                 issue_dates=issue_dates,
                 text_relations=text_relations,
                 corpus_docs=docs_info,
+                eff_froms=eff_froms,
             )
             if validity.hints:
                 hint_rows.append(
@@ -293,6 +327,7 @@ def main(argv: list[str] | None = None) -> int:
             fallback_docs += int(parsed.used_fallback)
             docs_with_conflict += int(validity.has_conflict)
             superseded_docs += int(validity.superseded_by_doc_id is not None)
+            inferred_docs += int(validity.eff_to_inferred is not None)
             dated_chunks += sum(1 for c in chunks if c.metadata.article_eff_effect)
             reports.append(
                 {
@@ -339,6 +374,10 @@ def main(argv: list[str] | None = None) -> int:
     print(
         f"văn bản bị thay thế (cạnh mã 12 hoặc câu chữ của văn bản mới trong kho): "
         f"{superseded_docs}"
+    )
+    print(
+        f"văn bản đã chết suy được ngày hết hiệu lực: {inferred_docs} "
+        "(nguồn để trống, lấy từ văn bản thay trực tiếp)"
     )
     kinds = Counter(r.kind for r in text_relations)
     print(

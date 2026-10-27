@@ -59,6 +59,7 @@ from lawrag.processing.generated_metadata import matching_metadata, read_generat
 from lawrag.processing.parser import parse_document
 from lawrag.processing.pipeline import (
     corpus_docs,
+    corpus_eff_froms,
     corpus_effects,
     corpus_issue_dates,
     corpus_text_relations,
@@ -142,6 +143,8 @@ def document_row(
     domain: str,
     superseded_by_doc_id: str | None = None,
     hints: list[str] | None = None,
+    eff_to_inferred: date | None = None,
+    eff_to_inferred_by: str | None = None,
 ) -> JsonDict:
     """Một dòng bảng documents từ payload /doc/{id} và dòng discovered.jsonl của nó."""
     meta = build_metadata(doc)
@@ -164,6 +167,8 @@ def document_row(
         "issue_date": meta.issue_date,
         "eff_from": meta.eff_from,
         "eff_to": meta.eff_to,
+        "eff_to_inferred": eff_to_inferred,
+        "eff_to_inferred_by": eff_to_inferred_by,
         "eff_status_code": code,
         "eff_status_name": status_name,
         "eff_effect": meta.eff_effect,
@@ -219,7 +224,8 @@ def build_rows(
     # Tính trên cả kho trước khi lọc `doc_ids`: nạp riêng văn bản X vẫn phải thấy văn bản thay thế X
     effects = corpus_effects(store, paths)
     issue_dates = corpus_issue_dates(store, paths)
-    text_relations = corpus_text_relations(store, paths)
+    eff_froms = corpus_eff_froms(store, paths)
+    text_relations = corpus_text_relations(store, paths, issue_dates)
     docs_info = corpus_docs(
         store,
         paths,
@@ -245,6 +251,7 @@ def build_rows(
             issue_dates=issue_dates,
             text_relations=text_relations,
             corpus_docs=docs_info,
+            eff_froms=eff_froms,
         )
         index = validity_index(report)
         doc_snapshot = manifest_dates.get(doc_id) or snapshot_date
@@ -258,6 +265,8 @@ def build_rows(
                 domain=domain,
                 superseded_by_doc_id=report.superseded_by_doc_id,
                 hints=report.hints,
+                eff_to_inferred=report.eff_to_inferred,
+                eff_to_inferred_by=report.eff_to_inferred_by,
             )
         )
         if doc_snapshot is not None:

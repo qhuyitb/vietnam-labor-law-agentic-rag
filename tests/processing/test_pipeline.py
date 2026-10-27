@@ -146,3 +146,44 @@ def test_process_ghi_quan_he_cau_chu_va_canh_bao(tmp_path, capsys):
     assert (out / "text_relations.jsonl").exists() and (out / "validity_hints.jsonl").exists()
     printed = capsys.readouterr().out
     assert "quan hệ đọc từ câu chữ: " in printed and "cảnh báo hiệu lực (B, C)" in printed
+
+
+def seed_chain(store: RawStore) -> None:
+    """300 bị 301 cho hết hiệu lực bằng câu chữ, nguồn để trống `effTo` của 300."""
+    docs = {
+        "300": ("2014-01-01", "<p>Điều 1. Phạm vi</p><p>Nội dung cũ.</p>"),
+        "301": (
+            "2020-01-01",
+            "<p>Điều 1. Hiệu lực thi hành</p><p>Nghị định số 300/2014/NĐ-CP ngày 01 tháng 01 năm "
+            "2014 của Chính phủ hết hiệu lực kể từ ngày Nghị định này có hiệu lực.</p>",
+        ),
+    }
+    for doc_id, (day, html) in docs.items():
+        store.write_json(
+            store.docs / f"{doc_id}.json",
+            {
+                "id": doc_id,
+                "docNum": f"{doc_id}/{day[:4]}/NĐ-CP",
+                "title": f"Nghị định {doc_id}",
+                "docType": {"name": "Nghị định"},
+                "effStatus": {"code": "CHL"},
+                "issueDate": f"{day}T00:00:00",
+                "effFrom": f"{day}T00:00:00",
+                "documentContent": {"content": html},
+            },
+        )
+
+
+def test_process_ghi_ngay_het_hieu_luc_suy_ra_vao_chunk(tmp_path, capsys):
+    store = RawStore(tmp_path / "raw")
+    store.ensure()
+    seed_chain(store)
+    out = tmp_path / "processed"
+    assert main(["--raw-dir", str(store.root), "--out-dir", str(out), "--all-docs"]) == 0
+
+    chunks = [Chunk.model_validate_json(line) for line in (out / "chunks.jsonl").open()]
+    old = [c.metadata for c in chunks if c.doc_id == "300"]
+    assert old and all(m.eff_to is None for m in old)  # ngày của nguồn giữ nguyên
+    assert {(str(m.eff_to_inferred), m.eff_to_inferred_by) for m in old} == {("2020-01-01", "301")}
+    assert all(c.metadata.eff_to_inferred is None for c in chunks if c.doc_id == "301")
+    assert "văn bản đã chết suy được ngày hết hiệu lực: 1" in capsys.readouterr().out

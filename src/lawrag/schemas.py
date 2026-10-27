@@ -37,6 +37,11 @@ class ChunkMetadata(BaseModel):
     issue_date: date | None = None
     eff_from: date | None = None
     eff_to: date | None = None
+    # Ngày hết hiệu lực suy từ văn bản thay trực tiếp khi nguồn để trống `eff_to` (văn bản đã bị
+    # thay hoặc nguồn ghi hết hiệu lực), và doc_id văn bản đó. Lọc theo thời điểm dùng
+    # `eff_to or eff_to_inferred`; `eff_to` luôn là ngày của nguồn. Xem processing/validity.py.
+    eff_to_inferred: date | None = None
+    eff_to_inferred_by: str | None = None
 
     # Hiệu lực cấp văn bản và cấp Điều; cấp Điều để None nghĩa là theo cấp văn bản
     eff_status_code: str | None = None

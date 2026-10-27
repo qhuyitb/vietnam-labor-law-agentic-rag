@@ -5,7 +5,8 @@ văn bản thay thế; văn bản mâu thuẫn thì ưu tiên cấp cao hơn, c�
 
 - Có thời điểm áp dụng (`as_of`): giữ văn bản có hiệu lực vào ngày đó (`valid_on`), kể cả nay đã hết
   hiệu lực (kèm cảnh báo); không lấy văn bản thay thế vì người hỏi muốn quy định cũ. Lọc xong rỗng
-  thì giữ danh sách gốc kèm cảnh báo, để không mất hết ngữ cảnh.
+  thì giữ danh sách gốc kèm cảnh báo, để không mất hết ngữ cảnh. Nguồn để trống ngày hết hiệu lực
+  thì dùng ngày suy từ văn bản thay trực tiếp (`Passage.eff_end`, processing/validity.inferred_eff_to).
 - Không có `as_of`: bỏ đoạn đã chết hoặc chưa có hiệu lực; Điều/văn bản bị thay thế bởi văn bản có
   trong kho thì tìm thêm đoạn của văn bản mới (tối đa `MAX_REPLACEMENT_DOCS` văn bản).
 - Mâu thuẫn: node đứng trước rerank nên không sắp xếp (rerank sẽ xếp đè); `generate` thấy loại văn
@@ -76,12 +77,19 @@ def _by_date(passages: list[Passage], as_of: date) -> tuple[list[Passage], list[
     warnings: list[str] = []
     notes: Notes = {}
     for p in passages:
-        if not valid_on(p.eff_from, p.eff_to, as_of):
+        if not valid_on(p.eff_from, p.eff_end, as_of):
             continue
         if p.superseded_by_doc_id and p.superseded_by_doc_id in started:
             continue
         kept.append(p)
-        if p.superseded_by_doc_id:
+        if p.superseded_by_doc_id and p.eff_end is not None:
+            _add_note(
+                notes,
+                p.doc_id,
+                f"{_doc(p)} còn áp dụng vào ngày {day}, bị văn bản khác thay thế từ ngày "
+                f"{p.eff_end:%d/%m/%Y}",
+            )
+        elif p.superseded_by_doc_id:
             _add_note(
                 notes,
                 p.doc_id,
@@ -89,7 +97,7 @@ def _by_date(passages: list[Passage], as_of: date) -> tuple[list[Passage], list[
                 f"{day}",
             )
         if p.eff_effect in DEAD_EFFECTS:
-            if p.eff_to is None:
+            if p.eff_end is None:
                 text = (
                     f"quy định tại thời điểm {day}: {_doc(p)} đã hết hiệu lực nhưng nguồn không "
                     "ghi ngày hết hiệu lực"

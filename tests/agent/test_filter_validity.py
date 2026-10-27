@@ -28,6 +28,7 @@ def passage(
     superseded=None,
     repealed=None,
     conflict=False,
+    inferred=None,
 ):
     chunk = make_chunk(
         doc_id,
@@ -45,6 +46,7 @@ def passage(
             "superseded_by_doc_id": superseded,
             "repealed_by_doc_id": repealed,
             "validity_conflict": conflict,
+            "eff_to_inferred": inferred,
         }
     )
     return Passage.from_chunk(chunk.model_copy(update={"metadata": meta}))
@@ -173,6 +175,62 @@ def test_as_of_van_ban_bi_thay_the_khong_ro_ngay_thi_giu_kem_ghi_chu() -> None:
     assert out["validity_notes"]["50"] == (
         "50/2015/NĐ-CP đã bị thay thế nhưng không rõ ngày; cần kiểm văn bản áp dụng vào ngày "
         "01/01/2021"
+    )
+
+
+def test_as_of_dung_ngay_het_hieu_luc_suy_ra_khi_nguon_de_trong() -> None:
+    """q3-12 (01/07/2022): 157/2018 và 90/2019 đều có `superseded_by` là 293/2025 (cuối chuỗi, chưa có
+    hiệu lực năm 2022), nguồn để trống `eff_to`; ngày suy ra loại được cả hai."""
+    nd157 = passage(
+        "132862",
+        "3",
+        doc_num="157/2018/NĐ-CP",
+        frm=date(2019, 1, 1),
+        superseded="183939",
+        inferred=date(2020, 1, 1),
+    )
+    nd90 = passage(
+        "139094",
+        "3",
+        doc_num="90/2019/NĐ-CP",
+        frm=date(2020, 1, 1),
+        superseded="183939",
+        inferred=date(2022, 7, 1),
+    )
+    out = run([nd157, nd90, ND38], as_of=date(2022, 7, 1))
+    assert ids(out) == ["154245:3"]
+    assert ids(run([nd157, nd90, ND38], as_of=date(2021, 3, 1))) == ["139094:3"]
+
+
+def test_as_of_van_ban_bi_thay_the_biet_ngay_thi_ghi_chu_noi_ngay() -> None:
+    old = passage(
+        "50",
+        "1",
+        doc_num="50/2015/NĐ-CP",
+        frm=date(2015, 1, 1),
+        superseded="70",
+        inferred=date(2020, 1, 1),
+    )
+    out = run([old], as_of=date(2018, 1, 1))
+    assert ids(out) == ["50:1"]
+    assert out["validity_notes"]["50"] == (
+        "50/2015/NĐ-CP còn áp dụng vào ngày 01/01/2018, bị văn bản khác thay thế từ ngày 01/01/2020"
+    )
+
+
+def test_as_of_het_hieu_luc_co_ngay_suy_ra_khong_bao_thieu_ngay() -> None:
+    old = passage(
+        "1",
+        "5",
+        doc_num="1/2010/NĐ-CP",
+        eff="expired_total",
+        frm=date(2010, 1, 1),
+        inferred=date(2016, 1, 1),
+    )
+    out = run([old], as_of=date(2015, 1, 1))
+    assert ids(out) == ["1:5"]
+    assert out["validity_notes"]["1"] == (
+        "quy định tại thời điểm 01/01/2015: 1/2010/NĐ-CP nay đã hết hiệu lực"
     )
 
 
