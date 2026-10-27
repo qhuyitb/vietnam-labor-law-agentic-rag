@@ -82,6 +82,9 @@ class Document(Base):
     # (processing/validity.inferred_eff_to); cùng giá trị với hai trường cùng tên của chunk
     eff_to_inferred: Mapped[date | None] = mapped_column(Date)
     eff_to_inferred_by: Mapped[str | None] = mapped_column(String(64))
+    # Văn bản thay trực tiếp văn bản đã chết này (processing/validity.direct_replacer); khác
+    # `superseded_by_doc_id` là văn bản cuối chuỗi. Tool get_related_documents trả thẳng văn bản này
+    replaced_directly_by_doc_id: Mapped[str | None] = mapped_column(String(64))
 
     # Hiệu lực: giữ cả mã gốc lẫn nghĩa quy chuẩn, xem vocab.eff_status
     eff_status_code: Mapped[str | None] = mapped_column(String(20), index=True)

@@ -146,6 +146,8 @@ class DocumentInfo(BaseModel):
     # Ngày hết hiệu lực suy từ văn bản thay trực tiếp khi nguồn để trống `eff_to`, và văn bản đó
     eff_to_inferred: date | None = None
     eff_to_inferred_by: str | None = None
+    # Văn bản thay trực tiếp (khác `superseded_by_doc_id` là văn bản cuối chuỗi thay thế)
+    replaced_directly_by_doc_id: str | None = None
     # Hiệu lực nguồn ghi: mã gốc, tên và nghĩa quy chuẩn (in_force, expired_partial...)
     eff_status_code: str | None = None
     eff_status_name: str | None = None
@@ -182,6 +184,7 @@ class DocumentInfo(BaseModel):
             eff_to=doc.eff_to,
             eff_to_inferred=doc.eff_to_inferred,
             eff_to_inferred_by=doc.eff_to_inferred_by,
+            replaced_directly_by_doc_id=doc.replaced_directly_by_doc_id,
             eff_status_code=doc.eff_status_code,
             eff_status_name=doc.eff_status_name,
             eff_effect=doc.eff_effect,

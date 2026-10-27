@@ -145,6 +145,7 @@ def document_row(
     hints: list[str] | None = None,
     eff_to_inferred: date | None = None,
     eff_to_inferred_by: str | None = None,
+    replaced_directly_by_doc_id: str | None = None,
 ) -> JsonDict:
     """Một dòng bảng documents từ payload /doc/{id} và dòng discovered.jsonl của nó."""
     meta = build_metadata(doc)
@@ -169,6 +170,7 @@ def document_row(
         "eff_to": meta.eff_to,
         "eff_to_inferred": eff_to_inferred,
         "eff_to_inferred_by": eff_to_inferred_by,
+        "replaced_directly_by_doc_id": replaced_directly_by_doc_id,
         "eff_status_code": code,
         "eff_status_name": status_name,
         "eff_effect": meta.eff_effect,
@@ -267,6 +269,7 @@ def build_rows(
                 hints=report.hints,
                 eff_to_inferred=report.eff_to_inferred,
                 eff_to_inferred_by=report.eff_to_inferred_by,
+                replaced_directly_by_doc_id=report.replaced_directly_by,
             )
         )
         if doc_snapshot is not None:

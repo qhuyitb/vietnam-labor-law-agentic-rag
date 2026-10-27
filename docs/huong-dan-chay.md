@@ -478,7 +478,8 @@ trước `make index-payload`: payload có trường `validity_hint` mà code c�
 `superseded_by_doc_id`, văn bản cuối có `validity_hint`.
 
 Đổi ngày 2026-10-27 (ngày hết hiệu lực suy ra và hai rào cho cạnh thay thế, deviation #63) thêm cột
-`documents.eff_to_inferred`, `documents.eff_to_inferred_by`, chạy cùng thứ tự: `make migrate` →
+`documents.eff_to_inferred`, `documents.eff_to_inferred_by` (và `documents.replaced_directly_by_doc_id`
+cho tool `get_related_documents`, branch `fix/related-direct-replacer`), chạy cùng thứ tự: `make migrate` →
 `make process` (in thêm dòng `văn bản đã chết suy được ngày hết hiệu lực: 128 (...)`, dòng `văn bản bị
 thay thế ...` còn 120, `quan hệ đọc từ câu chữ: 544 (...)`) → `make knowledge && make load-db` →
 `make index-payload`. Kiểm `psql -U lawrag -c "SELECT doc_num, eff_to, eff_to_inferred,

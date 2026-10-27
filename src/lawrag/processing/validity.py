@@ -116,6 +116,9 @@ class ValidityReport:
     # và văn bản cho ra ngày đó
     eff_to_inferred: date | None = None
     eff_to_inferred_by: str | None = None
+    # Văn bản thay trực tiếp văn bản đã chết này (`direct_replacer`), có cả khi nguồn đã ghi `effTo`;
+    # khác `superseded_by_doc_id` là văn bản cuối chuỗi
+    replaced_directly_by: str | None = None
 
     @property
     def has_conflict(self) -> bool:
@@ -434,7 +437,7 @@ def stated_expiry_date(evidence: str) -> date | None:
         return None
 
 
-def inferred_eff_to(
+def direct_replacer(
     doc: JsonDict,
     relations: list[Relation],
     corpus_effects: dict[str, str | None],
@@ -443,19 +446,19 @@ def inferred_eff_to(
     superseded: str | None,
     text_relations: list[TextRelation] | tuple[TextRelation, ...] = (),
     issue_dates: dict[str, date | None] | None = None,
-) -> tuple[date, str] | None:
-    """Ngày văn bản đã chết hết hiệu lực khi nguồn để trống `effTo`, kèm văn bản cho ra ngày đó.
+) -> tuple[date | None, str] | None:
+    """Văn bản thay **trực tiếp** văn bản đã chết, kèm ngày văn bản này hết hiệu lực theo nó.
 
-    Chỉ suy cho văn bản đã chết: bị thay thế (`superseded`, kết quả `superseded_by`) hoặc nguồn ghi
-    hết hiệu lực toàn bộ. Văn bản thay **trực tiếp** là văn bản trong kho có cạnh mã 12 hoặc câu chữ
+    Chỉ xét văn bản đã chết: bị thay thế (`superseded`, kết quả `superseded_by`) hoặc nguồn ghi
+    hết hiệu lực toàn bộ. Văn bản thay trực tiếp là văn bản trong kho có cạnh mã 12 hoặc câu chữ
     thay thế / bãi bỏ / hết hiệu lực cả văn bản trỏ vào văn bản này, qua cùng các rào của
     `superseded_by` (cạnh thay thế lẫn nhau, câu chữ chỉ nói một phần, văn bản thay ban hành trước).
     Ngày lấy theo thứ tự: ngày ghi thẳng trong câu chữ; không có thì ngày có hiệu lực sớm nhất của
-    văn bản thay trực tiếp. Ngày phải sau ngày có hiệu lực của chính văn bản này.
+    văn bản thay trực tiếp; ngày phải sau ngày có hiệu lực của chính văn bản này. Có văn bản thay mà
+    không văn bản nào có ngày dùng được thì trả (None, văn bản đầu tiên theo id). Khác
+    `superseded_by` (văn bản cuối chuỗi), có cả khi nguồn đã ghi `effTo`.
     """
     doc_id = str(doc.get("id") or "")
-    if _as_date(doc.get("effTo")):
-        return None
     if superseded is None and corpus_effects.get(doc_id) not in DEAD_EFFECTS:
         return None
     own_from = _as_date(doc.get("effFrom"))
@@ -488,7 +491,37 @@ def inferred_eff_to(
         and not partial_in_text(r.source_doc_id, doc_id, text_relations)
     }
     dated = [(day, replacer) for replacer in replacers if after_own(day := eff_froms.get(replacer))]
-    return min(dated) if dated else None
+    if dated:
+        return min(dated)
+    return (None, min(replacers)) if replacers else None
+
+
+def inferred_eff_to(
+    doc: JsonDict,
+    relations: list[Relation],
+    corpus_effects: dict[str, str | None],
+    *,
+    eff_froms: dict[str, date | None],
+    superseded: str | None,
+    text_relations: list[TextRelation] | tuple[TextRelation, ...] = (),
+    issue_dates: dict[str, date | None] | None = None,
+) -> tuple[date, str] | None:
+    """Ngày văn bản đã chết hết hiệu lực khi nguồn để trống `effTo`, kèm văn bản cho ra ngày đó
+    (`direct_replacer`). Nguồn đã ghi `effTo` thì không suy."""
+    if _as_date(doc.get("effTo")):
+        return None
+    found = direct_replacer(
+        doc,
+        relations,
+        corpus_effects,
+        eff_froms=eff_froms,
+        superseded=superseded,
+        text_relations=text_relations,
+        issue_dates=issue_dates,
+    )
+    if found is None or found[0] is None:
+        return None
+    return found[0], found[1]
 
 
 def text_statuses(
@@ -665,7 +698,7 @@ def build_validity(
         ),
     )
     if corpus_effects is not None and eff_froms is not None:
-        inferred = inferred_eff_to(
+        found = direct_replacer(
             doc,
             relations,
             corpus_effects,
@@ -674,8 +707,10 @@ def build_validity(
             text_relations=text_relations,
             issue_dates=issue_dates,
         )
-        if inferred:
-            report.eff_to_inferred, report.eff_to_inferred_by = inferred
+        if found:
+            day, report.replaced_directly_by = found
+            if day is not None and not _as_date(doc.get("effTo")):
+                report.eff_to_inferred, report.eff_to_inferred_by = day, found[1]
     if corpus_effects is not None:
         issued = _as_date(doc.get("issueDate")) or _as_date(doc.get("effFrom"))
         report.statuses.extend(

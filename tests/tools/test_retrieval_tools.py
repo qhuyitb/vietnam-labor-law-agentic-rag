@@ -298,3 +298,33 @@ def test_validity_thua_o_tool_tra_cuu_duoc_bo(name):
 
     params = parse_args(name, {"ref": "45/2019/QH14", "validity": "all"})
     assert params.ref == "45/2019/QH14"
+
+
+@pytest.mark.parametrize("direction", ["in", "out", "both"])
+def test_related_documents_tra_thang_van_ban_thay_truc_tiep(ctx, direction):
+    """Trace q3-12 (26/10 tối): mô hình hỏi văn bản thay 90/2019 bằng `direction="out"` và nhận về
+    văn bản 90/2019 đã thay. Văn bản thay trực tiếp trả riêng, không phụ thuộc chiều cạnh."""
+    result = get_related_documents(
+        ctx,
+        GetRelatedDocumentsInput(ref="27/2014/NĐ-CP", relation="replacement", direction=direction),
+    )
+
+    replacer = result.direct_replacement
+    assert replacer is not None and replacer.doc_id == "152668"
+    assert replacer.doc_num == "145/2020/NĐ-CP" and replacer.in_corpus
+    assert replacer.eff_from == "2021-02-01"
+    assert "văn bản thay thế trực tiếp: 145/2020/NĐ-CP" in result.message
+    assert result.document.replaced_directly_by_doc_id == "152668"
+
+
+def test_related_documents_khong_hoi_thay_the_thi_khong_tra_van_ban_thay(ctx):
+    result = get_related_documents(
+        ctx, GetRelatedDocumentsInput(ref="27/2014/NĐ-CP", relation="guidance")
+    )
+    assert result.direct_replacement is None
+    all_rel = get_related_documents(ctx, GetRelatedDocumentsInput(ref="27/2014/NĐ-CP"))
+    assert all_rel.direct_replacement is not None
+    alive = get_related_documents(
+        ctx, GetRelatedDocumentsInput(ref="45/2019/QH14", relation="replacement")
+    )
+    assert alive.direct_replacement is None
