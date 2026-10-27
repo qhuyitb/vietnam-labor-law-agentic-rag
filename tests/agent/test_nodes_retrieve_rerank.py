@@ -119,6 +119,7 @@ def test_retrieve_once_co_as_of_thi_tim_ca_van_ban_het_hieu_luc() -> None:
     state["as_of"] = date(2024, 7, 1)
     out = retrieve_once(state, d)
     assert d.retriever.filters[-1].validity == "all"
+    assert d.retriever.filters[-1].as_of == date(2024, 7, 1)
     assert out["tool_trace"][0].args["as_of"] == "2024-07-01"
 
 

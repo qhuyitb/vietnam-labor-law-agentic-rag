@@ -240,11 +240,15 @@ def _prepare(run: _Run, name: str, args: dict[str, Any]) -> tuple[Any, str | Non
         params = parse_args(name, args)
     except ValueError as exc:
         return None, f"LỖI: {exc}"
-    if name in SEARCH_TOOLS and run.state.get("as_of") is not None:
-        # Có thời điểm áp dụng: filter_validity lọc theo ngày, tool phải trả cả văn bản đã hết hiệu lực
-        params = params.model_copy(
-            update={"filters": params.filters.model_copy(update={"validity": "all"})}
-        )
+    if name in SEARCH_TOOLS:
+        # Thời điểm áp dụng lấy từ câu hỏi, không lấy từ mô hình. Có thì tìm cả văn bản đã hết hiệu
+        # lực nhưng chỉ văn bản có hiệu lực vào ngày đó, ngay trong truy vấn (deviation #61);
+        # filter_validity vẫn chạy sau làm lớp thứ hai.
+        as_of = run.state.get("as_of")
+        update: dict[str, Any] = {"as_of": as_of}
+        if as_of is not None:
+            update["validity"] = "all"
+        params = params.model_copy(update={"filters": params.filters.model_copy(update=update)})
     if name == "check_source" and _norm_ref(params.ref) not in run.not_found_refs:
         return None, (
             "LỖI: check_source chỉ được gọi sau khi get_document với cùng ref báo không thấy văn "
