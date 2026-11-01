@@ -686,6 +686,10 @@ make baseline-dev ARGS="--limit 0 --ids q1-01,q1-02"
 # 3. Graph agentic đầy đủ (11 node, HITL tắt)
 make agent-dev
 make agent-dev ARGS="--limit 0"                 # cả 45 câu dev (43 retrieve + 2 refuse)
+# Bộ câu hỏi lại (HITL): HITL bật, tự trả lời câu hỏi lại bằng cột tra_loi_bo_sung
+make testset-hitl                                # questions_hitl.csv -> questions_hitl.jsonl
+make agent-hitl                                  # -> docs/results/baseline/agent-hitl-all-<giờ>.jsonl
+make eval-citations ARGS="--file docs/results/baseline/agent-hitl-all-<giờ>.jsonl --questions data/testset/questions_hitl.jsonl --split all"
 ```
 
 `make agent-dev` chạy graph agentic đầy đủ (cấu hình 4, sơ đồ trong `src/lawrag/agent/graph.py`):

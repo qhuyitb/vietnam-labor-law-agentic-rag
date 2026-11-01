@@ -156,7 +156,10 @@ def test_check_variants_accepts_a_faithful_copy_of_the_original():
     [
         ({"dieu_khoan_dung": "45/2019/QH14 Điều 26"}, "gold"),
         ({"thoi_diem": "2024-07-01"}, "as_of"),
-        ({"route_ky_vong": "hỏi lại"}, "expected_route"),
+        (
+            {"route_ky_vong": "hỏi lại", "chi_tiet_thieu": "x", "tra_loi_bo_sung": "y"},
+            "expected_route",
+        ),
     ],
 )
 def test_check_variants_reports_a_label_that_differs_from_the_original(override, field):
@@ -187,3 +190,40 @@ def test_read_questions_skips_variants_unless_asked(tmp_path):
 
     assert [q.id for q in read_questions(path)] == ["q1-16"]
     assert [q.id for q in read_questions(path, include_variants=True)] == ["q1-16", "q1-16v"]
+
+
+def test_hitl_row_reads_missing_detail_and_reply():
+    q = from_csv_row(
+        row(
+            id="h1-01",
+            cau_hoi="Mức lương tối thiểu vùng tôi được hưởng là bao nhiêu?",
+            dieu_khoan_dung="293/2025/NĐ-CP Điều 3",
+            route_ky_vong="hỏi lại",
+            chi_tiet_thieu="vùng; tỉnh; thành phố; nơi làm việc",
+            tra_loi_bo_sung="Tôi làm ở quận Cầu Giấy, Hà Nội",
+        ),
+        date(2026, 1, 1),
+    )
+    assert q.expected_route == "clarify" and q.missing_detail[0] == "vùng"
+    assert q.clarify_reply == "Tôi làm ở quận Cầu Giấy, Hà Nội"
+
+
+def test_hitl_rows_need_h_id_detail_reply_and_gold():
+    def make(**kw):
+        base = dict(
+            id="h1-01",
+            route_ky_vong="hỏi lại",
+            chi_tiet_thieu="vùng",
+            tra_loi_bo_sung="Hà Nội",
+        )
+        return from_csv_row(row(**{**base, **kw}), date(2026, 1, 1))
+
+    for bad in (
+        {"chi_tiet_thieu": ""},
+        {"tra_loi_bo_sung": ""},
+        {"dieu_khoan_dung": ""},
+    ):
+        with pytest.raises(ValueError):
+            make(**bad)
+    with pytest.raises(ValueError):  # id h nhưng route không phải hỏi lại
+        from_csv_row(row(id="h1-02"), date(2026, 1, 1))
