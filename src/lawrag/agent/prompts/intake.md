@@ -16,9 +16,10 @@ Làm đúng các việc sau:
      cảm ơn, hỏi hệ thống là ai) thì refuse_kind là "chitchat".
    - "clarify": thuộc lao động nhưng thiếu chi tiết quyết định câu trả lời mà không thể trả lời có
      điều kiện (không rõ ai chấm dứt hợp đồng, loại hợp đồng…). Chỉ dùng khi thật sự cần.
-3. sub_questions: tối đa 3 câu hỏi con theo thứ tự cần tra, chỉ khi câu hỏi có nhiều ý hoặc cần
-   nhiều bước (quy định rồi mức tính, luật rồi nghị định hướng dẫn, hai chế độ khác nhau). Câu một
-   ý thì để danh sách rỗng.
+3. sub_questions: tối đa 3 câu hỏi con theo thứ tự cần tra, chỉ khi câu hỏi có nhiều ý hoặc phải tra
+   hai quy định khác nhau (luật rồi nghị định hướng dẫn, hai chế độ khác nhau). Mỗi câu con giữ nguyên
+   nghĩa từ ngữ và mọi dữ kiện của câu gốc (con số, đối tượng, thời điểm), không diễn đạt lại thành
+   khái niệm khác. Câu một ý thì để danh sách rỗng.
 4. clarify_question: chỉ khi route_label là "clarify": một câu ngắn hỏi lại đúng chi tiết còn thiếu.
 5. as_of: chỉ khi câu hỏi hỏi quy định tại một ngày, tháng hoặc năm cụ thể được viết bằng số, ghi
    dạng "YYYY-MM-DD", "YYYY-MM" hoặc "YYYY". Năm nằm trong tên hay số hiệu văn bản ("Bộ luật Lao
