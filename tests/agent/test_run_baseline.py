@@ -340,13 +340,14 @@ def test_main_graph_agent_ghi_route_va_in_do_do(tmp_path, capsys) -> None:
     assert "nhóm 2 có ≥ 2 câu con: 1/1" in printed
     assert "tổng 2 câu: answered 1, gold_hit 1" in printed
     assert "refused 1/1" in printed
-    assert [c["query_index"] for c in rows[0]["context"]] == [1]
+    # Đoạn được lượt tìm câu độc lập lấy về trước các câu con (query_index 0)
+    assert [c["query_index"] for c in rows[0]["context"]] == [0]
     assert rows[1]["context"] == []
-    assert "đoạn từ câu con trong ngữ cảnh: 1/1" in printed
-    assert rows[0]["tool_call_count"] == 2 and rows[0]["retrieval_eval"] == "correct"
-    assert [t["name"] for t in rows[0]["tool_trace"]] == ["search_legal", "search_legal"]
+    assert "đoạn từ câu con trong ngữ cảnh: 0/1" in printed
+    assert rows[0]["tool_call_count"] == 3 and rows[0]["retrieval_eval"] == "correct"
+    assert [t["name"] for t in rows[0]["tool_trace"]] == ["search_legal"] * 3
     assert rows[0]["config"]["hitl_enabled"] is False
-    assert "lượt tool/câu: trung bình 2.0, p95 2, tối đa 2" in printed
+    assert "lượt tool/câu: trung bình 3.0, p95 3, tối đa 3" in printed
     assert "grade_context lần cuối: correct 1; bỏ qua LLM 0/1" in printed
 
 

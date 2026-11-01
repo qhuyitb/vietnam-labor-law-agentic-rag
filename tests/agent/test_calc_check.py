@@ -95,3 +95,29 @@ def test_ty_le_phan_tram_lon_hon_100_khong_che_so_nho_cua_cau_hoi():
     # 50% vẫn khớp với số 0,5 trong câu hỏi
     half = CalculateInput(expression="x * 50%", variables={"x": 1000}, passage_id="139264:46")
     assert unused_question_numbers("Hệ số 0,5 với mức 1.000 đồng", half) == []
+
+
+def test_so_mo_ta_khoang_tinh_binh_quan_va_nam_thang_gop_khong_bi_nhac():
+    # Buổi đo 01/11 (test): q5-06 "bình quân của 6 tháng liền kề", q5-14 "5 năm 6 tháng" gộp thành 5,5
+    from lawrag.agent.calc_check import unused_question_numbers
+    from lawrag.tools.calculate import CalculateInput
+
+    q6 = "Có 4 năm làm việc, tiền lương bình quân của 6 tháng liền kề là 12 triệu đồng/tháng."
+    p6 = CalculateInput(
+        expression="luong * 1/2 * so_nam",
+        variables={"luong": 12000000, "so_nam": 4},
+        passage_id="139264:46",
+    )
+    assert unused_question_numbers(q6, p6) == []
+    q14 = "Có 5 năm 6 tháng làm việc và tiền lương bình quân 6 tháng liền kề là 12 triệu đồng."
+    p14 = CalculateInput(
+        expression="t * 0.5 * luong",
+        variables={"t": 5.5, "luong": 12000000},
+        passage_id="139264:46",
+    )
+    assert unused_question_numbers(q14, p14) == []
+    # Biến không khớp "5 năm 6 tháng" thì cụm đó vẫn được soát: dùng nhầm 4 năm thì nhắc số 5
+    p4 = CalculateInput(
+        expression="t * 0.5 * luong", variables={"t": 4, "luong": 12000000}, passage_id="139264:46"
+    )
+    assert unused_question_numbers(q14, p4) == [5.0]
