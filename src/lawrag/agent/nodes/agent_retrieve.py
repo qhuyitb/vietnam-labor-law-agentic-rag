@@ -28,6 +28,12 @@ trả đoạn, nên cũng không tính vào luật dừng sớm: buổi đo 26/1
 `max_metadata_calls_per_run` lượt một lần chạy; lượt vượt không chạy, Observation nhắc chuyển sang
 lấy nguyên văn, và lượt đó tính là không có đoạn mới (deviation #58).
 
+Có câu hỏi con thì trước các lần chạy, node tự tìm một lần (`search_legal`) bằng câu độc lập đầy đủ,
+như bản cơ sở. Buổi đo 01/11: câu con thay hẳn câu gốc nên truy vấn hẹp hơn bản cơ sở (nhóm 2 test lấy
+thiếu 13 Điều gold, bản cơ sở 10), và câu con có thể đổi nghĩa hay mất dữ kiện của câu gốc ("tiền làm
+thêm tối thiểu" thành "Mức lương tối thiểu…", q5-03, q5-09). Chỉ ở lần vào đầu tiên (chưa có lượt tool
+nào), không ở vòng sau.
+
 Prompt mỗi lần chạy liệt kê các lời gọi đã chạy ở lần chạy trước (câu con trước, vòng trước) kèm tóm
 tắt kết quả, để mô hình không gọi lại y hệt: buổi đo 26/10, q2-38 gọi
 `get_related_documents(45/2019/QH14, guidance, in)` 4 lần qua các lần chạy.
@@ -56,6 +62,7 @@ from datetime import date
 from typing import Any
 
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, SystemMessage, ToolMessage
+from pydantic import ValidationError
 
 from lawrag.agent.calc_check import calculation_notes
 from lawrag.agent.deps import AgentDeps
@@ -519,9 +526,23 @@ def _ensure_passages(run: _Run, state: State) -> None:
     )
 
 
+def _anchor_search(run: _Run, state: State) -> None:
+    """Có câu hỏi con, lần vào đầu tiên: tìm một lần bằng câu độc lập đầy đủ trước các câu con."""
+    if state.get("retrieval_tasks") or not state.get("sub_questions"):
+        return
+    if state.get("iteration", 0) > 0 or run.total > 0 or run.total_left <= 1:
+        return
+    try:
+        params = SearchLegalInput(query=query_of(state))
+    except ValidationError:
+        return  # câu quá ngắn để tìm; các câu con vẫn chạy như thường
+    _call(run, {"name": "search_legal", "args": params.model_dump(mode="json")}, 0)
+
+
 def agent_retrieve(state: State, deps: AgentDeps) -> dict[str, Any]:
     """Chạy ReAct cho từng việc cần tra; cộng đoạn mới vào `retrieved`, ghi dấu vết và bộ đếm."""
     run = _Run(state, deps)
+    _anchor_search(run, state)
     for task, query_index in _tasks(state):
         if run.total_left <= 0:
             run.truncated = True

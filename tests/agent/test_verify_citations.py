@@ -334,3 +334,30 @@ def test_ngay_thang_va_so_hieu_trong_quote_khong_bi_coi_la_phep_tinh():
     # phép tính thật vẫn nhận ra
     for quote in ("60.000 * 2 * 300% = 360.000", "luong_gio * 300%", "60000 / 8 giờ"):
         assert "phép tính" in explain_quote_mismatch(quote, CONTEXT[0], CONTEXT)
+
+
+def test_quote_chep_nhan_hieu_luc_thi_ly_do_kem_cau_nguyen_van_ve_hieu_luc():
+    """L8, buổi đo 01/11 (q3-16, q3-24): đã có đúng Điều hiệu lực nhưng quote chép nhãn hiệu lực, lượt
+    sinh lại chép y hệt vì lý do loại không chỉ câu nào để chép."""
+    from datetime import date
+
+    from lawrag.agent.nodes.verify_citations import explain_quote_mismatch
+
+    effect = passage(
+        "27615:240",
+        "Điều 240. Hiệu lực của Bộ luật lao động\n1. Bộ luật này có hiệu lực thi hành từ ngày 01 tháng "
+        "05 năm 2013. Bộ luật Lao động ngày 23 tháng 6 năm 1994 hết hiệu lực.\n2. Kể từ ngày ...",
+        eff_effect="expired_total",
+        eff_from=date(2013, 5, 1),
+    )
+    reason = explain_quote_mismatch("văn bản đã hết hiệu lực", effect, [effect], date(2020, 12, 31))
+    assert "dòng tiêu đề hoặc nhãn" in reason
+    assert '"1. Bộ luật này có hiệu lực thi hành từ ngày 01 tháng 05 năm 2013.' in reason
+    # Không có câu nói về hiệu lực thì gợi ý câu nguyên văn đầu tiên sau tên Điều
+    plain = passage(
+        "139264:98",
+        "Điều 98. Tiền lương làm thêm giờ\n1. Vào ngày thường, ít nhất bằng 150%.",
+        eff_effect="in_force",
+    )
+    reason = explain_quote_mismatch("còn hiệu lực", plain, [plain])
+    assert '"1. Vào ngày thường, ít nhất bằng 150%."' in reason

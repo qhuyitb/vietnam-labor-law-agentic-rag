@@ -187,10 +187,11 @@ def test_moi_cau_con_mot_lan_chay_react() -> None:
         ]
     )
     state = run_question(graph, "còn vùng I thì sao?", thread_id="a5")
-    assert stub.queries == subs
+    # Câu độc lập được tìm một lần trước các câu con (như bản cơ sở), rồi mỗi câu con một lần ReAct
+    assert stub.queries == [standalone, *subs]
     assert f"VIỆC CẦN TRA Ở LẦN NÀY: {subs[1]}" in llm.seen[3][-1].content
-    assert state["passage_query"] == {"183939:3": 1}
-    assert state["tool_call_count"] == 2 and state["outcome"] == "answered"
+    assert state["passage_query"] == {"183939:3": 0}
+    assert state["tool_call_count"] == 3 and state["outcome"] == "answered"
 
 
 def test_cau_tra_loi_sau_cau_hoi_lai_co_lich_su_luot_truoc() -> None:

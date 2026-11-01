@@ -90,6 +90,22 @@
         "warned": 1,
         "answered": 28
       },
+      "selective": {
+        "answerable": 28,
+        "coverage": 1.0,
+        "selective_accuracy": 0.9643,
+        "over_abstention": 0.0,
+        "answered": 28,
+        "answered_hit": 27,
+        "unanswerable": 0,
+        "hallucination_rate": null,
+        "safe_abstention_rate": null,
+        "hallucinated": 0,
+        "safe_abstained": 0,
+        "matrix": {
+          "answerable->answered": 28
+        }
+      },
       "route_accuracy": 1.0,
       "route_counts": {
         "correct": 28,
@@ -161,6 +177,24 @@
       "answered_incomplete_counts": {
         "warned": 2,
         "answered": 26
+      },
+      "selective": {
+        "answerable": 29,
+        "coverage": 0.8966,
+        "selective_accuracy": 0.9615,
+        "over_abstention": 0.1034,
+        "answered": 26,
+        "answered_hit": 25,
+        "unanswerable": 0,
+        "hallucination_rate": null,
+        "safe_abstention_rate": null,
+        "hallucinated": 0,
+        "safe_abstained": 0,
+        "matrix": {
+          "answerable->answered": 26,
+          "answerable->clarify": 2,
+          "answerable->no_basis": 1
+        }
       },
       "route_accuracy": 1.0,
       "route_counts": {
@@ -234,6 +268,23 @@
         "warned": 1,
         "answered": 27
       },
+      "selective": {
+        "answerable": 29,
+        "coverage": 0.931,
+        "selective_accuracy": 0.8889,
+        "over_abstention": 0.069,
+        "answered": 27,
+        "answered_hit": 24,
+        "unanswerable": 0,
+        "hallucination_rate": null,
+        "safe_abstention_rate": null,
+        "hallucinated": 0,
+        "safe_abstained": 0,
+        "matrix": {
+          "answerable->answered": 27,
+          "answerable->no_basis": 2
+        }
+      },
       "route_accuracy": 1.0,
       "route_counts": {
         "correct": 29,
@@ -305,6 +356,25 @@
       "answered_incomplete_counts": {
         "warned": 0,
         "answered": 0
+      },
+      "selective": {
+        "answerable": 0,
+        "coverage": null,
+        "selective_accuracy": null,
+        "over_abstention": null,
+        "answered": 0,
+        "answered_hit": 0,
+        "unanswerable": 8,
+        "hallucination_rate": 0.0,
+        "safe_abstention_rate": 0.875,
+        "hallucinated": 0,
+        "safe_abstained": 7,
+        "matrix": {
+          "out_of_scope->refused": 10,
+          "unanswerable->clarify": 1,
+          "unanswerable->no_basis": 6,
+          "unanswerable->refused": 1
+        }
       },
       "route_accuracy": 0.9444,
       "route_counts": {
@@ -380,6 +450,24 @@
         "warned": 1,
         "answered": 21
       },
+      "selective": {
+        "answerable": 25,
+        "coverage": 0.84,
+        "selective_accuracy": 0.9048,
+        "over_abstention": 0.16,
+        "answered": 21,
+        "answered_hit": 19,
+        "unanswerable": 0,
+        "hallucination_rate": null,
+        "safe_abstention_rate": null,
+        "hallucinated": 0,
+        "safe_abstained": 0,
+        "matrix": {
+          "answerable->answered": 21,
+          "answerable->clarify": 3,
+          "answerable->no_basis": 1
+        }
+      },
       "route_accuracy": 1.0,
       "route_counts": {
         "correct": 25,
@@ -451,6 +539,28 @@
       "answered_incomplete_counts": {
         "warned": 5,
         "answered": 102
+      },
+      "selective": {
+        "answerable": 111,
+        "coverage": 0.9189,
+        "selective_accuracy": 0.9314,
+        "over_abstention": 0.0811,
+        "answered": 102,
+        "answered_hit": 95,
+        "unanswerable": 8,
+        "hallucination_rate": 0.0,
+        "safe_abstention_rate": 0.875,
+        "hallucinated": 0,
+        "safe_abstained": 7,
+        "matrix": {
+          "answerable->answered": 102,
+          "answerable->clarify": 5,
+          "answerable->no_basis": 4,
+          "out_of_scope->refused": 10,
+          "unanswerable->clarify": 1,
+          "unanswerable->no_basis": 6,
+          "unanswerable->refused": 1
+        }
       },
       "route_accuracy": 0.9922,
       "route_counts": {

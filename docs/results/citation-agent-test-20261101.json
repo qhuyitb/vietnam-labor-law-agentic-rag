@@ -90,6 +90,22 @@
         "warned": 0,
         "answered": 28
       },
+      "selective": {
+        "answerable": 28,
+        "coverage": 1.0,
+        "selective_accuracy": 0.9286,
+        "over_abstention": 0.0,
+        "answered": 28,
+        "answered_hit": 26,
+        "unanswerable": 0,
+        "hallucination_rate": null,
+        "safe_abstention_rate": null,
+        "hallucinated": 0,
+        "safe_abstained": 0,
+        "matrix": {
+          "answerable->answered": 28
+        }
+      },
       "route_accuracy": 1.0,
       "route_counts": {
         "correct": 28,
@@ -161,6 +177,23 @@
       "answered_incomplete_counts": {
         "warned": 1,
         "answered": 26
+      },
+      "selective": {
+        "answerable": 29,
+        "coverage": 0.8966,
+        "selective_accuracy": 0.9231,
+        "over_abstention": 0.1034,
+        "answered": 26,
+        "answered_hit": 24,
+        "unanswerable": 0,
+        "hallucination_rate": null,
+        "safe_abstention_rate": null,
+        "hallucinated": 0,
+        "safe_abstained": 0,
+        "matrix": {
+          "answerable->answered": 26,
+          "answerable->clarify": 3
+        }
       },
       "route_accuracy": 1.0,
       "route_counts": {
@@ -234,6 +267,24 @@
         "warned": 0,
         "answered": 24
       },
+      "selective": {
+        "answerable": 29,
+        "coverage": 0.8276,
+        "selective_accuracy": 0.875,
+        "over_abstention": 0.1724,
+        "answered": 24,
+        "answered_hit": 21,
+        "unanswerable": 0,
+        "hallucination_rate": null,
+        "safe_abstention_rate": null,
+        "hallucinated": 0,
+        "safe_abstained": 0,
+        "matrix": {
+          "answerable->answered": 24,
+          "answerable->clarify": 3,
+          "answerable->no_basis": 2
+        }
+      },
       "route_accuracy": 1.0,
       "route_counts": {
         "correct": 29,
@@ -305,6 +356,25 @@
       "answered_incomplete_counts": {
         "warned": 0,
         "answered": 0
+      },
+      "selective": {
+        "answerable": 0,
+        "coverage": null,
+        "selective_accuracy": null,
+        "over_abstention": null,
+        "answered": 0,
+        "answered_hit": 0,
+        "unanswerable": 8,
+        "hallucination_rate": 0.0,
+        "safe_abstention_rate": 0.875,
+        "hallucinated": 0,
+        "safe_abstained": 7,
+        "matrix": {
+          "out_of_scope->refused": 10,
+          "unanswerable->clarify": 4,
+          "unanswerable->no_basis": 3,
+          "unanswerable->refused": 1
+        }
       },
       "route_accuracy": 0.9444,
       "route_counts": {
@@ -380,6 +450,23 @@
         "warned": 1,
         "answered": 20
       },
+      "selective": {
+        "answerable": 25,
+        "coverage": 0.8,
+        "selective_accuracy": 0.95,
+        "over_abstention": 0.2,
+        "answered": 20,
+        "answered_hit": 19,
+        "unanswerable": 0,
+        "hallucination_rate": null,
+        "safe_abstention_rate": null,
+        "hallucinated": 0,
+        "safe_abstained": 0,
+        "matrix": {
+          "answerable->answered": 20,
+          "answerable->clarify": 5
+        }
+      },
       "route_accuracy": 1.0,
       "route_counts": {
         "correct": 25,
@@ -451,6 +538,28 @@
       "answered_incomplete_counts": {
         "warned": 2,
         "answered": 98
+      },
+      "selective": {
+        "answerable": 111,
+        "coverage": 0.8829,
+        "selective_accuracy": 0.9184,
+        "over_abstention": 0.1171,
+        "answered": 98,
+        "answered_hit": 90,
+        "unanswerable": 8,
+        "hallucination_rate": 0.0,
+        "safe_abstention_rate": 0.875,
+        "hallucinated": 0,
+        "safe_abstained": 7,
+        "matrix": {
+          "answerable->answered": 98,
+          "answerable->clarify": 11,
+          "answerable->no_basis": 2,
+          "out_of_scope->refused": 10,
+          "unanswerable->clarify": 4,
+          "unanswerable->no_basis": 3,
+          "unanswerable->refused": 1
+        }
       },
       "route_accuracy": 0.9922,
       "route_counts": {
