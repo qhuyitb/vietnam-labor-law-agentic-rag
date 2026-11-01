@@ -37,6 +37,20 @@ lượt test cuối chạy một mình.
 | Trả lời bừa câu không căn cứ | 2/8 | 0/8 | **0/8** |
 | Từ chối đúng (10 câu ngoài phạm vi) | — | 10/10 | 10/10 |
 
+Trả lời có chọn lọc (`citation_eval`, mục "Trả lời có chọn lọc"; "không trả lời" chỉ là lỗi ở câu có căn cứ):
+
+| | Bản cơ sở | Agent vòng 1 | **Cấu hình cuối** |
+|---|---:|---:|---:|
+| Câu có căn cứ: độ phủ (trả lời / số câu) | **0,97** (107/110) | 0,88 (98/111) | 0,92 (102/111) |
+| Câu có căn cứ: đúng trên câu đã trả lời | 0,80 (86/107) | 0,92 (90/98) | **0,93** (95/102) |
+| Câu có căn cứ: từ chối thừa | **0,03** | 0,12 | 0,08 |
+| Câu không căn cứ: bịa | 0,25 (2/8) | **0,00** | **0,00** |
+| Câu không căn cứ: không trả lời an toàn (`no_basis`, hỏi lại) | 0,75 | 0,88 | 0,88 |
+
+Bản cơ sở trả lời gần hết nhưng 1/5 câu trả lời sai căn cứ và bịa 2/8 câu không căn cứ; agent bỏ
+khoảng 8% câu có căn cứ (5 hỏi lại, 4 không đủ căn cứ ở cấu hình cuối) để đúng 93% số câu đã trả lời
+và không bịa. Còn 1 câu không căn cứ bị từ chối như ngoài phạm vi (q4-06), không tính là an toàn.
+
 So từng câu, cấu hình cuối thắng bản cơ sở 19 câu (13 nhóm 3, 3 nhóm 5, 2 nhóm 2, 1 nhóm 1) và thua
 10 câu (5 nhóm 5, 3 nhóm 2, 2 nhóm 3).
 
