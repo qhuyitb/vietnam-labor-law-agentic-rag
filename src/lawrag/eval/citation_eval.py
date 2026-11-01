@@ -7,6 +7,7 @@ import json
 import math
 import re
 import sys
+import unicodedata
 from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -71,6 +72,8 @@ class RunRow(BaseModel):
     latency_s: float = 0.0
     error: str | None = None
     config: dict[str, Any] | str | None = None
+    # Chỉ có ở run `--hitl`: có hỏi lại không, ở bước nào, câu hỏi lại, câu đã trả lời
+    hitl: dict[str, Any] | None = None
 
     @property
     def has_route(self) -> bool:
@@ -153,6 +156,17 @@ def number_correct(answer: str, expected: float | None) -> bool | None:
     return False
 
 
+def detail_matches(clarify_question: str, missing_detail: list[str]) -> bool:
+    """Câu hỏi lại nhắm đúng chi tiết còn thiếu: chứa ít nhất một từ khóa của nhãn (so tất định,
+    chuẩn hóa NFC, không phân biệt hoa thường)."""
+    text = _norm(clarify_question)
+    return any(_norm(k) in text for k in missing_detail if k.strip())
+
+
+def _norm(text: str) -> str:
+    return " ".join(unicodedata.normalize("NFC", text).casefold().split())
+
+
 def _percentile(values: list[float], pct: int) -> float | None:
     """Phân vị kiểu nearest-rank, cùng cách tính với `percentile` của `run_baseline`."""
     if not values:
@@ -195,6 +209,13 @@ class GroupStats:
     answerable_answered_hit: int = 0
     unanswerable_answered: int = 0
     unanswerable_safe: int = 0
+    # Bộ câu hỏi lại (HITL): hỏi lại đúng lúc, đúng chi tiết thiếu, trả lời đúng sau khi bổ sung
+    hitl_total: int = 0
+    hitl_asked: int = 0
+    hitl_detail_match: int = 0
+    hitl_answered: int = 0
+    hitl_answered_hit: int = 0
+    hitl_stage: Counter[str] = field(default_factory=Counter)
 
     @staticmethod
     def _ratio(numerator: int, denominator: int) -> float | None:
@@ -264,6 +285,18 @@ class GroupStats:
                     f"{kind}->{outcome}": count
                     for (kind, outcome), count in sorted(self.kind_outcome.items())
                 },
+            },
+            "hitl": {
+                "total": self.hitl_total,
+                "asked_rate": self._ratio(self.hitl_asked, self.hitl_total),
+                "detail_match_rate": self._ratio(self.hitl_detail_match, self.hitl_asked),
+                "answered_after_rate": self._ratio(self.hitl_answered, self.hitl_total),
+                "correct_after_rate": self._ratio(self.hitl_answered_hit, self.hitl_total),
+                "asked": self.hitl_asked,
+                "detail_match": self.hitl_detail_match,
+                "answered_after": self.hitl_answered,
+                "correct_after": self.hitl_answered_hit,
+                "stage": dict(sorted(self.hitl_stage.items())),
             },
             "route_accuracy": self._ratio(self.route_correct, self.route_total),
             "route_counts": {"correct": self.route_correct, "total": self.route_total},
@@ -382,6 +415,18 @@ def evaluate(
                     number_correct(row.final_answer or "", question.numeric_answer.value)
                 )
 
+            if question.expected_route == "clarify":
+                info = row.hitl or {}
+                asked = bool(info.get("asked"))
+                stats.hitl_total += 1
+                stats.hitl_asked += asked
+                stats.hitl_stage[str(info.get("stage") or "không hỏi lại")] += 1
+                stats.hitl_detail_match += asked and detail_matches(
+                    str(info.get("question") or ""), question.missing_detail
+                )
+                if row.outcome == "answered":
+                    stats.hitl_answered += 1
+                    stats.hitl_answered_hit += row_gold_found > 0
             if question.expected_route == "refuse":
                 kind = "out_of_scope"
             elif not question.has_basis:
@@ -484,6 +529,36 @@ def _render_route_section(groups: dict[str, Any], labels: dict[str, str]) -> lis
     return lines
 
 
+def _render_hitl_section(groups: dict[str, Any], labels: dict[str, str]) -> list[str]:
+    """Bảng bộ câu hỏi lại; rỗng nếu run không có câu route kỳ vọng hỏi lại."""
+    if not groups["all"]["hitl"]["total"]:
+        return []
+    lines = [
+        "",
+        "### Hỏi lại (HITL)",
+        "",
+        "Trên câu route kỳ vọng hỏi lại: `hỏi lại` là tỷ lệ câu hệ thống có hỏi lại; `đúng chi tiết` là "
+        "tỷ lệ câu hỏi lại chứa ít nhất một từ khóa của `chi_tiet_thieu` (trên số câu có hỏi lại); "
+        "`trả lời sau bổ sung` và `đúng sau bổ sung` là tỷ lệ câu cuối cùng trả lời, và trả lời có trích "
+        "dẫn trúng nhãn, trên số câu.",
+        "",
+        "| Nhóm | câu | hỏi lại | đúng chi tiết | trả lời sau bổ sung | đúng sau bổ sung |",
+        "|---|---:|---:|---:|---:|---:|",
+    ]
+    for key, stats in groups.items():
+        h = stats["hitl"]
+        if not h["total"]:
+            continue
+        lines.append(
+            f"| {labels[key]} | {h['total']} | {_fmt_ratio(h['asked_rate'])} "
+            f"| {_fmt_ratio(h['detail_match_rate'])} | {_fmt_ratio(h['answered_after_rate'])} "
+            f"| {_fmt_ratio(h['correct_after_rate'])} |"
+        )
+    stage = groups["all"]["hitl"]["stage"]
+    lines.extend(["", "Bước hỏi lại: " + ", ".join(f"`{k}` {v}" for k, v in stage.items()) + "."])
+    return lines
+
+
 def _render_selective_section(groups: dict[str, Any], labels: dict[str, str]) -> list[str]:
     """Bảng trả lời có chọn lọc: "không trả lời" đúng hay sai tùy câu có căn cứ hay không."""
     lines = [
@@ -566,6 +641,7 @@ def render_markdown(report: dict[str, Any], *, run_file: str) -> str:
         ]
         lines.append(f"| {labels[key]} | {stats['expected']} | " + " | ".join(values) + " |")
     lines.extend(_render_selective_section(report["groups"], labels))
+    lines.extend(_render_hitl_section(report["groups"], labels))
     lines.extend(_render_route_section(report["groups"], labels))
     lines.extend(["", "### Độ phủ và nhãn cần chú ý", ""])
     missing = report["coverage"]["missing_ids"]

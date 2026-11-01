@@ -37,6 +37,8 @@ def question(
         numeric_answer=numeric_answer,
         expected_route=expected_route,
         has_basis=has_basis,
+        missing_detail=["vùng"] if expected_route == "clarify" else [],
+        clarify_reply="Hà Nội" if expected_route == "clarify" else None,
         split="dev",
         snapshot_date=date(2026, 10, 1),
         drafted_by="test",
@@ -454,3 +456,23 @@ def test_number_accuracy_only_counts_answered_rows() -> None:
     rows = [run_row(q, outcome="no_basis", final_answer="Chưa đủ căn cứ. 150.000 đồng.")]
     group = evaluate(rows, [q])["groups"]["5"]
     assert group["number_counts"] == {"correct": 0, "total": 1}
+
+
+def test_hitl_scores_asking_detail_and_answer_after_reply() -> None:
+    gold = [GoldRef(doc_num="293/2025/NĐ-CP", article="3")]
+    hit = {"passage_id": "183939:3", "doc_num": "293/2025/NĐ-CP", "article_number": "3"}
+    q1, q2, q3 = (question(f"h1-0{i}", 1, gold=gold, expected_route="clarify") for i in (1, 2, 3))
+    rows = [
+        run_row(q1, citations=[hit]).model_copy(
+            update={"hitl": {"asked": True, "stage": "grade", "question": "Bạn ở VÙNG nào?"}}
+        ),
+        run_row(q2, citations=[]).model_copy(
+            update={"hitl": {"asked": True, "stage": "intake", "question": "Bạn bao nhiêu tuổi?"}}
+        ),
+        run_row(q3, outcome="no_basis").model_copy(update={"hitl": {"asked": False}}),
+    ]
+    h = evaluate(rows, [q1, q2, q3])["groups"]["all"]["hitl"]
+    assert (h["total"], h["asked"], h["detail_match"]) == (3, 2, 1)
+    assert h["answered_after"] == 2 and h["correct_after"] == 1
+    assert h["stage"] == {"grade": 1, "intake": 1, "không hỏi lại": 1}
+    assert h["detail_match_rate"] == 0.5
