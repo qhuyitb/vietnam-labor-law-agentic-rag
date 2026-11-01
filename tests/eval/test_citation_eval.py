@@ -409,3 +409,48 @@ def test_cli_does_not_count_abbreviation_variants_in_coverage(tmp_path: Path) ->
     report = json.loads((out_dir / "citation-dev-fake.json").read_text(encoding="utf-8"))
     # biến thể không nằm trong tập cần chạy: chỉ 1 câu độc lập, không thiếu câu nào
     assert report["coverage"]["expected"] == 1 and report["coverage"]["missing_ids"] == []
+
+
+def test_selective_answering_scores_abstention_by_question_kind() -> None:
+    """ "Không trả lời" đúng hay sai tùy câu có căn cứ hay không (buổi đo 01/11)."""
+    gold = [GoldRef(doc_num="45/2019/QH14", article="98", clause="1")]
+    hit = {
+        "passage_id": "139264:98:1",
+        "doc_num": "45/2019/QH14",
+        "article_number": "98",
+        "clause_number": "1",
+    }
+    miss = {**hit, "passage_id": "139264:99", "article_number": "99", "clause_number": None}
+    a1, a2, a3 = (question(f"q1-0{i}", 1, gold=gold) for i in (1, 2, 3))
+    n1, n2, n3 = (question(f"q4-0{i}", 4, has_basis=False) for i in (1, 2, 3))
+    out = question("q4-09", 4, expected_route="refuse")
+    rows = [
+        run_row(a1, citations=[hit]),
+        run_row(a2, citations=[miss]),
+        run_row(a3, outcome="clarify"),
+        run_row(n1, outcome="answered"),
+        run_row(n2, outcome="no_basis"),
+        run_row(n3, outcome="clarify"),
+        run_row(out, outcome="refused"),
+    ]
+    sel = evaluate(rows, [a1, a2, a3, n1, n2, n3, out])["groups"]["all"]["selective"]
+    assert (sel["answerable"], sel["answered"], sel["answered_hit"]) == (3, 2, 1)
+    assert sel["coverage"] == round(2 / 3, 4) and sel["selective_accuracy"] == 0.5
+    assert sel["over_abstention"] == round(1 / 3, 4)
+    assert sel["unanswerable"] == 3 and sel["hallucination_rate"] == round(1 / 3, 4)
+    assert sel["safe_abstention_rate"] == round(2 / 3, 4)
+    assert sel["matrix"]["out_of_scope->refused"] == 1
+    assert sel["matrix"]["answerable->clarify"] == 1
+
+
+def test_number_accuracy_only_counts_answered_rows() -> None:
+    """Câu `no_basis` vẫn giữ bản nháp trong câu trả lời; con số trong đó không được tính là đúng."""
+    q = question(
+        "q5-01",
+        5,
+        gold=[GoldRef(doc_num="45/2019/QH14", article="98")],
+        numeric_answer=NumericAnswer(value=150000, unit="đồng"),
+    )
+    rows = [run_row(q, outcome="no_basis", final_answer="Chưa đủ căn cứ. 150.000 đồng.")]
+    group = evaluate(rows, [q])["groups"]["5"]
+    assert group["number_counts"] == {"correct": 0, "total": 1}

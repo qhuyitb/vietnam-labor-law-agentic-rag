@@ -90,6 +90,22 @@
         "warned": 0,
         "answered": 12
       },
+      "selective": {
+        "answerable": 12,
+        "coverage": 1.0,
+        "selective_accuracy": 1.0,
+        "over_abstention": 0.0,
+        "answered": 12,
+        "answered_hit": 12,
+        "unanswerable": 0,
+        "hallucination_rate": null,
+        "safe_abstention_rate": null,
+        "hallucinated": 0,
+        "safe_abstained": 0,
+        "matrix": {
+          "answerable->answered": 12
+        }
+      },
       "route_accuracy": 1.0,
       "route_counts": {
         "correct": 12,
@@ -161,6 +177,22 @@
       "answered_incomplete_counts": {
         "warned": 1,
         "answered": 16
+      },
+      "selective": {
+        "answerable": 16,
+        "coverage": 1.0,
+        "selective_accuracy": 0.9375,
+        "over_abstention": 0.0,
+        "answered": 16,
+        "answered_hit": 15,
+        "unanswerable": 0,
+        "hallucination_rate": null,
+        "safe_abstention_rate": null,
+        "hallucinated": 0,
+        "safe_abstained": 0,
+        "matrix": {
+          "answerable->answered": 16
+        }
       },
       "route_accuracy": 1.0,
       "route_counts": {
@@ -234,6 +266,23 @@
         "warned": 0,
         "answered": 5
       },
+      "selective": {
+        "answerable": 6,
+        "coverage": 0.8333,
+        "selective_accuracy": 1.0,
+        "over_abstention": 0.1667,
+        "answered": 5,
+        "answered_hit": 5,
+        "unanswerable": 0,
+        "hallucination_rate": null,
+        "safe_abstention_rate": null,
+        "hallucinated": 0,
+        "safe_abstained": 0,
+        "matrix": {
+          "answerable->answered": 5,
+          "answerable->no_basis": 1
+        }
+      },
       "route_accuracy": 1.0,
       "route_counts": {
         "correct": 6,
@@ -305,6 +354,24 @@
       "answered_incomplete_counts": {
         "warned": 0,
         "answered": 1
+      },
+      "selective": {
+        "answerable": 0,
+        "coverage": null,
+        "selective_accuracy": null,
+        "over_abstention": null,
+        "answered": 0,
+        "answered_hit": 0,
+        "unanswerable": 5,
+        "hallucination_rate": 0.2,
+        "safe_abstention_rate": 0.8,
+        "hallucinated": 1,
+        "safe_abstained": 4,
+        "matrix": {
+          "out_of_scope->refused": 2,
+          "unanswerable->answered": 1,
+          "unanswerable->no_basis": 4
+        }
       },
       "route_accuracy": 1.0,
       "route_counts": {
@@ -379,6 +446,24 @@
         "warned": 1,
         "answered": 6
       },
+      "selective": {
+        "answerable": 8,
+        "coverage": 0.75,
+        "selective_accuracy": 1.0,
+        "over_abstention": 0.25,
+        "answered": 6,
+        "answered_hit": 6,
+        "unanswerable": 0,
+        "hallucination_rate": null,
+        "safe_abstention_rate": null,
+        "hallucinated": 0,
+        "safe_abstained": 0,
+        "matrix": {
+          "answerable->answered": 6,
+          "answerable->clarify": 1,
+          "answerable->no_basis": 1
+        }
+      },
       "route_accuracy": 1.0,
       "route_counts": {
         "correct": 8,
@@ -450,6 +535,27 @@
       "answered_incomplete_counts": {
         "warned": 2,
         "answered": 40
+      },
+      "selective": {
+        "answerable": 42,
+        "coverage": 0.9286,
+        "selective_accuracy": 0.9744,
+        "over_abstention": 0.0714,
+        "answered": 39,
+        "answered_hit": 38,
+        "unanswerable": 5,
+        "hallucination_rate": 0.2,
+        "safe_abstention_rate": 0.8,
+        "hallucinated": 1,
+        "safe_abstained": 4,
+        "matrix": {
+          "answerable->answered": 39,
+          "answerable->clarify": 1,
+          "answerable->no_basis": 2,
+          "out_of_scope->refused": 2,
+          "unanswerable->answered": 1,
+          "unanswerable->no_basis": 4
+        }
       },
       "route_accuracy": 1.0,
       "route_counts": {

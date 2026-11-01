@@ -13,6 +13,21 @@ Tỷ lệ outcome dùng mẫu số là số câu chạy thành công; lỗi đư
 | Nhóm 5: tính toán | 8 | 8 | 0 | 1.000 | 0.000 | 0.000 | 0.000 | 0.867 | 0.600 | 0.250 | — | — | 1.000 | 8.390 | 13.070 |
 | Tổng | 49 | 47 | 0 | 0.979 | 0.000 | 0.000 | 0.021 | 0.788 | 0.565 | 0.250 | 0.200 | — | 1.000 | 8.290 | 13.070 |
 
+### Trả lời có chọn lọc
+
+Câu có căn cứ: `độ phủ` là số câu trả lời chia số câu; `đúng/đã trả lời` là số câu trả lời có ít nhất một trích dẫn trúng nhãn chia số câu đã trả lời; `từ chối thừa` là hỏi lại, không đủ căn cứ hay từ chối ở câu có căn cứ. Câu không có căn cứ (truy xuất, `has_basis=false`): `bịa` là trả lời; `không trả lời an toàn` là `no_basis` hoặc hỏi lại. Câu ngoài phạm vi chấm ở cột `từ chối đúng` của bảng trên.
+
+| Nhóm | câu có căn cứ | độ phủ | đúng/đã trả lời | từ chối thừa | câu không căn cứ | bịa | không trả lời an toàn |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Nhóm 1: tra cứu trực tiếp | 12 | 1.000 | 1.000 | 0.000 | 0 | — | — |
+| Nhóm 2: nhiều bước | 16 | 1.000 | 1.000 | 0.000 | 0 | — | — |
+| Nhóm 3: hiệu lực | 6 | 1.000 | 0.333 | 0.000 | 0 | — | — |
+| Nhóm 4: ngoài phạm vi / không căn cứ | 0 | — | — | — | 5 | 0.800 | 0.200 |
+| Nhóm 5: tính toán | 8 | 1.000 | 1.000 | 0.000 | 0 | — | — |
+| Tổng | 42 | 1.000 | 0.905 | 0.000 | 5 | 0.800 | 0.200 |
+
+Loại câu × outcome: `answerable->answered` 42, `unanswerable->answered` 4, `unanswerable->no_basis` 1.
+
 Run này không có thông tin route (JSONL của graph baseline), nên không chấm route và tỷ lệ tách câu con.
 
 ### Độ phủ và nhãn cần chú ý

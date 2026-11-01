@@ -13,6 +13,21 @@ Tỷ lệ outcome dùng mẫu số là số câu chạy thành công; lỗi đư
 | Nhóm 5: tính toán | 25 | 25 | 0 | 0.840 | 0.120 | 0.000 | 0.040 | 0.833 | 0.449 | 0.280 | — | — | 1.000 | 42.810 | 71.870 |
 | Tổng | 129 | 129 | 0 | 0.791 | 0.046 | 0.085 | 0.077 | 0.718 | 0.589 | 0.280 | 0.750 | 1.000 | 1.000 | 26.800 | 74.340 |
 
+### Trả lời có chọn lọc
+
+Câu có căn cứ: `độ phủ` là số câu trả lời chia số câu; `đúng/đã trả lời` là số câu trả lời có ít nhất một trích dẫn trúng nhãn chia số câu đã trả lời; `từ chối thừa` là hỏi lại, không đủ căn cứ hay từ chối ở câu có căn cứ. Câu không có căn cứ (truy xuất, `has_basis=false`): `bịa` là trả lời; `không trả lời an toàn` là `no_basis` hoặc hỏi lại. Câu ngoài phạm vi chấm ở cột `từ chối đúng` của bảng trên.
+
+| Nhóm | câu có căn cứ | độ phủ | đúng/đã trả lời | từ chối thừa | câu không căn cứ | bịa | không trả lời an toàn |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Nhóm 1: tra cứu trực tiếp | 28 | 1.000 | 0.964 | 0.000 | 0 | — | — |
+| Nhóm 2: nhiều bước | 29 | 0.897 | 0.962 | 0.103 | 0 | — | — |
+| Nhóm 3: hiệu lực | 29 | 0.931 | 0.889 | 0.069 | 0 | — | — |
+| Nhóm 4: ngoài phạm vi / không căn cứ | 0 | — | — | — | 8 | 0.000 | 0.875 |
+| Nhóm 5: tính toán | 25 | 0.840 | 0.905 | 0.160 | 0 | — | — |
+| Tổng | 111 | 0.919 | 0.931 | 0.081 | 8 | 0.000 | 0.875 |
+
+Loại câu × outcome: `answerable->answered` 102, `answerable->clarify` 5, `answerable->no_basis` 4, `out_of_scope->refused` 10, `unanswerable->clarify` 1, `unanswerable->no_basis` 6, `unanswerable->refused` 1.
+
 ### Route và cảnh báo
 
 `route đúng` so `route_label` của run với `expected_route` của testset. `nhóm 2 tách ≥ 2 câu con` là tỷ lệ câu nhóm 2 có `sub_questions` từ hai câu trở lên. `answered có cảnh báo chưa đầy đủ` là số answered mang cảnh báo của self_critique chia số answered (deviation #48).
