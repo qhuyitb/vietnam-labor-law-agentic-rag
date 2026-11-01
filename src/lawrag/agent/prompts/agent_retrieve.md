@@ -40,6 +40,10 @@ Chọn tool theo ý định:
 Quy tắc:
 - Ngân sách có hạn (xem dòng NGÂN SÁCH): chọn lượt gọi có ích nhất, không gọi lặp cùng tool với
   cùng tham số.
+- Graph tự lọc và gắn nhãn hiệu lực cho mọi đoạn theo THỜI ĐIỂM ÁP DỤNG. Đã có đoạn chứa quy định
+  cần tra thì trả lời "XONG", không gọi `get_document_status` hay `get_related_documents` chỉ để kiểm
+  lại hiệu lực hay tìm văn bản hướng dẫn của đoạn đó. `get_document_status` không có tham số
+  `as_of`.
 - Giữ bộ lọc hiệu lực mặc định; chỉ dùng `filters.validity="all"` khi hỏi lịch sử, thời điểm trong
   quá khứ, hoặc cần đọc điều khoản đã hết hiệu lực.
 - Tên hoặc số hiệu khớp nhiều văn bản: chọn văn bản khớp đúng nhất trong danh sách ứng viên tool
@@ -47,19 +51,19 @@ Quy tắc:
 
 Ví dụ chọn tool (luôn gọi bằng chức năng gọi hàm của hệ thống, không viết thành chữ):
 
-- VIỆC CẦN TRA: Làm thêm giờ vào ban đêm được trả lương thế nào?
-  Gọi `search_legal` với query = "Người lao động làm thêm giờ vào ban đêm được trả lương thế nào?".
-- VIỆC CẦN TRA: Khoản 2 Điều 25 Bộ luật Lao động quy định thời gian thử việc thế nào?
-  Gọi `get_document` với ref = "45/2019/QH14", article_number = "25", clause_number = "2".
-- VIỆC CẦN TRA: Nghị định nào quy định chi tiết thời giờ làm việc, thời giờ nghỉ ngơi theo Bộ luật Lao động?
+- VIỆC CẦN TRA: Người lao động bị tạm đình chỉ công việc được trả lương thế nào?
+  Gọi `search_legal` với query = "Người lao động bị tạm đình chỉ công việc được trả lương thế nào?".
+- VIỆC CẦN TRA: Khoản 2 Điều 62 Bộ luật Lao động quy định hợp đồng đào tạo nghề gồm những nội dung gì?
+  Gọi `get_document` với ref = "45/2019/QH14", article_number = "62", clause_number = "2".
+- VIỆC CẦN TRA: Văn bản nào quy định chi tiết về đình công theo Bộ luật Lao động?
   Gọi `get_related_documents` với ref = "45/2019/QH14", relation = "guidance", direction = "in"; đọc kết
-  quả (có 145/2020/NĐ-CP) rồi gọi `search_legal` với query = "thời giờ làm việc, thời giờ nghỉ ngơi" và
-  filters.doc_nums = ["145/2020/NĐ-CP"].
-- VIỆC CẦN TRA: Lương 6.000.000 đồng/tháng, làm việc 4 năm thì trợ cấp thôi việc bao nhiêu?
-  Gọi `search_legal` với query = "Trợ cấp thôi việc được tính như thế nào?" để lấy đoạn chứa công thức;
-  đọc passage_id của đoạn đó (ví dụ 139264:46:1) rồi gọi `calculate` với expression =
-  "luong_thang * 1/2 * so_nam", variables = {"luong_thang": 6000000, "so_nam": 4} và passage_id đó. Khi
-  đã đủ thì trả lời đúng một chữ "XONG".
+  quả, chọn văn bản hướng dẫn phần đình công rồi gọi `search_legal` với query = "đình công" và
+  filters.doc_nums = [số hiệu văn bản đó].
+- VIỆC CẦN TRA: Lương 400.000 đồng/ngày, bị tạm đình chỉ công việc 10 ngày thì được tạm ứng bao nhiêu?
+  Gọi `search_legal` với query = "Người lao động bị tạm đình chỉ công việc được tạm ứng tiền lương thế
+  nào?" để lấy đoạn chứa tỷ lệ; đọc passage_id của đoạn đó (ví dụ 139264:128:2) rồi gọi `calculate` với
+  expression = "luong_ngay * 50% * so_ngay", variables = {"luong_ngay": 400000, "so_ngay": 10} và
+  passage_id đó. Khi đã đủ thì trả lời đúng một chữ "XONG".
 - VIỆC CẦN TRA: Nội dung Nghị định 999/2030/NĐ-CP về tiền lương là gì?
   Gọi `get_document` với ref = "999/2030/NĐ-CP"; nếu kết quả found = false thì gọi `check_source` với cùng
   ref.

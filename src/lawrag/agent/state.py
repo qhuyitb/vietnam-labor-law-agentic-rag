@@ -127,6 +127,10 @@ class Calculation(BaseModel):
     doc_id: str
     result_text: str
     steps: list[str] = Field(default_factory=list)
+    # Lời nhắc của `calc_check` cho phép tính này (bỏ sót số của câu hỏi, tỷ lệ không có trong đoạn).
+    # Mô hình có thể gọi lại y hệt (trùng cache, kết thúc lần chạy) mà không sửa; ghi lại để generate
+    # và self_critique thấy phép tính còn đáng ngờ (buổi đo 01/11, q5-08)
+    notes: list[str] = Field(default_factory=list)
 
 
 def passage_id_prefixes(passage_id: str) -> list[str]:

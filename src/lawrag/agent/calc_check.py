@@ -59,7 +59,12 @@ def unused_question_numbers(question: str, params: CalculateInput) -> list[float
     """Số trong câu hỏi mà biểu thức và các biến không dùng tới (so cả dạng phần trăm)."""
     used: list[float] = list(params.variables.values())
     for value, percent in _literals(params.expression):
-        used += [value, value / 100] if percent else [value, value * 100]
+        if percent:
+            # `50%` khớp số 0,5 của câu hỏi; `200%` không được che số 2 (số giờ) của câu hỏi (q5-02,
+            # buổi đo 01/11: `luong_gio * 200%` bỏ sót "2 giờ" mà không có lời nhắc)
+            used += [value, value / 100] if value < 100 else [value]
+        else:
+            used += [value, value * 100]
     asked = numbers_in(_DATE_RE.sub(" ", question))
     return [n for n in dict.fromkeys(asked) if not any(_close(n, u) for u in used)]
 

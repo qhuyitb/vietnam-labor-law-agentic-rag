@@ -12,10 +12,18 @@ Ba lớp hiệu lực, trả đủ cả ba vì chúng có thể khác nhau:
 
 Cờ `validity_conflict` được trả nguyên kèm ghi chú: nguồn ghi mâu thuẫn (ca Luật BHXH 41/2024), Agent
 phải nói rõ với người dùng, không tự phân xử. Phân xử là việc của node `filter_validity`.
+
+`passages` là nguyên văn Điều hiệu lực ("Hiệu lực thi hành", hoặc "Điều khoản thi hành" có nói về
+hiệu lực) của văn bản, và của tối đa hai văn bản trong kho đã thay thế, bãi bỏ nó (câu "văn bản cũ hết
+hiệu lực kể từ ngày ..." thường nằm ở văn bản mới). Thông tin hiệu lực ở trên là metadata, không trích dẫn được;
+trước đây câu hỏi "văn bản nào có hiệu lực vào ngày ..." không có đoạn nào làm căn cứ, mô hình chép
+nhãn hiệu lực làm quote và `verify_citations` loại hết (buổi đo 01/11, q3-18; buổi 30/10, q3-16,
+q3-23). Văn bản không có Điều nào như vậy thì `passages` rỗng.
 """
 
 from __future__ import annotations
 
+import unicodedata
 from datetime import date
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -23,7 +31,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from lawrag.storage.models import Article, ArticleStatus, Clause, Document
-from lawrag.tools.base import DocumentInfo, ToolContext
+from lawrag.tools.base import DocumentInfo, Passage, ToolContext
 from lawrag.tools.refs import parse_ref
 from lawrag.tools.resolve import RelatedDoc, related_docs, resolve_document
 
@@ -99,6 +107,8 @@ class GetDocumentStatusResult(BaseModel):
     suspended_by: list[RelatedDoc] = Field(default_factory=list)
     corrected_by: list[RelatedDoc] = Field(default_factory=list)
     candidates: list[DocumentInfo] = Field(default_factory=list)
+    # Nguyên văn Điều hiệu lực của văn bản và của văn bản thay thế trực tiếp, làm căn cứ trích dẫn
+    passages: list[Passage] = Field(default_factory=list)
 
 
 def get_document_status(
@@ -187,6 +197,7 @@ def _status(
         suspended_by=incoming(SUSPENDED),
         corrected_by=incoming(CORRECTED),
     )
+    result.passages = _effect_passages(session, doc, result)
     result.message = " ".join(
         part
         for part in (
@@ -204,6 +215,69 @@ def _status(
         if part
     )
     return result
+
+
+def _norm(text: str | None) -> str:
+    return " ".join(unicodedata.normalize("NFC", text or "").casefold().split())
+
+
+# Tên Điều hiệu lực chung của văn bản, phân biệt với Điều nói hiệu lực một phần ("Hiệu lực đối với
+# nơi sử dụng dưới 10 người lao động" của 10/2012/QH13)
+_EFFECT_TITLE_PREFIXES = ("hiệu lực thi hành", "hiệu lực và", "hiệu lực của")
+# Số văn bản thay thế, bãi bỏ tối đa lấy Điều hiệu lực kèm theo
+MAX_EFFECT_KILLERS = 2
+
+
+def effect_article(session: Session, doc_id: str) -> Article | None:
+    """Điều quy định hiệu lực của văn bản; None nếu không có.
+
+    Ba tầng, lấy tầng cao nhất có Điều khớp, trong tầng lấy Điều sau cùng (Điều hiệu lực nằm cuối
+    văn bản): (1) tên bắt đầu bằng "Hiệu lực thi hành", "Hiệu lực và ...", "Hiệu lực của ...", hoặc
+    tên chính là câu "... có hiệu lực ..."; (2) tên có chữ "hiệu lực" ở chỗ khác; (3) "Điều khoản thi
+    hành" có nội dung nói về hiệu lực.
+    """
+    articles = list(
+        session.scalars(
+            select(Article).where(Article.doc_id == doc_id).order_by(Article.order_index)
+        )
+    )
+    titles = [(a, _norm(a.title)) for a in articles]
+    tiers = (
+        [a for a, t in titles if t.startswith(_EFFECT_TITLE_PREFIXES) or "có hiệu lực" in t],
+        [a for a, t in titles if "hiệu lực" in t],
+        [
+            a
+            for a, t in titles
+            if t.startswith("điều khoản thi hành") and "hiệu lực" in _norm(a.text)
+        ],
+    )
+    return next((tier[-1] for tier in tiers if tier), None)
+
+
+def _effect_passages(
+    session: Session, doc: Document, result: GetDocumentStatusResult
+) -> list[Passage]:
+    """Điều hiệu lực của văn bản, rồi của các văn bản trong kho đã thay thế hoặc bãi bỏ nó.
+
+    Văn bản thay thế trực tiếp (`replaced_directly_by_doc_id`) đứng trước, rồi tới cạnh thay thế, bãi
+    bỏ của nguồn: nguồn có thể ghi một văn bản "thay thế" chỉ thay một phần (58/2014/QH13 bị
+    84/2015/QH13 thay phần tai nạn lao động, còn 41/2024/QH15 mới là văn bản bãi bỏ nó).
+    """
+    killer_ids = [doc.replaced_directly_by_doc_id] if doc.replaced_directly_by_doc_id else []
+    killer_ids += [r.doc_id for r in [*result.replaced_by, *result.repealed_by] if r.in_corpus]
+    docs = [doc]
+    for doc_id in dict.fromkeys(killer_ids):
+        if len(docs) > MAX_EFFECT_KILLERS or doc_id == doc.doc_id:
+            continue
+        killer = session.get(Document, doc_id)
+        if killer is not None:
+            docs.append(killer)
+    passages: list[Passage] = []
+    for d in docs:
+        article = effect_article(session, d.doc_id)
+        if article is not None:
+            passages.append(Passage.from_article(d, article))
+    return passages
 
 
 def _lacks_clause(article: Article, clause_number: str) -> bool:

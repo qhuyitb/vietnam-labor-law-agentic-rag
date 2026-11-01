@@ -350,6 +350,8 @@ def _call(run: _Run, call: dict[str, Any], query_index: int | None) -> tuple[str
         if notes:
             observation += "\n" + "\n".join(notes)
             summary += f"; {len(notes)} lưu ý phép tính"
+            if run.calculations and run.calculations[-1].expression == outcome.result.expression:
+                run.calculations[-1] = run.calculations[-1].model_copy(update={"notes": notes})
     run.cache[key] = observation
     run.records.append(
         ToolCallRecord(
