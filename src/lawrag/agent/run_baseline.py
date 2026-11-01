@@ -4,6 +4,11 @@ Graph agent chạy `--limit` câu truy xuất rồi thêm mọi câu kỳ vọng
 luôn chạy với HITL tắt (`hitl_enabled=False`, đề cương 3.3), câu mơ hồ sau vòng cuối ra `clarify`.
 Không tính độ đo chính thức (việc của `eval/`, GĐ 6); `gold_hit` chỉ để soát nhanh: có trích dẫn
 nào trùng số hiệu và số Điều của nhãn không. Cần vLLM đang chạy ở `LLM_BASE_URL` (deviation #38).
+
+Trước khi chạy, kiểm collection Qdrant có payload `eff_to_inferred` (index từ v10): buổi đo 30/10
+chạy trên index cũ không có trường này, `filter_validity` không loại được nghị định lương tối thiểu đã
+bị thay, nhóm 3 ra `clarify` hàng loạt và số đo không so được với các buổi khác. Số điểm của
+collection, số điểm có `eff_to_inferred` và chế độ thinking ghi vào `config` của jsonl.
 """
 
 from __future__ import annotations
@@ -32,7 +37,7 @@ from lawrag.agent.graph import (
     run_question,
 )
 from lawrag.agent.state import Citation, State
-from lawrag.config import get_settings
+from lawrag.config import Settings, get_settings
 from lawrag.eval.testset import Question, norm_doc_num, read_questions
 from lawrag.tools.base import Passage
 
@@ -146,9 +151,40 @@ def record(
     return row
 
 
+def index_stats(settings: Settings) -> tuple[int, int]:
+    """(Số điểm của collection, số điểm có `eff_to_inferred`) của index Qdrant đang dùng."""
+    from qdrant_client import models
+
+    from lawrag.storage.qdrant import make_client
+
+    client = make_client(settings.qdrant_url)
+    collection = settings.qdrant_collection
+    total = client.count(collection, exact=True).count
+    inferred = client.count(
+        collection,
+        count_filter=models.Filter(
+            must_not=[models.IsEmptyCondition(is_empty=models.PayloadField(key="eff_to_inferred"))]
+        ),
+        exact=True,
+    ).count
+    return total, inferred
+
+
+def index_problem(total: int, inferred: int) -> str | None:
+    """Lý do index không dùng để đo được; None nếu được."""
+    if total == 0:
+        return "collection Qdrant rỗng; chạy make index-pull"
+    if inferred == 0:
+        return (
+            "index Qdrant không có payload eff_to_inferred (index cũ hơn v10), lọc theo thời điểm sẽ "
+            "sai; chạy make index-pull rồi đo lại"
+        )
+    return None
+
+
 def main(argv: list[str] | None = None, *, deps: AgentDeps | None = None) -> int:
     """CLI: chọn câu, chạy graph, in bảng, ghi jsonl. Trả 0 nếu xong, 1 nếu không chọn được câu
-    nào, 2 nếu LLM hoặc PostgreSQL không kết nối được."""
+    nào, 2 nếu LLM hoặc PostgreSQL không kết nối được hoặc index Qdrant không dùng để đo được."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--file", type=Path, default=Path("data/testset/questions.jsonl"))
     parser.add_argument("--split", default="dev", choices=["dev", "test"])
@@ -169,7 +205,20 @@ def main(argv: list[str] | None = None, *, deps: AgentDeps | None = None) -> int
     parser.add_argument("--no-checkpoint", action="store_true", help="không dùng PostgreSQL")
     args = parser.parse_args(argv)
 
-    deps = deps or AgentDeps.from_settings(get_settings())
+    index: dict[str, int] = {}
+    if deps is None:
+        settings = get_settings()
+        total, inferred = index_stats(settings)
+        problem = index_problem(total, inferred)
+        if problem:
+            print(problem, file=sys.stderr)
+            return 2
+        index = {"index_points": total, "index_points_eff_to_inferred": inferred}
+        if not settings.index_id:
+            print(
+                "cảnh báo: INDEX_ID rỗng, chạy qua make để ghi index vào kết quả", file=sys.stderr
+            )
+        deps = AgentDeps.from_settings(settings)
     if args.graph == "agent" and deps.settings.hitl_enabled:
         # Đánh giá tự động không có người trả lời câu hỏi lại (đề cương 3.3)
         deps.settings = deps.settings.model_copy(update={"hitl_enabled": False})
@@ -199,6 +248,8 @@ def main(argv: list[str] | None = None, *, deps: AgentDeps | None = None) -> int
         "llm_seed": settings.llm_seed,
         "llm_max_tokens": settings.llm_max_tokens,
         "index_id": settings.index_id or None,
+        **index,
+        "thinking": settings.llm_thinking,
         "verify": verify,
         "top_k": settings.retrieval_top_k,
         "rerank_keep": settings.rerank_keep,

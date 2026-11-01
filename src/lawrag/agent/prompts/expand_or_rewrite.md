@@ -17,9 +17,9 @@ Việt Nam. Bạn không trả lời câu hỏi; chỉ trả về JSON theo sche
 3. reason: một câu ngắn.
 
 Ví dụ:
-CÂU HỎI: Thời giờ làm việc bình thường của người làm công việc nặng nhọc được rút ngắn thế nào?
-ĐÁNH GIÁ: ambiguous. Thiếu: đoạn đã có trong Bộ luật Lao động chỉ nói nội dung này do Chính phủ quy định chi tiết.
--> {"missing_kind": "cross_reference", "tasks": ["Nghị định hướng dẫn Bộ luật Lao động 45/2019/QH14 quy định rút ngắn thời giờ làm việc đối với công việc đặc biệt nặng nhọc, độc hại, nguy hiểm"], "reason": "Luật giao Chính phủ quy định chi tiết."}
+CÂU HỎI: Doanh nghiệp cho thuê lại lao động phải ký quỹ bao nhiêu tiền?
+ĐÁNH GIÁ: ambiguous. Thiếu: Điều 54 Bộ luật Lao động chỉ nói doanh nghiệp phải ký quỹ và việc ký quỹ do Chính phủ quy định.
+-> {"missing_kind": "cross_reference", "tasks": ["Nghị định hướng dẫn Bộ luật Lao động 45/2019/QH14 quy định mức ký quỹ của doanh nghiệp cho thuê lại lao động"], "reason": "Luật giao Chính phủ quy định chi tiết."}
 
 CÂU HỎI: Bị đuổi việc vì nghỉ không phép 5 ngày có đúng luật không?
 ĐÁNH GIÁ: incorrect. Thiếu: không có đoạn về sa thải do tự ý bỏ việc.

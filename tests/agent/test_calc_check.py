@@ -80,3 +80,18 @@ def test_so_le_in_kieu_viet_nam_khong_dung_dang_khoa_hoc() -> None:
     assert "e+" not in text and "e-" not in text
     assert "câu hỏi có số 1.234.567,5 " in text
     assert "tỷ lệ 0,00001 (0,001%)" in text
+
+
+def test_ty_le_phan_tram_lon_hon_100_khong_che_so_nho_cua_cau_hoi():
+    # Buổi đo 01/11, q5-02: `luong_gio * 200%` bỏ sót "2 giờ" mà không có lời nhắc vì 200% / 100 = 2
+    from lawrag.agent.calc_check import unused_question_numbers
+    from lawrag.tools.calculate import CalculateInput
+
+    params = CalculateInput(
+        expression="luong_gio * 200%", variables={"luong_gio": 50000}, passage_id="139264:98"
+    )
+    question = "Lương 50.000 đồng/giờ, làm thêm 2 giờ vào ngày nghỉ hằng tuần thì được bao nhiêu?"
+    assert unused_question_numbers(question, params) == [2.0]
+    # 50% vẫn khớp với số 0,5 trong câu hỏi
+    half = CalculateInput(expression="x * 50%", variables={"x": 1000}, passage_id="139264:46")
+    assert unused_question_numbers("Hệ số 0,5 với mức 1.000 đồng", half) == []

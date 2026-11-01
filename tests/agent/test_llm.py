@@ -122,3 +122,36 @@ def test_llm_check_bat_duoc_thinking_va_thieu_tool_call() -> None:
     assert results["chat"].passed and results["structured"].passed
     assert not results["thinking_off"].passed
     assert not results["tool_call"].passed and "không gọi tool" in results["tool_call"].detail
+
+
+class _LengthThenOk:
+    """Runnable giả: lượt đầu ném LengthFinishReasonError (mô hình sinh tới trần token), lượt sau trả
+    đúng schema. Buổi đo 01/11, q5-04: lỗi này không được bắt nên hỏng cả câu hỏi."""
+
+    def __init__(self, outcomes):
+        self.outcomes = list(outcomes)
+        self.seen = []
+
+    def with_structured_output(self, *args, **kwargs):
+        return self
+
+    def invoke(self, messages):
+        from openai import LengthFinishReasonError
+        from openai.types import CompletionUsage
+
+        self.seen.append(list(messages))
+        outcome = self.outcomes.pop(0)
+        if outcome == "length":
+            usage = CompletionUsage(completion_tokens=2048, prompt_tokens=10, total_tokens=2058)
+            raise LengthFinishReasonError(completion=type("C", (), {"usage": usage})())
+        return {"parsed": outcome, "raw": AIMessage(content=""), "parsing_error": None}
+
+
+def test_structured_vuot_tran_token_thi_thu_lai_roi_bao_loi_co_cau_truc() -> None:
+    ok = Route(label="legal", confidence=1)
+    llm = _LengthThenOk(["length", ok])
+    assert invoke_structured(llm, Route, [HumanMessage(content="q")]) == ok
+    assert "giới hạn token" in llm.seen[1][-1].content
+    # Hết lượt thử thì ném StructuredOutputError để node dùng đường dự phòng, không hỏng cả câu hỏi
+    with pytest.raises(StructuredOutputError):
+        invoke_structured(_LengthThenOk(["length", "length"]), Route, [HumanMessage(content="q")])

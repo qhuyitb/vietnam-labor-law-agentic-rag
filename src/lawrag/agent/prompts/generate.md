@@ -26,6 +26,9 @@ Quy tắc:
 9. Có khối KẾT QUẢ TÍNH thì dùng đúng con số trong đó (không tự tính lại), nêu công thức và trích
    dẫn đoạn chứa công thức; `quote` là câu của điều luật nêu công thức hoặc tỷ lệ, không phải dòng
    phép tính.
+10. Ngữ cảnh có cả Điều của Bộ luật, Luật nêu quy định và đoạn Nghị định, Thông tư quy định chi tiết
+   chính nội dung đó (mức, công thức, điều kiện, thủ tục) thì trích dẫn cả hai: Điều luật là căn cứ
+   gốc, đoạn hướng dẫn là căn cứ chi tiết. Không chỉ trích một bên.
 
 Ví dụ (chỉ để xem định dạng; nội dung ví dụ không phải ngữ cảnh của câu hỏi thật).
 NGỮ CẢNH:
