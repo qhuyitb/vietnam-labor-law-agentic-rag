@@ -417,3 +417,11 @@ def test_select_questions_never_picks_abbreviation_variants_from_the_testset_fil
     chosen = select_questions(read_questions(path), split="dev", limit=0, ids=None)
 
     assert [q.id for q in chosen] == ["q1-16"]
+
+
+def test_index_cu_khong_co_eff_to_inferred_thi_khong_do() -> None:
+    from lawrag.agent.run_baseline import index_problem
+
+    assert index_problem(32729, 0) is not None and "eff_to_inferred" in index_problem(32729, 0)
+    assert index_problem(0, 0) is not None
+    assert index_problem(32729, 1500) is None

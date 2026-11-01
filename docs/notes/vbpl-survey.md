@@ -136,6 +136,12 @@ Diagram của Bộ luật Lao động (139264) chiều vào: mã 3 có hơn 380 
 (không dùng để mở rộng), mã 9 là nghị định/thông tư hướng dẫn, mã 10 có 3 luật sửa đổi
 (71/2025, 19/2023, 59/2020). Không có chiều vào mã 1 hay 12, nghĩa là BLLĐ chưa bị thay thế.
 
+Đính chính 01/11 (deviation #67): mã 9 **không đủ** danh sách văn bản hướng dẫn. 145/2020/NĐ-CP, nghị
+định hướng dẫn chính của BLLĐ, chỉ có cạnh mã 3 tới BLLĐ; 158/2025/NĐ-CP, 12/2025/TT-BNV (Luật BHXH
+41/2024) và 39/2016/NĐ-CP, 44/2016/NĐ-CP (Luật ATVSLĐ) cũng vậy. Tool `get_related_documents`
+(`guidance`) nhận thêm cạnh mã 3 khi tên văn bản nguồn là "quy định chi tiết"/"hướng dẫn" và nêu
+chính văn bản đích (`tools/resolve.inferred_guidance_edges`); discover vẫn không đi mã 3.
+
 ## 7. Lỗi dữ liệu hiệu lực đã bắt gặp
 
 1. **Luật BHXH 41/2024/QH15** bị gateway ghi `effStatus = HHL`, `effTo = 2026-01-01`; history

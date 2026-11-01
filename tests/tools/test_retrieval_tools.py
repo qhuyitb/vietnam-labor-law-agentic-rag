@@ -330,3 +330,14 @@ def test_related_documents_khong_hoi_thay_the_thi_khong_tra_van_ban_thay(ctx):
         ctx, GetRelatedDocumentsInput(ref="45/2019/QH14", relation="replacement")
     )
     assert alive.direct_replacement is None
+
+
+@pytest.mark.parametrize("name", ["get_document", "get_document_status", "get_related_documents"])
+def test_lookup_tools_drop_validity_and_as_of_copied_from_search_filters(name):
+    from lawrag.agent.toolbox import parse_args
+
+    args = {"ref": "45/2019/QH14", "validity": "all", "as_of": "2026-09-09"}
+    params = parse_args(name, args)
+    dumped = params.model_dump()
+    assert dumped["ref"] == "45/2019/QH14"
+    assert "as_of" not in dumped and "validity" not in dumped

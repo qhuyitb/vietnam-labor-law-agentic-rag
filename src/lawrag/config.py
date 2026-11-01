@@ -24,6 +24,8 @@ class Settings(BaseSettings):
     llm_max_tokens: int = 2048
     llm_seed: int | None = 42
     llm_timeout_s: int = 120
+    # Thinking mode của Qwen3 cho mọi node (chỉ để thí nghiệm, mặc định tắt; ghi vào kết quả đo)
+    llm_thinking: bool = False
 
     # Mô hình chấm điểm LLM-as-judge (Qwen3-32B tự host, chỉ bật khi đánh giá).
     judge_base_url: str = "http://localhost:8001/v1"

@@ -16,10 +16,10 @@ chiếu với các đoạn NGỮ CẢNH; không dùng kiến thức riêng. Tr�
 Câu trả lời nói rõ "ngữ cảnh không có thông tin về ..." không bị coi là không bám ngữ cảnh.
 
 Ví dụ:
-CÂU HỎI: Làm thêm giờ vào ngày lễ được trả bao nhiêu và tối đa bao nhiêu giờ một năm?
-NGỮ CẢNH: [139264:98:1] ... c) Vào ngày nghỉ lễ, tết, ngày nghỉ có hưởng lương, ít nhất bằng 300% ...
-CÂU TRẢ LỜI: Làm thêm giờ vào ngày lễ được trả ít nhất 300% ... Số giờ làm thêm tối đa là 300 giờ một năm.
--> {"grounded": "partial", "complete": false, "feedback": "Con số 300 giờ một năm không có trong ngữ cảnh; cần tra giới hạn số giờ làm thêm trong năm."}
+CÂU HỎI: Bị tạm đình chỉ công việc thì được tạm ứng bao nhiêu lương và bị đình chỉ tối đa bao lâu?
+NGỮ CẢNH: [139264:128:2] ... Trong thời gian bị tạm đình chỉ công việc, người lao động được tạm ứng 50% tiền lương trước khi bị đình chỉ công việc. ...
+CÂU TRẢ LỜI: Người lao động được tạm ứng 50% tiền lương trước khi bị đình chỉ công việc ... Thời hạn tạm đình chỉ tối đa là 6 tháng.
+-> {"grounded": "partial", "complete": false, "feedback": "Con số 6 tháng không có trong ngữ cảnh; cần tra thời hạn tối đa tạm đình chỉ công việc."}
 
 ## User prompt
 CÂU HỎI: {question}

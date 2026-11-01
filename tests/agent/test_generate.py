@@ -283,3 +283,39 @@ def test_validity_label_theo_thoi_diem_ap_dung() -> None:
     assert "có hiệu lực vào ngày 01/07/2024" in format_passage(old, date(2024, 7, 1))
     no_dates = P98.model_copy(update={"eff_effect": "expired_total", "eff_from": None})
     assert validity_label(no_dates, date(2024, 7, 1)) == "văn bản đã hết hiệu lực"
+
+
+def test_nhan_theo_thoi_diem_dung_ngay_het_suy_ra() -> None:
+    from datetime import date
+
+    from lawrag.agent.nodes.generate import validity_label
+
+    p = P98.model_copy(
+        update={
+            "eff_effect": "in_force",
+            "superseded_by_doc_id": "183939",
+            "eff_from": date(2020, 1, 1),
+            "eff_to_inferred": date(2022, 7, 1),
+        }
+    )
+    assert validity_label(p, date(2022, 6, 30)).startswith("văn bản có hiệu lực vào ngày")
+    assert validity_label(p, date(2023, 1, 1)) == "văn bản đã bị thay thế"
+
+
+def test_khoi_ket_qua_tinh_hien_chu_y_cua_calc_check():
+    from lawrag.agent.nodes.generate import calculations_block
+    from lawrag.agent.state import Calculation, new_state
+
+    s = new_state("Lương 60.000 đồng/giờ, làm thêm 3 giờ thì được bao nhiêu?")
+    calc = Calculation(
+        expression="luong_gio * 150%",
+        variables={"luong_gio": 60000},
+        passage_id="139264:98",
+        doc_id="139264",
+        result_text="90000",
+        notes=["LƯU Ý: câu hỏi có số 3 nhưng phép tính không dùng; ..."],
+    )
+    block = calculations_block({**s, "calculations": [calc]})
+    assert "CHÚ Ý: câu hỏi có số 3" in block and "chưa dùng đủ dữ kiện" in block
+    clean = calc.model_copy(update={"notes": []})
+    assert "CHÚ Ý" not in calculations_block({**s, "calculations": [clean]})

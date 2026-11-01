@@ -150,10 +150,11 @@ def repair_args(name: str, args: dict[str, Any]) -> dict[str, Any]:
     quen; bỏ đi để tìm trên mọi loại văn bản, thay vì báo lỗi và tốn một lượt tool. Các tham số thừa
     khác vẫn báo lỗi để mô hình tự sửa.
     """
-    if name in NO_VALIDITY_ARG_TOOLS and "validity" in args:
-        # Tool tra cứu luôn trả đủ thông tin hiệu lực; mô hình chép `validity` từ tool tìm kiếm
-        # (3 lượt `LỖI:` ở buổi đo 26/10 tối với get_document_status), bỏ đi không đổi nghĩa lời gọi
-        args = {k: v for k, v in args.items() if k != "validity"}
+    if name in NO_VALIDITY_ARG_TOOLS and ("validity" in args or "as_of" in args):
+        # Tool tra cứu luôn trả đủ thông tin hiệu lực (kể cả ngày bắt đầu, hết hiệu lực); mô hình chép
+        # `validity` / `as_of` từ bộ lọc của tool tìm kiếm (3 lượt `LỖI:` ở buổi đo 26/10 tối; buổi đo
+        # 01/11, q3-22 mất 4/12 lượt vì `as_of`), bỏ đi không đổi nghĩa lời gọi
+        args = {k: v for k, v in args.items() if k not in ("validity", "as_of")}
     filters = args.get("filters")
     if name not in SEARCH_TOOLS or not isinstance(filters, dict):
         return args

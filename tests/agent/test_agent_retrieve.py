@@ -560,3 +560,26 @@ def test_van_ban_chua_nap_thi_khong_tu_tim_them():
     )
     assert [r.name for r in out["tool_trace"]] == ["get_document", "check_source"]
     assert out["missing_docs"] and not out["retrieved"]
+
+
+def test_loi_nhac_cua_calc_check_duoc_ghi_vao_phep_tinh() -> None:
+    # L6, buổi đo 01/11 (q5-08): mô hình gọi lại y hệt sau lời nhắc, trùng cache, lần chạy kết thúc;
+    # lời nhắc phải còn trong state để generate và self_critique thấy phép tính thiếu dữ kiện
+    calc = {
+        "expression": "luong_gio * 150%",
+        "variables": {"luong_gio": 60000},
+        "passage_id": "139264:98",
+    }
+    out, _ = run(
+        [
+            search("làm thêm giờ"),
+            tool_call("calculate", calc, "k1"),
+            tool_call("calculate", calc, "k2"),
+        ],
+        state=new_state(
+            "Lương 60.000 đồng một giờ, làm thêm 3 giờ ngày thường thì được bao nhiêu?"
+        ),
+    )
+    [c] = out["calculations"]
+    assert c.result_text == "90000"
+    assert len(c.notes) == 1 and "câu hỏi có số 3" in c.notes[0]
