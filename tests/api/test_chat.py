@@ -1,0 +1,227 @@
+"""`/invoke`, `/stream`, `/resume` bọc graph agentic: kết quả có cấu trúc, HITL, query_logs, lỗi."""
+
+from __future__ import annotations
+
+import json
+
+from langgraph.checkpoint.memory import InMemorySaver
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+from tests.agent.fakes import grade_json, intake_json, search, settings
+from tests.agent.test_agent_graph import MIN_WAGE, StubRetriever, happy
+from tests.api.helpers import DownChat, make_client, sse_events
+
+from lawrag.agent.deps import AgentDeps
+from lawrag.agent.graph import build_agent_graph
+from lawrag.api.ratelimit import MemoryRateLimiter
+from lawrag.storage.models import Escalation, QueryLog
+
+ASKED = "Bạn làm việc ở tỉnh, thành phố nào?"
+
+
+def hitl_replies() -> list:
+    """Lượt đầu mơ hồ hết vòng (dừng hỏi lại), lượt sau trả lời được."""
+    detail = f"{MIN_WAGE} Thông tin bổ sung từ người hỏi: Hà Nội"
+    return [
+        intake_json(MIN_WAGE),
+        search(MIN_WAGE),
+        *happy()[2:3],
+        grade_json("ambiguous", "thiếu vùng", ASKED),
+        search(detail, call_id="s2"),
+        *happy()[2:],
+    ]
+
+
+def logs(engine) -> list[QueryLog]:
+    with Session(engine) as db:
+        return list(db.scalars(select(QueryLog)))
+
+
+def test_invoke_tra_ket_qua_co_cau_truc_va_ghi_query_logs() -> None:
+    client, engine = make_client(happy())
+    r = client.post("/invoke", json={"question": MIN_WAGE})
+    assert r.status_code == 200
+    body = r.json()
+    assert body["outcome"] == "answered" and body["awaiting_reply"] is False
+    assert body["final_answer"] == "Theo 293/2025."
+    assert body["session_id"]
+    [c] = body["citations"]
+    assert c["passage_id"] == "183939:3" and c["verified"] is True
+    assert "reject_reason" not in c
+    [row] = logs(engine)
+    assert row.session_id == body["session_id"] and row.outcome == "answered"
+    # Structured output của ScriptedChat là RunnableLambda, không phát callback của chat model, nên
+    # chỉ 2 lượt ReAct được đếm; ChatOpenAI thật phát on_llm_end ở cả 6 lượt
+    assert (row.iterations, row.tool_calls, row.llm_calls, row.citation_count) == (1, 1, 2, 1)
+
+
+def test_cung_session_id_thi_cau_sau_co_lich_su_cau_truoc() -> None:
+    client, engine = make_client([*happy(), *happy()])
+    first = client.post("/invoke", json={"question": MIN_WAGE, "session_id": "phien-1"}).json()
+    second = client.post("/invoke", json={"question": "còn vùng II?", "session_id": "phien-1"})
+    assert first["session_id"] == second.json()["session_id"] == "phien-1"
+    assert [r.session_id for r in logs(engine)] == ["phien-1", "phien-1"]
+
+
+def test_refuse_ghi_hang_doi_leo_thang() -> None:
+    client, engine = make_client(
+        [intake_json("Sang tên sổ đỏ?", "refuse", refuse_kind="out_of_scope")]
+    )
+    body = client.post("/invoke", json={"question": "Sang tên sổ đỏ thế nào?"}).json()
+    assert body["outcome"] == "refused" and body["citations"] == []
+    with Session(engine) as db:
+        [esc] = db.scalars(select(Escalation))
+    assert esc.reason == "out_of_scope"
+
+
+def test_khong_du_can_cu_tra_no_basis_va_co_dong_escalations() -> None:
+    client, engine = make_client(
+        [intake_json(MIN_WAGE), search(MIN_WAGE), *happy()[2:3], grade_json("incorrect", "lạc")],
+        max_iterations=1,
+    )
+    body = client.post("/invoke", json={"question": MIN_WAGE}).json()
+    assert body["outcome"] == "no_basis" and body["related_docs"] == ["293/2025/NĐ-CP"]
+    assert any("không đủ căn cứ" in w for w in body["warnings"])
+    with Session(engine) as db:
+        [esc] = db.scalars(select(Escalation))
+    assert esc.reason == "retrieval_miss"
+
+
+def test_intake_hoi_lai_thi_ket_thuc_khong_cho_resume() -> None:
+    asked = "Bạn bị sa thải hay hết hạn hợp đồng?"
+    client, engine = make_client([intake_json("Bị đuổi việc?", "clarify", clarify_question=asked)])
+    body = client.post("/invoke", json={"question": "Tôi bị đuổi việc?"}).json()
+    assert body["outcome"] == "clarify" and body["awaiting_reply"] is False
+    assert body["clarify_question"] == body["final_answer"] == asked
+    assert [r.outcome for r in logs(engine)] == ["clarify"]
+
+
+def test_hitl_dung_hoi_lai_roi_resume_tra_loi() -> None:
+    client, engine = make_client(hitl_replies(), max_iterations=1, hitl_enabled=True)
+    paused = client.post("/invoke", json={"question": MIN_WAGE, "session_id": "s-hitl"}).json()
+    assert paused["outcome"] == "clarify" and paused["awaiting_reply"] is True
+    assert paused["clarify_question"] == ASKED
+    assert logs(engine) == []  # câu chưa xong thì chưa ghi
+    r = client.post("/resume", json={"session_id": "s-hitl", "reply": "Hà Nội"})
+    assert r.status_code == 200
+    body = r.json()
+    assert body["outcome"] == "answered" and body["awaiting_reply"] is False
+    [row] = logs(engine)
+    assert row.outcome == "answered" and row.iterations == 2 and row.tool_calls == 2
+
+
+def test_resume_phien_khong_cho_thi_409() -> None:
+    client, _ = make_client(happy())
+    client.post("/invoke", json={"question": MIN_WAGE, "session_id": "s-done"})
+    r = client.post("/resume", json={"session_id": "s-done", "reply": "Hà Nội"})
+    assert r.status_code == 409 and r.json()["status"] == 409
+    r = client.post("/resume", json={"session_id": "chua-co", "reply": "Hà Nội"})
+    assert r.status_code == 409
+
+
+def test_stream_gui_tung_buoc_roi_ket_qua() -> None:
+    client, engine = make_client(happy())
+    r = client.post("/stream", json={"question": MIN_WAGE, "session_id": "s-stream"})
+    assert r.status_code == 200 and r.headers["content-type"].startswith("text/event-stream")
+    events = sse_events(r.text)
+    steps = [json.loads(d) for e, d in events if e == "step"]
+    assert [s["node"] for s in steps] == [
+        "intake",
+        "agent_retrieve",
+        "filter_validity",
+        "rerank",
+        "grade_context",
+        "generate",
+        "verify_citations",
+        "self_critique",
+        "finalize",
+    ]
+    assert steps[0]["route_label"] == "retrieve"
+    assert steps[1]["tools"] == [
+        {"name": "search_legal", "args": {"query": MIN_WAGE}, "passages": 1, "cached": False}
+    ]
+    assert steps[4]["retrieval_eval"] == "correct"
+    assert steps[6] == {"node": "verify_citations", "verified": 1, "rejected": 0}
+    assert "text" not in json.dumps(steps[3])  # không gửi nguyên văn đoạn luật
+    event, data = events[-1]
+    assert event == "result"
+    result = json.loads(data)
+    assert result["outcome"] == "answered" and result["session_id"] == "s-stream"
+    assert [row.outcome for row in logs(engine)] == ["answered"]
+
+
+def test_stream_dung_o_hitl_thi_ket_qua_cho_resume() -> None:
+    client, _ = make_client(hitl_replies(), max_iterations=1, hitl_enabled=True)
+    r = client.post("/stream", json={"question": MIN_WAGE, "session_id": "s-sh"})
+    event, data = sse_events(r.text)[-1]
+    assert event == "result" and json.loads(data)["awaiting_reply"] is True
+    body = client.post("/resume", json={"session_id": "s-sh", "reply": "Hà Nội"}).json()
+    assert body["outcome"] == "answered"
+
+
+def _down_graph():
+    deps = AgentDeps(
+        settings=settings(), retriever=StubRetriever(), llm=DownChat(), escalation_engine=None
+    )
+    return build_agent_graph(deps, checkpointer=InMemorySaver())
+
+
+def test_gpu_tat_thi_503_kem_ly_do() -> None:
+    client, engine = make_client(graph_factory=_down_graph)
+    r = client.post("/invoke", json={"question": MIN_WAGE})
+    assert r.status_code == 503
+    assert "LLM_BASE_URL" in r.json()["detail"]
+    assert logs(engine) == []
+
+
+def test_gpu_tat_thi_stream_gui_su_kien_error() -> None:
+    client, _ = make_client(graph_factory=_down_graph)
+    r = client.post("/stream", json={"question": MIN_WAGE})
+    event, data = sse_events(r.text)[-1]
+    assert event == "error" and json.loads(data)["status"] == 503
+
+
+def test_chua_dung_duoc_graph_thi_503_va_lan_sau_dung_lai() -> None:
+    calls = []
+
+    def factory():
+        calls.append(1)
+        raise ConnectionError("Qdrant chưa chạy")
+
+    client, _ = make_client(graph_factory=factory)
+    r = client.post("/invoke", json={"question": MIN_WAGE})
+    assert r.status_code == 503 and "chưa dựng được graph" in r.json()["detail"]
+    assert client.post("/stream", json={"question": MIN_WAGE}).status_code == 503
+    assert len(calls) == 2
+
+
+def test_vuot_rate_limit_thi_429_kem_thoi_gian_cho() -> None:
+    client, _ = make_client(
+        [*happy(), *happy()], limiter=MemoryRateLimiter(1, 60, clock=lambda: 30.0)
+    )
+    assert client.post("/invoke", json={"question": MIN_WAGE, "session_id": "a"}).status_code == 200
+    r = client.post("/invoke", json={"question": MIN_WAGE, "session_id": "a"})
+    assert r.status_code == 429
+    assert r.headers["retry-after"] == "30" and r.json()["retry_after_s"] == 30
+    assert client.post("/invoke", json={"question": MIN_WAGE, "session_id": "b"}).status_code == 200
+
+
+def test_cau_hoi_rong_hoac_session_id_la_thi_422() -> None:
+    client, _ = make_client([])
+    assert client.post("/invoke", json={"question": ""}).status_code == 422
+    r = client.post("/invoke", json={"question": "x", "session_id": "có dấu cách"})
+    assert r.status_code == 422
+
+
+def test_cors_cho_origin_cua_app_nextjs() -> None:
+    client, _ = make_client([])
+    r = client.options(
+        "/invoke",
+        headers={"Origin": "http://localhost:3000", "Access-Control-Request-Method": "POST"},
+    )
+    assert r.headers["access-control-allow-origin"] == "http://localhost:3000"
+    r = client.options(
+        "/invoke",
+        headers={"Origin": "http://evil.example", "Access-Control-Request-Method": "POST"},
+    )
+    assert "access-control-allow-origin" not in r.headers

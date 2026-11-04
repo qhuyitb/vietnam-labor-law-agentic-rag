@@ -35,6 +35,19 @@ services:
       timeout: 5s
       retries: 10
 
+  redis:
+    # Chỉ giữ state nóng dùng chung giữa các bản sao API (bộ đếm rate limit, deviation #22), mất cũng
+    # không sao nên tắt lưu đĩa. Không có mật khẩu nên chỉ mở cổng trên máy này.
+    image: redis:7.4.2-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    ports:
+      - "127.0.0.1:6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
 # Langfuse is not here either: traces go to Langfuse Cloud (LANGFUSE_HOST in .env).
 
 volumes:
