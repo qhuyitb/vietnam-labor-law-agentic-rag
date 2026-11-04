@@ -175,3 +175,102 @@ def test_ghi_chu_mau_thuan_doi_id_thanh_so_hieu():
     assert "(145/2020/NĐ-CP, 999999)" in r.message  # id ngoài kho giữ nguyên
     assert r.document.validity_conflict_note.endswith("(145/2020/NĐ-CP, 999999)")
     assert r.document.superseded_by_doc_num == "145/2020/NĐ-CP"
+
+
+# --- Điều hiệu lực trả kèm làm căn cứ trích dẫn (buổi đo 01/11: q3-18 chép nhãn hiệu lực làm quote) ---
+
+
+@pytest.fixture()
+def effect_ctx():
+    """Kho mẫu thêm Điều hiệu lực cho 27/2014 (đã bị 145/2020 thay) và 145/2020."""
+    from lawrag.storage.models import Article
+
+    ctx = make_context()
+    with Session(ctx.engine) as s:
+        s.add_all(
+            [
+                Article(
+                    article_id="34095:12",
+                    doc_id="34095",
+                    number="12",
+                    title="Hiệu lực thi hành",
+                    text="Điều 12. Hiệu lực thi hành\nNghị định này có hiệu lực từ ngày 01 tháng 7 năm 2014.",
+                    order_index=12,
+                ),
+                Article(
+                    article_id="152668:124",
+                    doc_id="152668",
+                    number="124",
+                    title="Điều khoản thi hành",
+                    text=(
+                        "Điều 124. Điều khoản thi hành\n1. Nghị định này có hiệu lực từ ngày 01 tháng"
+                        " 02 năm 2021.\n2. Nghị định số 27/2014/NĐ-CP hết hiệu lực kể từ ngày Nghị"
+                        " định này có hiệu lực."
+                    ),
+                    order_index=124,
+                ),
+                Article(
+                    article_id="152668:123",
+                    doc_id="152668",
+                    number="123",
+                    title="Điều khoản chuyển tiếp",
+                    text="Điều 123. Điều khoản chuyển tiếp\nHợp đồng đã giao kết được tiếp tục thực hiện.",
+                    order_index=123,
+                ),
+            ]
+        )
+        s.commit()
+    return ctx
+
+
+def test_tra_kem_dieu_hieu_luc_cua_van_ban_va_van_ban_thay_truc_tiep(effect_ctx):
+    r = call(effect_ctx, "27/2014/NĐ-CP")
+    assert [p.passage_id for p in r.passages] == ["34095:12", "152668:124"]
+    assert r.passages[1].doc_num == "145/2020/NĐ-CP"
+    assert "hết hiệu lực kể từ ngày" in r.passages[1].text
+
+
+def test_dieu_khoan_thi_hanh_chi_tinh_khi_noi_dung_noi_ve_hieu_luc(effect_ctx):
+    r = call(effect_ctx, "145/2020/NĐ-CP")
+    assert [p.passage_id for p in r.passages] == ["152668:124"]
+
+
+def test_van_ban_khong_co_dieu_hieu_luc_thi_khong_tra_doan(effect_ctx):
+    r = call(effect_ctx, "45/2019/QH14", article_number="35")
+    assert r.passages == [] and r.provisions
+
+
+def test_doan_hieu_luc_di_vao_ngu_canh_cua_agent(effect_ctx):
+    from lawrag.agent.toolbox import result_passages
+
+    r = call(effect_ctx, "27/2014/NĐ-CP")
+    assert [p.passage_id for p in result_passages(r)] == ["34095:12", "152668:124"]
+
+
+def test_dieu_hieu_luc_chung_thang_dieu_hieu_luc_mot_phan(effect_ctx):
+    from lawrag.storage.models import Article
+    from lawrag.tools.get_document_status import effect_article
+
+    with Session(effect_ctx.engine) as s:
+        s.add_all(
+            [
+                Article(
+                    article_id="139264:220",
+                    doc_id="139264",
+                    number="220",
+                    title="Hiệu lực của Bộ luật",
+                    text="Điều 220. Bộ luật này có hiệu lực thi hành từ ngày 01 tháng 01 năm 2021.",
+                    order_index=220,
+                ),
+                Article(
+                    article_id="139264:221",
+                    doc_id="139264",
+                    number="221",
+                    title="Hiệu lực đối với nơi sử dụng dưới 10 người lao động",
+                    text="Điều 221. ...",
+                    order_index=221,
+                ),
+            ]
+        )
+        s.commit()
+        assert effect_article(s, "139264").article_id == "139264:220"

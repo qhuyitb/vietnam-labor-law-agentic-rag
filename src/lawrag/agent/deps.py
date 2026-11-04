@@ -75,7 +75,7 @@ class AgentDeps:
         return cls(
             settings=settings,
             retriever=retriever,
-            llm=chat_model(settings, thinking=False),
+            llm=chat_model(settings, thinking=settings.llm_thinking),
             reranker=retriever.reranker,
             count_tokens=tokenizer_counter(settings.llm_model),
             tools=ToolContext(engine=engine, retriever=retriever, gateway=GatewayClient()),

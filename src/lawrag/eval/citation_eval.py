@@ -7,6 +7,7 @@ import json
 import math
 import re
 import sys
+import unicodedata
 from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -71,6 +72,8 @@ class RunRow(BaseModel):
     latency_s: float = 0.0
     error: str | None = None
     config: dict[str, Any] | str | None = None
+    # Chỉ có ở run `--hitl`: có hỏi lại không, ở bước nào, câu hỏi lại, câu đã trả lời
+    hitl: dict[str, Any] | None = None
 
     @property
     def has_route(self) -> bool:
@@ -153,6 +156,17 @@ def number_correct(answer: str, expected: float | None) -> bool | None:
     return False
 
 
+def detail_matches(clarify_question: str, missing_detail: list[str]) -> bool:
+    """Câu hỏi lại nhắm đúng chi tiết còn thiếu: chứa ít nhất một từ khóa của nhãn (so tất định,
+    chuẩn hóa NFC, không phân biệt hoa thường)."""
+    text = _norm(clarify_question)
+    return any(_norm(k) in text for k in missing_detail if k.strip())
+
+
+def _norm(text: str) -> str:
+    return " ".join(unicodedata.normalize("NFC", text).casefold().split())
+
+
 def _percentile(values: list[float], pct: int) -> float | None:
     """Phân vị kiểu nearest-rank, cùng cách tính với `percentile` của `run_baseline`."""
     if not values:
@@ -188,6 +202,20 @@ class GroupStats:
     split_total: int = 0
     split_multi: int = 0
     latencies: list[float] = field(default_factory=list)
+    # Trả lời có chọn lọc: loại câu (có căn cứ / không căn cứ / ngoài phạm vi) × outcome
+    kind_outcome: Counter[tuple[str, str]] = field(default_factory=Counter)
+    answerable_total: int = 0
+    answerable_answered: int = 0
+    answerable_answered_hit: int = 0
+    unanswerable_answered: int = 0
+    unanswerable_safe: int = 0
+    # Bộ câu hỏi lại (HITL): hỏi lại đúng lúc, đúng chi tiết thiếu, trả lời đúng sau khi bổ sung
+    hitl_total: int = 0
+    hitl_asked: int = 0
+    hitl_detail_match: int = 0
+    hitl_answered: int = 0
+    hitl_answered_hit: int = 0
+    hitl_stage: Counter[str] = field(default_factory=Counter)
 
     @staticmethod
     def _ratio(numerator: int, denominator: int) -> float | None:
@@ -234,6 +262,41 @@ class GroupStats:
             "answered_incomplete_counts": {
                 "warned": self.answered_incomplete_warned,
                 "answered": self.answered_total,
+            },
+            # Câu có căn cứ: độ phủ, đúng trên câu đã trả lời, từ chối thừa. Câu không có căn cứ
+            # (truy xuất, has_basis=false): bịa (trả lời), không trả lời an toàn (no_basis, hỏi lại).
+            "selective": {
+                "answerable": self.answerable_total,
+                "coverage": self._ratio(self.answerable_answered, self.answerable_total),
+                "selective_accuracy": self._ratio(
+                    self.answerable_answered_hit, self.answerable_answered
+                ),
+                "over_abstention": self._ratio(
+                    self.answerable_total - self.answerable_answered, self.answerable_total
+                ),
+                "answered": self.answerable_answered,
+                "answered_hit": self.answerable_answered_hit,
+                "unanswerable": self.no_basis_total,
+                "hallucination_rate": self._ratio(self.unanswerable_answered, self.no_basis_total),
+                "safe_abstention_rate": self._ratio(self.unanswerable_safe, self.no_basis_total),
+                "hallucinated": self.unanswerable_answered,
+                "safe_abstained": self.unanswerable_safe,
+                "matrix": {
+                    f"{kind}->{outcome}": count
+                    for (kind, outcome), count in sorted(self.kind_outcome.items())
+                },
+            },
+            "hitl": {
+                "total": self.hitl_total,
+                "asked_rate": self._ratio(self.hitl_asked, self.hitl_total),
+                "detail_match_rate": self._ratio(self.hitl_detail_match, self.hitl_asked),
+                "answered_after_rate": self._ratio(self.hitl_answered, self.hitl_total),
+                "correct_after_rate": self._ratio(self.hitl_answered_hit, self.hitl_total),
+                "asked": self.hitl_asked,
+                "detail_match": self.hitl_detail_match,
+                "answered_after": self.hitl_answered,
+                "correct_after": self.hitl_answered_hit,
+                "stage": dict(sorted(self.hitl_stage.items())),
             },
             "route_accuracy": self._ratio(self.route_correct, self.route_total),
             "route_counts": {"correct": self.route_correct, "total": self.route_total},
@@ -314,6 +377,7 @@ def evaluate(
                     if doc_id:
                         context_doc_num_by_doc_id.setdefault(doc_id, passage.doc_num)
 
+            row_gold_found = 0
             if question.gold:
                 stats.citation_count += len(row.citations)
                 stats.gold_count += len(question.gold)
@@ -329,7 +393,7 @@ def evaluate(
                     )
                     for citation in row.citations
                 )
-                stats.gold_found += sum(
+                row_gold_found = sum(
                     any(
                         citation_matches(
                             citation,
@@ -341,16 +405,45 @@ def evaluate(
                     )
                     for gold in question.gold
                 )
+                stats.gold_found += row_gold_found
 
             if question.group == 5 and question.numeric_answer is not None:
                 stats.numeric_total += 1
-                stats.numeric_correct += bool(
+                # Chỉ câu đã trả lời: `no_basis` giữ bản nháp trong `final_answer`, con số trong đó
+                # không phải câu trả lời của hệ thống
+                stats.numeric_correct += row.outcome == "answered" and bool(
                     number_correct(row.final_answer or "", question.numeric_answer.value)
                 )
 
+            if question.expected_route == "clarify":
+                info = row.hitl or {}
+                asked = bool(info.get("asked"))
+                stats.hitl_total += 1
+                stats.hitl_asked += asked
+                stats.hitl_stage[str(info.get("stage") or "không hỏi lại")] += 1
+                stats.hitl_detail_match += asked and detail_matches(
+                    str(info.get("question") or ""), question.missing_detail
+                )
+                if row.outcome == "answered":
+                    stats.hitl_answered += 1
+                    stats.hitl_answered_hit += row_gold_found > 0
+            if question.expected_route == "refuse":
+                kind = "out_of_scope"
+            elif not question.has_basis:
+                kind = "unanswerable"
+            else:
+                kind = "answerable"
+            stats.kind_outcome[(kind, row.outcome)] += 1
+            if kind == "answerable":
+                stats.answerable_total += 1
+                if row.outcome == "answered":
+                    stats.answerable_answered += 1
+                    stats.answerable_answered_hit += row_gold_found > 0
             if not question.has_basis:
                 stats.no_basis_total += 1
                 stats.no_basis_correct += row.outcome == "no_basis"
+                stats.unanswerable_answered += row.outcome == "answered"
+                stats.unanswerable_safe += row.outcome in ("no_basis", "clarify")
             if question.expected_route == "refuse":
                 stats.refuse_total += 1
                 stats.refuse_correct += row.outcome == "refused"
@@ -436,6 +529,72 @@ def _render_route_section(groups: dict[str, Any], labels: dict[str, str]) -> lis
     return lines
 
 
+def _render_hitl_section(groups: dict[str, Any], labels: dict[str, str]) -> list[str]:
+    """Bảng bộ câu hỏi lại; rỗng nếu run không có câu route kỳ vọng hỏi lại."""
+    if not groups["all"]["hitl"]["total"]:
+        return []
+    lines = [
+        "",
+        "### Hỏi lại (HITL)",
+        "",
+        "Trên câu route kỳ vọng hỏi lại: `hỏi lại` là tỷ lệ câu hệ thống có hỏi lại; `đúng chi tiết` là "
+        "tỷ lệ câu hỏi lại chứa ít nhất một từ khóa của `chi_tiet_thieu` (trên số câu có hỏi lại); "
+        "`trả lời sau bổ sung` và `đúng sau bổ sung` là tỷ lệ câu cuối cùng trả lời, và trả lời có trích "
+        "dẫn trúng nhãn, trên số câu.",
+        "",
+        "| Nhóm | câu | hỏi lại | đúng chi tiết | trả lời sau bổ sung | đúng sau bổ sung |",
+        "|---|---:|---:|---:|---:|---:|",
+    ]
+    for key, stats in groups.items():
+        h = stats["hitl"]
+        if not h["total"]:
+            continue
+        lines.append(
+            f"| {labels[key]} | {h['total']} | {_fmt_ratio(h['asked_rate'])} "
+            f"| {_fmt_ratio(h['detail_match_rate'])} | {_fmt_ratio(h['answered_after_rate'])} "
+            f"| {_fmt_ratio(h['correct_after_rate'])} |"
+        )
+    stage = groups["all"]["hitl"]["stage"]
+    lines.extend(["", "Bước hỏi lại: " + ", ".join(f"`{k}` {v}" for k, v in stage.items()) + "."])
+    return lines
+
+
+def _render_selective_section(groups: dict[str, Any], labels: dict[str, str]) -> list[str]:
+    """Bảng trả lời có chọn lọc: "không trả lời" đúng hay sai tùy câu có căn cứ hay không."""
+    lines = [
+        "",
+        "### Trả lời có chọn lọc",
+        "",
+        "Câu có căn cứ: `độ phủ` là số câu trả lời chia số câu; `đúng/đã trả lời` là số câu trả lời có "
+        "ít nhất một trích dẫn trúng nhãn chia số câu đã trả lời; `từ chối thừa` là hỏi lại, không đủ "
+        "căn cứ hay từ chối ở câu có căn cứ. Câu không có căn cứ (truy xuất, `has_basis=false`): `bịa` "
+        "là trả lời; `không trả lời an toàn` là `no_basis` hoặc hỏi lại. Câu ngoài phạm vi chấm ở cột "
+        "`từ chối đúng` của bảng trên.",
+        "",
+        "| Nhóm | câu có căn cứ | độ phủ | đúng/đã trả lời | từ chối thừa | câu không căn cứ "
+        "| bịa | không trả lời an toàn |",
+        "|---|---:|---:|---:|---:|---:|---:|---:|",
+    ]
+    for key, stats in groups.items():
+        sel = stats["selective"]
+        lines.append(
+            f"| {labels[key]} | {sel['answerable']} | {_fmt_ratio(sel['coverage'])} "
+            f"| {_fmt_ratio(sel['selective_accuracy'])} | {_fmt_ratio(sel['over_abstention'])} "
+            f"| {sel['unanswerable']} | {_fmt_ratio(sel['hallucination_rate'])} "
+            f"| {_fmt_ratio(sel['safe_abstention_rate'])} |"
+        )
+    matrix = groups["all"]["selective"]["matrix"]
+    lines.extend(
+        [
+            "",
+            "Loại câu × outcome: "
+            + ", ".join(f"`{pair}` {count}" for pair, count in matrix.items())
+            + ".",
+        ]
+    )
+    return lines
+
+
 def render_markdown(report: dict[str, Any], *, run_file: str) -> str:
     """Render báo cáo gọn để so sánh các run cấu hình khác nhau."""
     columns = (
@@ -481,6 +640,8 @@ def render_markdown(report: dict[str, Any], *, run_file: str) -> str:
             _fmt_ratio(stats["latency_p95_s"]),
         ]
         lines.append(f"| {labels[key]} | {stats['expected']} | " + " | ".join(values) + " |")
+    lines.extend(_render_selective_section(report["groups"], labels))
+    lines.extend(_render_hitl_section(report["groups"], labels))
     lines.extend(_render_route_section(report["groups"], labels))
     lines.extend(["", "### Độ phủ và nhãn cần chú ý", ""])
     missing = report["coverage"]["missing_ids"]
