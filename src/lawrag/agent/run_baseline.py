@@ -4,6 +4,17 @@ Graph agent chạy `--limit` câu truy xuất rồi thêm mọi câu kỳ vọng
 luôn chạy với HITL tắt (`hitl_enabled=False`, đề cương 3.3), câu mơ hồ sau vòng cuối ra `clarify`.
 Không tính độ đo chính thức (việc của `eval/`, GĐ 6); `gold_hit` chỉ để soát nhanh: có trích dẫn
 nào trùng số hiệu và số Điều của nhãn không. Cần vLLM đang chạy ở `LLM_BASE_URL` (deviation #38).
+
+Trước khi chạy, kiểm collection Qdrant có payload `eff_to_inferred` (index từ v10): buổi đo 30/10
+chạy trên index cũ không có trường này, `filter_validity` không loại được nghị định lương tối thiểu đã
+bị thay, nhóm 3 ra `clarify` hàng loạt và số đo không so được với các buổi khác. Số điểm của
+collection, số điểm có `eff_to_inferred` và chế độ thinking ghi vào `config` của jsonl.
+
+`--hitl` chạy bộ câu hỏi lại (`questions_hitl.jsonl`) với HITL bật: hệ thống hỏi lại thì tự trả lời
+bằng `tra_loi_bo_sung` của câu đó, ở cả hai chỗ hỏi lại của graph: `intake` (outcome `clarify`, câu
+trả lời đi vào như lượt mới trên cùng thread) và `ask_user` sau `grade_context` (graph dừng bằng
+`interrupt()`, chạy tiếp bằng `resume_question`). Dòng jsonl có thêm `hitl` (có hỏi lại không, ở
+bước nào, câu hỏi lại, câu đã trả lời); các trường còn lại là của câu trả lời cuối.
 """
 
 from __future__ import annotations
@@ -29,10 +40,11 @@ from lawrag.agent.graph import (
     flush_langfuse,
     langfuse_callbacks,
     postgres_checkpointer,
+    resume_question,
     run_question,
 )
 from lawrag.agent.state import Citation, State
-from lawrag.config import get_settings
+from lawrag.config import Settings, get_settings
 from lawrag.eval.testset import Question, norm_doc_num, read_questions
 from lawrag.tools.base import Passage
 
@@ -47,11 +59,19 @@ def select_questions(
     limit: int,
     ids: set[str] | None,
     include_refuse: bool = False,
+    hitl: bool = False,
 ) -> list[Question]:
     """Câu của `split` theo thứ tự file. Bản cơ sở không có route nên chỉ lấy câu cần truy xuất;
     graph agentic lấy thêm mọi câu kỳ vọng từ chối của split (khớp `ids` nếu có) sau các câu truy
     xuất, để đo route. `limit` chỉ áp lên câu truy xuất."""
-    pool = [x for x in questions if x.split == split and (ids is None or x.id in ids)]
+    pool = [
+        x
+        for x in questions
+        if (split == "all" or x.split == split) and (ids is None or x.id in ids)
+    ]
+    if hitl:
+        chosen = [x for x in pool if x.expected_route == "clarify"]
+        return chosen[:limit] if limit else chosen
     chosen = [x for x in pool if x.expected_route == "retrieve"]
     chosen = chosen[:limit] if limit else chosen
     if include_refuse:
@@ -70,6 +90,44 @@ def gold_hit(question: Question, citations: list[Citation], context: list[Passag
     )
 
 
+def run_with_reply(
+    graph: Any,
+    question: Question,
+    *,
+    thread_id: str,
+    callbacks: Any,
+    tags: list[str],
+    session_id: str,
+) -> tuple[State, dict[str, Any]]:
+    """Chạy một câu của bộ hỏi lại; hệ thống hỏi lại thì trả lời bằng `clarify_reply` một lần."""
+    reply = question.clarify_reply or ""
+    state = run_question(
+        graph,
+        question.question,
+        thread_id=thread_id,
+        callbacks=callbacks,
+        tags=tags,
+        session_id=session_id,
+    )
+    info: dict[str, Any] = {"asked": False, "stage": None, "question": None, "reply": reply}
+    interrupts = state.get("__interrupt__") if isinstance(state, dict) else None
+    if interrupts:
+        payload = interrupts[0].value if hasattr(interrupts[0], "value") else interrupts[0]
+        info.update(asked=True, stage="grade", question=(payload or {}).get("question"))
+        state = resume_question(graph, reply, thread_id=thread_id, callbacks=callbacks)
+    elif state.get("outcome") == "clarify":
+        info.update(asked=True, stage="intake", question=state.get("final_answer"))
+        state = run_question(
+            graph,
+            reply,
+            thread_id=thread_id,
+            callbacks=callbacks,
+            tags=tags,
+            session_id=session_id,
+        )
+    return state, info
+
+
 def record(
     question: Question,
     state: State | None,
@@ -77,6 +135,7 @@ def record(
     latency_s: float,
     error: str | None,
     config: dict[str, Any],
+    hitl: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Một dòng jsonl kết quả của một câu."""
     state = state or {}
@@ -143,15 +202,50 @@ def record(
                 "escalation_reason": state.get("escalation_reason"),
             }
         )
+    if hitl is not None:
+        row["hitl"] = hitl
     return row
+
+
+def index_stats(settings: Settings) -> tuple[int, int]:
+    """(Số điểm của collection, số điểm có `eff_to_inferred`) của index Qdrant đang dùng."""
+    from qdrant_client import models
+
+    from lawrag.storage.qdrant import make_client
+
+    client = make_client(settings.qdrant_url)
+    collection = settings.qdrant_collection
+    total = client.count(collection, exact=True).count
+    inferred = client.count(
+        collection,
+        count_filter=models.Filter(
+            must_not=[models.IsEmptyCondition(is_empty=models.PayloadField(key="eff_to_inferred"))]
+        ),
+        exact=True,
+    ).count
+    return total, inferred
+
+
+def index_problem(total: int, inferred: int) -> str | None:
+    """Lý do index không dùng để đo được; None nếu được."""
+    if total == 0:
+        return "collection Qdrant rỗng; chạy make index-pull"
+    if inferred == 0:
+        return (
+            "index Qdrant không có payload eff_to_inferred (index cũ hơn v10), lọc theo thời điểm sẽ "
+            "sai; chạy make index-pull rồi đo lại"
+        )
+    return None
 
 
 def main(argv: list[str] | None = None, *, deps: AgentDeps | None = None) -> int:
     """CLI: chọn câu, chạy graph, in bảng, ghi jsonl. Trả 0 nếu xong, 1 nếu không chọn được câu
-    nào, 2 nếu LLM hoặc PostgreSQL không kết nối được."""
+    nào, 2 nếu LLM hoặc PostgreSQL không kết nối được hoặc index Qdrant không dùng để đo được."""
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--file", type=Path, default=Path("data/testset/questions.jsonl"))
-    parser.add_argument("--split", default="dev", choices=["dev", "test"])
+    parser.add_argument("--file", type=Path, default=None, help="mặc định questions.jsonl")
+    parser.add_argument(
+        "--split", default="dev", choices=["dev", "test", "all"], help="all: cả hai split"
+    )
     parser.add_argument("--limit", type=int, default=10, help="0 là chạy hết")
     parser.add_argument("--ids", default="", help="danh sách id, phân cách bằng dấu phẩy")
     parser.add_argument(
@@ -167,12 +261,39 @@ def main(argv: list[str] | None = None, *, deps: AgentDeps | None = None) -> int
     )
     parser.add_argument("--out", type=Path, default=None)
     parser.add_argument("--no-checkpoint", action="store_true", help="không dùng PostgreSQL")
+    parser.add_argument(
+        "--hitl",
+        action="store_true",
+        help="bộ câu hỏi lại (questions_hitl.jsonl), HITL bật, tự trả lời câu hỏi lại; luôn graph agent",
+    )
     args = parser.parse_args(argv)
+    if args.hitl:
+        if args.no_checkpoint:
+            print("--hitl cần PostgreSQL (checkpointer cho interrupt)", file=sys.stderr)
+            return 2
+        args.graph = "agent"
+    if args.file is None:
+        name = "questions_hitl.jsonl" if args.hitl else "questions.jsonl"
+        args.file = Path("data/testset") / name
 
-    deps = deps or AgentDeps.from_settings(get_settings())
-    if args.graph == "agent" and deps.settings.hitl_enabled:
-        # Đánh giá tự động không có người trả lời câu hỏi lại (đề cương 3.3)
-        deps.settings = deps.settings.model_copy(update={"hitl_enabled": False})
+    index: dict[str, int] = {}
+    if deps is None:
+        settings = get_settings()
+        total, inferred = index_stats(settings)
+        problem = index_problem(total, inferred)
+        if problem:
+            print(problem, file=sys.stderr)
+            return 2
+        index = {"index_points": total, "index_points_eff_to_inferred": inferred}
+        if not settings.index_id:
+            print(
+                "cảnh báo: INDEX_ID rỗng, chạy qua make để ghi index vào kết quả", file=sys.stderr
+            )
+        deps = AgentDeps.from_settings(settings)
+    if args.graph == "agent" and deps.settings.hitl_enabled != args.hitl:
+        # Đánh giá tự động không có người trả lời câu hỏi lại (đề cương 3.3); bộ hỏi lại thì bật để
+        # đo, câu trả lời bổ sung lấy từ testset
+        deps.settings = deps.settings.model_copy(update={"hitl_enabled": args.hitl})
     if args.no_checkpoint:
         deps.escalation_engine = None
     settings = deps.settings
@@ -182,13 +303,14 @@ def main(argv: list[str] | None = None, *, deps: AgentDeps | None = None) -> int
         split=args.split,
         limit=args.limit,
         ids=ids,
-        include_refuse=args.graph == "agent",
+        include_refuse=args.graph == "agent" and not args.hitl,
+        hitl=args.hitl,
     )
     if not questions:
         print("không có câu nào khớp --split/--ids", file=sys.stderr)
         return 1
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
-    prefix = "agent-" if args.graph == "agent" else ""
+    prefix = "agent-hitl-" if args.hitl else ("agent-" if args.graph == "agent" else "")
     out = args.out or Path("docs/results/baseline") / f"{prefix}{args.split}-{stamp}.jsonl"
     out.parent.mkdir(parents=True, exist_ok=True)
     verify = True if args.graph == "agent" else args.verify
@@ -199,6 +321,8 @@ def main(argv: list[str] | None = None, *, deps: AgentDeps | None = None) -> int
         "llm_seed": settings.llm_seed,
         "llm_max_tokens": settings.llm_max_tokens,
         "index_id": settings.index_id or None,
+        **index,
+        "thinking": settings.llm_thinking,
         "verify": verify,
         "top_k": settings.retrieval_top_k,
         "rerank_keep": settings.rerank_keep,
@@ -243,16 +367,27 @@ def main(argv: list[str] | None = None, *, deps: AgentDeps | None = None) -> int
         try:
             for question in questions:
                 start = time.perf_counter()
-                state, error = None, None
+                state, error, hitl_info = None, None, None
+                thread_id = f"{args.graph}-{stamp}-{question.id}"
                 try:
-                    state = run_question(
-                        graph,
-                        question.question,
-                        thread_id=f"{args.graph}-{stamp}-{question.id}",
-                        callbacks=callbacks,
-                        tags=tags,
-                        session_id=f"{args.graph}-{stamp}",
-                    )
+                    if args.hitl:
+                        state, hitl_info = run_with_reply(
+                            graph,
+                            question,
+                            thread_id=thread_id,
+                            callbacks=callbacks,
+                            tags=tags,
+                            session_id=f"{args.graph}-{stamp}",
+                        )
+                    else:
+                        state = run_question(
+                            graph,
+                            question.question,
+                            thread_id=thread_id,
+                            callbacks=callbacks,
+                            tags=tags,
+                            session_id=f"{args.graph}-{stamp}",
+                        )
                 except APITimeoutError as exc:  # quá hạn một câu là lỗi của câu đó
                     error = f"{type(exc).__name__}: {exc}"
                 except APIConnectionError as exc:
@@ -270,6 +405,7 @@ def main(argv: list[str] | None = None, *, deps: AgentDeps | None = None) -> int
                     latency_s=time.perf_counter() - start,
                     error=error,
                     config=config,
+                    hitl=hitl_info,
                 )
                 rows.append(row)
                 stream.write(json.dumps(row, ensure_ascii=False, default=str) + "\n")

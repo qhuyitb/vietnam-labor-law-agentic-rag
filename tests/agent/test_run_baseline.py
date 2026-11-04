@@ -340,13 +340,14 @@ def test_main_graph_agent_ghi_route_va_in_do_do(tmp_path, capsys) -> None:
     assert "nhóm 2 có ≥ 2 câu con: 1/1" in printed
     assert "tổng 2 câu: answered 1, gold_hit 1" in printed
     assert "refused 1/1" in printed
-    assert [c["query_index"] for c in rows[0]["context"]] == [1]
+    # Đoạn được lượt tìm câu độc lập lấy về trước các câu con (query_index 0)
+    assert [c["query_index"] for c in rows[0]["context"]] == [0]
     assert rows[1]["context"] == []
-    assert "đoạn từ câu con trong ngữ cảnh: 1/1" in printed
-    assert rows[0]["tool_call_count"] == 2 and rows[0]["retrieval_eval"] == "correct"
-    assert [t["name"] for t in rows[0]["tool_trace"]] == ["search_legal", "search_legal"]
+    assert "đoạn từ câu con trong ngữ cảnh: 0/1" in printed
+    assert rows[0]["tool_call_count"] == 3 and rows[0]["retrieval_eval"] == "correct"
+    assert [t["name"] for t in rows[0]["tool_trace"]] == ["search_legal"] * 3
     assert rows[0]["config"]["hitl_enabled"] is False
-    assert "lượt tool/câu: trung bình 2.0, p95 2, tối đa 2" in printed
+    assert "lượt tool/câu: trung bình 3.0, p95 3, tối đa 3" in printed
     assert "grade_context lần cuối: correct 1; bỏ qua LLM 0/1" in printed
 
 
@@ -417,3 +418,87 @@ def test_select_questions_never_picks_abbreviation_variants_from_the_testset_fil
     chosen = select_questions(read_questions(path), split="dev", limit=0, ids=None)
 
     assert [q.id for q in chosen] == ["q1-16"]
+
+
+def test_index_cu_khong_co_eff_to_inferred_thi_khong_do() -> None:
+    from lawrag.agent.run_baseline import index_problem
+
+    assert index_problem(32729, 0) is not None and "eff_to_inferred" in index_problem(32729, 0)
+    assert index_problem(0, 0) is not None
+    assert index_problem(32729, 1500) is None
+
+
+class _ScriptedGraph:
+    """Graph giả: trả lần lượt các state đã định, ghi lại đầu vào của mỗi lần invoke."""
+
+    def __init__(self, outputs):
+        self.outputs = list(outputs)
+        self.inputs = []
+
+    def invoke(self, value, config):
+        self.inputs.append(value)
+        return self.outputs.pop(0)
+
+
+def _hitl_question():
+    from datetime import date
+
+    from lawrag.eval.testset import GoldRef, Question
+
+    return Question(
+        id="h1-01",
+        group=1,
+        question="Mức lương tối thiểu vùng tôi được hưởng là bao nhiêu?",
+        gold=[GoldRef(doc_num="293/2025/NĐ-CP", article="3")],
+        expected_route="clarify",
+        missing_detail=["vùng"],
+        clarify_reply="Tôi làm ở Hà Nội",
+        split="test",
+        snapshot_date=date(2026, 1, 1),
+        drafted_by="test",
+    )
+
+
+def test_hitl_tra_loi_khi_graph_dung_o_ask_user():
+    from types import SimpleNamespace
+
+    from langgraph.types import Command
+
+    from lawrag.agent.run_baseline import run_with_reply
+
+    paused = {
+        "__interrupt__": [SimpleNamespace(value={"type": "clarify", "question": "Vùng nào?"})]
+    }
+    graph = _ScriptedGraph([paused, {"outcome": "answered", "final_answer": "4.960.000 đồng"}])
+    state, info = run_with_reply(
+        graph, _hitl_question(), thread_id="t", callbacks=[], tags=[], session_id="s"
+    )
+    assert info == {
+        "asked": True,
+        "stage": "grade",
+        "question": "Vùng nào?",
+        "reply": "Tôi làm ở Hà Nội",
+    }
+    assert isinstance(graph.inputs[1], Command) and graph.inputs[1].resume == "Tôi làm ở Hà Nội"
+    assert state["outcome"] == "answered"
+
+
+def test_hitl_tra_loi_khi_intake_hoi_lai_va_khi_khong_hoi_lai():
+    from lawrag.agent.run_baseline import run_with_reply
+
+    graph = _ScriptedGraph(
+        [
+            {"outcome": "clarify", "final_answer": "Bạn làm ở tỉnh nào?"},
+            {"outcome": "answered", "final_answer": "..."},
+        ]
+    )
+    state, info = run_with_reply(
+        graph, _hitl_question(), thread_id="t", callbacks=[], tags=[], session_id="s"
+    )
+    assert info["stage"] == "intake" and info["question"] == "Bạn làm ở tỉnh nào?"
+    assert graph.inputs[1]["question"] == "Tôi làm ở Hà Nội"  # lượt mới trên cùng thread
+    graph = _ScriptedGraph([{"outcome": "answered", "final_answer": "..."}])
+    _, info = run_with_reply(
+        graph, _hitl_question(), thread_id="t", callbacks=[], tags=[], session_id="s"
+    )
+    assert info["asked"] is False and len(graph.inputs) == 1
