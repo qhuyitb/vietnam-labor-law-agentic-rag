@@ -284,16 +284,16 @@ Thứ tự ưu tiên giảm dần. Mỗi bước phải chạy được và có 
 
 Phụ trách phần ứng dụng (`api/` và giao diện): **Nguyễn Văn Quang** (người dùng giao 2026-10-27). Giao diện đổi từ Streamlit sang **Next.js (React)** gọi FastAPI (deviation #65); bỏ dependency `streamlit`. Issue: #118 (backend FastAPI), #119 (giao diện Next.js).
 
-- [ ] `api/`: FastAPI với `/invoke` và `/stream` (SSE từng bước: đang truy xuất gì, đánh giá ra sao)
+- [x] `api/`: FastAPI với `/invoke` và `/stream` (SSE từng bước: đang truy xuất gì, đánh giá ra sao), thêm `/resume` (HITL) và `/admin/escalations`, `/admin/corpus-status` (issue #118). Sản phẩm: `src/lawrag/api/`, `make api`, test offline `tests/api/` (27 test); schema request/response ở `src/lawrag/api/README.md`. Chưa chạy với vLLM và PostgreSQL thật
 - [ ] Giao diện Next.js (React): chatbot gọi FastAPI `/invoke` và `/stream` (đọc SSE), hiển thị streaming các bước; app Node đặt ngoài `src/lawrag` (đề xuất thư mục `web/`), có hướng dẫn chạy và test riêng
 - [ ] Hiển thị trích dẫn: UI/API render từ `state.citations` (số hiệu, Điều/Khoản, `source_url`, `verified`) và `state.warnings`; `final_answer` giữ sạch, không ghép "Căn cứ:" hay disclaimer vào text để judge và bước chấm con số đọc thẳng (chốt 2026-10-22 khi so với nhánh `dev`). Đoạn nguyên văn, link tới vbpl.vn, trạng thái hiệu lực; cảnh báo không thay thế tư vấn pháp lý
 - [ ] UI hỗ trợ tạm dừng khi Agent hỏi lại (interrupt) và gửi câu trả lời của người dùng để resume graph
-- [ ] Trang quản trị trong app Next.js: xem hàng đợi leo thang (lọc theo lý do, xuất CSV) qua endpoint admin của FastAPI
+- [ ] Trang quản trị trong app Next.js: xem hàng đợi leo thang (lọc theo lý do, xuất CSV) qua endpoint admin của FastAPI (endpoint đã có: `GET /admin/escalations`, `GET /admin/corpus-status`, header `Authorization: Bearer <ADMIN_PASSWORD>`)
 - [ ] Khối trạng thái kho ở đầu trang quản trị (không phải dashboard): ngày snapshot, số văn bản, số Điều, số chunk, số văn bản có `validity_conflict`, số văn bản đổi từ lần `make delta` gần nhất
 - [ ] Langfuse tracing đầy đủ: routing, truy xuất, rerank, đánh giá, sinh; độ trễ, token. Dùng Langfuse Cloud với SDK bản hiện hành (deviations #12); không lấy tracer ghim SDK `<3` cho server v2 bên `dev`
 - [ ] Dockerfile cho api và ui (ui là image Node build Next.js); `docker-compose.yml` đầy đủ (api, ui, Redis, service embedding/rerank; profile `monitoring`, `airflow`) chạy trên máy cá nhân
-- [ ] Endpoint GPU cấu hình qua `.env`; app vẫn khởi động được khi GPU tắt (báo lỗi rõ ràng)
-- [ ] API stateless (không giữ state trong tiến trình, chạy được nhiều bản sao); rate limit số câu hỏi đếm trên Redis theo `session_id` hoặc IP (chưa có đăng nhập), trả 429 kèm thời gian chờ (deviations #22)
+- [x] Endpoint GPU cấu hình qua `.env`; app vẫn khởi động được khi GPU tắt (báo lỗi rõ ràng): graph dựng lười ở request đầu, lỗi hạ tầng trả 503/504 kèm lý do (`api/runtime.py`)
+- [x] API stateless (không giữ state trong tiến trình, chạy được nhiều bản sao); rate limit số câu hỏi đếm trên Redis theo `session_id` hoặc IP (chưa có đăng nhập), trả 429 kèm thời gian chờ (deviations #22). Redis thêm vào `docker/docker-compose.yml` (`redis:7.4.2-alpine`, không lưu đĩa); Redis lỗi thì cho qua. Cache kết quả truy xuất trên Redis (vế (1) của #22) chưa làm
 - [ ] (GPU) RunPod: tạo network volume 50 GB, tải sẵn trọng số Qwen3-14B-AWQ, trỏ cache vLLM/torch vào volume
 - [ ] (GPU) Pod template: image vLLM pin version, lệnh `vllm serve ... --enable-auto-tool-choice --tool-call-parser hermes --max-model-len 16384 --enable-prefix-caching`, env trỏ volume; ghi cache hit rate từ `/metrics` (deviations #21)
 - [ ] (GPU) Thêm reranker vào pod: TEI bản CUDA chạy `BAAI/bge-reranker-v2-m3` cạnh vLLM trên cùng card (deviation #30), mở cổng cho API; API đặt `RERANKER_BACKEND=tei` và `RERANKER_URL` trỏ pod; chạy `make rerank-check` trên pod (điểm chênh ≤ 0,01, thứ tự trùng) trước khi dùng cho eval/demo; ghi thời gian rerank mỗi câu vào `docs/notes/retrieval-results.md`

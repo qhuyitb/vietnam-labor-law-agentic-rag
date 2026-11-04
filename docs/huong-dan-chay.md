@@ -820,6 +820,36 @@ lời, trích dẫn, `citations_in_context` (số trích dẫn có `passage_id` 
 `LLM_BASE_URL` rồi `make llm-check`. Nếu có khóa Langfuse trong `.env` thì mỗi câu có một trace, thiếu
 khóa thì chạy không trace.
 
+### 3.8. Chạy backend API (GĐ 5)
+
+`make api` chạy FastAPI bọc graph agentic, cho giao diện Next.js và trang quản trị gọi. Chi tiết
+endpoint, dạng request/response và mã lỗi: [src/lawrag/api/README.md](../src/lawrag/api/README.md).
+
+```bash
+make up                          # PostgreSQL, Qdrant, Redis
+make api                         # uvicorn ở 127.0.0.1:8090; ARGS="--reload" khi đang sửa code
+```
+
+Trước khi chạy, đặt trong `.env`: `ADMIN_PASSWORD` (để trống thì trang quản trị trả 503),
+`API_CORS_ORIGINS` (origin của app Next.js, mặc định `http://localhost:3000`). Muốn hỏi thật thì cần
+vLLM ở `LLM_BASE_URL` như mục 3.7; GPU tắt thì API vẫn lên, câu hỏi nhận 503 kèm lý do.
+
+Kiểm tra đúng:
+
+```bash
+curl -s localhost:8090/admin/corpus-status -H "Authorization: Bearer $ADMIN_PASSWORD"
+# {"snapshot_date":"2026-10-01","documents":2156,"articles":...,"chunks":32729,"validity_conflicts":...}
+curl -s localhost:8090/invoke -H 'Content-Type: application/json' \
+  -d '{"question": "Làm thêm giờ vào ngày lễ được trả lương thế nào?"}'
+# {"session_id":"...","outcome":"answered","awaiting_reply":false,"final_answer":"...","citations":[...],...}
+```
+
+Request hỏi đầu tiên chậm hơn các request sau vì phải nạp BGE-M3, reranker và dựng checkpointer.
+Mỗi câu chạy xong thêm một dòng vào bảng `query_logs` (`outcome`, số vòng, số lượt tool, token, độ
+trễ); câu không trả lời được thêm một dòng `escalations`. Vượt `RATE_LIMIT_QUESTIONS` câu trong
+`RATE_LIMIT_WINDOW_S` giây thì nhận 429 kèm `Retry-After`. Tài liệu OpenAPI tự sinh ở
+`http://localhost:8090/docs`.
+
 ---
 
 ## 4. Cơ sở dữ liệu và dịch vụ nền
@@ -828,7 +858,7 @@ Cần Docker. Bản đầy đủ gồm cài Docker, tạo khóa Langfuse Cloud, 
 [docs/setup-ha-tang.md](setup-ha-tang.md); dưới đây chỉ là ba lệnh tối thiểu.
 
 ```bash
-make up                                     # Qdrant, PostgreSQL
+make up                                     # Qdrant, PostgreSQL, Redis
 make migrate                                # tạo 11 bảng
 make down                                   # dừng khi xong
 ```
@@ -837,6 +867,7 @@ make down                                   # dừng khi xong
 |---|---|---|
 | Qdrant | Docker, cổng 6333 | vector dense + sparse, hybrid search |
 | PostgreSQL | Docker, cổng 5432 | metadata, quan hệ văn bản, phiên, log, hàng đợi leo thang |
+| Redis | Docker, cổng 6379 (chỉ `127.0.0.1`) | bộ đếm rate limit của API |
 | Langfuse | Langfuse Cloud, khóa trong `.env` | trace từng bước của Agent, token, độ trễ |
 
 Sửa schema thì sinh migration mới, làm được offline vì Alembic chạy autogenerate trên SQLite:
@@ -894,7 +925,9 @@ khóa sai hoặc nhầm vùng thì mã 2. Lệnh không in khóa. Chạy trướ
 
 Các biến khác đáng chú ý: `SNAPSHOT_DATE` (ngày chụp kho, đi vào mọi chunk),
 `HITL_ENABLED` (tắt khi chạy đánh giá tự động), `MAX_ITERATIONS` và `MAX_TOOL_CALLS_TOTAL`
-(ngân sách gọi tool), `POSTGRES_DSN`, `QDRANT_URL`.
+(ngân sách gọi tool), `POSTGRES_DSN`, `QDRANT_URL`. Backend API (mục 3.8) đọc thêm
+`ADMIN_PASSWORD`, `API_CORS_ORIGINS`, `REDIS_URL`, `RATE_LIMIT_QUESTIONS`, `RATE_LIMIT_WINDOW_S`,
+`API_TRUST_PROXY_HEADERS` (chỉ `true` khi API nhận request qua Cloudflare Tunnel).
 
 ---
 

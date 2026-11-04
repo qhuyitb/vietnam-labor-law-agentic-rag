@@ -6,7 +6,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
-from pydantic import Field
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -88,6 +88,21 @@ class Settings(BaseSettings):
     # dev ≥ 0,95; câu nhóm 4 cao nhất 0,913), chỉnh lại ở buổi GPU.
     grade_skip_high: float = Field(default=0.95, ge=0.0, le=1.0)
     grade_skip_low: float = Field(default=0.05, ge=0.0, le=1.0)
+
+    # API (src/lawrag/api). Origin của app Next.js được gọi API, phân cách bằng dấu phẩy.
+    api_cors_origins: str = "http://localhost:3000"
+    # Mật khẩu endpoint /admin/*; để trống là khóa trang quản trị (demo mở ra Internet, #27)
+    admin_password: SecretStr = SecretStr("")
+    # Redis giữ bộ đếm rate limit dùng chung giữa các bản sao API (#22); để trống thì đếm trong tiến
+    # trình, chỉ đúng khi chạy một bản sao
+    redis_url: str = "redis://localhost:6379/0"
+    # Số câu hỏi (/invoke, /stream, /resume) mỗi session_id, hoặc mỗi IP khi không có session_id,
+    # trong một cửa sổ; 0 là tắt
+    rate_limit_questions: int = Field(default=10, ge=0)
+    rate_limit_window_s: int = Field(default=60, ge=1)
+    # Đọc IP người dùng từ CF-Connecting-IP / X-Forwarded-For. Chỉ bật khi API chỉ nhận request qua
+    # Cloudflare Tunnel; bật khi API mở thẳng ra mạng thì ai cũng giả được IP để né rate limit
+    api_trust_proxy_headers: bool = False
 
     # Kho dữ liệu
     snapshot_date: str = "2026-01-01"

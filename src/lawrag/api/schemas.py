@@ -1,0 +1,126 @@
+"""Hợp đồng request/response của API, cũng là hợp đồng với giao diện Next.js (issue #119).
+
+Một phiên hội thoại là một `session_id`, cũng là `thread_id` của checkpointer: các câu hỏi trong
+phiên dùng chung lịch sử hội thoại. Kết quả của `/invoke`, `/resume` và sự kiện `result` cuối của
+`/stream` cùng một dạng `Answer`.
+
+`awaiting_reply` phân biệt hai kiểu hỏi lại, cả hai đều có `outcome="clarify"`:
+- `True`: graph đang dừng ở `ask_user` (HITL); câu người dùng trả lời gửi vào `POST /resume`.
+- `False`: graph đã kết thúc bằng một câu hỏi lại (intake thấy câu hỏi thiếu ý); câu người dùng trả
+  lời là một câu hỏi mới gửi vào `POST /invoke` cùng `session_id`.
+"""
+
+from __future__ import annotations
+
+import uuid
+from typing import Any
+
+from pydantic import BaseModel, ConfigDict, Field
+
+from lawrag.agent.state import Citation, Outcome, State
+
+MAX_QUESTION_CHARS = 2000
+# Khớp cột `sessions.session_id` (String(64)); chỉ ký tự an toàn cho khóa Redis và log
+SESSION_ID_PATTERN = r"^[A-Za-z0-9_.:-]{1,64}$"
+
+
+def new_session_id() -> str:
+    return uuid.uuid4().hex
+
+
+class AskRequest(BaseModel):
+    """Một câu hỏi. Không gửi `session_id` thì server tạo phiên mới và trả về trong `Answer`."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    question: str = Field(min_length=1, max_length=MAX_QUESTION_CHARS)
+    session_id: str | None = Field(default=None, pattern=SESSION_ID_PATTERN)
+
+
+class ResumeRequest(BaseModel):
+    """Câu người dùng trả lời cho câu hỏi lại của một phiên đang dừng (`awaiting_reply=True`)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    session_id: str = Field(pattern=SESSION_ID_PATTERN)
+    reply: str = Field(min_length=1, max_length=MAX_QUESTION_CHARS)
+
+
+class CitationOut(BaseModel):
+    """Một trích dẫn đã qua verify_citations, đủ để giao diện hiển thị và dẫn link vbpl.vn."""
+
+    passage_id: str
+    doc_id: str
+    citation: str
+    doc_num: str | None
+    article_number: str | None
+    clause_number: str | None
+    quote: str
+    source_url: str | None
+    verified: bool
+
+    @classmethod
+    def from_citation(cls, c: Citation) -> CitationOut:
+        return cls(**c.model_dump(exclude={"reject_reason"}))
+
+
+class Answer(BaseModel):
+    """Kết quả một lượt chạy graph.
+
+    `final_answer` giữ sạch (không ghép "Căn cứ:" hay lời miễn trừ), giao diện tự render
+    `citations` và `warnings`. `related_docs` có khi `outcome="no_basis"`.
+    """
+
+    session_id: str
+    outcome: Outcome | None
+    awaiting_reply: bool = False
+    final_answer: str | None
+    clarify_question: str | None = None
+    citations: list[CitationOut] = Field(default_factory=list)
+    warnings: list[str] = Field(default_factory=list)
+    related_docs: list[str] = Field(default_factory=list)
+    latency_ms: int = 0
+
+
+def interrupt_question(result: dict[str, Any]) -> str | None:
+    """Câu hỏi lại nếu graph đang dừng ở `ask_user`; None nếu đã chạy xong."""
+    for item in result.get("__interrupt__") or ():
+        value = getattr(item, "value", None)
+        if isinstance(value, dict) and value.get("type") == "clarify":
+            return str(value.get("question") or "")
+    return None
+
+
+def answer_from_state(
+    session_id: str, state: State | dict[str, Any], *, latency_ms: int = 0
+) -> Answer:
+    """Dựng `Answer` từ state trả về của graph (kể cả state đang dừng ở `ask_user`)."""
+    asked = interrupt_question(state)
+    if asked is not None:
+        return Answer(
+            session_id=session_id,
+            outcome="clarify",
+            awaiting_reply=True,
+            final_answer=asked,
+            clarify_question=asked,
+            latency_ms=latency_ms,
+        )
+    outcome = state.get("outcome")
+    return Answer(
+        session_id=session_id,
+        outcome=outcome,
+        final_answer=state.get("final_answer"),
+        clarify_question=state.get("final_answer") if outcome == "clarify" else None,
+        citations=[CitationOut.from_citation(c) for c in state.get("citations") or []],
+        warnings=list(state.get("warnings") or []),
+        related_docs=list(state.get("related_docs") or []),
+        latency_ms=latency_ms,
+    )
+
+
+class ErrorOut(BaseModel):
+    """Thân lỗi của mọi endpoint (cũng là `data` của sự kiện `error` trên `/stream`)."""
+
+    status: int
+    detail: str
+    retry_after_s: int | None = None
