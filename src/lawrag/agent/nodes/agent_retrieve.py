@@ -73,8 +73,10 @@ from lawrag.agent.toolbox import (
     SEARCH_TOOLS,
     ToolOutcome,
     cache_key,
+    disabled_tools,
     parse_args,
     run_tool,
+    strip_disabled_tools,
     tool_specs,
 )
 from lawrag.docnum import normalize_doc_num
@@ -122,6 +124,7 @@ class _Run:
         self.deps = deps
         self.settings = deps.settings
         self.ctx = deps.tool_context()
+        self.disabled = disabled_tools(deps.settings)
         self.iteration = state.get("iteration", 0)
         self.total = state.get("tool_call_count", 0)
         self.cache = dict(state.get("tool_cache") or {})
@@ -210,11 +213,17 @@ def _called_block(records: list[ToolCallRecord]) -> str:
 
 
 def build_messages(
-    state: State, task: str, budget: int, called: list[ToolCallRecord] | None = None
+    state: State,
+    task: str,
+    budget: int,
+    called: list[ToolCallRecord] | None = None,
+    disabled: frozenset[str] = frozenset(),
 ) -> list[BaseMessage]:
     """Prompt một lần chạy: câu hỏi gốc, việc cần tra, thời điểm, gợi ý chiến lược, đoạn đã có, và
-    lời gọi đã chạy ở các lần chạy trước (`called`)."""
+    lời gọi đã chạy ở các lần chạy trước (`called`). Tool bị gỡ theo cờ ablation (`disabled`) không
+    còn mục mô tả, ví dụ hay tên trong gợi ý."""
     system, user = load_prompt("agent_retrieve")
+    system = strip_disabled_tools(system, disabled)
     as_of: date | None = state.get("as_of")
     as_of_line = (
         f"THỜI ĐIỂM ÁP DỤNG: {as_of:%d/%m/%Y} (tìm cả văn bản nay đã hết hiệu lực)\n"
@@ -224,6 +233,8 @@ def build_messages(
     hint = ""
     if state.get("iteration", 0) > 0:
         hint = _HINTS.get(state.get("missing_kind") or "", "")
+        for name in disabled:
+            hint = hint.replace(f" ({name})", "")
         hint = f"{hint}\n" if hint else ""
     return [
         SystemMessage(content=system),
@@ -243,6 +254,9 @@ def build_messages(
 
 def _prepare(run: _Run, name: str, args: dict[str, Any]) -> tuple[Any, str | None]:
     """Kiểm tham số và luật riêng của graph; trả (params, lỗi)."""
+    if name in run.disabled:
+        # Cấu hình ablation: tool đã gỡ khỏi schema mà mô hình vẫn gọi (ví dụ viết thành chữ)
+        return None, f"LỖI: không có tool tên {name!r} trong cấu hình này"
     try:
         params = parse_args(name, args)
     except ValueError as exc:
@@ -451,10 +465,10 @@ def _react(run: _Run, task: str, query_index: int | None) -> None:
     per_run = run.settings.max_tool_calls_per_run
     idle_limit = run.settings.max_unproductive_calls
     budget = min(per_run, run.total_left)
-    llm = run.deps.llm.bind_tools(tool_specs())
+    llm = run.deps.llm.bind_tools(tool_specs(run.disabled))
     run.metadata_calls = {}
     previous = [*(run.state.get("tool_trace") or []), *run.records]
-    messages = build_messages(run.state, task, budget, previous)
+    messages = build_messages(run.state, task, budget, previous, run.disabled)
     used = 0
     idle = 0  # số lượt tool liền nhau không đem về đoạn mới
     called = False

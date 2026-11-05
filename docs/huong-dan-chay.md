@@ -686,6 +686,11 @@ make baseline-dev ARGS="--limit 0 --ids q1-01,q1-02"
 # 3. Graph agentic đầy đủ (11 node, HITL tắt)
 make agent-dev
 make agent-dev ARGS="--limit 0"                 # cả 45 câu dev (43 retrieve + 2 refuse)
+# Cấu hình ablation (deviation #62): tắt một thành phần bằng cờ env, tên file có hậu tố no-...
+CRAG_ENABLED=false make agent-dev ARGS="--split test --limit 0"           # 5a -> agent-no-crag-test-<giờ>.jsonl
+SELF_CRITIQUE_ENABLED=false make agent-dev ARGS="--split test --limit 0"  # 5b -> agent-no-selfrag-...
+MULTIHOP_ENABLED=false make agent-dev ARGS="--split test --limit 0"       # 5c -> agent-no-multihop-...
+CALCULATE_ENABLED=false make agent-dev ARGS="--split test --limit 0 --ids <câu nhóm 5>"  # 6
 # Bộ câu hỏi lại (HITL): HITL bật, tự trả lời câu hỏi lại bằng cột tra_loi_bo_sung
 make testset-hitl                                # questions_hitl.csv -> questions_hitl.jsonl
 make agent-hitl                                  # -> docs/results/baseline/agent-hitl-all-<giờ>.jsonl

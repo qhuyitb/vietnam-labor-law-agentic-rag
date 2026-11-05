@@ -85,6 +85,14 @@ class Settings(BaseSettings):
     # 10k để chừa chỗ cho system prompt, câu hỏi và max_tokens của câu trả lời.
     generate_context_budget_tokens: int = Field(default=10_000, ge=1_000)
     hitl_enabled: bool = True
+    # Cấu hình ablation của graph agent (deviation #62), đổi qua env, không sửa code giữa các lượt:
+    # 5a tắt CRAG (bỏ grade_context và expand_or_rewrite, một vòng truy xuất rồi sinh); 5b tắt
+    # Self-RAG (bỏ self_critique); 5c tắt multi-hop (gỡ get_related_documents khỏi tool, không
+    # tách câu con); 6 gỡ tool calculate (đo trên nhóm 5).
+    crag_enabled: bool = True
+    self_critique_enabled: bool = True
+    multihop_enabled: bool = True
+    calculate_enabled: bool = True
     # grade_context chỉ gọi LLM khi điểm rerank cao nhất nằm ở vùng xám (đề cương node 7). Điểm
     # là sigmoid của cross-encoder, trong (0, 1). Số ban đầu lấy từ lượt bản cơ sở 22/10 (24/43 câu
     # dev ≥ 0,95; câu nhóm 4 cao nhất 0,913), chỉnh lại ở buổi GPU.

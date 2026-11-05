@@ -238,6 +238,21 @@ def index_problem(total: int, inferred: int) -> str | None:
     return None
 
 
+def ablation_tag(settings: Settings) -> str:
+    """Tên cấu hình ablation đang bật để gắn vào tên file kết quả, ví dụ `no-crag`; đủ thì rỗng."""
+    off = [
+        name
+        for name, enabled in (
+            ("crag", settings.crag_enabled),
+            ("selfrag", settings.self_critique_enabled),
+            ("multihop", settings.multihop_enabled),
+            ("calculate", settings.calculate_enabled),
+        )
+        if not enabled
+    ]
+    return "-".join(f"no-{name}" for name in off)
+
+
 def main(argv: list[str] | None = None, *, deps: AgentDeps | None = None) -> int:
     """CLI: chọn câu, chạy graph, in bảng, ghi jsonl. Trả 0 nếu xong, 1 nếu không chọn được câu
     nào, 2 nếu LLM hoặc PostgreSQL không kết nối được hoặc index Qdrant không dùng để đo được."""
@@ -311,6 +326,8 @@ def main(argv: list[str] | None = None, *, deps: AgentDeps | None = None) -> int
         return 1
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
     prefix = "agent-hitl-" if args.hitl else ("agent-" if args.graph == "agent" else "")
+    if args.graph == "agent" and (tag := ablation_tag(settings)):
+        prefix += f"{tag}-"
     out = args.out or Path("docs/results/baseline") / f"{prefix}{args.split}-{stamp}.jsonl"
     out.parent.mkdir(parents=True, exist_ok=True)
     verify = True if args.graph == "agent" else args.verify
@@ -333,6 +350,10 @@ def main(argv: list[str] | None = None, *, deps: AgentDeps | None = None) -> int
         config.update(
             {
                 "hitl_enabled": settings.hitl_enabled,
+                "crag_enabled": settings.crag_enabled,
+                "self_critique_enabled": settings.self_critique_enabled,
+                "multihop_enabled": settings.multihop_enabled,
+                "calculate_enabled": settings.calculate_enabled,
                 "max_iterations": settings.max_iterations,
                 "max_tool_calls_per_run": settings.max_tool_calls_per_run,
                 "max_tool_calls_total": settings.max_tool_calls_total,

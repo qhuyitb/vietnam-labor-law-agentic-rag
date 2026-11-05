@@ -81,6 +81,22 @@ cứ). Ghi vào `state.outcome` và bảng `query_logs`, để bảng kết qu�
 Khi chạy đánh giá tự động phải tắt HITL bằng `HITL_ENABLED=false`, vì pipeline không trả lời được
 `interrupt()`.
 
+## Cấu hình ablation (deviation #62)
+
+Bỏ từng thành phần của graph agent bằng cờ env, không sửa code giữa các lượt; mặc định bật hết.
+
+| Cấu hình | Cờ | Bỏ gì |
+|---|---|---|
+| 5a bỏ CRAG | `CRAG_ENABLED=false` | node `grade_context`, `expand_or_rewrite`, `ask_user`: một vòng truy xuất rồi sinh; `self_critique` chỉ còn sinh lại hoặc kết thúc |
+| 5b bỏ Self-RAG | `SELF_CRITIQUE_ENABLED=false` | node `self_critique`: kiểm trích dẫn đạt thì kết thúc |
+| 5c bỏ multi-hop | `MULTIHOP_ENABLED=false` | tool `get_related_documents` và câu con của `intake` |
+| 6 bỏ calculate | `CALCULATE_ENABLED=false` | tool `calculate` (đo trên nhóm 5) |
+
+Tool bị gỡ thì mất khỏi schema tool calling, và mục mô tả, ví dụ của nó bị bỏ khỏi prompt
+`agent_retrieve` (`toolbox.strip_disabled_tools`); cấu hình đầy đủ giữ nguyên prompt. `run_baseline`
+ghi cờ vào `config` của jsonl và gắn `no-crag`, `no-selfrag`, `no-multihop`, `no-calculate` vào tên
+file.
+
 ## Cách chạy
 
 ```bash
