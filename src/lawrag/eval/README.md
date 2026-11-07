@@ -34,8 +34,9 @@ tinh chỉnh trên dev; báo cáo kết quả trên test, chạy một lần.
 | `citation_eval.py` | có | `make eval-citations ARGS="--file <run.jsonl>"`: precision/recall theo số hiệu + Điều (+ Khoản nếu nhãn có), phân bố 4 outcome theo nhóm, `no_basis` đúng trên câu `has_basis=false`, số đúng nhóm 5 (dung sai 0,5%), answered có trích dẫn trong context và p50/p95 độ trễ; mục "Trả lời có chọn lọc" (câu có căn cứ: độ phủ, đúng trên câu đã trả lời, từ chối thừa; câu không căn cứ: bịa, không trả lời an toàn); mục "Hỏi lại (HITL)" khi run có câu route kỳ vọng hỏi lại (hỏi lại, đúng chi tiết thiếu theo từ khóa, trả lời và đúng sau bổ sung; chấm run của `make agent-hitl` bằng `ARGS="--file <run> --questions data/testset/questions_hitl.jsonl --split all"`). Số đúng nhóm 5 chỉ tính câu `answered`. Ghi Markdown + JSON vào `docs/results/`. |
 
 Kết quả thô của `run_baseline` (`docs/results/baseline/*.jsonl`) và số chấm dạng JSON
-(`docs/results/**/*.json`) không commit từ 07/11/2026 (`.gitignore`): chỉ giữ ở máy chạy đo, trong git chỉ
-có báo cáo Markdown (`citation-*.md`, `compare-*.md`, `agent-eval-*.md`). File commit trước đó vẫn ở trong git.
+(`docs/results/**/*.json`, kể cả `retrieval/*.json`) không commit từ 07/11/2026 (`.gitignore`; file của các
+buổi trước cũng đã gỡ khỏi git): chỉ giữ ở máy chạy đo, trong git chỉ có báo cáo Markdown và hình. `make
+eval-plots` đọc `docs/results/retrieval/*.json` nên cần chạy `make eval-retrieval` trước trên máy chưa có.
 
 ## Cách chạy
 
