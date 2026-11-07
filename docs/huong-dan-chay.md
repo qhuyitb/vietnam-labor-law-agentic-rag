@@ -950,3 +950,29 @@ Quy ước đầy đủ nằm trong `CLAUDE.md`.
 | `parser_issues.txt` đầy dòng "nhảy cóc" | văn bản dùng HTML cũ, đi đường parser dự phòng | xem cột thứ ba, nếu là `fallback` thì đối chiếu tay |
 | `pip install` báo lỗi PEP 668 | đang cài vào Python hệ thống | dùng `.venv/bin/pip`, không dùng `pip` trần |
 | `make up` không chạy | chưa có Docker | bỏ qua, phần offline vẫn làm được (mục 6) |
+
+
+## Vá công thức bị mất (`make formula-audit`, deviation #71)
+
+vbpl để nhiều công thức dạng ảnh nhúng (bước làm sạch bỏ ảnh) hoặc không có trong HTML, chunk còn lại dạng
+"…được tính như sau: Trong đó: …". Công thức gõ lại từ bản chính thức nằm trong
+`src/lawrag/processing/formula_patches.py` (mỗi dòng có nguồn, trang, người gõ, người duyệt) và được chèn lúc
+`parse_document`, raw giữ nguyên.
+
+```bash
+make formula-audit                                   # -> data/processed/formula_audit.md
+make formula-audit ARGS="--out docs/notes/formula-patches.md"   # bản danh sách việc cần vá (có commit)
+```
+
+Thêm hoặc sửa công thức xong, áp vào kho (CPU đủ, chỉ nhúng lại văn bản có công thức mới):
+
+```bash
+make process && make knowledge && make load-db       # chunk và bảng PostgreSQL có công thức
+.venv/bin/python -m lawrag.processing.indexer --doc-id 152668   # nhúng lại văn bản đã vá, xóa point cũ
+make testset                                          # nhãn vẫn khớp kho (chunk_id có thể đổi khi Điều bị tách)
+```
+
+Kiểm: `make formula-audit` in số công thức đã vá và số chỗ còn nghi mất; `indexer --doc-id` in "xóa N point cũ"
+(145/2020: Điều 57 dài quá 3.000 ký tự sau khi vá nên tách xuống Khoản, point `152668:57` bị xóa, thêm
+`152668:57:dau`, `:57:1`, `:57:2`); tìm "tiền lương làm thêm giờ vào ban đêm" bằng `make search` thấy công thức.
+Đổi index thì đẩy bản mới lên HF (`make index-push` với `INDEX_ID` mới) để người khác `make data-pull` ra đúng.
