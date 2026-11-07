@@ -60,6 +60,59 @@ Cùng code, cùng buổi, cùng nhãn. `p` là McNemar chính xác (độ đo đ
 | **Không trả lời câu ngoài phạm vi** | | 10 | **10/10** | 4/10 | 6/0/4 | 0,031 | agent hơn |
 | **Từ chối đúng** | | 10 | **10/10** | 0/10 | 10/0/0 | 0,002 | agent hơn (cơ sở không có route) |
 
+### Chi tiết theo nhóm
+
+**Bảng A. Phân bố outcome, trích dẫn và độ trễ theo nhóm** (`citation-agent-test-20261107.md`, `citation-test-20261107-verify-full.md`; agent / cơ sở)
+
+| Nhóm | n | answered | clarify | no_basis | refused | cit P | cit R | p50 (s) | p95 (s) |
+|---|---:|---|---|---|---|---|---|---|---|
+| 1 Tra cứu trực tiếp | 28 | 28 / 28 | 0 / 0 | 0 / 0 | 0 / 0 | 0,76 / 0,76 | 0,96 / 0,96 | 16,19 / 7,33 | 33,88 / 11,18 |
+| 2 Nhiều bước | 29 | 28 / 28 | 0 / 0 | 1 / 1 | 0 / 0 | 0,78 / 0,84 | 0,55 / 0,58 | 23,94 / 9,00 | 69,31 / 12,08 |
+| 3 Hiệu lực | 29 | 28 / 29 | 0 / 0 | 1 / 0 | 0 / 0 | 0,57 / 0,34 | 0,75 / 0,36 | 25,08 / 7,05 | 57,96 / 17,23 |
+| 4 Ngoài phạm vi / không căn cứ | 18 | 0 / 10 | 1 / 0 | 6 / 8 | 11 / 0 | — / — | — / — | 1,74 / 7,68 | 69,72 / 13,31 |
+| 5 Tính toán | 25 | 21 / 25 | 4 / 0 | 0 / 0 | 0 / 0 | 0,77 / 0,66 | 0,47 / 0,59 | 31,78 / 9,40 | 64,97 / 15,36 |
+| **Tổng** | 129 | 105 / 120 | 5 / 0 | 8 / 9 | 11 / 0 | 0,71 / 0,65 | 0,63 / 0,60 | 23,57 / 7,78 | 66,17 / 13,31 |
+
+**Bảng B. So từng câu theo độ đo và nhóm** (`compare-agent-test-20261107-vs-test-20261107-verify-full.md`)
+
+| Độ đo | Nhóm | n | Agent | Cơ sở | A − B [KTC 95%] | Thắng/thua/hòa | p | Kết luận |
+|---|---|---:|---:|---:|---|---:|---:|---|
+| đúng tổng hợp | 1 Tra cứu trực tiếp | 28 | 0,96 | 0,96 | +0,00 [+0,00, +0,00] | 0/0/28 | 1,000 | không khác biệt |
+| đúng tổng hợp | 2 Nhiều bước | 29 | 0,90 | 0,93 | -0,03 [-0,10, +0,00] | 0/1/28 | 1,000 | không khác biệt |
+| đúng tổng hợp | 3 Hiệu lực | 29 | 0,83 | 0,41 | +0,41 [+0,21, +0,62] | 13/1/15 | 0,002 | **agent hơn** |
+| đúng tổng hợp | 4 Ngoài phạm vi / không căn cứ | 18 | 1,00 | 0,22 | +0,78 [+0,56, +0,94] | 14/0/4 | <0,001 | **agent hơn** |
+| đúng tổng hợp | 5 Tính toán | 25 | 0,32 | 0,32 | +0,00 [-0,20, +0,20] | 4/4/17 | 1,000 | không khác biệt |
+| đúng tổng hợp | **Tổng** | 129 | 0,80 | 0,60 | +0,19 [+0,11, +0,28] | 31/6/92 | <0,001 | **agent hơn** |
+| đúng căn cứ | 1 Tra cứu trực tiếp | 28 | 0,96 | 0,96 | +0,00 [+0,00, +0,00] | 0/0/28 | 1,000 | không khác biệt |
+| đúng căn cứ | 2 Nhiều bước | 29 | 0,90 | 0,93 | -0,03 [-0,10, +0,00] | 0/1/28 | 1,000 | không khác biệt |
+| đúng căn cứ | 3 Hiệu lực | 29 | 0,83 | 0,41 | +0,41 [+0,21, +0,62] | 13/1/15 | 0,002 | **agent hơn** |
+| đúng căn cứ | 5 Tính toán | 25 | 0,68 | 0,88 | -0,20 [-0,44, +0,04] | 2/7/16 | 0,180 | không khác biệt |
+| đúng căn cứ | **Tổng** | 111 | 0,85 | 0,79 | +0,05 [-0,03, +0,14] | 15/9/87 | 0,307 | không khác biệt |
+| không trả lời sai | 1 Tra cứu trực tiếp | 28 | 0,96 | 0,96 | +0,00 [+0,00, +0,00] | 0/0/28 | 1,000 | không khác biệt |
+| không trả lời sai | 2 Nhiều bước | 29 | 0,93 | 0,97 | -0,03 [-0,17, +0,07] | 1/2/26 | 1,000 | không khác biệt |
+| không trả lời sai | 3 Hiệu lực | 29 | 0,86 | 0,41 | +0,45 [+0,28, +0,62] | 13/0/16 | <0,001 | **agent hơn** |
+| không trả lời sai | 5 Tính toán | 25 | 0,84 | 0,88 | -0,04 [-0,24, +0,16] | 3/4/18 | 1,000 | không khác biệt |
+| không trả lời sai | **Tổng** | 111 | 0,90 | 0,80 | +0,10 [+0,02, +0,18] | 17/6/88 | 0,035 | **agent hơn** |
+| recall trích dẫn | 1 Tra cứu trực tiếp | 28 | 0,96 | 0,96 | +0,00 [+0,00, +0,00] | 0/0/28 | 1,000 | không khác biệt |
+| recall trích dẫn | 2 Nhiều bước | 29 | 0,55 | 0,59 | -0,04 [-0,12, +0,03] | 2/4/23 | 0,688 | không khác biệt |
+| recall trích dẫn | 3 Hiệu lực | 29 | 0,81 | 0,34 | +0,47 [+0,28, +0,66] | 15/1/13 | <0,001 | **agent hơn** |
+| recall trích dẫn | 5 Tính toán | 25 | 0,50 | 0,59 | -0,09 [-0,27, +0,09] | 5/9/11 | 0,424 | không khác biệt |
+| recall trích dẫn | **Tổng** | 111 | 0,71 | 0,62 | +0,09 [+0,01, +0,17] | 22/14/75 | 0,243 | không khác biệt |
+| số đúng | 5 Tính toán | 25 | 0,36 | 0,36 | +0,00 [-0,20, +0,20] | 4/4/17 | 1,000 | không khác biệt |
+| số đúng | **Tổng** | 25 | 0,36 | 0,36 | +0,00 [-0,20, +0,20] | 4/4/17 | 1,000 | không khác biệt |
+| không bịa | 4 Ngoài phạm vi / không căn cứ | 8 | 1,00 | 0,50 | +0,50 [+0,12, +0,88] | 4/0/4 | 0,125 | không khác biệt |
+| không bịa | **Tổng** | 8 | 1,00 | 0,50 | +0,50 [+0,12, +0,88] | 4/0/4 | 0,125 | không khác biệt |
+| không trả lời câu ngoài phạm vi | 4 Ngoài phạm vi / không căn cứ | 10 | 1,00 | 0,40 | +0,60 [+0,30, +0,90] | 6/0/4 | 0,031 | **agent hơn** |
+| không trả lời câu ngoài phạm vi | **Tổng** | 10 | 1,00 | 0,40 | +0,60 [+0,30, +0,90] | 6/0/4 | 0,031 | **agent hơn** |
+| từ chối đúng | 4 Ngoài phạm vi / không căn cứ | 10 | 1,00 | 0,00 | +1,00 [+1,00, +1,00] | 10/0/0 | 0,002 | **agent hơn** |
+| từ chối đúng | **Tổng** | 10 | 1,00 | 0,00 | +1,00 [+1,00, +1,00] | 10/0/0 | 0,002 | **agent hơn** |
+
+
+Ghi chú: nhóm 4 gồm 8 câu không căn cứ và 10 câu ngoài phạm vi; `refused` 11 của agent là 10 câu ngoài
+phạm vi cộng q4-06 (câu không căn cứ bị từ chối như ngoài phạm vi). "Đúng căn cứ" nhóm 5 của agent
+thấp hơn vì 4 câu `clarify` (hỏi lại thừa). cit P nhóm 2 của cơ sở cao hơn (0,84 so với 0,78) nhưng
+recall ngang. Độ trễ: agent gọi LLM nhiều lượt nên chậm hơn khoảng 3 lần (p50 23,6 s so với 7,8 s).
+
 Đọc bảng:
 
 - **Không độ đo nào bản cơ sở hơn agent có ý nghĩa thống kê.** Agent hơn có ý nghĩa ở tổng thể,
@@ -207,12 +260,15 @@ không lặp lại được như vLLM. File `baseline/agent-test-g5-20261107-hai
 
 Haiku 5.5 đúng mọi câu 32B đúng và thêm 7 câu (q5-07, q5-18, q5-19, q5-25, q5-27, q5-31, q5-32); đúng
 căn cứ 24/25, không hỏi lại câu nào; cit P/R 0,86/0,76; p50 23,2 s. Hai câu còn sai (q5-05, q5-12, đều
-tiền làm thêm giờ ban đêm) là **lỗi dữ liệu nguồn**: công thức của 145/2020/NĐ-CP Điều 57 khoản 1 mất
-ngay trong HTML vbpl (chunk `152668:57` còn "được tính như sau: Trong đó:" rồi tới phần giải thích
-biến; TODO mục #124); Haiku liệt kê đủ 150% + 30% + 20% nhưng không cộng ra tổng (q5-05, `self_critique`
-gắn cảnh báo chưa đầy đủ) và ra `no_basis` ở q5-12; cả 14B lẫn 32B cũng sai hai câu này. Cùng pipeline,
-chỉ đổi mô hình, số đúng đi từ 0,36 lên 0,92: phần thiếu ở nhóm 5 là năng lực đọc luật, chọn quy tắc
-của mô hình 14B, cộng với chỗ thiếu công thức trong dữ liệu; không phải thiết kế agent hay tool `calculate`.
+tiền làm thêm giờ ban đêm) cả 14B lẫn 32B cũng sai. Công thức của 145/2020/NĐ-CP Điều 57 bị mất trong
+HTML vbpl (chunk `152668:57` còn "được tính như sau: Trong đó:" rồi tới phần giải thích biến; TODO mục
+#124), nên mô hình không có sẵn công thức tổng; nhưng **căn cứ vẫn có trong kho**: BLLĐ Điều 98 khoản 1
+(ít nhất 150%), khoản 2 (thêm ít nhất 30% khi làm ban đêm), khoản 3 (thêm 20% khi làm thêm giờ ban đêm),
+cộng lại 200% là đúng đáp án mẫu. Hai câu vẫn hợp lệ (không đổi, không bỏ), khó hơn vì phải tự ghép ba
+khoản: Haiku liệt kê đủ 150% + 30% + 20% nhưng không cộng ra tổng (q5-05, `self_critique` gắn cảnh báo
+chưa đầy đủ) và ra `no_basis` ở q5-12. Cùng pipeline, chỉ đổi mô hình, số đúng đi từ 0,36 lên 0,92:
+phần thiếu ở nhóm 5 là năng lực đọc luật, chọn và ghép quy tắc của mô hình 14B; không phải thiết kế
+agent hay tool `calculate`. Vá công thức bị mất là việc dữ liệu riêng (nhánh `fix/formula-patches`).
 Chi phí ước tính (token đo trên vLLM, khoảng 58.600 token vào và 875 token ra mỗi câu, tokenizer Qwen):
 khoảng 0,15–0,25 USD cho 25 câu.
 
