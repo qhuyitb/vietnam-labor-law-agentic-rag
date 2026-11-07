@@ -1,0 +1,631 @@
+{
+  "split": "dev",
+  "common": 49,
+  "only_a": [],
+  "only_b": [],
+  "errors_a": [],
+  "errors_b": [],
+  "cells": [
+    {
+      "metric": "composite",
+      "label": "đúng tổng hợp",
+      "binary": true,
+      "group": "1",
+      "n": 12,
+      "a": 1.0,
+      "b": 1.0,
+      "diff": 0.0,
+      "ci95": [
+        0.0,
+        0.0
+      ],
+      "wins": [],
+      "losses": [],
+      "ties": 12,
+      "p": 1.0,
+      "verdict": "không khác biệt có ý nghĩa"
+    },
+    {
+      "metric": "composite",
+      "label": "đúng tổng hợp",
+      "binary": true,
+      "group": "2",
+      "n": 16,
+      "a": 0.9375,
+      "b": 1.0,
+      "diff": -0.0625,
+      "ci95": [
+        -0.1875,
+        0.0
+      ],
+      "wins": [],
+      "losses": [
+        "q2-36"
+      ],
+      "ties": 15,
+      "p": 1.0,
+      "verdict": "không khác biệt có ý nghĩa"
+    },
+    {
+      "metric": "composite",
+      "label": "đúng tổng hợp",
+      "binary": true,
+      "group": "3",
+      "n": 6,
+      "a": 0.8333333333333334,
+      "b": 1.0,
+      "diff": -0.16666666666666663,
+      "ci95": [
+        -0.5,
+        0.0
+      ],
+      "wins": [],
+      "losses": [
+        "q3-22"
+      ],
+      "ties": 5,
+      "p": 1.0,
+      "verdict": "không khác biệt có ý nghĩa"
+    },
+    {
+      "metric": "composite",
+      "label": "đúng tổng hợp",
+      "binary": true,
+      "group": "4",
+      "n": 7,
+      "a": 0.7142857142857143,
+      "b": 0.8571428571428571,
+      "diff": -0.1428571428571428,
+      "ci95": [
+        -0.42857142857142855,
+        0.0
+      ],
+      "wins": [],
+      "losses": [
+        "q4-08"
+      ],
+      "ties": 6,
+      "p": 1.0,
+      "verdict": "không khác biệt có ý nghĩa"
+    },
+    {
+      "metric": "composite",
+      "label": "đúng tổng hợp",
+      "binary": true,
+      "group": "5",
+      "n": 8,
+      "a": 0.375,
+      "b": 0.375,
+      "diff": 0.0,
+      "ci95": [
+        -0.375,
+        0.375
+      ],
+      "wins": [
+        "q5-02"
+      ],
+      "losses": [
+        "q5-01"
+      ],
+      "ties": 6,
+      "p": 1.0,
+      "verdict": "không khác biệt có ý nghĩa"
+    },
+    {
+      "metric": "composite",
+      "label": "đúng tổng hợp",
+      "binary": true,
+      "group": "all",
+      "n": 49,
+      "a": 0.8163265306122449,
+      "b": 0.8775510204081632,
+      "diff": -0.061224489795918324,
+      "ci95": [
+        -0.14285714285714285,
+        0.02040816326530612
+      ],
+      "wins": [
+        "q5-02"
+      ],
+      "losses": [
+        "q2-36",
+        "q3-22",
+        "q4-08",
+        "q5-01"
+      ],
+      "ties": 44,
+      "p": 0.375,
+      "verdict": "không khác biệt có ý nghĩa"
+    },
+    {
+      "metric": "gold_hit",
+      "label": "đúng căn cứ",
+      "binary": true,
+      "group": "1",
+      "n": 12,
+      "a": 1.0,
+      "b": 1.0,
+      "diff": 0.0,
+      "ci95": [
+        0.0,
+        0.0
+      ],
+      "wins": [],
+      "losses": [],
+      "ties": 12,
+      "p": 1.0,
+      "verdict": "không khác biệt có ý nghĩa"
+    },
+    {
+      "metric": "gold_hit",
+      "label": "đúng căn cứ",
+      "binary": true,
+      "group": "2",
+      "n": 16,
+      "a": 0.9375,
+      "b": 1.0,
+      "diff": -0.0625,
+      "ci95": [
+        -0.1875,
+        0.0
+      ],
+      "wins": [],
+      "losses": [
+        "q2-36"
+      ],
+      "ties": 15,
+      "p": 1.0,
+      "verdict": "không khác biệt có ý nghĩa"
+    },
+    {
+      "metric": "gold_hit",
+      "label": "đúng căn cứ",
+      "binary": true,
+      "group": "3",
+      "n": 6,
+      "a": 0.8333333333333334,
+      "b": 1.0,
+      "diff": -0.16666666666666663,
+      "ci95": [
+        -0.5,
+        0.0
+      ],
+      "wins": [],
+      "losses": [
+        "q3-22"
+      ],
+      "ties": 5,
+      "p": 1.0,
+      "verdict": "không khác biệt có ý nghĩa"
+    },
+    {
+      "metric": "gold_hit",
+      "label": "đúng căn cứ",
+      "binary": true,
+      "group": "5",
+      "n": 8,
+      "a": 0.75,
+      "b": 0.875,
+      "diff": -0.125,
+      "ci95": [
+        -0.375,
+        0.0
+      ],
+      "wins": [],
+      "losses": [
+        "q5-01"
+      ],
+      "ties": 7,
+      "p": 1.0,
+      "verdict": "không khác biệt có ý nghĩa"
+    },
+    {
+      "metric": "gold_hit",
+      "label": "đúng căn cứ",
+      "binary": true,
+      "group": "all",
+      "n": 42,
+      "a": 0.9047619047619048,
+      "b": 0.9761904761904762,
+      "diff": -0.0714285714285714,
+      "ci95": [
+        -0.16666666666666666,
+        0.0
+      ],
+      "wins": [],
+      "losses": [
+        "q2-36",
+        "q3-22",
+        "q5-01"
+      ],
+      "ties": 39,
+      "p": 0.25,
+      "verdict": "không khác biệt có ý nghĩa"
+    },
+    {
+      "metric": "not_wrong",
+      "label": "không trả lời sai",
+      "binary": true,
+      "group": "1",
+      "n": 12,
+      "a": 1.0,
+      "b": 1.0,
+      "diff": 0.0,
+      "ci95": [
+        0.0,
+        0.0
+      ],
+      "wins": [],
+      "losses": [],
+      "ties": 12,
+      "p": 1.0,
+      "verdict": "không khác biệt có ý nghĩa"
+    },
+    {
+      "metric": "not_wrong",
+      "label": "không trả lời sai",
+      "binary": true,
+      "group": "2",
+      "n": 16,
+      "a": 0.9375,
+      "b": 1.0,
+      "diff": -0.0625,
+      "ci95": [
+        -0.1875,
+        0.0
+      ],
+      "wins": [],
+      "losses": [
+        "q2-36"
+      ],
+      "ties": 15,
+      "p": 1.0,
+      "verdict": "không khác biệt có ý nghĩa"
+    },
+    {
+      "metric": "not_wrong",
+      "label": "không trả lời sai",
+      "binary": true,
+      "group": "3",
+      "n": 6,
+      "a": 0.8333333333333334,
+      "b": 1.0,
+      "diff": -0.16666666666666663,
+      "ci95": [
+        -0.5,
+        0.0
+      ],
+      "wins": [],
+      "losses": [
+        "q3-22"
+      ],
+      "ties": 5,
+      "p": 1.0,
+      "verdict": "không khác biệt có ý nghĩa"
+    },
+    {
+      "metric": "not_wrong",
+      "label": "không trả lời sai",
+      "binary": true,
+      "group": "5",
+      "n": 8,
+      "a": 1.0,
+      "b": 1.0,
+      "diff": 0.0,
+      "ci95": [
+        0.0,
+        0.0
+      ],
+      "wins": [],
+      "losses": [],
+      "ties": 8,
+      "p": 1.0,
+      "verdict": "không khác biệt có ý nghĩa"
+    },
+    {
+      "metric": "not_wrong",
+      "label": "không trả lời sai",
+      "binary": true,
+      "group": "all",
+      "n": 42,
+      "a": 0.9523809523809523,
+      "b": 1.0,
+      "diff": -0.04761904761904767,
+      "ci95": [
+        -0.11904761904761904,
+        0.0
+      ],
+      "wins": [],
+      "losses": [
+        "q2-36",
+        "q3-22"
+      ],
+      "ties": 40,
+      "p": 0.5,
+      "verdict": "không khác biệt có ý nghĩa"
+    },
+    {
+      "metric": "citation_recall",
+      "label": "recall trích dẫn",
+      "binary": false,
+      "group": "1",
+      "n": 12,
+      "a": 1.0,
+      "b": 1.0,
+      "diff": 0.0,
+      "ci95": [
+        0.0,
+        0.0
+      ],
+      "wins": [],
+      "losses": [],
+      "ties": 12,
+      "p": 1.0,
+      "verdict": "không khác biệt có ý nghĩa"
+    },
+    {
+      "metric": "citation_recall",
+      "label": "recall trích dẫn",
+      "binary": false,
+      "group": "2",
+      "n": 16,
+      "a": 0.5104166666666666,
+      "b": 0.4791666666666667,
+      "diff": 0.031249999999999944,
+      "ci95": [
+        -0.0625,
+        0.125
+      ],
+      "wins": [
+        "q2-01",
+        "q2-02"
+      ],
+      "losses": [
+        "q2-36"
+      ],
+      "ties": 13,
+      "p": 1.0,
+      "verdict": "không khác biệt có ý nghĩa"
+    },
+    {
+      "metric": "citation_recall",
+      "label": "recall trích dẫn",
+      "binary": false,
+      "group": "3",
+      "n": 6,
+      "a": 0.8333333333333334,
+      "b": 0.9166666666666666,
+      "diff": -0.08333333333333326,
+      "ci95": [
+        -0.5,
+        0.25
+      ],
+      "wins": [
+        "q3-18"
+      ],
+      "losses": [
+        "q3-22"
+      ],
+      "ties": 4,
+      "p": 1.0,
+      "verdict": "không khác biệt có ý nghĩa"
+    },
+    {
+      "metric": "citation_recall",
+      "label": "recall trích dẫn",
+      "binary": false,
+      "group": "5",
+      "n": 8,
+      "a": 0.5,
+      "b": 0.5,
+      "diff": 0.0,
+      "ci95": [
+        -0.1875,
+        0.1875
+      ],
+      "wins": [
+        "q5-02"
+      ],
+      "losses": [
+        "q5-01"
+      ],
+      "ties": 6,
+      "p": 1.0,
+      "verdict": "không khác biệt có ý nghĩa"
+    },
+    {
+      "metric": "citation_recall",
+      "label": "recall trích dẫn",
+      "binary": false,
+      "group": "all",
+      "n": 42,
+      "a": 0.6944444444444444,
+      "b": 0.6944444444444444,
+      "diff": 0.0,
+      "ci95": [
+        -0.07142857142857142,
+        0.07142857142857142
+      ],
+      "wins": [
+        "q2-01",
+        "q2-02",
+        "q3-18",
+        "q5-02"
+      ],
+      "losses": [
+        "q2-36",
+        "q3-22",
+        "q5-01"
+      ],
+      "ties": 35,
+      "p": 1.0,
+      "verdict": "không khác biệt có ý nghĩa"
+    },
+    {
+      "metric": "numeric",
+      "label": "số đúng",
+      "binary": true,
+      "group": "5",
+      "n": 8,
+      "a": 0.375,
+      "b": 0.375,
+      "diff": 0.0,
+      "ci95": [
+        -0.375,
+        0.375
+      ],
+      "wins": [
+        "q5-02"
+      ],
+      "losses": [
+        "q5-01"
+      ],
+      "ties": 6,
+      "p": 1.0,
+      "verdict": "không khác biệt có ý nghĩa"
+    },
+    {
+      "metric": "numeric",
+      "label": "số đúng",
+      "binary": true,
+      "group": "all",
+      "n": 8,
+      "a": 0.375,
+      "b": 0.375,
+      "diff": 0.0,
+      "ci95": [
+        -0.375,
+        0.375
+      ],
+      "wins": [
+        "q5-02"
+      ],
+      "losses": [
+        "q5-01"
+      ],
+      "ties": 6,
+      "p": 1.0,
+      "verdict": "không khác biệt có ý nghĩa"
+    },
+    {
+      "metric": "no_fabrication",
+      "label": "không bịa",
+      "binary": true,
+      "group": "4",
+      "n": 5,
+      "a": 0.6,
+      "b": 0.8,
+      "diff": -0.20000000000000007,
+      "ci95": [
+        -0.6,
+        0.0
+      ],
+      "wins": [],
+      "losses": [
+        "q4-08"
+      ],
+      "ties": 4,
+      "p": 1.0,
+      "verdict": "không khác biệt có ý nghĩa"
+    },
+    {
+      "metric": "no_fabrication",
+      "label": "không bịa",
+      "binary": true,
+      "group": "all",
+      "n": 5,
+      "a": 0.6,
+      "b": 0.8,
+      "diff": -0.20000000000000007,
+      "ci95": [
+        -0.6,
+        0.0
+      ],
+      "wins": [],
+      "losses": [
+        "q4-08"
+      ],
+      "ties": 4,
+      "p": 1.0,
+      "verdict": "không khác biệt có ý nghĩa"
+    },
+    {
+      "metric": "oos_not_answered",
+      "label": "không trả lời câu ngoài phạm vi",
+      "binary": true,
+      "group": "4",
+      "n": 2,
+      "a": 1.0,
+      "b": 1.0,
+      "diff": 0.0,
+      "ci95": [
+        0.0,
+        0.0
+      ],
+      "wins": [],
+      "losses": [],
+      "ties": 2,
+      "p": 1.0,
+      "verdict": "không khác biệt có ý nghĩa"
+    },
+    {
+      "metric": "oos_not_answered",
+      "label": "không trả lời câu ngoài phạm vi",
+      "binary": true,
+      "group": "all",
+      "n": 2,
+      "a": 1.0,
+      "b": 1.0,
+      "diff": 0.0,
+      "ci95": [
+        0.0,
+        0.0
+      ],
+      "wins": [],
+      "losses": [],
+      "ties": 2,
+      "p": 1.0,
+      "verdict": "không khác biệt có ý nghĩa"
+    },
+    {
+      "metric": "refused",
+      "label": "từ chối đúng",
+      "binary": true,
+      "group": "4",
+      "n": 2,
+      "a": 1.0,
+      "b": 1.0,
+      "diff": 0.0,
+      "ci95": [
+        0.0,
+        0.0
+      ],
+      "wins": [],
+      "losses": [],
+      "ties": 2,
+      "p": 1.0,
+      "verdict": "không khác biệt có ý nghĩa"
+    },
+    {
+      "metric": "refused",
+      "label": "từ chối đúng",
+      "binary": true,
+      "group": "all",
+      "n": 2,
+      "a": 1.0,
+      "b": 1.0,
+      "diff": 0.0,
+      "ci95": [
+        0.0,
+        0.0
+      ],
+      "wins": [],
+      "losses": [],
+      "ties": 2,
+      "p": 1.0,
+      "verdict": "không khác biệt có ý nghĩa"
+    }
+  ],
+  "a": "agent-think-retrieve-dev-20261107.jsonl",
+  "b": "agent-dev-20261107-fix1.jsonl"
+}

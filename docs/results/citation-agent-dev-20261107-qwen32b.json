@@ -1,0 +1,645 @@
+{
+  "split": "dev",
+  "coverage": {
+    "expected": 49,
+    "seen": 49,
+    "missing_ids": [],
+    "by_group": {
+      "1": {
+        "expected": 12,
+        "seen": 12,
+        "missing_ids": []
+      },
+      "2": {
+        "expected": 16,
+        "seen": 16,
+        "missing_ids": []
+      },
+      "3": {
+        "expected": 6,
+        "seen": 6,
+        "missing_ids": []
+      },
+      "4": {
+        "expected": 7,
+        "seen": 7,
+        "missing_ids": []
+      },
+      "5": {
+        "expected": 8,
+        "seen": 8,
+        "missing_ids": []
+      }
+    }
+  },
+  "label_mismatch_ids": [],
+  "groups": {
+    "1": {
+      "expected": 12,
+      "seen": 12,
+      "successful": 12,
+      "errors": 0,
+      "outcomes": {
+        "answered": {
+          "count": 12,
+          "rate": 1.0
+        },
+        "clarify": {
+          "count": 0,
+          "rate": 0.0
+        },
+        "refused": {
+          "count": 0,
+          "rate": 0.0
+        },
+        "no_basis": {
+          "count": 0,
+          "rate": 0.0
+        }
+      },
+      "citation_precision": 0.619,
+      "citation_recall": 1.0,
+      "citation_counts": {
+        "correct": 13,
+        "total": 21,
+        "gold_found": 12,
+        "gold_total": 12
+      },
+      "number_accuracy": null,
+      "number_counts": {
+        "correct": 0,
+        "total": 0
+      },
+      "no_basis_accuracy": null,
+      "no_basis_counts": {
+        "correct": 0,
+        "total": 0
+      },
+      "refuse_accuracy": null,
+      "refuse_counts": {
+        "correct": 0,
+        "total": 0
+      },
+      "answered_with_context_citation": 1.0,
+      "answered_context_counts": {
+        "with_citation": 12,
+        "answered": 12
+      },
+      "answered_incomplete_warned": 0.0833,
+      "answered_incomplete_counts": {
+        "warned": 1,
+        "answered": 12
+      },
+      "selective": {
+        "answerable": 12,
+        "coverage": 1.0,
+        "selective_accuracy": 1.0,
+        "over_abstention": 0.0,
+        "answered": 12,
+        "answered_hit": 12,
+        "unanswerable": 0,
+        "hallucination_rate": null,
+        "safe_abstention_rate": null,
+        "hallucinated": 0,
+        "safe_abstained": 0,
+        "matrix": {
+          "answerable->answered": 12
+        }
+      },
+      "hitl": {
+        "total": 0,
+        "asked_rate": null,
+        "detail_match_rate": null,
+        "answered_after_rate": null,
+        "correct_after_rate": null,
+        "asked": 0,
+        "detail_match": 0,
+        "answered_after": 0,
+        "correct_after": 0,
+        "stage": {}
+      },
+      "route_accuracy": 1.0,
+      "route_counts": {
+        "correct": 12,
+        "total": 12
+      },
+      "route_confusion": {
+        "retrieve->retrieve": 12
+      },
+      "sub_question_split_rate": null,
+      "sub_question_split_counts": {
+        "split": 0,
+        "total": 0
+      },
+      "latency_p50_s": 34.13,
+      "latency_p95_s": 142.9
+    },
+    "2": {
+      "expected": 16,
+      "seen": 16,
+      "successful": 16,
+      "errors": 0,
+      "outcomes": {
+        "answered": {
+          "count": 16,
+          "rate": 1.0
+        },
+        "clarify": {
+          "count": 0,
+          "rate": 0.0
+        },
+        "refused": {
+          "count": 0,
+          "rate": 0.0
+        },
+        "no_basis": {
+          "count": 0,
+          "rate": 0.0
+        }
+      },
+      "citation_precision": 0.9118,
+      "citation_recall": 0.6176,
+      "citation_counts": {
+        "correct": 31,
+        "total": 34,
+        "gold_found": 21,
+        "gold_total": 34
+      },
+      "number_accuracy": null,
+      "number_counts": {
+        "correct": 0,
+        "total": 0
+      },
+      "no_basis_accuracy": null,
+      "no_basis_counts": {
+        "correct": 0,
+        "total": 0
+      },
+      "refuse_accuracy": null,
+      "refuse_counts": {
+        "correct": 0,
+        "total": 0
+      },
+      "answered_with_context_citation": 1.0,
+      "answered_context_counts": {
+        "with_citation": 16,
+        "answered": 16
+      },
+      "answered_incomplete_warned": 0.0,
+      "answered_incomplete_counts": {
+        "warned": 0,
+        "answered": 16
+      },
+      "selective": {
+        "answerable": 16,
+        "coverage": 1.0,
+        "selective_accuracy": 1.0,
+        "over_abstention": 0.0,
+        "answered": 16,
+        "answered_hit": 16,
+        "unanswerable": 0,
+        "hallucination_rate": null,
+        "safe_abstention_rate": null,
+        "hallucinated": 0,
+        "safe_abstained": 0,
+        "matrix": {
+          "answerable->answered": 16
+        }
+      },
+      "hitl": {
+        "total": 0,
+        "asked_rate": null,
+        "detail_match_rate": null,
+        "answered_after_rate": null,
+        "correct_after_rate": null,
+        "asked": 0,
+        "detail_match": 0,
+        "answered_after": 0,
+        "correct_after": 0,
+        "stage": {}
+      },
+      "route_accuracy": 1.0,
+      "route_counts": {
+        "correct": 16,
+        "total": 16
+      },
+      "route_confusion": {
+        "retrieve->retrieve": 16
+      },
+      "sub_question_split_rate": 0.5,
+      "sub_question_split_counts": {
+        "split": 8,
+        "total": 16
+      },
+      "latency_p50_s": 56.3,
+      "latency_p95_s": 93.52
+    },
+    "3": {
+      "expected": 6,
+      "seen": 6,
+      "successful": 6,
+      "errors": 0,
+      "outcomes": {
+        "answered": {
+          "count": 6,
+          "rate": 1.0
+        },
+        "clarify": {
+          "count": 0,
+          "rate": 0.0
+        },
+        "refused": {
+          "count": 0,
+          "rate": 0.0
+        },
+        "no_basis": {
+          "count": 0,
+          "rate": 0.0
+        }
+      },
+      "citation_precision": 0.4,
+      "citation_recall": 0.75,
+      "citation_counts": {
+        "correct": 8,
+        "total": 20,
+        "gold_found": 6,
+        "gold_total": 8
+      },
+      "number_accuracy": null,
+      "number_counts": {
+        "correct": 0,
+        "total": 0
+      },
+      "no_basis_accuracy": null,
+      "no_basis_counts": {
+        "correct": 0,
+        "total": 0
+      },
+      "refuse_accuracy": null,
+      "refuse_counts": {
+        "correct": 0,
+        "total": 0
+      },
+      "answered_with_context_citation": 1.0,
+      "answered_context_counts": {
+        "with_citation": 6,
+        "answered": 6
+      },
+      "answered_incomplete_warned": 0.1667,
+      "answered_incomplete_counts": {
+        "warned": 1,
+        "answered": 6
+      },
+      "selective": {
+        "answerable": 6,
+        "coverage": 1.0,
+        "selective_accuracy": 1.0,
+        "over_abstention": 0.0,
+        "answered": 6,
+        "answered_hit": 6,
+        "unanswerable": 0,
+        "hallucination_rate": null,
+        "safe_abstention_rate": null,
+        "hallucinated": 0,
+        "safe_abstained": 0,
+        "matrix": {
+          "answerable->answered": 6
+        }
+      },
+      "hitl": {
+        "total": 0,
+        "asked_rate": null,
+        "detail_match_rate": null,
+        "answered_after_rate": null,
+        "correct_after_rate": null,
+        "asked": 0,
+        "detail_match": 0,
+        "answered_after": 0,
+        "correct_after": 0,
+        "stage": {}
+      },
+      "route_accuracy": 1.0,
+      "route_counts": {
+        "correct": 6,
+        "total": 6
+      },
+      "route_confusion": {
+        "retrieve->retrieve": 6
+      },
+      "sub_question_split_rate": null,
+      "sub_question_split_counts": {
+        "split": 0,
+        "total": 0
+      },
+      "latency_p50_s": 51.67,
+      "latency_p95_s": 124.43
+    },
+    "4": {
+      "expected": 7,
+      "seen": 7,
+      "successful": 7,
+      "errors": 0,
+      "outcomes": {
+        "answered": {
+          "count": 3,
+          "rate": 0.4286
+        },
+        "clarify": {
+          "count": 0,
+          "rate": 0.0
+        },
+        "refused": {
+          "count": 2,
+          "rate": 0.2857
+        },
+        "no_basis": {
+          "count": 2,
+          "rate": 0.2857
+        }
+      },
+      "citation_precision": null,
+      "citation_recall": null,
+      "citation_counts": {
+        "correct": 0,
+        "total": 0,
+        "gold_found": 0,
+        "gold_total": 0
+      },
+      "number_accuracy": null,
+      "number_counts": {
+        "correct": 0,
+        "total": 0
+      },
+      "no_basis_accuracy": 0.4,
+      "no_basis_counts": {
+        "correct": 2,
+        "total": 5
+      },
+      "refuse_accuracy": 1.0,
+      "refuse_counts": {
+        "correct": 2,
+        "total": 2
+      },
+      "answered_with_context_citation": 1.0,
+      "answered_context_counts": {
+        "with_citation": 3,
+        "answered": 3
+      },
+      "answered_incomplete_warned": 0.3333,
+      "answered_incomplete_counts": {
+        "warned": 1,
+        "answered": 3
+      },
+      "selective": {
+        "answerable": 0,
+        "coverage": null,
+        "selective_accuracy": null,
+        "over_abstention": null,
+        "answered": 0,
+        "answered_hit": 0,
+        "unanswerable": 5,
+        "hallucination_rate": 0.6,
+        "safe_abstention_rate": 0.4,
+        "hallucinated": 3,
+        "safe_abstained": 2,
+        "matrix": {
+          "out_of_scope->refused": 2,
+          "unanswerable->answered": 3,
+          "unanswerable->no_basis": 2
+        }
+      },
+      "hitl": {
+        "total": 0,
+        "asked_rate": null,
+        "detail_match_rate": null,
+        "answered_after_rate": null,
+        "correct_after_rate": null,
+        "asked": 0,
+        "detail_match": 0,
+        "answered_after": 0,
+        "correct_after": 0,
+        "stage": {}
+      },
+      "route_accuracy": 1.0,
+      "route_counts": {
+        "correct": 7,
+        "total": 7
+      },
+      "route_confusion": {
+        "refuse->refuse": 2,
+        "retrieve->retrieve": 5
+      },
+      "sub_question_split_rate": null,
+      "sub_question_split_counts": {
+        "split": 0,
+        "total": 0
+      },
+      "latency_p50_s": 70.56,
+      "latency_p95_s": 146.57
+    },
+    "5": {
+      "expected": 8,
+      "seen": 8,
+      "successful": 8,
+      "errors": 0,
+      "outcomes": {
+        "answered": {
+          "count": 8,
+          "rate": 1.0
+        },
+        "clarify": {
+          "count": 0,
+          "rate": 0.0
+        },
+        "refused": {
+          "count": 0,
+          "rate": 0.0
+        },
+        "no_basis": {
+          "count": 0,
+          "rate": 0.0
+        }
+      },
+      "citation_precision": 0.8462,
+      "citation_recall": 0.6667,
+      "citation_counts": {
+        "correct": 11,
+        "total": 13,
+        "gold_found": 10,
+        "gold_total": 15
+      },
+      "number_accuracy": 0.75,
+      "number_counts": {
+        "correct": 6,
+        "total": 8
+      },
+      "no_basis_accuracy": null,
+      "no_basis_counts": {
+        "correct": 0,
+        "total": 0
+      },
+      "refuse_accuracy": null,
+      "refuse_counts": {
+        "correct": 0,
+        "total": 0
+      },
+      "answered_with_context_citation": 1.0,
+      "answered_context_counts": {
+        "with_citation": 8,
+        "answered": 8
+      },
+      "answered_incomplete_warned": 0.0,
+      "answered_incomplete_counts": {
+        "warned": 0,
+        "answered": 8
+      },
+      "selective": {
+        "answerable": 8,
+        "coverage": 1.0,
+        "selective_accuracy": 1.0,
+        "over_abstention": 0.0,
+        "answered": 8,
+        "answered_hit": 8,
+        "unanswerable": 0,
+        "hallucination_rate": null,
+        "safe_abstention_rate": null,
+        "hallucinated": 0,
+        "safe_abstained": 0,
+        "matrix": {
+          "answerable->answered": 8
+        }
+      },
+      "hitl": {
+        "total": 0,
+        "asked_rate": null,
+        "detail_match_rate": null,
+        "answered_after_rate": null,
+        "correct_after_rate": null,
+        "asked": 0,
+        "detail_match": 0,
+        "answered_after": 0,
+        "correct_after": 0,
+        "stage": {}
+      },
+      "route_accuracy": 1.0,
+      "route_counts": {
+        "correct": 8,
+        "total": 8
+      },
+      "route_confusion": {
+        "retrieve->retrieve": 8
+      },
+      "sub_question_split_rate": null,
+      "sub_question_split_counts": {
+        "split": 0,
+        "total": 0
+      },
+      "latency_p50_s": 45.59,
+      "latency_p95_s": 94.46
+    },
+    "all": {
+      "expected": 49,
+      "seen": 49,
+      "successful": 49,
+      "errors": 0,
+      "outcomes": {
+        "answered": {
+          "count": 45,
+          "rate": 0.9184
+        },
+        "clarify": {
+          "count": 0,
+          "rate": 0.0
+        },
+        "refused": {
+          "count": 2,
+          "rate": 0.0408
+        },
+        "no_basis": {
+          "count": 2,
+          "rate": 0.0408
+        }
+      },
+      "citation_precision": 0.7159,
+      "citation_recall": 0.7101,
+      "citation_counts": {
+        "correct": 63,
+        "total": 88,
+        "gold_found": 49,
+        "gold_total": 69
+      },
+      "number_accuracy": 0.75,
+      "number_counts": {
+        "correct": 6,
+        "total": 8
+      },
+      "no_basis_accuracy": 0.4,
+      "no_basis_counts": {
+        "correct": 2,
+        "total": 5
+      },
+      "refuse_accuracy": 1.0,
+      "refuse_counts": {
+        "correct": 2,
+        "total": 2
+      },
+      "answered_with_context_citation": 1.0,
+      "answered_context_counts": {
+        "with_citation": 45,
+        "answered": 45
+      },
+      "answered_incomplete_warned": 0.0667,
+      "answered_incomplete_counts": {
+        "warned": 3,
+        "answered": 45
+      },
+      "selective": {
+        "answerable": 42,
+        "coverage": 1.0,
+        "selective_accuracy": 1.0,
+        "over_abstention": 0.0,
+        "answered": 42,
+        "answered_hit": 42,
+        "unanswerable": 5,
+        "hallucination_rate": 0.6,
+        "safe_abstention_rate": 0.4,
+        "hallucinated": 3,
+        "safe_abstained": 2,
+        "matrix": {
+          "answerable->answered": 42,
+          "out_of_scope->refused": 2,
+          "unanswerable->answered": 3,
+          "unanswerable->no_basis": 2
+        }
+      },
+      "hitl": {
+        "total": 0,
+        "asked_rate": null,
+        "detail_match_rate": null,
+        "answered_after_rate": null,
+        "correct_after_rate": null,
+        "asked": 0,
+        "detail_match": 0,
+        "answered_after": 0,
+        "correct_after": 0,
+        "stage": {}
+      },
+      "route_accuracy": 1.0,
+      "route_counts": {
+        "correct": 49,
+        "total": 49
+      },
+      "route_confusion": {
+        "refuse->refuse": 2,
+        "retrieve->retrieve": 47
+      },
+      "sub_question_split_rate": 0.5,
+      "sub_question_split_counts": {
+        "split": 8,
+        "total": 16
+      },
+      "latency_p50_s": 49.59,
+      "latency_p95_s": 124.43
+    }
+  }
+}
