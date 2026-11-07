@@ -8,6 +8,10 @@ cho Qwen3-32B (một máy RTX A6000 thuê trước đó lỗi SSH, hủy sau và
 Nhãn: `questions.jsonl` như buổi 01/11. Số chính chấm bằng `make eval-citations` và `make eval-compare`
 (công cụ mới của buổi này); các file `citation-*-20261107*`, `compare-*-20261107*` cùng thư mục.
 
+Từ buổi này, kết quả thô (`baseline/*.jsonl`) và số chấm dạng JSON (`citation-*.json`, `compare-*.json`)
+**chỉ lưu ở máy chạy đo, không commit** (`.gitignore`); trong git chỉ có báo cáo Markdown. Tên file jsonl
+nêu trong báo cáo là file trên máy đó; JSON tạo lại bằng `make eval-citations` / `make eval-compare`.
+
 Code: nhánh `fix/eval-20261107-findings` tạo từ `feature/hitl-eval` (`959c824`, chưa merge vào
 `main` lúc đo). **Đóng băng trước test**: HEAD `959c824` + bản diff sửa bug (sha256 đầu
 `262d8a9d57bc`); các thay đổi sau đó (`--workers`, `--include-refuse`, cờ thinking, độ đo mới của
