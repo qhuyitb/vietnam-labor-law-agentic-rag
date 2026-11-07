@@ -479,3 +479,14 @@ def test_ten_file_ket_qua_ghi_cau_hinh_ablation() -> None:
     assert ablation_tag(settings(crag_enabled=False, calculate_enabled=False)) == (
         "no-crag-no-calculate"
     )
+    assert ablation_tag(settings(agent_retrieve_thinking=True)) == "think-retrieve"
+
+
+def test_agent_retrieve_dung_client_thinking_khi_bat() -> None:
+    from lawrag.agent.deps import AgentDeps
+
+    plain, thinking = ScriptedChat(), ScriptedChat()
+    deps = AgentDeps(settings=settings(), retriever=None, llm=plain)
+    assert deps.react_llm is plain
+    deps = AgentDeps(settings=settings(), retriever=None, llm=plain, retrieve_llm=thinking)
+    assert deps.react_llm is thinking

@@ -465,7 +465,7 @@ def _react(run: _Run, task: str, query_index: int | None) -> None:
     per_run = run.settings.max_tool_calls_per_run
     idle_limit = run.settings.max_unproductive_calls
     budget = min(per_run, run.total_left)
-    llm = run.deps.llm.bind_tools(tool_specs(run.disabled))
+    llm = run.deps.react_llm.bind_tools(tool_specs(run.disabled))
     run.metadata_calls = {}
     previous = [*(run.state.get("tool_trace") or []), *run.records]
     messages = build_messages(run.state, task, budget, previous, run.disabled)

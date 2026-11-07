@@ -19,13 +19,21 @@ class Settings(BaseSettings):
     llm_base_url: str = "http://localhost:8000/v1"
     llm_model: str = "Qwen/Qwen3-14B-AWQ"
     llm_api_key: str = "EMPTY"
-    llm_provider_kind: Literal["vllm", "openrouter"] = "vllm"
+    # "anthropic": chỉ cho thí nghiệm so mô hình ngoài số báo cáo (deviation #70), đề cương cấm API
+    # thương mại; khóa đọc từ ANTHROPIC_API_KEY, không dùng LLM_API_KEY
+    llm_provider_kind: Literal["vllm", "openrouter", "anthropic"] = "vllm"
+    anthropic_api_key: str = ""
     llm_temperature: float = 0.1
     llm_max_tokens: int = 2048
     llm_seed: int | None = 42
     llm_timeout_s: int = 120
     # Thinking mode của Qwen3 cho mọi node (chỉ để thí nghiệm, mặc định tắt; ghi vào kết quả đo)
     llm_thinking: bool = False
+    # Thinking chỉ ở `agent_retrieve`, nơi mô hình chọn tỷ lệ và dựng biểu thức cho `calculate`
+    # (deviation #60 hướng (b)); `intake` và các node ép JSON giữ tắt. Trần token riêng vì khối
+    # <think> dài, dùng trần chung 2048 thì lời gọi tool bị cắt.
+    agent_retrieve_thinking: bool = False
+    llm_thinking_max_tokens: int = 4096
 
     # Mô hình chấm điểm LLM-as-judge (Qwen3-32B tự host, chỉ bật khi đánh giá).
     judge_base_url: str = "http://localhost:8001/v1"

@@ -26,6 +26,7 @@ import math
 import sys
 import time
 from collections import Counter
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -61,9 +62,9 @@ def select_questions(
     include_refuse: bool = False,
     hitl: bool = False,
 ) -> list[Question]:
-    """Câu của `split` theo thứ tự file. Bản cơ sở không có route nên chỉ lấy câu cần truy xuất;
-    graph agentic lấy thêm mọi câu kỳ vọng từ chối của split (khớp `ids` nếu có) sau các câu truy
-    xuất, để đo route. `limit` chỉ áp lên câu truy xuất."""
+    """Câu của `split` theo thứ tự file. Mặc định bản cơ sở chỉ lấy câu cần truy xuất (không có
+    route); graph agentic, hoặc bản cơ sở với `--include-refuse`, lấy thêm mọi câu kỳ vọng từ chối
+    của split (khớp `ids` nếu có) sau các câu truy xuất. `limit` chỉ áp lên câu truy xuất."""
     pool = [
         x
         for x in questions
@@ -250,7 +251,14 @@ def ablation_tag(settings: Settings) -> str:
         )
         if not enabled
     ]
-    return "-".join(f"no-{name}" for name in off)
+    tags = [f"no-{name}" for name in off]
+    if settings.agent_retrieve_thinking:
+        tags.append("think-retrieve")
+    return "-".join(tags)
+
+
+class _LLMUnreachableError(Exception):
+    """Mất kết nối LLM: dừng cả lượt (các câu sau cũng sẽ hỏng), khác lỗi riêng một câu."""
 
 
 def main(argv: list[str] | None = None, *, deps: AgentDeps | None = None) -> int:
@@ -281,7 +289,21 @@ def main(argv: list[str] | None = None, *, deps: AgentDeps | None = None) -> int
         action="store_true",
         help="bộ câu hỏi lại (questions_hitl.jsonl), HITL bật, tự trả lời câu hỏi lại; luôn graph agent",
     )
+    parser.add_argument(
+        "--include-refuse",
+        action="store_true",
+        help="bản cơ sở chạy cả câu kỳ vọng từ chối (không có route nên đo xem nó trả lời bừa hay "
+        "ra no_basis); graph agent luôn chạy các câu này",
+    )
+    parser.add_argument(
+        "--workers",
+        type=int,
+        default=1,
+        help="số câu chạy song song (vLLM gộp lô); >1 thì độ trễ từng câu không dùng để báo cáo",
+    )
     args = parser.parse_args(argv)
+    if args.workers < 1:
+        parser.error("--workers phải từ 1 trở lên")
     if args.hitl:
         if args.no_checkpoint:
             print("--hitl cần PostgreSQL (checkpointer cho interrupt)", file=sys.stderr)
@@ -318,7 +340,7 @@ def main(argv: list[str] | None = None, *, deps: AgentDeps | None = None) -> int
         split=args.split,
         limit=args.limit,
         ids=ids,
-        include_refuse=args.graph == "agent" and not args.hitl,
+        include_refuse=(args.graph == "agent" or args.include_refuse) and not args.hitl,
         hitl=args.hitl,
     )
     if not questions:
@@ -334,17 +356,21 @@ def main(argv: list[str] | None = None, *, deps: AgentDeps | None = None) -> int
     config = {
         "graph": args.graph,
         "model": settings.llm_model,
+        "llm_provider_kind": settings.llm_provider_kind,
         "llm_temperature": settings.llm_temperature,
         "llm_seed": settings.llm_seed,
         "llm_max_tokens": settings.llm_max_tokens,
         "index_id": settings.index_id or None,
         **index,
         "thinking": settings.llm_thinking,
+        "agent_retrieve_thinking": settings.agent_retrieve_thinking,
         "verify": verify,
         "top_k": settings.retrieval_top_k,
         "rerank_keep": settings.rerank_keep,
         "context_budget_tokens": settings.generate_context_budget_tokens,
         "reranker_backend": settings.reranker_backend if deps.reranker else None,
+        # Chạy song song thì các câu tranh GPU: độ trễ là độ trễ lúc tải, không so với lượt tuần tự
+        "workers": args.workers,
     }
     if args.graph == "agent":
         config.update(
@@ -385,52 +411,74 @@ def main(argv: list[str] | None = None, *, deps: AgentDeps | None = None) -> int
             if args.graph == "agent"
             else build_baseline_graph(deps, verify=args.verify, checkpointer=saver)
         )
-        try:
-            for question in questions:
-                start = time.perf_counter()
-                state, error, hitl_info = None, None, None
-                thread_id = f"{args.graph}-{stamp}-{question.id}"
-                try:
-                    if args.hitl:
-                        state, hitl_info = run_with_reply(
-                            graph,
-                            question,
-                            thread_id=thread_id,
-                            callbacks=callbacks,
-                            tags=tags,
-                            session_id=f"{args.graph}-{stamp}",
-                        )
-                    else:
-                        state = run_question(
-                            graph,
-                            question.question,
-                            thread_id=thread_id,
-                            callbacks=callbacks,
-                            tags=tags,
-                            session_id=f"{args.graph}-{stamp}",
-                        )
-                except APITimeoutError as exc:  # quá hạn một câu là lỗi của câu đó
-                    error = f"{type(exc).__name__}: {exc}"
-                except APIConnectionError as exc:
-                    print(
-                        f"không gọi được LLM ({exc}); kiểm LLM_BASE_URL rồi chạy make llm-check",
-                        file=sys.stderr,
+
+        def run_one(question: Question) -> dict[str, Any]:
+            """Chạy một câu, trả dòng jsonl; mất kết nối LLM thì ném `_LLMUnreachableError`."""
+            start = time.perf_counter()
+            state, error, hitl_info = None, None, None
+            thread_id = f"{args.graph}-{stamp}-{question.id}"
+            try:
+                if args.hitl:
+                    state, hitl_info = run_with_reply(
+                        graph,
+                        question,
+                        thread_id=thread_id,
+                        callbacks=callbacks,
+                        tags=tags,
+                        session_id=f"{args.graph}-{stamp}",
                     )
-                    code = 2
-                    break
-                except Exception as exc:  # lỗi một câu không dừng cả lượt
-                    error = f"{type(exc).__name__}: {exc}"
-                row = record(
-                    question,
-                    state,
-                    latency_s=time.perf_counter() - start,
-                    error=error,
-                    config=config,
-                    hitl=hitl_info,
-                )
-                rows.append(row)
-                stream.write(json.dumps(row, ensure_ascii=False, default=str) + "\n")
-                stream.flush()
+                else:
+                    state = run_question(
+                        graph,
+                        question.question,
+                        thread_id=thread_id,
+                        callbacks=callbacks,
+                        tags=tags,
+                        session_id=f"{args.graph}-{stamp}",
+                    )
+            except APITimeoutError as exc:  # quá hạn một câu là lỗi của câu đó
+                error = f"{type(exc).__name__}: {exc}"
+            except APIConnectionError as exc:
+                raise _LLMUnreachableError(str(exc)) from exc
+            except Exception as exc:  # lỗi một câu không dừng cả lượt
+                error = f"{type(exc).__name__}: {exc}"
+            return record(
+                question,
+                state,
+                latency_s=time.perf_counter() - start,
+                error=error,
+                config=config,
+                hitl=hitl_info,
+            )
+
+        def write(row: dict[str, Any]) -> None:
+            rows.append(row)
+            stream.write(json.dumps(row, ensure_ascii=False, default=str) + "\n")
+            stream.flush()
+
+        try:
+            if args.workers == 1:
+                for question in questions:
+                    write(run_one(question))
+            else:
+                # Ghi theo thứ tự xong trước; bảng in cuối sắp lại theo thứ tự câu hỏi
+                with ThreadPoolExecutor(max_workers=args.workers) as pool:
+                    futures = [pool.submit(run_one, q) for q in questions]
+                    try:
+                        for future in as_completed(futures):
+                            write(future.result())
+                    except _LLMUnreachableError:
+                        for future in futures:
+                            future.cancel()
+                        raise
+                order = {q.id: i for i, q in enumerate(questions)}
+                rows.sort(key=lambda r: order[r["id"]])
+        except _LLMUnreachableError as exc:
+            print(
+                f"không gọi được LLM ({exc}); kiểm LLM_BASE_URL rồi chạy make llm-check",
+                file=sys.stderr,
+            )
+            code = 2
         finally:
             flush_langfuse()
             _print_table(rows)
@@ -445,8 +493,9 @@ def _print_table(rows: list[dict[str, Any]]) -> None:
         outcome = r["outcome"] or "LỖI"
         hit = "có" if r["gold_hit"] else "-"
         print(f"{r['id']:<7} {outcome:<9} {kept:>4}/{dropped:<3} {hit:>5} {r['latency_s']:>6}")
-    # answered / gold_hit chỉ tính trên câu cần truy xuất; câu kỳ vọng từ chối đếm riêng
-    retrieve = [r for r in rows if r.get("expected_route", "retrieve") == "retrieve"]
+    # answered / gold_hit tính trên câu cần trả lời (cả câu kỳ vọng hỏi lại của `--hitl`, trước đây
+    # bị bỏ nên bảng ra "answered 0"); câu kỳ vọng từ chối đếm riêng
+    retrieve = [r for r in rows if r.get("expected_route", "retrieve") != "refuse"]
     answered = sum(r["outcome"] == "answered" for r in retrieve)
     hits = sum(r["gold_hit"] for r in retrieve)
     print(f"tổng {len(rows)} câu: answered {answered}, gold_hit {hits}")
