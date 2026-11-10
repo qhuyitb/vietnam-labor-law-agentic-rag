@@ -14,7 +14,18 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from lawrag.api import admin, chat
+from lawrag.api import (
+    admin,
+    admin_documents,
+    admin_feedback,
+    admin_users,
+    audit,
+    auth,
+    chat,
+    conversations,
+    feedback,
+    public,
+)
 from lawrag.api.runtime import Runtime, ServiceError
 from lawrag.api.schemas import ErrorOut
 from lawrag.config import get_settings
@@ -46,8 +57,16 @@ def create_app(runtime: Runtime | None = None) -> FastAPI:
         expose_headers=["Retry-After"],
     )
     app.add_exception_handler(ServiceError, _service_error)
+    app.include_router(auth.router)
     app.include_router(chat.router)
+    app.include_router(conversations.router)
+    app.include_router(feedback.router)
+    app.include_router(public.router)
     app.include_router(admin.router)
+    app.include_router(admin_users.router)
+    app.include_router(admin_documents.router)
+    app.include_router(admin_feedback.router)
+    app.include_router(audit.router)
     return app
 
 

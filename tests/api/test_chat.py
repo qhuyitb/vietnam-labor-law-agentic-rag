@@ -47,6 +47,8 @@ def test_invoke_tra_ket_qua_co_cau_truc_va_ghi_query_logs() -> None:
     assert body["session_id"]
     [c] = body["citations"]
     assert c["passage_id"] == "183939:3" and c["verified"] is True
+    assert c["eff_effect"] == "in_force" and c["validity"] == "còn hiệu lực"
+    assert c["article_eff_effect"] is None and c["superseded"] is False
     assert "reject_reason" not in c
     [row] = logs(engine)
     assert row.session_id == body["session_id"] and row.outcome == "answered"
@@ -203,7 +205,21 @@ def test_vuot_rate_limit_thi_429_kem_thoi_gian_cho() -> None:
     r = client.post("/invoke", json={"question": MIN_WAGE, "session_id": "a"})
     assert r.status_code == 429
     assert r.headers["retry-after"] == "30" and r.json()["retry_after_s"] == 30
-    assert client.post("/invoke", json={"question": MIN_WAGE, "session_id": "b"}).status_code == 200
+
+
+def test_khach_doi_session_id_khong_ne_duoc_rate_limit() -> None:
+    # Khách đếm theo IP: session_id do khách tự gửi, đếm theo nó thì mỗi câu một id là không bao
+    # giờ bị chặn (mỗi câu hỏi tốn một lượt GPU)
+    client, _ = make_client(
+        [*happy(), *happy(), *happy()], limiter=MemoryRateLimiter(1, 60, clock=lambda: 30.0)
+    )
+    codes = [
+        client.post("/invoke", json={"question": MIN_WAGE, "session_id": f"tu-che-{i}"}).status_code
+        for i in range(3)
+    ]
+    assert codes == [200, 429, 429]
+    assert client.post("/stream", json={"question": MIN_WAGE}).status_code == 429
+    assert client.post("/resume", json={"session_id": "khac", "reply": "x"}).status_code == 429
 
 
 def test_cau_hoi_rong_hoac_session_id_la_thi_422() -> None:
@@ -211,6 +227,18 @@ def test_cau_hoi_rong_hoac_session_id_la_thi_422() -> None:
     assert client.post("/invoke", json={"question": ""}).status_code == 422
     r = client.post("/invoke", json={"question": "x", "session_id": "có dấu cách"})
     assert r.status_code == 422
+
+
+def test_cau_hoi_hay_cau_bo_sung_chi_gom_khoang_trang_thi_422() -> None:
+    client, engine = make_client([])
+    for path, body in [
+        ("/invoke", {"question": "  \n\t "}),
+        ("/stream", {"question": "   "}),
+        ("/resume", {"session_id": "s1", "reply": "   "}),
+    ]:
+        r = client.post(path, json=body)
+        assert r.status_code == 422, path
+    assert logs(engine) == []
 
 
 def test_cors_cho_origin_cua_app_nextjs() -> None:

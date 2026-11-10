@@ -5,7 +5,7 @@
 | Module | Việc |
 |---|---|
 | `raw.py` | Bố cục thư mục `data/raw` và các hàm đọc ghi json/jsonl. |
-| `models.py` | 11 bảng PostgreSQL (SQLAlchemy 2.0). `Base.metadata` là nguồn cho Alembic. |
+| `models.py` | 18 bảng PostgreSQL (SQLAlchemy 2.0). `Base.metadata` là nguồn cho Alembic. |
 | `db.py` | Biến `POSTGRES_DSN` thành engine SQLAlchemy; đổi `postgresql://` sang driver psycopg 3 (dự án không cài psycopg2). Loader và Alembic cùng dùng. |
 | `qdrant.py` | Hình dạng collection Qdrant: hai named vector `dense` và `sparse`, payload là Chunk làm phẳng, id point là UUID5 của `chunk_id`. Dùng chung cho indexer và retrieval. `ensure_payload_indexes` (và `make index-ensure`) bổ sung payload index còn thiếu cho collection đã có, ví dụ khôi phục từ snapshot cũ. `make_client(url, timeout)` nhận `QDRANT_TIMEOUT_S`. |
 
@@ -25,7 +25,7 @@ data/raw/
 Nguyên tắc: tách **tải về** khỏi **diễn giải**. Không bước nào trong pipeline được xóa
 `data/raw`; loại trừ văn bản là bỏ qua lúc đọc, không phải xóa file.
 
-## 11 bảng (`models.py`)
+## 18 bảng (`models.py`)
 
 Kho tri thức, dựng lại được từ `data/raw`:
 
@@ -44,9 +44,16 @@ Vận hành, không dựng lại được:
 
 | Bảng | Nội dung |
 |---|---|
-| `sessions` | phiên hội thoại |
-| `query_logs` | mỗi câu hỏi một dòng: `outcome`, số vòng lặp, số lượt tool, token, độ trễ |
-| `escalations` | hàng đợi leo thang: câu hỏi không trả lời được, kèm ngữ cảnh và lý do |
+| `users` | tài khoản: email (chữ thường, không trùng), mật khẩu đã băm scrypt, tên hiển thị, vai trò `user` hoặc `admin` (admin chỉ cấp bằng `make create-admin`), `is_active` (khóa), ai khóa, khi nào, vì sao, lần đăng nhập gần nhất |
+| `auth_tokens` | phiên đăng nhập: chỉ lưu SHA-256 của token trong cookie, có hạn dùng; đăng xuất là xóa dòng |
+| `sessions` | hội thoại (`session_id` cũng là `thread_id` của checkpointer); `user_id` có khi người hỏi đã đăng nhập, khách thì trống; `title` là câu hỏi đầu tiên |
+| `messages` | từng lượt hỏi và trả lời của hội thoại thuộc tài khoản; lượt trả lời lưu JSON `Answer` (trích dẫn, cảnh báo...) vì checkpoint chỉ giữ 12 lượt chữ |
+| `query_logs` | mỗi câu hỏi một dòng: `outcome`, số vòng lặp, số lượt tool, token, độ trễ, JSON `Answer` đã trả (để xem lại câu trả lời được đánh giá, kể cả của khách) |
+| `escalations` | hàng đợi leo thang: câu hỏi không trả lời được, kèm ngữ cảnh và lý do. Câu trùng (cùng câu hỏi đã chuẩn hóa qua `question_key`, cùng lý do, còn chưa xử lý) được gộp: tăng `occurrences`, cập nhật `last_seen_at`. Quản trị viên đánh dấu đã xử lý: `resolved_at`, `resolved_by`, `resolution_note` |
+| `disabled_documents` | văn bản quản trị viên cho ngừng sử dụng (lý do, ai, khi nào); node `filter_validity` bỏ đoạn của chúng ở mỗi câu hỏi. Không có khóa ngoại tới `documents` vì `make load-db` xóa rồi chèn lại `documents` |
+| `answer_feedback` | đánh giá của người dùng cho một câu trả lời (một dòng `query_logs` có nhiều nhất một đánh giá): `up`/`down`, lý do (JSON), ghi chú, trạng thái xử lý. Xóa hội thoại thì `user_id` về NULL, đánh giá còn lại làm số liệu |
+| `site_feedback` | góp ý chung từ cổng thông tin: loại, nội dung, email (khách) hoặc tài khoản, trạng thái xử lý |
+| `admin_actions` | nhật ký thao tác quản trị (chỉ thêm): khóa, mở khóa, ngừng, dùng lại văn bản, xử lý câu leo thang, và các lệnh trên máy (cấp, thu hồi quyền, đặt lại mật khẩu, `admin_id` NULL). Giữ lịch sử mà trạng thái hiện tại đã xóa |
 
 ## Collection Qdrant (`qdrant.py`)
 
@@ -84,7 +91,7 @@ local.
 
 ```bash
 make up                       # PostgreSQL lên trước (cần Docker)
-make migrate                  # alembic upgrade head, tạo 11 bảng
+make migrate                  # alembic upgrade head, tạo 18 bảng
 make migration M="add bang x" # sinh migration mới, autogenerate offline trên SQLite
 make index-ensure             # tạo payload index Qdrant còn thiếu (python -m lawrag.storage.qdrant)
 ```

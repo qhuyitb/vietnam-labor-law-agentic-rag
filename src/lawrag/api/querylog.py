@@ -57,7 +57,12 @@ def _usage(response: LLMResult) -> tuple[int, int]:
 
 
 def query_log_row(
-    session_id: str, state: State, *, latency_ms: int, usage: UsageCounter
+    session_id: str,
+    state: State,
+    *,
+    latency_ms: int,
+    usage: UsageCounter,
+    answer: str | None = None,
 ) -> QueryLog:
     """Một dòng `query_logs` từ state đã kết thúc. Số vòng truy xuất là số lần grade_context chấm
     (`grade_log` cộng dồn qua cả lần hỏi lại, còn `iteration` bị `ask_user` đặt lại về 0)."""
@@ -74,6 +79,7 @@ def query_log_row(
         completion_tokens=usage.completion_tokens,
         latency_ms=latency_ms,
         citation_count=len(state.get("citations") or []),
+        answer=answer,
     )
 
 
@@ -89,15 +95,24 @@ def _ensure_session(engine: Engine, session_id: str) -> None:
 
 
 def write_query_log(
-    engine: Engine | None, session_id: str, state: State, *, latency_ms: int, usage: UsageCounter
+    engine: Engine | None,
+    session_id: str,
+    state: State,
+    *,
+    latency_ms: int,
+    usage: UsageCounter,
+    answer: str | None = None,
 ) -> int | None:
-    """Ghi một dòng, trả `id`; không có engine hoặc ghi lỗi thì trả None."""
+    """Ghi một dòng, trả `id`; không có engine hoặc ghi lỗi thì trả None. `answer` là JSON `Answer`
+    đã trả cho người dùng."""
     if engine is None:
         return None
     try:
         _ensure_session(engine, session_id)
         with Session(engine) as db:
-            row = query_log_row(session_id, state, latency_ms=latency_ms, usage=usage)
+            row = query_log_row(
+                session_id, state, latency_ms=latency_ms, usage=usage, answer=answer
+            )
             db.add(row)
             db.commit()
             return row.id

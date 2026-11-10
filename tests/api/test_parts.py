@@ -7,7 +7,7 @@ from langchain_core.messages import AIMessage
 from langchain_core.outputs import ChatGeneration, LLMResult
 from starlette.requests import Request
 
-from lawrag.api.chat import client_ip
+from lawrag.api.deps import client_ip
 from lawrag.api.querylog import UsageCounter
 from lawrag.api.ratelimit import MemoryRateLimiter, NoLimit, RedisRateLimiter, make_rate_limiter
 

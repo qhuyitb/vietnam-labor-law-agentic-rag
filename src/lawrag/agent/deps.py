@@ -7,9 +7,11 @@ truyền retriever trên Qdrant in-memory, reranker giả, chat model viết s�
 
 from __future__ import annotations
 
+import logging
 import sys
 from collections.abc import Callable
 from dataclasses import dataclass
+from functools import partial
 
 from langchain_core.language_models import BaseChatModel
 from sqlalchemy import Engine
@@ -18,6 +20,8 @@ from lawrag.config import Settings
 from lawrag.retrieval.rerank import Reranker
 from lawrag.retrieval.retriever import Retriever
 from lawrag.tools.base import ToolContext
+
+log = logging.getLogger(__name__)
 
 
 def approx_tokens(text: str) -> int:
@@ -40,13 +44,38 @@ def tokenizer_counter(model_name: str) -> Callable[[str], int]:
     return lambda text: len(tokenizer.encode(text, add_special_tokens=False))
 
 
+def no_disabled_docs() -> frozenset[str]:
+    return frozenset()
+
+
+def load_disabled_doc_ids(engine: Engine) -> frozenset[str]:
+    """Id các văn bản quản trị viên đã cho ngừng sử dụng (bảng `disabled_documents`, AD04).
+
+    Đọc lại ở mỗi lần chạy `filter_validity` để quyết định của quản trị viên có tác dụng ngay. Đọc
+    lỗi (cơ sở dữ liệu tắt, chưa chạy migration) thì coi như không có văn bản nào bị ngừng và log
+    cảnh báo: lỗi này không được làm hỏng câu trả lời.
+    """
+    from sqlalchemy import select
+    from sqlalchemy.orm import Session
+
+    from lawrag.storage.models import DisabledDocument
+
+    try:
+        with Session(engine) as db:
+            return frozenset(db.scalars(select(DisabledDocument.doc_id)))
+    except Exception:
+        log.warning("không đọc được danh sách văn bản ngừng sử dụng", exc_info=True)
+        return frozenset()
+
+
 @dataclass
 class AgentDeps:
     """Gói phụ thuộc ngoài của node: settings, retriever, LLM, reranker (tùy chọn), bộ đếm token.
 
     `tools` là tài nguyên của 8 tool trong `agent_retrieve` (không có thì dựng từ `retriever`, chỉ
     hai tool tìm kiếm chạy được). `escalation_engine` là nơi ghi hàng đợi leo thang; None thì không
-    ghi (test, chạy không có PostgreSQL).
+    ghi (test, chạy không có PostgreSQL). `disabled_doc_ids` trả id các văn bản quản trị viên đã
+    ngừng sử dụng, `filter_validity` bỏ đoạn của chúng; mặc định là không có văn bản nào.
     """
 
     settings: Settings
@@ -56,6 +85,7 @@ class AgentDeps:
     count_tokens: Callable[[str], int] = approx_tokens
     tools: ToolContext | None = None
     escalation_engine: Engine | None = None
+    disabled_doc_ids: Callable[[], frozenset[str]] = no_disabled_docs
 
     def tool_context(self) -> ToolContext:
         if self.tools is None:
@@ -80,4 +110,5 @@ class AgentDeps:
             count_tokens=tokenizer_counter(settings.llm_model),
             tools=ToolContext(engine=engine, retriever=retriever, gateway=GatewayClient()),
             escalation_engine=engine,
+            disabled_doc_ids=partial(load_disabled_doc_ids, engine),
         )

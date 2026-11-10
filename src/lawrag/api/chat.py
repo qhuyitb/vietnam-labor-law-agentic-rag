@@ -1,7 +1,9 @@
 """Endpoint hỏi đáp: `/invoke`, `/stream` (Server-Sent Events), `/resume` (HITL).
 
-Mỗi phiên một `session_id`, dùng làm `thread_id` của checkpointer. Câu chạy xong ghi một dòng
-`query_logs`; câu không trả lời được thì node `record_escalation` của graph đã ghi `escalations`.
+Mỗi phiên một `session_id`, dùng làm `thread_id` của checkpointer. Khách (không có cookie đăng nhập)
+hỏi được như trước; người đăng nhập thì hội thoại thuộc về tài khoản, có lịch sử (`messages`) và rate
+limit đếm theo tài khoản. Câu chạy xong ghi một dòng `query_logs`; câu không trả lời được thì node
+`record_escalation` của graph đã ghi `escalations`.
 """
 
 from __future__ import annotations
@@ -17,6 +19,14 @@ from sse_starlette import EventSourceResponse
 
 from lawrag.agent.graph import resume_question, run_config, run_question
 from lawrag.agent.state import new_state
+from lawrag.api.auth import AuthUser, current_user
+from lawrag.api.conversations import (
+    claim_session,
+    is_run_failure,
+    record_failed_turn,
+    record_turn,
+)
+from lawrag.api.deps import client_ip, runtime_of
 from lawrag.api.events import step_payload
 from lawrag.api.querylog import UsageCounter, write_query_log
 from lawrag.api.runtime import Runtime, ServiceError, raise_mapped, service_error
@@ -37,26 +47,13 @@ SSE_PING_S = 15
 router = APIRouter(tags=["chat"])
 
 
-def runtime_of(request: Request) -> Runtime:
-    return request.app.state.runtime
+def check_rate(runtime: Runtime, request: Request, user: AuthUser | None) -> None:
+    """Đếm một câu hỏi theo tài khoản nếu đã đăng nhập, không thì theo IP; vượt thì 429 (#22).
 
-
-def client_ip(request: Request, *, trust_proxy: bool) -> str:
-    """IP người hỏi; sau Cloudflare Tunnel thì IP kết nối là của cloudflared nên đọc header."""
-    if trust_proxy:
-        forwarded = (
-            request.headers.get("cf-connecting-ip")
-            or request.headers.get("x-forwarded-for", "").split(",")[0]
-        )
-        if forwarded.strip():
-            return forwarded.strip()
-    return request.client.host if request.client else "unknown"
-
-
-def check_rate(runtime: Runtime, request: Request, session_id: str | None) -> None:
-    """Đếm một câu hỏi theo `session_id`, không có thì theo IP; vượt thì 429 (#22)."""
-    if session_id:
-        key = f"s:{session_id}"
+    Khách không đếm theo `session_id`: id đó do khách tự gửi, mỗi câu một id ngẫu nhiên là mỗi câu
+    một bộ đếm mới, không bao giờ bị chặn."""
+    if user:
+        key = f"u:{user.id}"
     else:
         key = f"ip:{client_ip(request, trust_proxy=runtime.settings.api_trust_proxy_headers)}"
     decision = runtime.limiter.hit(key)
@@ -69,12 +66,30 @@ def check_rate(runtime: Runtime, request: Request, session_id: str | None) -> No
 
 
 def _finish(
-    runtime: Runtime, session_id: str, state: dict[str, Any], start: float, usage: UsageCounter
+    runtime: Runtime,
+    user: AuthUser | None,
+    session_id: str,
+    text: str,
+    state: dict[str, Any],
+    start: float,
+    usage: UsageCounter,
 ) -> Answer:
+    """Dựng `Answer`, ghi `query_logs` (khi câu đã xong) và lịch sử hội thoại của tài khoản. `text`
+    là câu hỏi hoặc câu bổ sung người dùng vừa gửi."""
     latency_ms = int((time.perf_counter() - start) * 1000)
     answer = answer_from_state(session_id, state, latency_ms=latency_ms)
     if not answer.awaiting_reply:
-        write_query_log(runtime.engine, session_id, state, latency_ms=latency_ms, usage=usage)
+        log_id = write_query_log(
+            runtime.engine,
+            session_id,
+            state,
+            latency_ms=latency_ms,
+            usage=usage,
+            answer=answer.model_dump_json(),
+        )
+        # Mã để đánh giá câu trả lời (POST /feedback/answers); None khi không ghi được nhật ký
+        answer = answer.model_copy(update={"answer_id": log_id})
+    record_turn(runtime.engine, user, session_id, text, answer)
     return answer
 
 
@@ -82,12 +97,14 @@ def _finish(
 def invoke(body: AskRequest, request: Request) -> Answer:
     """Hỏi một câu, chờ câu trả lời đầy đủ."""
     runtime = runtime_of(request)
-    check_rate(runtime, request, body.session_id)
+    user = current_user(request)
+    check_rate(runtime, request, user)
     session_id = body.session_id or new_session_id()
-    graph = runtime.graph()
+    claim_session(runtime, session_id, user, create=True)
     usage = UsageCounter()
     start = time.perf_counter()
     try:
+        graph = runtime.graph()
         state = run_question(
             graph,
             body.question,
@@ -97,19 +114,22 @@ def invoke(body: AskRequest, request: Request) -> Answer:
             session_id=session_id,
         )
     except Exception as exc:
+        record_failed_turn(runtime.engine, user, session_id, body.question)
         raise_mapped(exc)
-    return _finish(runtime, session_id, state, start, usage)
+    return _finish(runtime, user, session_id, body.question, state, start, usage)
 
 
 @router.post("/resume", response_model=Answer)
 def resume(body: ResumeRequest, request: Request) -> Answer:
     """Gửi câu trả lời cho câu hỏi lại của một phiên đang dừng ở `ask_user`, chạy tiếp graph."""
     runtime = runtime_of(request)
-    check_rate(runtime, request, body.session_id)
-    graph = runtime.graph()
+    user = current_user(request)
+    check_rate(runtime, request, user)
+    claim_session(runtime, body.session_id, user, create=False)
     usage = UsageCounter()
     start = time.perf_counter()
     try:
+        graph = runtime.graph()
         snapshot = graph.get_state(run_config(thread_id=body.session_id))
         if not snapshot.interrupts:
             raise ServiceError(
@@ -122,8 +142,11 @@ def resume(body: ResumeRequest, request: Request) -> Answer:
             callbacks=[*runtime.trace_callbacks, usage],
         )
     except Exception as exc:
+        # 409 (phiên không chờ) là từ chối yêu cầu, không phải câu bổ sung chạy hỏng: không ghi
+        if is_run_failure(exc):
+            record_failed_turn(runtime.engine, user, body.session_id, body.reply)
         raise_mapped(exc)
-    return _finish(runtime, body.session_id, state, start, usage)
+    return _finish(runtime, user, body.session_id, body.reply, state, start, usage)
 
 
 def _sse(event: str, data: str) -> dict[str, str]:
@@ -133,12 +156,18 @@ def _sse(event: str, data: str) -> dict[str, str]:
 @router.post("/stream")
 def stream(body: AskRequest, request: Request) -> EventSourceResponse:
     """Như `/invoke` nhưng trả Server-Sent Events: `step` sau mỗi node, cuối cùng `result` (dạng
-    `Answer`) hoặc `error` (dạng `ErrorOut`). Lỗi trước khi chạy (429, 503 khi chưa dựng được graph)
-    trả thẳng mã HTTP như `/invoke`."""
+    `Answer`) hoặc `error` (dạng `ErrorOut`). Lỗi trước khi chạy (401, 404, 429, 503 khi chưa dựng
+    được graph) trả thẳng mã HTTP như `/invoke`."""
     runtime = runtime_of(request)
-    check_rate(runtime, request, body.session_id)
+    user = current_user(request)
+    check_rate(runtime, request, user)
     session_id = body.session_id or new_session_id()
-    graph = runtime.graph()
+    claim_session(runtime, session_id, user, create=True)
+    try:
+        graph = runtime.graph()
+    except Exception:
+        record_failed_turn(runtime.engine, user, session_id, body.question)
+        raise
 
     def events() -> Iterator[dict[str, str]]:
         usage = UsageCounter()
@@ -160,8 +189,9 @@ def stream(body: AskRequest, request: Request) -> EventSourceResponse:
                     if payload is not None:
                         yield _sse("step", json.dumps(payload, ensure_ascii=False, default=str))
             state = {**graph.get_state(config).values, "__interrupt__": interrupts}
-            answer = _finish(runtime, session_id, state, start, usage)
+            answer = _finish(runtime, user, session_id, body.question, state, start, usage)
         except Exception as exc:
+            record_failed_turn(runtime.engine, user, session_id, body.question)
             mapped = service_error(exc)
             if mapped is None:
                 log.exception("lỗi khi chạy graph trên /stream")

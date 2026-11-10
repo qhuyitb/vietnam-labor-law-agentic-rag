@@ -13,15 +13,26 @@ phiên dùng chung lịch sử hội thoại. Kết quả của `/invoke`, `/res
 from __future__ import annotations
 
 import uuid
+from datetime import date
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from lawrag.agent.state import Citation, Outcome, State
+from lawrag.agent.nodes.generate import validity_label
+from lawrag.agent.state import Citation, Outcome, State, passage_id_prefixes
+from lawrag.tools.base import Passage
 
 MAX_QUESTION_CHARS = 2000
 # Khớp cột `sessions.session_id` (String(64)); chỉ ký tự an toàn cho khóa Redis và log
 SESSION_ID_PATTERN = r"^[A-Za-z0-9_.:-]{1,64}$"
+
+
+def _not_blank(value: str) -> str:
+    """Bỏ khoảng trắng đầu cuối; chỉ toàn khoảng trắng thì 422 (không chạy Agent trên câu rỗng)."""
+    text = value.strip()
+    if not text:
+        raise ValueError("nội dung không được để trống")
+    return text
 
 
 def new_session_id() -> str:
@@ -36,6 +47,11 @@ class AskRequest(BaseModel):
     question: str = Field(min_length=1, max_length=MAX_QUESTION_CHARS)
     session_id: str | None = Field(default=None, pattern=SESSION_ID_PATTERN)
 
+    @field_validator("question")
+    @classmethod
+    def _question(cls, value: str) -> str:
+        return _not_blank(value)
+
 
 class ResumeRequest(BaseModel):
     """Câu người dùng trả lời cho câu hỏi lại của một phiên đang dừng (`awaiting_reply=True`)."""
@@ -44,6 +60,11 @@ class ResumeRequest(BaseModel):
 
     session_id: str = Field(pattern=SESSION_ID_PATTERN)
     reply: str = Field(min_length=1, max_length=MAX_QUESTION_CHARS)
+
+    @field_validator("reply")
+    @classmethod
+    def _reply(cls, value: str) -> str:
+        return _not_blank(value)
 
 
 class CitationOut(BaseModel):
@@ -58,10 +79,34 @@ class CitationOut(BaseModel):
     quote: str
     source_url: str | None
     verified: bool
+    # Hiệu lực của đoạn được trích: nhãn tiếng Việt (cùng nhãn generate đưa cho mô hình) và mã gốc
+    # để giao diện tô màu. `eff_effect` của văn bản và `article_eff_effect` của riêng Điều/Khoản
+    # tách nhau vì "expired_partial" cấp văn bản nghĩa là Điều này vẫn áp dụng. None khi không tìm
+    # thấy đoạn trong ngữ cảnh.
+    validity: str | None = None
+    eff_effect: str | None = None
+    article_eff_effect: str | None = None
+    superseded: bool = False
 
     @classmethod
-    def from_citation(cls, c: Citation) -> CitationOut:
-        return cls(**c.model_dump(exclude={"reject_reason"}))
+    def from_citation(
+        cls, c: Citation, passage: Passage | None = None, as_of: date | None = None
+    ) -> CitationOut:
+        out = cls(**c.model_dump(exclude={"reject_reason"}))
+        if passage is not None:
+            out.validity = validity_label(passage, as_of)
+            out.eff_effect = passage.eff_effect
+            out.article_eff_effect = passage.article_eff_effect
+            out.superseded = passage.superseded_by_doc_id is not None
+        return out
+
+
+def _passage_of(passage_id: str, by_id: dict[str, Passage]) -> Passage | None:
+    """Đoạn ngữ cảnh mà trích dẫn trỏ tới; trích dẫn cấp Khoản khớp được Điều cha."""
+    for pid in passage_id_prefixes(passage_id):
+        if pid in by_id:
+            return by_id[pid]
+    return None
 
 
 class Answer(BaseModel):
@@ -80,6 +125,9 @@ class Answer(BaseModel):
     warnings: list[str] = Field(default_factory=list)
     related_docs: list[str] = Field(default_factory=list)
     latency_ms: int = 0
+    # Id dòng `query_logs` của câu trả lời, dùng để đánh giá; None khi đang chờ bổ sung (chưa xong)
+    # hoặc không ghi được nhật ký
+    answer_id: int | None = None
 
 
 def interrupt_question(result: dict[str, Any]) -> str | None:
@@ -106,12 +154,17 @@ def answer_from_state(
             latency_ms=latency_ms,
         )
     outcome = state.get("outcome")
+    by_id = {p.passage_id: p for p in state.get("context") or []}
+    as_of = state.get("as_of")
     return Answer(
         session_id=session_id,
         outcome=outcome,
         final_answer=state.get("final_answer"),
         clarify_question=state.get("final_answer") if outcome == "clarify" else None,
-        citations=[CitationOut.from_citation(c) for c in state.get("citations") or []],
+        citations=[
+            CitationOut.from_citation(c, _passage_of(c.passage_id, by_id), as_of)
+            for c in state.get("citations") or []
+        ],
         warnings=list(state.get("warnings") or []),
         related_docs=list(state.get("related_docs") or []),
         latency_ms=latency_ms,

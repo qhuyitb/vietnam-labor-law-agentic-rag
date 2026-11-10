@@ -6,7 +6,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
-from pydantic import Field, SecretStr
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -93,8 +93,6 @@ class Settings(BaseSettings):
 
     # API (src/lawrag/api). Origin của app Next.js được gọi API, phân cách bằng dấu phẩy.
     api_cors_origins: str = "http://localhost:3000"
-    # Mật khẩu endpoint /admin/*; để trống là khóa trang quản trị (demo mở ra Internet, #27)
-    admin_password: SecretStr = SecretStr("")
     # Redis giữ bộ đếm rate limit dùng chung giữa các bản sao API (#22); để trống thì đếm trong tiến
     # trình, chỉ đúng khi chạy một bản sao
     redis_url: str = "redis://localhost:6379/0"
@@ -102,6 +100,20 @@ class Settings(BaseSettings):
     # trong một cửa sổ; 0 là tắt
     rate_limit_questions: int = Field(default=10, ge=0)
     rate_limit_window_s: int = Field(default=60, ge=1)
+    # Đăng nhập: cookie httpOnly giữ token phiên, bảng `auth_tokens` giữ bản băm của token
+    auth_cookie_name: str = "lawrag_session"
+    auth_token_ttl_days: int = Field(default=14, ge=1)
+    # Thuộc tính Secure của cookie: bật khi người dùng vào bằng HTTPS (Cloudflare Tunnel). Để tắt khi
+    # chạy http://localhost, vì cookie Secure không gửi lại qua HTTP trên một số trình duyệt
+    auth_cookie_secure: bool = False
+    # Số lần đăng ký / đăng nhập mỗi IP (và mỗi email khi đăng nhập) trong một cửa sổ, chống dò mật
+    # khẩu; 0 là tắt
+    auth_rate_limit_attempts: int = Field(default=10, ge=0)
+    auth_rate_limit_window_s: int = Field(default=300, ge=1)
+    # Số lần gửi đánh giá câu trả lời và góp ý mỗi IP (hoặc tài khoản) trong một cửa sổ, chống spam;
+    # 0 là tắt
+    feedback_rate_limit_attempts: int = Field(default=30, ge=0)
+    feedback_rate_limit_window_s: int = Field(default=600, ge=1)
     # Đọc IP người dùng từ CF-Connecting-IP / X-Forwarded-For. Chỉ bật khi API chỉ nhận request qua
     # Cloudflare Tunnel; bật khi API mở thẳng ra mạng thì ai cũng giả được IP để né rate limit
     api_trust_proxy_headers: bool = False

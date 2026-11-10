@@ -1,7 +1,8 @@
-"""Endpoint cho trang quản trị: hàng đợi leo thang và trạng thái kho.
+"""Endpoint cho trang quản trị: hàng đợi leo thang và trạng thái dữ liệu (AD06).
 
-Demo mở ra Internet qua Cloudflare Tunnel (#27) nên mọi endpoint ở đây cần header
-`Authorization: Bearer <ADMIN_PASSWORD>`; `ADMIN_PASSWORD` để trống là khóa hẳn trang quản trị.
+Mọi endpoint `/admin/*` (ở đây, `admin_users.py`, `admin_documents.py`) cần đăng nhập bằng tài khoản
+có vai trò admin (cookie phiên như người dùng thường, AD01): chưa đăng nhập thì 401, tài khoản
+thường thì 403. Demo mở ra Internet qua Cloudflare Tunnel (#27) nên không có lối vào nào khác.
 """
 
 from __future__ import annotations
@@ -9,38 +10,25 @@ from __future__ import annotations
 import csv
 import io
 import json
-import secrets
 from datetime import date, datetime
 from typing import Any, Literal
 
-from fastapi import APIRouter, Depends, Header, Query, Request, Response
-from pydantic import BaseModel
+from fastapi import APIRouter, Depends, Query, Request, Response
+from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from lawrag.agent.state import EscalationReason
-from lawrag.api.runtime import Runtime, ServiceError, raise_mapped
-from lawrag.storage.models import Article, Document, Escalation, Snapshot
+from lawrag.api.audit import log_action
+from lawrag.api.auth import AdminUser, require_admin
+from lawrag.api.deps import runtime_of, utcnow
+from lawrag.api.runtime import ServiceError, raise_mapped
+from lawrag.storage.models import Article, Clause, DisabledDocument, Document, Escalation, Snapshot
 
 # Trần số dòng một lần xuất CSV
 CSV_MAX_ROWS = 10_000
 # Ô bắt đầu bằng các ký tự này bị Excel hiểu là công thức; câu hỏi do người dùng gõ nên phải vô hiệu
 _FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
-
-
-def runtime_of(request: Request) -> Runtime:
-    return request.app.state.runtime
-
-
-def require_admin(request: Request, authorization: str | None = Header(default=None)) -> None:
-    expected = runtime_of(request).settings.admin_password.get_secret_value()
-    if not expected:
-        raise ServiceError(503, "chưa đặt ADMIN_PASSWORD trong .env, trang quản trị đang khóa")
-    scheme, _, token = (authorization or "").partition(" ")
-    if scheme.lower() != "bearer" or not secrets.compare_digest(
-        token.encode("utf-8"), expected.encode("utf-8")
-    ):
-        raise ServiceError(401, "sai hoặc thiếu mật khẩu quản trị")
 
 
 router = APIRouter(prefix="/admin", tags=["admin"], dependencies=[Depends(require_admin)])
@@ -56,6 +44,11 @@ class EscalationOut(BaseModel):
     query_log_id: int | None
     retrieved_context: list[dict[str, Any]]
     tool_trace: list[dict[str, Any]]
+    # Số lần câu hỏi này (cùng lý do) thất bại khi còn chưa xử lý, và lần gần nhất
+    occurrences: int
+    last_seen_at: datetime | None
+    resolved_at: datetime | None
+    resolution_note: str | None
 
 
 class EscalationPage(BaseModel):
@@ -66,13 +59,42 @@ class EscalationPage(BaseModel):
 
 
 class CorpusStatus(BaseModel):
-    """Khối trạng thái kho ở đầu trang quản trị. `chunks` là None khi không đếm được Qdrant."""
+    """Trạng thái dữ liệu (AD06): kho PostgreSQL, chỉ mục Qdrant và các cảnh báo cần người xem.
+
+    `chunks` và `index_status` là None khi không đọc được Qdrant. `last_loaded_at` là lần cuối
+    `make load-db` ghi bảng `documents` (giờ UTC).
+    """
 
     snapshot_date: date | None
     documents: int
     articles: int
+    clauses: int
     chunks: int | None
     validity_conflicts: int
+    disabled_documents: int
+    last_loaded_at: datetime | None
+    index_status: str | None
+    index_id: str | None
+    collection: str
+    open_escalations: int
+    warnings: list[str]
+
+
+def status_warnings(*, documents: int, chunks: int | None, index_status: str | None) -> list[str]:
+    """Những điều quản trị viên cần làm gì đó, kèm lệnh nên chạy."""
+    out = []
+    if documents == 0:
+        out.append("PostgreSQL chưa có văn bản nào; chạy make load-db")
+    if chunks is None:
+        out.append("không đọc được chỉ mục Qdrant; kiểm tra make up và QDRANT_URL")
+    elif chunks == 0:
+        out.append("chỉ mục Qdrant chưa có chunk nào; chạy make index-pull hoặc make index")
+    if index_status not in (None, "green"):
+        out.append(
+            f"chỉ mục Qdrant đang ở trạng thái {index_status} (đang tối ưu hoặc có lỗi); "
+            "câu trả lời có thể thiếu đoạn mới nạp"
+        )
+    return out
 
 
 def _json_list(text: str | None) -> list[dict[str, Any]]:
@@ -94,6 +116,10 @@ def _out(row: Escalation) -> EscalationOut:
         query_log_id=row.query_log_id,
         retrieved_context=_json_list(row.retrieved_context),
         tool_trace=_json_list(row.tool_trace),
+        occurrences=row.occurrences or 1,
+        last_seen_at=row.last_seen_at or row.created_at,
+        resolved_at=row.resolved_at,
+        resolution_note=row.resolution_note,
     )
 
 
@@ -111,6 +137,10 @@ def escalations_csv(rows: list[Escalation]) -> str:
         "created_at",
         "reason",
         "resolved",
+        "occurrences",
+        "last_seen_at",
+        "resolved_at",
+        "resolution_note",
         "question",
         "missing_doc_ref",
         "query_log_id",
@@ -158,28 +188,85 @@ def list_escalations(
     )
 
 
+def _count(db: Session, model: Any, *where: Any) -> int:
+    return db.scalar(select(func.count()).select_from(model).where(*where)) or 0
+
+
+class ResolveRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    resolved: bool
+    # Đã làm gì: bổ sung văn bản nào, sửa truy xuất ra sao...
+    note: str | None = Field(default=None, max_length=1000)
+
+
+@router.patch("/escalations/{escalation_id}", response_model=EscalationOut)
+def resolve_escalation(
+    escalation_id: int, body: ResolveRequest, request: Request, admin: AdminUser
+) -> EscalationOut:
+    """Đánh dấu câu leo thang đã xử lý (kèm ghi chú) hoặc mở lại. Mở lại thì xóa thông tin xử lý cũ
+    khỏi dòng; nhật ký thao tác vẫn giữ."""
+    note = (body.note or "").strip() or None
+    try:
+        with Session(runtime_of(request).engine) as db:
+            row = db.get(Escalation, escalation_id)
+            if row is None:
+                raise ServiceError(404, "không tìm thấy câu hỏi trong hàng đợi")
+            if body.resolved != row.resolved or (body.resolved and note != row.resolution_note):
+                row.resolved = body.resolved
+                row.resolved_at = utcnow() if body.resolved else None
+                row.resolved_by = admin.id if body.resolved else None
+                row.resolution_note = note if body.resolved else None
+                log_action(
+                    db,
+                    admin.id,
+                    "escalation.resolve" if body.resolved else "escalation.reopen",
+                    "escalation",
+                    row.id,
+                    label=row.question[:300],
+                    detail=note,
+                )
+                db.commit()
+            return _out(row)
+    except ServiceError:
+        raise
+    except Exception as exc:
+        raise_mapped(exc)
+
+
 @router.get("/corpus-status", response_model=CorpusStatus)
 def corpus_status(request: Request) -> CorpusStatus:
-    """Ngày snapshot mới nhất, số văn bản, số Điều, số chunk trong Qdrant, số văn bản có cờ
-    mâu thuẫn hiệu lực."""
+    """Trạng thái dữ liệu (AD06): snapshot, số văn bản, Điều, Khoản, chunk trong Qdrant, trạng thái
+    chỉ mục, lần nạp gần nhất, văn bản mâu thuẫn hiệu lực hay đang ngừng sử dụng, câu hỏi leo thang
+    chưa xử lý, kèm cảnh báo."""
     runtime = runtime_of(request)
     try:
         with Session(runtime.engine) as db:
             snapshot = db.scalar(select(func.max(Snapshot.snapshot_date)))
-            documents = db.scalar(select(func.count()).select_from(Document)) or 0
-            articles = db.scalar(select(func.count()).select_from(Article)) or 0
-            conflicts = (
-                db.scalar(
-                    select(func.count()).select_from(Document).where(Document.validity_conflict)
-                )
-                or 0
-            )
+            documents = _count(db, Document)
+            articles = _count(db, Article)
+            clauses = _count(db, Clause)
+            conflicts = _count(db, Document, Document.validity_conflict.is_(True))
+            disabled = _count(db, DisabledDocument)
+            open_escalations = _count(db, Escalation, Escalation.resolved.is_(False))
+            last_loaded = db.scalar(select(func.max(Document.updated_at)))
     except Exception as exc:
         raise_mapped(exc)
+    qdrant = runtime.qdrant_info()
+    chunks = qdrant.points if qdrant else None
+    index_status = qdrant.status if qdrant else None
     return CorpusStatus(
         snapshot_date=snapshot,
         documents=documents,
         articles=articles,
-        chunks=runtime.count_chunks(),
+        clauses=clauses,
+        chunks=chunks,
         validity_conflicts=conflicts,
+        disabled_documents=disabled,
+        last_loaded_at=last_loaded,
+        index_status=index_status,
+        index_id=runtime.settings.index_id or None,
+        collection=runtime.settings.qdrant_collection,
+        open_escalations=open_escalations,
+        warnings=status_warnings(documents=documents, chunks=chunks, index_status=index_status),
     )

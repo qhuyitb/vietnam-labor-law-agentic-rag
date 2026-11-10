@@ -353,3 +353,38 @@ def test_validity_hint_thanh_ghi_chu_khong_loai_doan() -> None:
     assert out["validity_notes"]["1"] == (
         "cần kiểm hiệu lực: 122/2015/NĐ-CP có thể đã được thay bởi 153/2016/NĐ-CP"
     )
+
+
+def run_disabled(retrieved, disabled, *, as_of=None, retriever=None):
+    deps = AgentDeps(
+        settings=settings(),
+        retriever=retriever or StubRetriever(),
+        llm=ScriptedChat(),
+        disabled_doc_ids=lambda: frozenset(disabled),
+    )
+    state = new_state(QUESTION)
+    state["retrieved"], state["as_of"] = retrieved, as_of
+    return filter_validity(state, deps)
+
+
+def test_van_ban_ngung_su_dung_bi_bo_va_co_canh_bao() -> None:
+    out = run_disabled([ND293, ND74], {"183939"})
+    assert "183939:3" not in ids(out)
+    assert any("ngừng sử dụng: 293/2025/NĐ-CP" in w for w in out["warnings"])
+
+
+def test_loc_theo_ngay_rong_khong_dua_van_ban_ngung_su_dung_tro_lai() -> None:
+    # as_of không khớp văn bản nào thì node giữ danh sách gốc; văn bản ngừng dùng không được quay lại
+    out = run_disabled([ND38], {"154245"}, as_of=date(2030, 1, 1))
+    assert ids(out) == []
+
+
+def test_doan_cua_van_ban_thay_the_dang_ngung_su_dung_cung_bi_bo() -> None:
+    old = passage("1", "5", doc_num="12/2020/NĐ-CP", eff="expired_total", superseded="183939")
+    replacement = make_chunk("183939", "5", "Nội dung mới", doc_num="293/2025/NĐ-CP")
+    out = run_disabled([old], {"183939"}, retriever=StubRetriever([replacement]))
+    assert all(p.doc_id != "183939" for p in out["validated"])
+
+
+def test_khong_co_van_ban_ngung_su_dung_thi_nhu_cu() -> None:
+    assert ids(run_disabled([ND293], set())) == ids(run([ND293]))

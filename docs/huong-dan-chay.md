@@ -562,7 +562,7 @@ with server version 1.12.4` không làm hỏng việc ghi. Kiểm tra xong ở m
 ### 3.3. Nạp kho tri thức vào PostgreSQL
 
 ```bash
-make up && make migrate                # PostgreSQL phải đang chạy và đã có 11 bảng (mục 4)
+make up && make migrate                # PostgreSQL phải đang chạy và đã có 18 bảng (mục 4)
 make load-db
 ```
 
@@ -831,22 +831,57 @@ endpoint, dạng request/response và mã lỗi: [src/lawrag/api/README.md](../s
 
 ```bash
 make up                          # PostgreSQL, Qdrant, Redis
+make migrate                     # tạo các bảng tài khoản, hội thoại, đánh giá và nhật ký quản trị nếu chưa có
 make api                         # uvicorn ở 127.0.0.1:8090; ARGS="--reload" khi đang sửa code
 ```
 
-Trước khi chạy, đặt trong `.env`: `ADMIN_PASSWORD` (để trống thì trang quản trị trả 503),
-`API_CORS_ORIGINS` (origin của app Next.js, mặc định `http://localhost:3000`). Muốn hỏi thật thì cần
+Trước khi chạy, đặt trong `.env` `API_CORS_ORIGINS` (origin của app Next.js, mặc định
+`http://localhost:3000`). Trang quản trị dùng tài khoản có vai trò admin, cấp một lần bằng
+`make create-admin EMAIL=quang@example.com` (chưa có tài khoản thì lệnh hỏi mật khẩu để tạo mới, có
+rồi thì nâng lên admin); không có cách nào nâng quyền qua API. Muốn hỏi thật thì cần
 vLLM ở `LLM_BASE_URL` như mục 3.7; GPU tắt thì API vẫn lên, câu hỏi nhận 503 kèm lý do.
+
+Quên mật khẩu (chưa có gửi email): quản trị viên đặt lại trên máy chủ bằng
+`make reset-password EMAIL=user@example.com`. Lệnh hỏi mật khẩu mới, đăng xuất mọi phiên của tài khoản
+đó và in `đã đặt lại mật khẩu cho user@example.com, mọi phiên đã bị đăng xuất`. Hạ một quản trị viên về
+tài khoản thường: `.venv/bin/python -m lawrag.api.manage revoke-admin --email ban@example.com` (in
+`đã hạ ban@example.com về tài khoản thường, mọi phiên đã bị đăng xuất`). Email không có trong cơ sở dữ
+liệu thì cả hai lệnh in `lỗi: …` và thoát với mã 1.
 
 Kiểm tra đúng:
 
 ```bash
-curl -s localhost:8090/admin/corpus-status -H "Authorization: Bearer $ADMIN_PASSWORD"
+curl -s -c admin.txt localhost:8090/auth/login -H 'Content-Type: application/json' \
+  -d '{"email": "quang@example.com", "password": "…"}'
+curl -s -b admin.txt localhost:8090/admin/corpus-status
 # {"snapshot_date":"2026-10-01","documents":2156,"articles":...,"chunks":32729,"validity_conflicts":...}
 curl -s localhost:8090/invoke -H 'Content-Type: application/json' \
   -d '{"question": "Làm thêm giờ vào ngày lễ được trả lương thế nào?"}'
 # {"session_id":"...","outcome":"answered","awaiting_reply":false,"final_answer":"...","citations":[...],...}
 ```
+
+Cổng thông tin và góp ý không cần đăng nhập:
+
+```bash
+curl -s localhost:8090/public/stats
+# {"documents":2156,"in_force_documents":1137,"articles":19649,"clauses":52752,"snapshot_date":"2026-10-01",...}
+curl -s localhost:8090/feedback/site -H 'Content-Type: application/json'   -d '{"kind": "bug", "content": "Thử góp ý chung từ dòng lệnh"}'      # 201; quản trị viên thấy ở tab "Góp ý & đánh giá"
+```
+
+Tài khoản và lịch sử hội thoại: đăng ký rồi gọi tiếp bằng cùng một cookie (`-c` lưu cookie, `-b` gửi lại).
+Khách không cần cookie vẫn hỏi được nhưng không có lịch sử.
+
+```bash
+curl -s -c cookies.txt localhost:8090/auth/register -H 'Content-Type: application/json' \
+  -d '{"email": "quang@example.com", "password": "mat-khau-dai-123"}'
+curl -s -b cookies.txt -c cookies.txt localhost:8090/invoke -H 'Content-Type: application/json' \
+  -d '{"question": "Làm thêm giờ vào ngày lễ được trả lương thế nào?"}'
+curl -s -b cookies.txt localhost:8090/conversations
+# {"items":[{"id":"...","title":"Làm thêm giờ vào ngày lễ...",...}],"total":1,...}
+```
+
+Cookie `lawrag_session` là httpOnly; khi vào bằng HTTPS (Cloudflare Tunnel) đặt `AUTH_COOKIE_SECURE=true`
+trong `.env`. Chi tiết quyền sở hữu hội thoại và các quyết định bảo mật ở README của `api/`.
 
 Request hỏi đầu tiên chậm hơn các request sau vì phải nạp BGE-M3, reranker và dựng checkpointer.
 Mỗi câu chạy xong thêm một dòng vào bảng `query_logs` (`outcome`, số vòng, số lượt tool, token, độ
@@ -863,7 +898,7 @@ Cần Docker. Bản đầy đủ gồm cài Docker, tạo khóa Langfuse Cloud, 
 
 ```bash
 make up                                     # Qdrant, PostgreSQL, Redis
-make migrate                                # tạo 11 bảng
+make migrate                                # tạo 18 bảng
 make down                                   # dừng khi xong
 ```
 
@@ -930,7 +965,7 @@ khóa sai hoặc nhầm vùng thì mã 2. Lệnh không in khóa. Chạy trướ
 Các biến khác đáng chú ý: `SNAPSHOT_DATE` (ngày chụp kho, đi vào mọi chunk),
 `HITL_ENABLED` (tắt khi chạy đánh giá tự động), `MAX_ITERATIONS` và `MAX_TOOL_CALLS_TOTAL`
 (ngân sách gọi tool), `POSTGRES_DSN`, `QDRANT_URL`. Backend API (mục 3.8) đọc thêm
-`ADMIN_PASSWORD`, `API_CORS_ORIGINS`, `REDIS_URL`, `RATE_LIMIT_QUESTIONS`, `RATE_LIMIT_WINDOW_S`,
+`API_CORS_ORIGINS`, `REDIS_URL`, `RATE_LIMIT_QUESTIONS`, `RATE_LIMIT_WINDOW_S`,
 `API_TRUST_PROXY_HEADERS` (chỉ `true` khi API nhận request qua Cloudflare Tunnel).
 
 ---
