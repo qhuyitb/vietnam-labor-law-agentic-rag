@@ -1,0 +1,150 @@
+# `web` — giao diện Next.js
+
+Trả lời câu hỏi: **người dùng thấy gì?** App Next.js (React) thay Streamlit (deviation #65), GĐ 5
+trong `TODO.md`, issue #119. App chỉ gọi backend FastAPI (`src/lawrag/api`, issue #118), không tự
+gọi LLM, truy xuất hay cơ sở dữ liệu. Đặt ở `web/` ngoài `src/lawrag` vì là app Node riêng, có
+`package.json`, test và image Docker của nó.
+
+## Các trang
+
+- **Trang chủ (`/`).** Ô hỏi nhanh (gửi sang `/hoi-dap?q=`, khung chat tự gửi một lần rồi xóa
+  `?q`), số liệu kho, sáu chủ đề thường gặp (bấm là hỏi câu mẫu), văn bản mới ban hành, tóm tắt
+  cách hệ thống trả lời. Các trang trừ khung chat có header và footer chung (`app/(site)/layout.tsx`).
+- **Hỏi đáp (`/hoi-dap`).** Gọi `/stream`, đọc Server-Sent Events và hiện từng bước của Agent (phân tích
+  câu hỏi, tool đã gọi kèm tham số, lọc hiệu lực, chấm ngữ cảnh, sinh, kiểm trích dẫn, tự đánh giá).
+  Bốn outcome hiển thị khác nhau; `no_basis` liệt kê văn bản liên quan kèm cảnh báo. Trích dẫn hiện
+  số hiệu, Điều/Khoản, đoạn nguyên văn, link vbpl.vn, nhãn hiệu lực (tô màu theo
+  `eff_effect`/`article_eff_effect`) và `verified`; `warnings` hiện riêng. Luôn có dòng cảnh báo
+  câu trả lời không thay thế tư vấn của luật sư.
+- **Bố cục ba cột.** Thanh bên trái (lịch sử, tài khoản), khung chat giữa (tiêu đề hội thoại, nút
+  ẩn/hiện panel căn cứ), panel Căn cứ pháp lý bên phải. Màn hình hẹp: thanh bên trượt ra bằng nút ☰,
+  panel nổi đè lên khung chat.
+- **Lịch sử hội thoại (US08).** Thanh bên gom hội thoại theo Hôm nay / 7 ngày trước / Cũ hơn; mỗi mục
+  sửa tên tại chỗ (`PATCH /conversations/{id}`) và xóa được; mở lại một hội thoại hiện lại các lượt,
+  kể cả trạng thái đang chờ bổ sung. Khách vẫn hỏi được nhưng không lưu, chân thanh bên là nút Đăng
+  nhập / Đăng ký.
+- **Câu trả lời và căn cứ (US06, US07).** Câu trả lời đọc Markdown giới hạn (đoạn, gạch đầu dòng, danh
+  sách số, chữ đậm) bằng `lib/markdown.ts`, dựng phần tử React chứ không chèn HTML. Chỗ nhắc "Điều N" /
+  "Khoản K Điều N" khớp một trích dẫn thành thẻ bấm được; dưới câu trả lời là hàng thẻ mọi trích dẫn.
+  Bấm thẻ mở panel, thẻ tương ứng sáng lên: tên văn bản, số hiệu, Điều/Khoản, đoạn nguyên văn, hiệu
+  lực, link vbpl.vn. Backend không gắn mốc trích dẫn trong chữ, nên chỗ nào câu trả lời không nhắc số
+  Điều thì chỉ có hàng thẻ.
+- **Đánh giá câu trả lời.** Dưới mỗi câu trả lời đã xong có 👍 / 👎 (`POST /feedback/answers`,
+  mã là `Answer.answer_id`). 👎 mở form chọn lý do và ghi chú; bấm lại nút đang chọn là bỏ đánh
+  giá. Khách cũng đánh giá được. Mở lại hội thoại cũ thì đánh giá đã gửi hiện lại.
+- **Cổng thông tin.** `/` (trang chủ): ô hỏi nhanh, chủ đề thường gặp, kho văn bản (`/public/stats`), các bước Agent
+  làm, bốn loại kết quả, phạm vi và giới hạn, dữ liệu được lưu. `/gop-y`: form
+  góp ý chung (`/feedback/site`) và câu hỏi thường gặp. `/van-ban`: tra cứu (`/public/documents`),
+  cột lọc loại văn bản và hiệu lực; `/van-ban/[docId]?dieu=98`: thẻ thông tin, mục lục Điều theo
+  Chương (bấm để đọc nguyên văn), văn bản liên quan, nút hỏi về văn bản. Thẻ trích dẫn trong panel
+  Căn cứ link tới đúng Điều.
+- **Mất phiên và máy chủ treo.** Proxy chờ backend tối đa 30 giây (trừ `/invoke`, `/stream`,
+  `/resume`) rồi trả 504; trình duyệt chờ 35 giây. API cần đăng nhập trả 401 (phiên hết hạn, đổi
+  mật khẩu ở máy khác, bị khóa) thì giao diện về trạng thái khách. Đang đăng nhập mà mở `/login`,
+  `/register` thì trang báo tài khoản hiện tại và nút đăng xuất để đổi tài khoản.
+- **HITL.** Kết quả có `awaiting_reply: true` (graph dừng ở `ask_user`) thì ô nhập chuyển sang "Gửi
+  bổ sung" và tin nhắn tiếp theo gọi `/resume`. Hỏi lại kiểu `awaiting_reply: false` (intake thấy câu
+  thiếu ý) thì tin nhắn tiếp theo là câu hỏi mới cùng `session_id`.
+- **Tài khoản (US01–US04).** `/register` (có ô nhập lại mật khẩu), `/login`. Ở trang hỏi đáp, bấm
+  avatar ở chân thanh bên mở menu: Thông tin cá nhân & Đổi mật khẩu (cửa sổ hai tab), Trang quản trị
+  (admin), Đăng xuất. `/profile` vẫn có cùng hai form cho các trang khác. Phiên nằm trong cookie httpOnly do backend
+  đặt; giao diện hỏi `/auth/me` khi mở trang để biết ai đang đăng nhập.
+- **Quản trị (`/admin`, AD01–AD04, AD06).** Chỉ tài khoản vai trò `admin` (cấp bằng
+  `make create-admin`) thấy mục này; quyền thật do backend kiểm. Bốn tab:
+  - *Tổng quan:* số văn bản, Điều, Khoản, chunk, văn bản mâu thuẫn hiệu lực, văn bản đang ngừng dùng,
+    câu hỏi leo thang chưa xử lý, tình trạng chỉ mục Qdrant, kèm cảnh báo cần xử lý.
+  - *Người dùng:* tìm theo email/tên, lọc trạng thái và vai trò, khóa (kèm lý do) và mở khóa. Không
+    khóa được chính mình hay quản trị viên khác.
+  - *Văn bản:* tìm theo số hiệu/tên, lọc hiệu lực, tình trạng sử dụng, mâu thuẫn hiệu lực; khung chi
+    tiết (hiệu lực, số Điều/Khoản, văn bản liên quan); ngừng dùng (kèm lý do) và dùng lại.
+  - *Hàng đợi leo thang:* lọc theo lý do, phân trang, xuất CSV.
+  - *Góp ý & đánh giá:* tỉ lệ 👍/👎, bảng lý do, danh sách đánh giá (kèm câu hỏi và câu trả lời
+    người dùng đã thấy) và góp ý chung, lọc, đánh dấu đã xử lý.
+
+## Module
+
+| Đường dẫn | Việc |
+|---|---|
+| `app/layout.tsx`, `app/components/AuthProvider.tsx`, `SiteHeader.tsx` | Người đang đăng nhập cho cả app (`/auth/me`), header với điều hướng và vùng tài khoản. |
+| `app/hoi-dap/page.tsx`, `app/components/Home.tsx`, `chat/ChatApp.tsx` | Trang hỏi đáp: phiên (`session_id`), gửi câu hỏi qua `/stream`, câu bổ sung qua `/resume`, nút dừng. `ChatApp` dựng lại khi đổi người dùng. |
+| `app/(site)/` | Nhóm trang có header chung (đăng nhập, đăng ký, hồ sơ, quản trị, giới thiệu, tra cứu văn bản); trang hỏi đáp `/` nằm ngoài nhóm. |
+| `app/components/portal/` | `HomePage`, `FeedbackPage`, `SiteFeedbackForm`, `DocumentSearch`, `DocumentView`; `SiteHeader`, `SiteFooter` ở `app/components/`. |
+| `app/components/chat/` | `FeedbackBar` (👍/👎), `Sidebar` (lịch sử, sửa tên, xóa, menu tài khoản), `CitationPanel`, `Composer` (ô nhập tự giãn), `ProfileModal`, `icons` (SVG viết tay, avatar). |
+| `app/login`, `app/register`, `app/profile`, `app/components/AuthForms.tsx` | Đăng nhập, đăng ký, hồ sơ và đổi mật khẩu. |
+| `app/components/StepList.tsx`, `AnswerView.tsx` | Các bước của Agent; câu trả lời theo outcome, thẻ trích dẫn, cảnh báo. |
+| `app/admin/page.tsx`, `app/components/admin/` | Trang quản trị: `AdminApp` (chặn theo vai trò, tab), `Overview`, `Users`, `Documents`, `Escalations`, `Pager`, hook `useLoad` (tải theo bộ lọc, bỏ phản hồi cũ về muộn). |
+| `app/api/[...path]/route.ts` | Proxy cùng origin tới backend (`API_URL`), chuyển nguyên stream SSE. |
+| `lib/proxy.ts` | Danh sách endpoint được chuyển tiếp, URL đích, header đi qua (gồm IP người dùng cho rate limit). |
+| `lib/api.ts` | Hàm gọi API phía trình duyệt (hỏi đáp, tài khoản, hội thoại, quản trị), xử lý sự kiện SSE, câu báo lỗi theo mã HTTP. |
+| `lib/markdown.ts`, `lib/history.ts` | Markdown giới hạn và gắn thẻ trích dẫn; nhóm lịch sử theo thời gian. |
+| `lib/conversation.ts` | Chuyển tin nhắn đã lưu của một hội thoại thành các lượt hiển thị; hội thoại có đang chờ bổ sung không. |
+| `lib/sse.ts` | Bộ đọc SSE theo từng mẩu (đúng cả khi `\r\n` bị cắt giữa hai mẩu). |
+| `lib/steps.ts`, `lib/labels.ts`, `lib/format.ts` | Diễn giải sự kiện `step`, nhãn tiếng Việt, màu hiệu lực, định dạng ngày giờ. |
+| `lib/types.ts` | Kiểu dữ liệu khớp schema của backend (`src/lawrag/api/README.md`). |
+
+## Quyết định phải giữ
+
+- **Trình duyệt chỉ gọi `/api/...` cùng origin; route proxy chuyển tới `API_URL`.** `API_URL` đọc
+  lúc chạy (không có tiền tố `NEXT_PUBLIC_`, không bị đóng vào bundle lúc build), nên một image dùng
+  được cho mọi nơi đặt backend. Demo chỉ mở **một** Cloudflare Quick Tunnel cho giao diện; URL
+  tunnel đổi mỗi lần chạy cũng không phải build lại; backend vẫn chỉ nghe ở `127.0.0.1`.
+- **Proxy chỉ mở các endpoint giao diện dùng** (danh sách `ROUTES` trong `lib/proxy.ts`: hỏi đáp,
+  `/auth/*`, `/conversations*`, `/admin/*` với đúng method); `/docs`, `/openapi.json`, đường khác hay
+  method khác trả 404. Đoạn `.`/`..` bị chặn, từng đoạn đường dẫn được mã hóa.
+- **Phiên đăng nhập là cookie httpOnly của backend.** Proxy chuyển header `Cookie` lên backend và giữ
+  từng `Set-Cookie` trả về; JavaScript không đọc được token. Không chuyển `Authorization`.
+- **Chặn quyền ở giao diện chỉ để hiển thị.** Ẩn mục Quản trị và tắt nút khóa quản trị viên không thay
+  cho kiểm quyền: mọi API `/admin` do backend kiểm (`require_admin`).
+- **IP người dùng cho rate limit.** Proxy chuyển `CF-Connecting-IP` / `X-Forwarded-For` mà
+  Cloudflare gắn; backend cần `API_TRUST_PROXY_HEADERS=true` để đếm theo người hỏi chứ không theo
+  proxy. Vì header này giả được, cổng giao diện chỉ mở trên `127.0.0.1` (compose), ra ngoài phải đi
+  qua tunnel.
+- **Không render HTML từ backend.** Câu trả lời, trích dẫn in dạng chữ (`white-space: pre-wrap`),
+  không dùng `dangerouslySetInnerHTML`.
+- **Test bằng `node --test`, không dùng vitest.** Node từ 22.18 chạy thẳng file `.ts`; vitest 4 và 5
+  làm npm 10.9 lỗi khi giải peer dependency (`Cannot read properties of null (reading 'edgesOut')`).
+  Import giữa các file trong `lib/` ghi rõ đuôi `.ts` (`allowImportingTsExtensions`).
+- **Font Be Vietnam Pro tải lúc xem trang** (thẻ `<link>` trong `app/layout.tsx`), không dùng
+  `next/font` để build vẫn không cần mạng; mất mạng thì rơi về Inter, Roboto, Segoe UI. Màu chủ đạo
+  xanh navy, màu phụ teal cho trích dẫn (biến CSS ở đầu `app/globals.css`, có bản tối).
+
+## Cách chạy
+
+Cần Node ≥ 22.18 (máy dev và image dùng 22.20.0). Trên máy ổ C đầy, đặt cache npm sang ổ khác trước:
+`npm config set cache D:\datn\.npm-cache`.
+
+```bash
+cd web
+npm ci                         # cài đúng phiên bản trong package-lock.json
+cp .env.example .env.local     # API_URL=http://127.0.0.1:8090 (backend chạy bằng make api)
+npm run dev                    # http://localhost:3000 (cổng bận thì Next tự chọn 3001)
+```
+
+Backend phải đang chạy (`make api`, xem `docs/huong-dan-chay.md` mục 3.8). GPU tắt thì trang vẫn
+mở, câu hỏi nhận thông báo "Hệ thống tạm thời chưa trả lời được"; trang quản trị vẫn dùng được.
+
+Bản production và Docker:
+
+```bash
+npm run build && npm start                     # build rồi chạy như production
+# image Docker, từ gốc repo; backend chạy trên máy ở cổng 8090
+docker compose -f docker/docker-compose.yml --profile ui up -d --build ui
+# http://127.0.0.1:3000 ; đổi cổng: UI_PORT=3001, đổi backend: API_URL=http://...
+```
+
+Container gọi backend trên máy qua `host.docker.internal`. Demo ra ngoài:
+`cloudflared tunnel --url http://127.0.0.1:3000`, rồi chạy backend với
+`API_TRUST_PROXY_HEADERS=true`. Tài khoản quản trị cấp bằng
+`make create-admin EMAIL=...` (xem `src/lawrag/api/README.md`).
+
+## Test
+
+```bash
+npm test             # node --test lib/**/*.test.ts: bộ đọc SSE, proxy, nhãn, lượt hội thoại, lỗi
+npm run lint         # eslint (Next 16 không còn `next lint`)
+npm run typecheck    # next typegen && tsc --noEmit
+npm run build
+```
+
+CI chạy cả bốn lệnh trong job `web` (`.github/workflows/ci.yml`). Phần giao diện React chưa có test
+tự động; thử tay theo kịch bản ở `docs/huong-dan-chay.md` mục 3.9.

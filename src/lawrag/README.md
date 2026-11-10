@@ -13,7 +13,6 @@ trả lời một câu hỏi khác nhau.
 | `agent/` | Điều phối ra sao | không | [agent/README.md](agent/README.md) |
 | `eval/` | Đo chất lượng thế nào | không | [eval/README.md](eval/README.md) |
 | `api/` | Phục vụ qua HTTP thế nào | không | [api/README.md](api/README.md) |
-| `ui/` | Người dùng thấy gì | không | [ui/README.md](ui/README.md) |
 
 Các module nằm ở tầng gốc vì nhiều package cùng dùng:
 
@@ -51,7 +50,10 @@ data/processed/chunks.jsonl                  ← processing/{cleaner,parser,chun
 Qdrant (vector) + PostgreSQL (metadata)      ← storage/qdrant.py, storage/models.py
       │  retrieval/
       ▼
-tools/  →  agent/  →  api/  →  ui/
+tools/  →  agent/  →  api/  →  web/ (giao diện Next.js, ngoài src/lawrag)
 ```
+
+Giao diện người dùng thấy là app Next.js ở thư mục `web/` của gốc repo (deviation #65), chỉ gọi
+`api/` qua HTTP: [web/README.md](../../web/README.md).
 
 Cách chạy từng bước: [docs/huong-dan-chay.md](../../docs/huong-dan-chay.md).

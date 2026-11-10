@@ -824,6 +824,76 @@ lời, trích dẫn, `citations_in_context` (số trích dẫn có `passage_id` 
 `LLM_BASE_URL` rồi `make llm-check`. Nếu có khóa Langfuse trong `.env` thì mỗi câu có một trace, thiếu
 khóa thì chạy không trace.
 
+### 3.9. Chạy giao diện Next.js (GĐ 5)
+
+App Next.js ở `web/` gọi backend của mục 3.8 qua route proxy cùng origin; chi tiết ở
+[web/README.md](../web/README.md). Cần Node ≥ 22.18. Máy có ổ C đầy thì đặt cache npm sang ổ khác
+trước: `npm config set cache D:\datn\.npm-cache`.
+
+```bash
+make api                         # backend ở 127.0.0.1:8090 (mục 3.8)
+cd web
+npm ci                           # lần đầu, cài theo package-lock.json (~450 MB node_modules)
+cp .env.example .env.local       # API_URL=http://127.0.0.1:8090
+npm run dev                      # http://localhost:3000; cổng bận thì Next tự chọn 3001
+```
+
+Chạy bằng Docker (image Node build Next.js, service `ui` trong profile `ui` nên `make up` không
+build nó):
+
+```bash
+docker compose -f docker/docker-compose.yml --profile ui up -d --build ui
+# http://127.0.0.1:3000; container gọi backend trên máy qua host.docker.internal:8090
+# đổi cổng: UI_PORT=3001; đổi backend: API_URL=http://...
+```
+
+Kiểm tra đúng, thử tay trên trình duyệt:
+
+1. Trang chủ `/` có ô hỏi nhanh, số liệu kho, chủ đề thường gặp; gõ câu hỏi rồi Enter thì sang
+   khung chat `/hoi-dap` và câu hỏi được gửi luôn. Khung chat `/hoi-dap` có dòng cảnh báo "không thay thế tư vấn pháp lý của luật sư". Hỏi một câu: các bước hiện
+   dần (phân tích câu hỏi, tra cứu văn bản kèm tham số, lọc hiệu lực, đánh giá ngữ cảnh, sinh, kiểm
+   trích dẫn), rồi câu trả lời với thẻ trích dẫn: số hiệu, Điều/Khoản, đoạn nguyên văn, nhãn hiệu lực,
+   "Đã kiểm trích dẫn", link vbpl.vn.
+2. GPU tắt: câu hỏi nhận "Hệ thống tạm thời chưa trả lời được: không gọi được LLM…", trang không
+   treo.
+3. Câu mơ hồ làm Agent dừng hỏi lại: ô nhập đổi thành "Gửi bổ sung"; gửi chi tiết thì Agent tìm tiếp.
+4. Tài khoản: `/register` tạo tài khoản (mật khẩu ngắn hơn 8 ký tự hay hai lần nhập không khớp thì
+   báo lỗi ngay), xong là đã đăng nhập, header hiện tên kèm "Hồ sơ" và "Đăng xuất". `/profile` sửa
+   tên hiển thị và đổi mật khẩu (sai mật khẩu hiện tại báo "Mật khẩu hiện tại không đúng"). Đăng xuất
+   rồi đăng nhập lại bằng mật khẩu mới.
+5. Lịch sử hội thoại: đã đăng nhập thì khung chat `/hoi-dap` có thanh bên. Hỏi một câu là hội thoại hiện trong
+   thanh bên; "+ Hội thoại mới" rồi bấm lại hội thoại cũ thì các lượt cũ hiện lại và hỏi tiếp được;
+   nút × xóa hội thoại. Khách (chưa đăng nhập) không có thanh bên, có dòng nhắc đăng nhập để lưu.
+6. Quản trị: cấp quyền bằng `make create-admin EMAIL=ban@example.com` rồi đăng nhập, header có mục
+   "Quản trị". Tài khoản thường mở `/admin` thì báo không có quyền.
+   - Tab *Tổng quan*: số văn bản, Điều, Khoản, chunk, văn bản mâu thuẫn hiệu lực, tình trạng chỉ mục.
+   - Tab *Người dùng*: tìm, lọc; "Khóa" hỏi lý do, người bị khóa bị đăng xuất và đăng nhập lại thì báo
+     "Tài khoản đã bị khóa"; "Mở khóa" trả lại. Nút khóa tắt ở dòng của mình và của quản trị viên.
+   - Tab *Văn bản*: tìm theo số hiệu, bấm tên văn bản mở khung chi tiết; "Ngừng dùng" thì văn bản có
+     nhãn "Đã ngừng dùng" và Agent không trích dẫn nó nữa; "Dùng lại" trả lại.
+   - Tab *Hàng đợi leo thang*: đổi "Lý do" lọc lại bảng; "Xuất CSV" tải file mở được bằng Excel.
+
+Kiểm tra trước khi commit (CI chạy y hệt trong job `web`):
+
+```bash
+cd web
+npm run lint && npm run typecheck && npm test && npm run build
+```
+
+Demo ra Internet: `cloudflared tunnel --url http://127.0.0.1:3000`, backend chạy với
+`API_TRUST_PROXY_HEADERS=true` (rate limit đếm theo IP người hỏi do Cloudflare gắn) và đã cấp ít
+nhất một tài khoản quản trị bằng `make create-admin`.
+
+**Bắt buộc bật `API_TRUST_PROXY_HEADERS=true` khi demo đông người.** Không bật thì backend chỉ thấy
+IP của proxy Next, mọi người dùng chung một IP: giới hạn "10 lần đăng nhập mỗi 5 phút mỗi IP" thành
+10 lần cho cả hệ thống, người thứ 11 đăng nhập trong 5 phút bị chặn; khách cũng chung giới hạn
+câu hỏi. Chạy local một mình thì để `false` cũng được. Chỉ bật khi backend nghe ở `127.0.0.1` (không
+mở cổng ra mạng), không thì ai cũng giả được IP.
+
+Người dùng quên mật khẩu (hệ thống chưa gửi email nên không tự đặt lại được): quản trị viên chạy
+`make reset-password EMAIL=...` trên máy chủ, nhập mật khẩu mới rồi báo cho người dùng. Lệnh đăng
+xuất mọi phiên của tài khoản đó, không đổi vai trò, không mở khóa.
+
 ---
 
 ## 4. Cơ sở dữ liệu và dịch vụ nền
