@@ -144,8 +144,8 @@ src/lawrag/
   agent/             state, nodes/, prompts/, graph
   eval/              bộ kiểm thử và script đo
   api/               FastAPI
-  ui/                giao diện Next.js (chưa cài đặt; vị trí thư mục do người phụ trách GĐ 5 chọn)
 
+web/                 giao diện Next.js (app Node riêng, chỉ gọi api/ qua HTTP; xem web/README.md)
 tests/               gương của src: tests/vbpl, tests/processing, tests/storage
   processing/fixtures/   HTML mẫu (kiểu mới có class prov-*, kiểu cũ dùng div)
 alembic/             migration (sinh offline bằng SQLite: make migration M="...")
