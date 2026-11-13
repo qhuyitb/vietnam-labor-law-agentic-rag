@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { formatDate, formatDateTime } from "./format.ts";
-import { provision, reasonLabel, validityTone } from "./labels.ts";
+import { appliedLaw, formatDate, formatDateTime } from "./format.ts";
+import { provision, reasonLabel, validityTone, verifiedFirst } from "./labels.ts";
 import { describeStep } from "./steps.ts";
 import type { Citation } from "./types.ts";
 
@@ -82,4 +82,27 @@ test("định dạng ngày giờ; giờ backend không kèm múi giờ là UTC",
   assert.equal(formatDateTime("2026-10-30T06:48:17.995035", "Asia/Ho_Chi_Minh"), "30/10/2026 13:48");
   assert.equal(formatDateTime("2026-10-30T23:30:00", "Asia/Ho_Chi_Minh"), "31/10/2026 06:30");
   assert.equal(formatDateTime("không phải ngày"), "không phải ngày");
+});
+
+test("thời điểm áp dụng luật: ngày nêu trong câu hỏi, không nêu thì hiện hành, không biết thì không hiện", () => {
+  assert.equal(appliedLaw("2019-06-01"), "Áp dụng quy định tại ngày 01/06/2019");
+  assert.equal(appliedLaw(null), "Áp dụng quy định hiện hành");
+  // Lượt mở lại từ lịch sử không có bước intake: không đoán
+  assert.equal(appliedLaw(undefined), null);
+});
+
+test("bảng căn cứ: đã kiểm trước, chưa kiểm sau, giữ vị trí gốc để khớp số [n]", () => {
+  const a = { ...base, passage_id: "a", verified: false };
+  const b = { ...base, passage_id: "b", verified: true };
+  const c = { ...base, passage_id: "c", verified: false };
+  const d = { ...base, passage_id: "d", verified: true };
+  assert.deepEqual(
+    verifiedFirst([a, b, c, d]).map(({ c: x, i }) => [x.passage_id, i]),
+    [
+      ["b", 1],
+      ["d", 3],
+      ["a", 0],
+      ["c", 2],
+    ],
+  );
 });

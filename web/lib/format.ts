@@ -30,3 +30,11 @@ export function formatDateTime(iso: string, timeZone?: string): string {
   const get = (type: string) => parts.find((p) => p.type === type)?.value ?? "";
   return `${get("day")}/${get("month")}/${get("year")} ${pad(Number(get("hour")))}:${get("minute")}`;
 }
+
+// Thời điểm áp dụng luật cho câu trả lời: ngày người dùng nêu, không nêu thì quy định hiện hành.
+// `undefined` là không biết (lượt mở lại từ lịch sử không có các bước xử lý): trả null để không hiện,
+// khỏi đoán sai là "hiện hành".
+export function appliedLaw(asOf: string | null | undefined): string | null {
+  if (asOf === undefined) return null;
+  return asOf ? `Áp dụng quy định tại ngày ${formatDate(asOf)}` : "Áp dụng quy định hiện hành";
+}

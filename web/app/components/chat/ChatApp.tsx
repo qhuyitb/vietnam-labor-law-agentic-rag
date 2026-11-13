@@ -278,13 +278,15 @@ export function ChatApp({
         <div className="messages" aria-live="polite">
           <div className="messages-inner">
             {turns.length === 0 && <Welcome name={user?.display_name} onPick={setInput} />}
-            {turns.map((t) => (
+            {turns.map((t, i) => (
               <TurnView
                 key={t.id}
                 turn={t}
                 onCite={cite(t.id)}
                 onFeedback={(feedback) => update(t.id, () => ({ feedback }))}
-                activeIndex={panel.open && panelTurn?.id === t.id ? panel.index : null}
+                // Chỉ lượt cuối mới có thể là câu hệ thống đang chờ bổ sung
+                pending={awaitingReply && i === turns.length - 1}
+                superseded={i < turns.length - 1}
               />
             ))}
             <div ref={bottom} />
@@ -321,15 +323,21 @@ function TurnView({
   turn: t,
   onCite,
   onFeedback,
-  activeIndex,
+  pending,
+  superseded,
 }: {
   turn: Turn;
   onCite: (index: number) => void;
   onFeedback: (f: AnswerFeedback | null) => void;
-  activeIndex: number | null;
+  pending: boolean;
+  superseded: boolean;
 }) {
   const thinking = t.running && !t.answer && !t.error;
   const lastStep = t.steps.length > 0 ? describeStep(t.steps[t.steps.length - 1]).title : null;
+  // Thời điểm áp dụng do bước intake xác định; lượt mở lại từ lịch sử không có các bước thì để
+  // undefined (không biết), không hiện thay vì đoán là "hiện hành"
+  const intake = t.steps.find((s) => s.node === "intake");
+  const asOf = intake && intake.node === "intake" ? intake.as_of : undefined;
   return (
     <section className="turn">
       {t.text && (
@@ -358,8 +366,16 @@ function TurnView({
               </span>
             </div>
           )}
-          <StepList steps={t.steps} running={false} />
-          {t.answer && <AnswerView answer={t.answer} onCite={onCite} activeIndex={activeIndex} />}
+          <StepList steps={t.steps} running={false} latencyMs={t.answer?.latency_ms} />
+          {t.answer && (
+            <AnswerView
+              answer={t.answer}
+              onCite={onCite}
+              asOf={asOf}
+              pending={pending}
+              superseded={superseded}
+            />
+          )}
           {t.answer?.answer_id != null && t.answer.session_id && (
             <FeedbackBar
               answerId={t.answer.answer_id}
