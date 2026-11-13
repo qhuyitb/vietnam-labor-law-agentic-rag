@@ -40,7 +40,9 @@ gọi LLM, truy xuất hay cơ sở dữ liệu. Đặt ở `web/` ngoài `src/l
   liệu của người dùng được lưu thế nào (review #133). `/gop-y`: form
   góp ý chung (`/feedback/site`) và câu hỏi thường gặp. `/van-ban`: tra cứu (`/public/documents`),
   cột lọc loại văn bản và hiệu lực; `/van-ban/[docId]?dieu=98`: thẻ thông tin, mục lục Điều theo
-  Chương (bấm để đọc nguyên văn), văn bản liên quan, nút hỏi về văn bản. Thẻ trích dẫn trong panel
+  Chương (bấm để đọc nguyên văn: bỏ dòng tiêu đề Điều lặp, mỗi Khoản và Điểm một dòng), văn bản liên
+  quan theo nhóm (hướng dẫn, sửa đổi bổ sung, thay thế, bãi bỏ lên đầu; căn cứ ban hành, dẫn chiếu
+  và văn bản ngoài kho thu gọn; `lib/relations.ts`), nút hỏi về văn bản. Thẻ trích dẫn trong panel
   Căn cứ link tới đúng Điều.
 - **Mất phiên và máy chủ treo.** Proxy chờ backend tối đa 30 giây (trừ `/invoke`, `/stream`,
   `/resume`) rồi trả 504; trình duyệt chờ 35 giây. API cần đăng nhập trả 401 (phiên hết hạn, đổi
@@ -56,13 +58,16 @@ gọi LLM, truy xuất hay cơ sở dữ liệu. Đặt ở `web/` ngoài `src/l
   đặt; giao diện hỏi `/auth/me` khi mở trang để biết ai đang đăng nhập.
 - **Quản trị (`/admin`, AD01–AD04, AD06).** Chỉ tài khoản vai trò `admin` (cấp bằng
   `make create-admin`) thấy mục này; quyền thật do backend kiểm. Bốn tab:
-  - *Tổng quan:* số văn bản, Điều, Khoản, chunk, văn bản mâu thuẫn hiệu lực, văn bản đang ngừng dùng,
-    câu hỏi leo thang chưa xử lý, tình trạng chỉ mục Qdrant, kèm cảnh báo cần xử lý.
+  - *Tổng quan:* khối "Cần chú ý" ở đầu, rồi hai bảng hai cột (một khối thông tin, không phải
+    dashboard): *Dịch vụ* đọc `GET /ready` (PostgreSQL, Redis, Qdrant, LLM, reranker sống hay không,
+    kèm lý do) và *Kho dữ liệu* (văn bản, Điều, Khoản, đoạn trong Qdrant, mâu thuẫn hiệu lực, ngừng
+    dùng, leo thang chưa xử lý, snapshot, lần nạp, collection, tình trạng và mã chỉ mục).
   - *Người dùng:* tìm theo email/tên, lọc trạng thái và vai trò, khóa (kèm lý do) và mở khóa. Không
     khóa được chính mình hay quản trị viên khác.
   - *Văn bản:* tìm theo số hiệu/tên, lọc hiệu lực, tình trạng sử dụng, mâu thuẫn hiệu lực; khung chi
     tiết (hiệu lực, số Điều/Khoản, văn bản liên quan); ngừng dùng (kèm lý do) và dùng lại.
-  - *Hàng đợi leo thang:* lọc theo lý do, phân trang, xuất CSV.
+  - *Hàng đợi leo thang:* lọc theo lý do và trạng thái, bấm tiêu đề cột "Gặp gần nhất" / "Số lần" để
+    sắp (`sort`), phân trang, xuất CSV cùng thứ tự.
   - *Góp ý & đánh giá:* tỉ lệ Hữu ích / Chưa tốt, bảng lý do, danh sách đánh giá (kèm câu hỏi và câu trả lời
     người dùng đã thấy) và góp ý chung, lọc, đánh dấu đã xử lý.
 
@@ -85,6 +90,7 @@ gọi LLM, truy xuất hay cơ sở dữ liệu. Đặt ở `web/` ngoài `src/l
 | `lib/conversation.ts` | Chuyển tin nhắn đã lưu của một hội thoại thành các lượt hiển thị; hội thoại có đang chờ bổ sung không. |
 | `lib/sse.ts` | Bộ đọc SSE theo từng mẩu (đúng cả khi `\r\n` bị cắt giữa hai mẩu). |
 | `lib/steps.ts`, `lib/labels.ts`, `lib/format.ts` | Diễn giải sự kiện `step`, nhãn tiếng Việt, màu hiệu lực, định dạng ngày giờ. |
+| `lib/relations.ts` | Nhóm và xếp văn bản liên quan theo loại quan hệ; tách nguyên văn một Điều thành Khoản, Điểm. |
 | `lib/types.ts` | Kiểu dữ liệu khớp schema của backend (`src/lawrag/api/README.md`). |
 
 ## Quyết định phải giữ

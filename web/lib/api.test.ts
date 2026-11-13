@@ -72,6 +72,12 @@ test("query của hàng đợi leo thang", () => {
     escalationsQuery({ resolved: "false", page: 1, pageSize: 20 }),
     "resolved=false&page=1&page_size=20",
   );
+  // Thứ tự mặc định (gặp gần nhất) không cần gửi; cách khác thì gửi, cả khi xuất CSV
+  assert.equal(escalationsQuery({ sort: "last_seen", page: 1, pageSize: 20 }), "page=1&page_size=20");
+  assert.equal(
+    escalationsQuery({ sort: "occurrences", csv: true }),
+    "sort=occurrences&format=csv",
+  );
 });
 
 test("401 nào là mất phiên", () => {

@@ -1657,6 +1657,36 @@ button.pager-num.current {
   margin-left: 0.35rem;
 }
 
+.rel-group {
+  margin-bottom: 0.9rem;
+}
+
+.rel-group h3 {
+  margin: 0 0 0.35rem;
+  font-size: 0.9rem;
+}
+
+.rel-outside,
+.rel-minor {
+  margin-top: 0.35rem;
+  font-size: 0.88rem;
+}
+
+.rel-outside summary,
+.rel-minor summary {
+  cursor: pointer;
+  color: var(--muted);
+}
+
+.rel-minor {
+  padding-top: 0.6rem;
+  border-top: 1px solid var(--border);
+}
+
+.rel-minor .rel-group {
+  margin-top: 0.6rem;
+}
+
 /* --- màn hình hẹp --- */
 
 @media (max-width: 1100px) {
@@ -1997,9 +2027,22 @@ button.article-head:hover:not(:disabled) {
   border-top: 1px solid var(--border);
 }
 
+/* Mở thẳng ?dieu=N cuộn tới Điều đó: chừa chỗ cho header ghim để tiêu đề Điều không bị che */
+.article-list .article {
+  scroll-margin-top: 5rem;
+}
+
 .article-text {
-  white-space: pre-wrap;
   margin: 0.6rem 0 0;
+}
+
+/* Mỗi Khoản, Điểm một dòng; Điểm thụt vào dưới Khoản */
+.article-text p {
+  margin: 0 0 0.45rem;
+}
+
+.article-text .art-point {
+  padding-left: 1.4rem;
 }
 
 /* --- quản trị: góp ý và đánh giá --- */
@@ -2749,6 +2792,74 @@ button.filter-item.active {
 /* Các mục trên trang chủ được link tới bằng #id: chừa chỗ cho header ghim */
 .home [id] {
   scroll-margin-top: 4.5rem;
+}
+
+/* --- tổng quan quản trị: bảng hai cột (tên, giá trị) --- */
+
+.overview-tables {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+  gap: 1.25rem;
+  align-items: start;
+  margin-top: 0.75rem;
+}
+
+.overview-tables h3 {
+  margin: 0 0 0.5rem;
+  font-size: 1rem;
+}
+
+.kv-table {
+  width: 100%;
+  border-collapse: collapse;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.kv-table th,
+.kv-table td {
+  padding: 0.5rem 0.75rem;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+
+.kv-table tr:last-child th,
+.kv-table tr:last-child td {
+  border-bottom: none;
+}
+
+.kv-table th {
+  width: 55%;
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.kv-detail {
+  display: block;
+  margin-top: 0.2rem;
+  overflow-wrap: anywhere;
+}
+
+/* Tiêu đề cột bấm để sắp */
+button.sort-header {
+  padding: 0;
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+button.sort-header:hover:not(:disabled) {
+  background: none;
+  text-decoration: underline;
+}
+
+button.sort-header.active {
+  color: var(--primary);
 }
 
 /* --- trang giới thiệu hệ thống --- */

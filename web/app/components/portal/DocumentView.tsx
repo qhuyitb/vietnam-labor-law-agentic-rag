@@ -6,8 +6,9 @@ import { useEffect, useRef, useState } from "react";
 
 import { errorMessage, getArticle, getPublicDocument } from "@/lib/api.ts";
 import { formatDate } from "@/lib/format.ts";
-import { effectLabel, effectTone, relationDirection } from "@/lib/labels.ts";
-import type { ArticleSummary, PublicArticle, PublicDocumentDetail } from "@/lib/types.ts";
+import { effectLabel, effectTone } from "@/lib/labels.ts";
+import { articleBlocks, groupRelations, type RelationGroup } from "@/lib/relations.ts";
+import type { ArticleSummary, PublicArticle, PublicDocumentDetail, Relation } from "@/lib/types.ts";
 
 import { count } from "../admin/Pager";
 
@@ -179,7 +180,15 @@ export function DocumentView() {
                         <div className="article-body">
                           {!t && <p className="muted small">Đang tải…</p>}
                           {typeof t === "string" && <p className="error small">{t}</p>}
-                          {t && typeof t !== "string" && <p className="article-text">{t.text}</p>}
+                          {t && typeof t !== "string" && (
+                            <div className="article-text">
+                              {articleBlocks(t.text, a.number).map((b, i) => (
+                                <p key={i} className={`art-${b.kind}`}>
+                                  {b.text}
+                                </p>
+                              ))}
+                            </div>
+                          )}
                         </div>
                       )}
                     </li>
@@ -195,30 +204,82 @@ export function DocumentView() {
           {doc.relations.length === 0 ? (
             <p className="muted small">Không có quan hệ nào.</p>
           ) : (
-            <ul className="relations">
-              {doc.relations.map((r, i) => (
-                <li key={`${r.direction}-${r.other_doc_id}-${r.label}-${i}`}>
-                  <span className="muted small">
-                    {relationDirection(r.direction)} · {r.label}
-                  </span>
-                  <div>
-                    {r.in_corpus ? (
-                      <Link href={`/van-ban/${encodeURIComponent(r.other_doc_id)}`}>
-                        {r.other_doc_num ?? r.other_doc_id}
-                      </Link>
-                    ) : (
-                      (r.other_doc_num ?? r.other_doc_id)
-                    )}
-                    {r.other_title && ` – ${r.other_title}`}
-                    {!r.in_corpus && <span className="badge tone-unknown">Ngoài kho</span>}
-                  </div>
-                </li>
-              ))}
-            </ul>
+            <Relations doc={doc} />
           )}
         </aside>
       </div>
     </div>
+  );
+}
+
+// Văn bản liên quan theo nhóm: hướng dẫn, sửa đổi, thay thế, bãi bỏ lên đầu; căn cứ ban hành, dẫn
+// chiếu, công bố và văn bản ngoài kho thu gọn (review #133)
+function Relations({ doc }: { doc: PublicDocumentDetail }) {
+  const { main, minor } = groupRelations(doc.relations);
+  const minorCount = minor.reduce((n, g) => n + g.inCorpus.length + g.outside.length, 0);
+  return (
+    <>
+      {main.map((g) => (
+        <RelationGroupView key={g.key} g={g} />
+      ))}
+      {minorCount > 0 && (
+        <details className="rel-minor">
+          <summary>Căn cứ ban hành, văn bản được dẫn chiếu ({count(minorCount)})</summary>
+          {minor.map((g) => (
+            <RelationGroupView key={g.key} g={g} />
+          ))}
+        </details>
+      )}
+      {doc.relation_total > doc.relations.length && (
+        <p className="muted small">
+          Đang hiện {count(doc.relations.length)}/{count(doc.relation_total)} quan hệ.
+        </p>
+      )}
+    </>
+  );
+}
+
+function RelationGroupView({ g }: { g: RelationGroup }) {
+  return (
+    <div className="rel-group">
+      <h3>{g.title}</h3>
+      {g.inCorpus.length > 0 && (
+        <ul className="relations">
+          {g.inCorpus.map((r, i) => (
+            <li key={`${r.other_doc_id}-${i}`}>
+              <RelationItem r={r} />
+            </li>
+          ))}
+        </ul>
+      )}
+      {g.outside.length > 0 && (
+        <details className="rel-outside">
+          <summary>{count(g.outside.length)} văn bản ngoài kho</summary>
+          <ul className="relations">
+            {g.outside.map((r, i) => (
+              <li key={`${r.other_doc_id}-${i}`}>
+                <RelationItem r={r} />
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+    </div>
+  );
+}
+
+function RelationItem({ r }: { r: Relation }) {
+  return (
+    <>
+      {r.in_corpus ? (
+        <Link href={`/van-ban/${encodeURIComponent(r.other_doc_id)}`}>
+          {r.other_doc_num ?? r.other_doc_id}
+        </Link>
+      ) : (
+        <span>{r.other_doc_num ?? r.other_doc_id}</span>
+      )}
+      {r.other_title && <span className="muted"> – {r.other_title}</span>}
+    </>
   );
 }
 

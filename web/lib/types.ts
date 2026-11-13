@@ -178,6 +178,22 @@ export interface CorpusStatus {
   warnings: string[];
 }
 
+// GET /ready (api/health.py): dịch vụ nào đang sống
+export interface ReadyCheck {
+  ok: boolean;
+  required: boolean;
+  latency_ms: number | null;
+  detail: string | null;
+}
+
+export interface Ready {
+  // ok: mọi dịch vụ sống; degraded: chỉ dịch vụ không bắt buộc (Redis) lỗi; down: thiếu dịch vụ bắt buộc
+  status: "ok" | "degraded" | "down";
+  checks: Record<string, ReadyCheck>;
+}
+
+export type EscalationSort = "last_seen" | "occurrences" | "created";
+
 export interface AdminUser {
   id: number;
   email: string;

@@ -5,7 +5,7 @@ import { Fragment, useState } from "react";
 import { errorMessage, escalationsCsvUrl, listEscalations, resolveEscalation } from "@/lib/api.ts";
 import { formatDateTime } from "@/lib/format.ts";
 import { REASON_LABELS, TOOL_LABELS, reasonLabel } from "@/lib/labels.ts";
-import type { Escalation } from "@/lib/types.ts";
+import type { Escalation, EscalationSort } from "@/lib/types.ts";
 
 import { useLoad } from "../useLoad";
 import { Pager } from "./Pager";
@@ -15,10 +15,11 @@ type Resolved = "" | "true" | "false";
 interface Filters {
   reason: string;
   resolved: Resolved;
+  sort: EscalationSort;
   page: number;
 }
 
-const fetchPage = (f: Filters) => listEscalations(f.reason, f.resolved, f.page);
+const fetchPage = (f: Filters) => listEscalations(f.reason, f.resolved, f.page, f.sort);
 
 const MAX_NOTE_CHARS = 1000;
 
@@ -26,7 +27,12 @@ const MAX_NOTE_CHARS = 1000;
 // xem chi tiết (các đoạn Agent đã tìm, công cụ đã gọi) để biết thiếu gì, xử lý xong thì đánh dấu.
 export function Escalations() {
   // Mặc định chỉ hiện câu chưa xử lý: hàng đợi là việc cần làm
-  const [filters, setFilters] = useState<Filters>({ reason: "", resolved: "false", page: 1 });
+  const [filters, setFilters] = useState<Filters>({
+    reason: "",
+    resolved: "false",
+    sort: "last_seen",
+    page: 1,
+  });
   const { data: page, error: loadError, busy, patch } = useLoad(filters, fetchPage);
   const [error, setError] = useState<string | null>(null);
   const [openId, setOpenId] = useState<number | null>(null);
@@ -80,7 +86,7 @@ export function Escalations() {
         {/* Cookie phiên đi kèm vì cùng origin nên tải thẳng bằng link */}
         <a
           className="button secondary"
-          href={escalationsCsvUrl(filters.reason, filters.resolved)}
+          href={escalationsCsvUrl(filters.reason, filters.resolved, filters.sort)}
           download
         >
           Xuất CSV
@@ -94,10 +100,21 @@ export function Escalations() {
         <table>
           <thead>
             <tr>
-              <th>Gặp gần nhất</th>
+              <SortHeader
+                label="Gặp gần nhất"
+                sort="last_seen"
+                current={filters.sort}
+                onSort={(sort) => set({ sort })}
+              />
               <th>Lý do</th>
               <th>Câu hỏi</th>
-              <th title="Số lần câu hỏi này thất bại (gộp câu trùng)">Số lần</th>
+              <SortHeader
+                label="Số lần"
+                title="Số lần câu hỏi này thất bại (gộp câu trùng)"
+                sort="occurrences"
+                current={filters.sort}
+                onSort={(sort) => set({ sort })}
+              />
               <th>Văn bản còn thiếu</th>
               <th></th>
             </tr>
@@ -210,5 +227,34 @@ function EscalationDetail({ row }: { row: Escalation }) {
         </ol>
       )}
     </div>
+  );
+}
+
+// Tiêu đề cột bấm được để sắp hàng đợi theo cột đó (giảm dần); cột đang sắp có mũi tên
+function SortHeader({
+  label,
+  title,
+  sort,
+  current,
+  onSort,
+}: {
+  label: string;
+  title?: string;
+  sort: EscalationSort;
+  current: EscalationSort;
+  onSort: (sort: EscalationSort) => void;
+}) {
+  const active = sort === current;
+  return (
+    <th aria-sort={active ? "descending" : "none"} title={title}>
+      <button
+        type="button"
+        className={active ? "sort-header active" : "sort-header"}
+        onClick={() => onSort(sort)}
+      >
+        {label}
+        <span aria-hidden="true">{active ? " ▾" : ""}</span>
+      </button>
+    </th>
   );
 }
