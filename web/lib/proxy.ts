@@ -25,6 +25,8 @@ const ROUTES: readonly { pattern: RegExp; methods: readonly Method[] }[] = [
   { pattern: /^feedback\/(answers|site)$/, methods: ["POST"] },
   { pattern: /^feedback\/answers\/\d{1,12}$/, methods: ["DELETE"] },
   { pattern: /^public\/(stats|documents|document-types)$/, methods: ["GET"] },
+  // Dịch vụ nào đang sống (trang tổng quan quản trị); không cần đăng nhập, không lộ địa chỉ hay khóa
+  { pattern: /^ready$/, methods: ["GET"] },
   { pattern: new RegExp(`^public/(documents|articles)/${ID}$`), methods: ["GET"] },
 ];
 

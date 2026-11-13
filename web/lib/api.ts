@@ -14,6 +14,7 @@ import type {
   ConversationSummary,
   CorpusStatus,
   Escalation,
+  EscalationSort,
   FeedbackReason,
   FeedbackStats,
   FeedbackStatus,
@@ -25,6 +26,7 @@ import type {
   PublicDocumentDetail,
   PublicStats,
   Rating,
+  Ready,
   SiteFeedbackItem,
   SiteFeedbackKind,
   StepEvent,
@@ -275,6 +277,13 @@ export const getArticle = (articleId: string) =>
 
 export const getCorpusStatus = () => request<CorpusStatus>("GET", "admin/corpus-status");
 
+// /ready trả 503 khi thiếu dịch vụ bắt buộc nhưng thân vẫn là trạng thái từng dịch vụ: đọc cả 200 lẫn 503
+export async function getReady(): Promise<Ready> {
+  const res = await fetch("/api/ready", { signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
+  if (res.status !== 200 && res.status !== 503) throw await failure(res);
+  return (await res.json()) as Ready;
+}
+
 export interface UserFilters {
   q?: string;
   status?: "all" | "active" | "locked";
@@ -329,6 +338,8 @@ export function escalationsQuery(params: {
   reason?: string;
   // "": mọi trạng thái; "false": chưa xử lý; "true": đã xử lý
   resolved?: "" | "true" | "false";
+  // Bỏ trống: thứ tự mặc định của backend (gặp gần nhất trước)
+  sort?: EscalationSort;
   page?: number;
   pageSize?: number;
   csv?: boolean;
@@ -336,6 +347,7 @@ export function escalationsQuery(params: {
   const q = new URLSearchParams();
   if (params.reason) q.set("reason", params.reason);
   if (params.resolved) q.set("resolved", params.resolved);
+  if (params.sort && params.sort !== "last_seen") q.set("sort", params.sort);
   if (params.csv) q.set("format", "csv");
   else {
     q.set("page", String(params.page ?? 1));
@@ -348,16 +360,20 @@ export const listEscalations = (
   reason: string,
   resolved: "" | "true" | "false",
   page: number,
+  sort: EscalationSort = "last_seen",
   pageSize = 20,
 ) =>
   request<Page<Escalation>>(
     "GET",
-    `admin/escalations?${escalationsQuery({ reason, resolved, page, pageSize })}`,
+    `admin/escalations?${escalationsQuery({ reason, resolved, sort, page, pageSize })}`,
   );
 
-// Đường tải CSV: cookie phiên đi kèm vì cùng origin, nên chỉ cần một link
-export const escalationsCsvUrl = (reason: string, resolved: "" | "true" | "false" = "") =>
-  `/api/admin/escalations?${escalationsQuery({ reason, resolved, csv: true })}`;
+// Đường tải CSV (cùng thứ tự với bảng): cookie phiên đi kèm vì cùng origin, nên chỉ cần một link
+export const escalationsCsvUrl = (
+  reason: string,
+  resolved: "" | "true" | "false" = "",
+  sort: EscalationSort = "last_seen",
+) => `/api/admin/escalations?${escalationsQuery({ reason, resolved, sort, csv: true })}`;
 
 export const resolveEscalation = (id: number, resolved: boolean, note = "") =>
   request<Escalation>("PATCH", `admin/escalations/${id}`, {

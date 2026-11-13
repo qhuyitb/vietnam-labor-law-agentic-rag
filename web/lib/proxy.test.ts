@@ -66,6 +66,7 @@ test("endpoint tài khoản, hội thoại và quản trị", () => {
     ["public/document-types", "GET"],
     ["public/documents/139264", "GET"],
     ["public/articles/139264:98", "GET"],
+    ["ready", "GET"],
   ];
   for (const [path, method] of ok) assert.ok(isAllowed(path.split("/"), method), `${method} ${path}`);
   const blocked: [string, string][] = [
