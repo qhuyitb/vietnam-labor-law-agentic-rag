@@ -1,27 +1,38 @@
 import { Fragment } from "react";
 
+import { appliedLaw } from "@/lib/format.ts";
 import { OUTCOME_LABELS } from "@/lib/labels.ts";
-import { citationLabel, parseMarkdown, type Span } from "@/lib/markdown.ts";
+import { parseMarkdown, type Span } from "@/lib/markdown.ts";
 import type { Answer, Citation } from "@/lib/types.ts";
 
 type OnCite = (index: number) => void;
 
+// Chỗ nhắc "Điều N" khớp một trích dẫn: giữ nguyên chữ, thêm số chỉ mục [n] nhỏ ngay sau để bấm mở
+// đúng thẻ trong bảng Căn cứ pháp lý (danh sách nguồn chỉ hiện đầy đủ ở một chỗ là bảng đó)
 function Spans({ spans, onCite }: { spans: Span[]; onCite: OnCite }) {
   return spans.map((s, i) => {
     const inner = s.bold ? <strong>{s.text}</strong> : s.text;
     if (s.kind === "text") return <Fragment key={i}>{inner}</Fragment>;
     return (
-      <button
-        key={i}
-        type="button"
-        className="cite-inline"
-        onClick={() => onCite(s.index)}
-        title="Xem căn cứ pháp lý"
-      >
+      <Fragment key={i}>
         {inner}
-      </button>
+        <CiteNumber index={s.index} onCite={onCite} />
+      </Fragment>
     );
   });
+}
+
+function CiteNumber({ index, onCite }: { index: number; onCite: OnCite }) {
+  return (
+    <button
+      type="button"
+      className="cite-num"
+      onClick={() => onCite(index)}
+      aria-label={`Xem căn cứ số ${index + 1}`}
+    >
+      [{index + 1}]
+    </button>
+  );
 }
 
 // Câu trả lời dạng Markdown an toàn: dựng phần tử React từ cấu trúc, không chèn HTML
@@ -80,36 +91,54 @@ function Warnings({ items }: { items: string[] }) {
   );
 }
 
-// Bốn outcome hiển thị khác nhau. Chỗ nhắc "Điều N" khớp một trích dẫn thành thẻ bấm được; dưới câu
-// trả lời là hàng thẻ của mọi trích dẫn. Bấm thẻ mở panel Căn cứ pháp lý ở bên phải.
+// Bốn outcome hiển thị khác nhau. Dòng meta dành cho thông tin giúp tin câu trả lời (thời điểm áp
+// dụng, số trích dẫn đã kiểm); nhãn kết quả chỉ hiện khi không phải câu trả lời thường. Chỗ nhắc
+// "Điều N" khớp một trích dẫn có số [n]; bấm số hoặc dòng "trích dẫn đã kiểm" mở bảng Căn cứ pháp lý.
 export function AnswerView({
   answer,
   onCite,
-  activeIndex = null,
+  asOf,
+  pending = answer.awaiting_reply,
+  superseded = false,
 }: {
   answer: Answer;
   onCite: OnCite;
-  activeIndex?: number | null;
+  // Từ bước `intake` của lượt này; undefined khi không có các bước
+  asOf?: string | null;
+  // Lượt này đang là câu hệ thống chờ người dùng bổ sung
+  pending?: boolean;
+  // Đã có tin nhắn sau lượt này (người dùng đã bổ sung hoặc hỏi tiếp)
+  superseded?: boolean;
 }) {
-  const seconds = (answer.latency_ms / 1000).toLocaleString("vi-VN", { maximumFractionDigits: 1 });
   // outcome null: lượt cũ lưu không kèm Answer, chỉ có chữ trơn, nên không gắn nhãn
   const outcome = answer.outcome;
   const body = outcome === "clarify" ? (answer.clarify_question ?? answer.final_answer) : answer.final_answer;
+  const total = answer.citations.length;
+  const verified = answer.citations.filter((c) => c.verified).length;
+  const applied = outcome === "answered" || outcome === "no_basis" ? appliedLaw(asOf) : null;
+  const showLabel = outcome !== null && outcome !== "answered";
   return (
     <div className={`answer outcome-${outcome ?? "none"}`}>
-      {outcome && (
-        <div className="answer-label">
-          {OUTCOME_LABELS[outcome]}
-          {answer.latency_ms > 0 && <span className="muted"> · {seconds} giây</span>}
+      {(showLabel || applied || total > 0) && (
+        <div className="answer-meta">
+          {showLabel && <span className="answer-label">{OUTCOME_LABELS[outcome]}</span>}
+          {applied && <span>{applied}</span>}
+          {total > 0 && (
+            <button type="button" className="link-button meta-cites" onClick={() => onCite(0)}>
+              {verified}/{total} trích dẫn đã kiểm
+            </button>
+          )}
         </div>
       )}
 
       {body && <Markdown text={body} citations={answer.citations} onCite={onCite} />}
       {outcome === "clarify" && (
         <p className="muted small">
-          {answer.awaiting_reply
+          {pending
             ? "Hệ thống đang chờ bạn bổ sung thông tin để tìm tiếp."
-            : "Bạn trả lời bằng tin nhắn tiếp theo để hệ thống tìm lại."}
+            : superseded
+              ? "Đã bổ sung ở tin nhắn tiếp theo."
+              : "Bạn trả lời bằng tin nhắn tiếp theo để hệ thống tìm lại."}
         </p>
       )}
 
@@ -121,23 +150,6 @@ export function AnswerView({
               <li key={d}>{d}</li>
             ))}
           </ul>
-        </div>
-      )}
-
-      {answer.citations.length > 0 && (
-        <div className="cite-row" aria-label="Căn cứ pháp lý">
-          {answer.citations.map((c, i) => (
-            <button
-              // Một đoạn có thể được trích hai lần với hai câu nguyên văn khác nhau
-              key={`${c.passage_id}-${i}`}
-              type="button"
-              className={i === activeIndex ? "cite-badge active" : "cite-badge"}
-              onClick={() => onCite(i)}
-              title={c.citation}
-            >
-              {citationLabel(c)}
-            </button>
-          ))}
         </div>
       )}
 

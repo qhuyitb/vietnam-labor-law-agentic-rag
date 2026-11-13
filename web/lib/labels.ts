@@ -138,3 +138,10 @@ export const TARGET_TYPE_LABELS: Record<string, string> = {
 
 // Lý do khóa tài khoản, ngừng dùng văn bản: backend nhận tối đa 500 ký tự
 export const MAX_REASON_CHARS = 500;
+
+// Thứ tự thẻ trong bảng Căn cứ pháp lý: trích dẫn đã kiểm trước, chưa kiểm sau, giữ thứ tự gốc trong
+// mỗi nhóm. `i` là vị trí gốc, khớp số [i + 1] trong câu trả lời.
+export function verifiedFirst(citations: readonly Citation[]): { c: Citation; i: number }[] {
+  const all = citations.map((c, i) => ({ c, i }));
+  return [...all.filter((x) => x.c.verified), ...all.filter((x) => !x.c.verified)];
+}

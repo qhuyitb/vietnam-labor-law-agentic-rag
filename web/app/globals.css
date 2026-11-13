@@ -1070,10 +1070,29 @@ a:focus-visible {
 
 /* câu trả lời */
 
+.answer-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.2rem 0.9rem;
+  margin-bottom: 0.4rem;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
 .answer-label {
   font-weight: 600;
-  font-size: 0.85rem;
-  margin-bottom: 0.35rem;
+}
+
+button.link-button.meta-cites {
+  font-size: inherit;
+  color: var(--muted);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+button.link-button.meta-cites:hover:not(:disabled) {
+  color: var(--text);
 }
 
 .outcome-answered .answer-label {
@@ -1111,47 +1130,24 @@ a:focus-visible {
   margin: 0.15rem 0;
 }
 
-button.cite-inline {
+/* Số chỉ mục [n] ngay sau chỗ nhắc Điều/Khoản: nhỏ, không đệm, để không làm lệch dấu câu */
+button.cite-num {
   display: inline;
+  margin: 0 0 0 0.1rem;
+  padding: 0;
   border: none;
-  border-radius: 5px;
-  padding: 0 0.3rem;
-  background: var(--accent-soft);
+  background: none;
   color: var(--accent-text);
+  font-size: 0.75em;
   font-weight: 600;
-  line-height: inherit;
+  line-height: 1;
+  vertical-align: super;
+  cursor: pointer;
 }
 
-button.cite-inline:hover:not(:disabled) {
-  background: var(--accent);
-  color: #ffffff;
-}
-
-.cite-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.4rem;
-  margin-top: 0.6rem;
-}
-
-button.cite-badge {
-  font-size: 0.8rem;
-  padding: 0.2rem 0.6rem;
-  border-radius: 999px;
-  background: var(--accent-soft);
-  border-color: transparent;
-  color: var(--accent-text);
-}
-
-button.cite-badge::before {
-  content: "§ ";
-}
-
-button.cite-badge:hover:not(:disabled),
-button.cite-badge.active {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: #ffffff;
+button.cite-num:hover:not(:disabled) {
+  background: none;
+  text-decoration: underline;
 }
 
 .related,
@@ -1354,13 +1350,24 @@ button.send-button {
   font-weight: 600;
 }
 
-.panel-meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.2rem 0.8rem;
-  margin: 0.15rem 0 0.4rem;
+.panel-num {
+  color: var(--accent-text);
+}
+
+/* Trích dẫn chưa kiểm: mờ hơn, xếp sau, kèm lời giải thích */
+.panel-card.unverified {
+  opacity: 0.72;
+  border-style: dashed;
+}
+
+.panel-card.unverified.active {
+  opacity: 1;
+}
+
+.unverified-note {
+  margin: 0.35rem 0 0;
   color: var(--muted);
-  font-size: 0.84rem;
+  font-size: 0.82rem;
 }
 
 .panel-card blockquote {

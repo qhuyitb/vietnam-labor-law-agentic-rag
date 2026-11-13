@@ -3,13 +3,14 @@
 import Link from "next/link";
 import { useEffect, useRef } from "react";
 
-import { provision, validityTone } from "@/lib/labels.ts";
+import { validityTone, verifiedFirst } from "@/lib/labels.ts";
 import type { Citation } from "@/lib/types.ts";
 
 import { CloseIcon } from "./icons";
 
-// US07: panel Căn cứ pháp lý bên phải. Liệt kê trích dẫn của một câu trả lời; thẻ được bấm sáng lên
-// và cuộn vào tầm nhìn.
+// US07: panel Căn cứ pháp lý bên phải, nơi duy nhất hiện đầy đủ trích dẫn của một câu trả lời. Mỗi
+// thẻ mang số [n] khớp số trong câu trả lời; thẻ được bấm sáng lên và cuộn vào tầm nhìn. Trích dẫn đã
+// kiểm xếp trước, chưa kiểm xếp sau và hiện mờ hơn kèm lời giải thích.
 export function CitationPanel({
   citations,
   active,
@@ -45,14 +46,20 @@ export function CitationPanel({
         </p>
       ) : (
         <ol className="panel-list" ref={list}>
-          {citations.map((c, i) => (
+          {verifiedFirst(citations).map(({ c, i }) => (
             <li
               key={`${c.passage_id}-${i}`}
               data-index={i}
-              className={i === active ? "panel-card active" : "panel-card"}
+              className={[
+                "panel-card",
+                i === active ? "active" : "",
+                c.verified ? "" : "unverified",
+              ]
+                .filter(Boolean)
+                .join(" ")}
               onClick={() => onSelect(i)}
             >
-              <CitationCard c={c} />
+              <CitationCard c={c} index={i} />
             </li>
           ))}
         </ol>
@@ -61,14 +68,12 @@ export function CitationPanel({
   );
 }
 
-function CitationCard({ c }: { c: Citation }) {
-  const where = provision(c);
+function CitationCard({ c, index }: { c: Citation; index: number }) {
   return (
     <>
-      <div className="panel-doc">{c.citation || c.doc_num || c.doc_id}</div>
-      <div className="panel-meta">
-        {c.doc_num && <span>Số: {c.doc_num}</span>}
-        {where && <span>Vị trí: {where}</span>}
+      {/* Tiêu đề đã gồm vị trí và số hiệu ("Khoản 2 Điều 25 Bộ luật Lao động 45/2019/QH14") */}
+      <div className="panel-doc">
+        <span className="panel-num">[{index + 1}]</span> {c.citation || c.doc_num || c.doc_id}
       </div>
       <div className="badges">
         {c.validity && (
@@ -76,10 +81,13 @@ function CitationCard({ c }: { c: Citation }) {
             {c.validity}
           </span>
         )}
-        <span className={`badge ${c.verified ? "tone-ok" : "tone-unknown"}`}>
-          {c.verified ? "Đã kiểm trích dẫn" : "Chưa kiểm trích dẫn"}
-        </span>
+        {c.verified && <span className="badge tone-ok">Đã kiểm trích dẫn</span>}
       </div>
+      {!c.verified && (
+        <p className="unverified-note">
+          Chưa kiểm: hệ thống chưa đối chiếu được câu này với nguyên văn, hãy đọc văn bản gốc.
+        </p>
+      )}
       {c.quote && <blockquote>{c.quote}</blockquote>}
       <div className="panel-links">
         {/* Mở trang tra cứu ở tab mới để không mất hội thoại đang dở */}
