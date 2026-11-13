@@ -85,6 +85,10 @@ class Settings(BaseSettings):
     # 10k để chừa chỗ cho system prompt, câu hỏi và max_tokens của câu trả lời.
     generate_context_budget_tokens: int = Field(default=10_000, ge=1_000)
     hitl_enabled: bool = True
+    # Áp danh sách văn bản quản trị viên đã ngừng sử dụng (bảng `disabled_documents`) ở node
+    # `filter_validity`. Bật cho API; `run_baseline` tắt mặc định để một cú bấm trên trang quản trị
+    # không lặng lẽ đổi số đo (giống `hitl_enabled`, review #132 B5).
+    disabled_docs_enabled: bool = True
     # grade_context chỉ gọi LLM khi điểm rerank cao nhất nằm ở vùng xám (đề cương node 7). Điểm
     # là sigmoid của cross-encoder, trong (0, 1). Số ban đầu lấy từ lượt bản cơ sở 22/10 (24/43 câu
     # dev ≥ 0,95; câu nhóm 4 cao nhất 0,913), chỉnh lại ở buổi GPU.

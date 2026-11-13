@@ -388,3 +388,18 @@ def test_doan_cua_van_ban_thay_the_dang_ngung_su_dung_cung_bi_bo() -> None:
 
 def test_khong_co_van_ban_ngung_su_dung_thi_nhu_cu() -> None:
     assert ids(run_disabled([ND293], set())) == ids(run([ND293]))
+
+
+def test_tat_co_thi_khong_ap_danh_sach_ngung_su_dung() -> None:
+    """Lượt đo tắt `disabled_docs_enabled`: văn bản ngừng dùng vẫn được giữ, không có cảnh báo."""
+    deps = AgentDeps(
+        settings=settings().model_copy(update={"disabled_docs_enabled": False}),
+        retriever=StubRetriever(),
+        llm=ScriptedChat(),
+        disabled_doc_ids=lambda: frozenset({"183939"}),
+    )
+    state = new_state(QUESTION)
+    state["retrieved"] = [ND293, ND74]
+    out = filter_validity(state, deps)
+    assert ids(out) == ids(run([ND293, ND74]))
+    assert not any("ngừng sử dụng" in w for w in out["warnings"])

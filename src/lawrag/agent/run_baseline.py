@@ -266,6 +266,12 @@ def main(argv: list[str] | None = None, *, deps: AgentDeps | None = None) -> int
         action="store_true",
         help="bộ câu hỏi lại (questions_hitl.jsonl), HITL bật, tự trả lời câu hỏi lại; luôn graph agent",
     )
+    parser.add_argument(
+        "--disabled-docs",
+        action="store_true",
+        help="áp danh sách văn bản đã ngừng sử dụng trên trang quản trị (mặc định bỏ qua để số đo "
+        "không phụ thuộc thao tác quản trị); danh sách đang áp dụng được ghi vào config",
+    )
     args = parser.parse_args(argv)
     if args.hitl:
         if args.no_checkpoint:
@@ -296,6 +302,10 @@ def main(argv: list[str] | None = None, *, deps: AgentDeps | None = None) -> int
         deps.settings = deps.settings.model_copy(update={"hitl_enabled": args.hitl})
     if args.no_checkpoint:
         deps.escalation_engine = None
+    if deps.settings.disabled_docs_enabled != args.disabled_docs:
+        deps.settings = deps.settings.model_copy(
+            update={"disabled_docs_enabled": args.disabled_docs}
+        )
     settings = deps.settings
     ids = {x.strip() for x in args.ids.split(",") if x.strip()} or None
     questions = select_questions(
@@ -328,6 +338,11 @@ def main(argv: list[str] | None = None, *, deps: AgentDeps | None = None) -> int
         "rerank_keep": settings.rerank_keep,
         "context_budget_tokens": settings.generate_context_budget_tokens,
         "reranker_backend": settings.reranker_backend if deps.reranker else None,
+        # Văn bản ngừng sử dụng chỉ áp khi chạy với --disabled-docs; khi đó ghi đúng danh sách đã áp
+        "disabled_docs_enabled": settings.disabled_docs_enabled,
+        "disabled_doc_ids": (
+            sorted(deps.disabled_doc_ids()) if settings.disabled_docs_enabled else []
+        ),
     }
     if args.graph == "agent":
         config.update(

@@ -682,6 +682,9 @@ make baseline-dev
 make baseline-dev ARGS="--verify"                # thử bật verify_citations + sinh lại
 make baseline-dev ARGS="--no-checkpoint"         # không ghi checkpoint vào PostgreSQL
 make baseline-dev ARGS="--limit 0 --ids q1-01,q1-02"
+# Văn bản đã "ngừng sử dụng" trên trang quản trị mặc định KHÔNG áp vào lượt đo (config ghi disabled_docs_enabled=false);
+# muốn áp thì thêm --disabled-docs, config ghi kèm disabled_doc_ids
+make agent-dev ARGS="--disabled-docs"
 
 # 3. Graph agentic đầy đủ (11 node, HITL tắt)
 make agent-dev

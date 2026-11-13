@@ -208,7 +208,8 @@ def _drop_disabled(
 
 def filter_validity(state: State, deps: AgentDeps) -> dict[str, Any]:
     """Lọc hiệu lực cho `retrieved`, ghi `validated` cho rerank, `validity_notes` và `warnings`."""
-    disabled = deps.disabled_doc_ids()
+    # Lượt đo tắt cờ này (run_baseline) để danh sách ngừng dùng trên trang quản trị không đổi số đo
+    disabled = deps.disabled_doc_ids() if deps.settings.disabled_docs_enabled else frozenset()
     passages, dropped = _drop_disabled(unique_passages(state.get("retrieved") or []), disabled)
     as_of = state.get("as_of")
     if as_of is not None:
