@@ -244,6 +244,21 @@ def test_rate_limit_dem_theo_tai_khoan_khong_ne_duoc_bang_doi_session_id() -> No
     assert ask(other, session_id="moi-3").status_code == 200  # tài khoản khác không bị ảnh hưởng
 
 
+def test_khach_va_tai_khoan_dem_bang_hai_han_muc_rieng() -> None:
+    # Review #132 B6: hạn mức tài khoản hết không chặn khách cùng IP; khách có hạn mức riêng theo IP
+    client, _ = make_client(
+        [*happy(), *happy(), *happy()],
+        limiter=MemoryRateLimiter(1, 60, clock=lambda: 30.0),
+        guest_limiter=MemoryRateLimiter(1, 60, clock=lambda: 30.0),
+    )
+    guest = another_client(client)
+    sign_up(client, "a@example.com")
+    assert ask(client, session_id="tk-1").status_code == 200
+    assert ask(client, session_id="tk-2").status_code == 429
+    assert ask(guest, session_id="khach-1").status_code == 200
+    assert ask(guest, session_id="khach-2").status_code == 429
+
+
 def test_make_title_gop_khoang_trang_va_cat_o_gioi_han() -> None:
     assert make_title("  Làm   thêm\ngiờ  ") == "Làm thêm giờ"
     long = make_title("từ " * 100)

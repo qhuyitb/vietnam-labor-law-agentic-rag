@@ -100,10 +100,13 @@ class Settings(BaseSettings):
     # Redis giữ bộ đếm rate limit dùng chung giữa các bản sao API (#22); để trống thì đếm trong tiến
     # trình, chỉ đúng khi chạy một bản sao
     redis_url: str = "redis://localhost:6379/0"
-    # Số câu hỏi (/invoke, /stream, /resume) mỗi session_id, hoặc mỗi IP khi không có session_id,
-    # trong một cửa sổ; 0 là tắt
+    # Số câu hỏi (/invoke, /stream) mỗi tài khoản trong một cửa sổ; 0 là tắt. /resume (câu bổ sung
+    # khi hệ thống hỏi lại) không tính: nó chỉ chạy được khi phiên đang dừng chờ, lượt đó đã tính
     rate_limit_questions: int = Field(default=10, ge=0)
     rate_limit_window_s: int = Field(default=60, ge=1)
+    # Khách (chưa đăng nhập) đếm theo IP, cùng cửa sổ, hạn mức rộng hơn: sau Cloudflare hay trong
+    # cùng một wifi (buổi bảo vệ) nhiều khách chung một IP công khai (review #132 B6); 0 là tắt
+    rate_limit_guest_per_ip: int = Field(default=60, ge=0)
     # Đăng nhập: cookie httpOnly giữ token phiên, bảng `auth_tokens` giữ bản băm của token
     auth_cookie_name: str = "lawrag_session"
     auth_token_ttl_days: int = Field(default=14, ge=1)

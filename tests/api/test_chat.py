@@ -199,7 +199,7 @@ def test_chua_dung_duoc_graph_thi_503_va_lan_sau_dung_lai() -> None:
 
 def test_vuot_rate_limit_thi_429_kem_thoi_gian_cho() -> None:
     client, _ = make_client(
-        [*happy(), *happy()], limiter=MemoryRateLimiter(1, 60, clock=lambda: 30.0)
+        [*happy(), *happy()], guest_limiter=MemoryRateLimiter(1, 60, clock=lambda: 30.0)
     )
     assert client.post("/invoke", json={"question": MIN_WAGE, "session_id": "a"}).status_code == 200
     r = client.post("/invoke", json={"question": MIN_WAGE, "session_id": "a"})
@@ -211,7 +211,7 @@ def test_khach_doi_session_id_khong_ne_duoc_rate_limit() -> None:
     # Khách đếm theo IP: session_id do khách tự gửi, đếm theo nó thì mỗi câu một id là không bao
     # giờ bị chặn (mỗi câu hỏi tốn một lượt GPU)
     client, _ = make_client(
-        [*happy(), *happy(), *happy()], limiter=MemoryRateLimiter(1, 60, clock=lambda: 30.0)
+        [*happy(), *happy(), *happy()], guest_limiter=MemoryRateLimiter(1, 60, clock=lambda: 30.0)
     )
     codes = [
         client.post("/invoke", json={"question": MIN_WAGE, "session_id": f"tu-che-{i}"}).status_code
@@ -219,7 +219,14 @@ def test_khach_doi_session_id_khong_ne_duoc_rate_limit() -> None:
     ]
     assert codes == [200, 429, 429]
     assert client.post("/stream", json={"question": MIN_WAGE}).status_code == 429
-    assert client.post("/resume", json={"session_id": "khac", "reply": "x"}).status_code == 429
+
+
+def test_resume_khong_tru_han_muc_cau_hoi() -> None:
+    # Review #132 B6: câu bổ sung khi hệ thống hỏi lại không được tính như một câu hỏi mới
+    client, _ = make_client([*happy()], guest_limiter=MemoryRateLimiter(1, 60, clock=lambda: 30.0))
+    assert client.post("/invoke", json={"question": MIN_WAGE, "session_id": "a"}).status_code == 200
+    r = client.post("/resume", json={"session_id": "a", "reply": "Tôi làm ở Hà Nội"})
+    assert r.status_code == 409  # phiên không chờ bổ sung: bị từ chối vì lý do đó, không phải 429
 
 
 def test_cau_hoi_rong_hoac_session_id_la_thi_422() -> None:

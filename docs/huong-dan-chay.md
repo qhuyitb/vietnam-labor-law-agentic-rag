@@ -886,6 +886,20 @@ curl -s -b cookies.txt localhost:8090/conversations
 Cookie `lawrag_session` là httpOnly; khi vào bằng HTTPS (Cloudflare Tunnel) đặt `AUTH_COOKIE_SECURE=true`
 trong `.env`. Chi tiết quyền sở hữu hội thoại và các quyết định bảo mật ở README của `api/`.
 
+**Trước buổi demo hay bảo vệ** (nhiều người hỏi cùng lúc, cùng một wifi), đặt trong `.env` rồi chạy
+lại `make api`:
+
+```bash
+API_TRUST_PROXY_HEADERS=true     # qua Cloudflare Tunnel: đếm theo IP thật của người hỏi, không phải IP của proxy
+RATE_LIMIT_GUEST_PER_IP=200      # khách đếm theo IP; cả phòng chung một IP công khai nên nâng hạn mức
+RATE_LIMIT_QUESTIONS=20          # mỗi tài khoản đã đăng nhập
+AUTH_COOKIE_SECURE=true
+```
+
+Không bật `API_TRUST_PROXY_HEADERS` thì mọi khách mang IP của proxy (`127.0.0.1`) và chung một bộ
+đếm cho cả hệ thống. Câu bổ sung khi hệ thống hỏi lại (`/resume`) không trừ hạn mức. Vượt hạn mức trả
+429 kèm số giây phải chờ (`Retry-After`).
+
 Request hỏi đầu tiên chậm hơn các request sau vì phải nạp BGE-M3, reranker và dựng checkpointer.
 Mỗi câu chạy xong thêm một dòng vào bảng `query_logs` (`outcome`, số vòng, số lượt tool, token, độ
 trễ); câu không trả lời được thêm một dòng `escalations`. Vượt `RATE_LIMIT_QUESTIONS` câu trong

@@ -51,12 +51,13 @@ def check_rate(runtime: Runtime, request: Request, user: AuthUser | None) -> Non
     """Đếm một câu hỏi theo tài khoản nếu đã đăng nhập, không thì theo IP; vượt thì 429 (#22).
 
     Khách không đếm theo `session_id`: id đó do khách tự gửi, mỗi câu một id ngẫu nhiên là mỗi câu
-    một bộ đếm mới, không bao giờ bị chặn."""
+    một bộ đếm mới, không bao giờ bị chặn. Khách đếm bằng bộ đếm riêng có hạn mức rộng hơn
+    (`rate_limit_guest_per_ip`), vì nhiều khách cùng wifi hay sau proxy chung một IP."""
     if user:
-        key = f"u:{user.id}"
+        decision = runtime.limiter.hit(f"u:{user.id}")
     else:
-        key = f"ip:{client_ip(request, trust_proxy=runtime.settings.api_trust_proxy_headers)}"
-    decision = runtime.limiter.hit(key)
+        ip = client_ip(request, trust_proxy=runtime.settings.api_trust_proxy_headers)
+        decision = runtime.guest_limiter.hit(f"ip:{ip}")
     if not decision.allowed:
         raise ServiceError(
             429,
@@ -124,7 +125,7 @@ def resume(body: ResumeRequest, request: Request) -> Answer:
     """Gửi câu trả lời cho câu hỏi lại của một phiên đang dừng ở `ask_user`, chạy tiếp graph."""
     runtime = runtime_of(request)
     user = current_user(request)
-    check_rate(runtime, request, user)
+    # Không trừ hạn mức: chỉ chạy khi phiên đang dừng chờ bổ sung, lượt hỏi gây ra lần dừng đã tính
     claim_session(runtime, body.session_id, user, create=False)
     usage = UsageCounter()
     start = time.perf_counter()
