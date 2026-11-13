@@ -53,20 +53,28 @@ const OUTCOMES = [
   ["Ngoài phạm vi", "Câu hỏi không thuộc pháp luật lao động; hệ thống từ chối."],
 ];
 
-// Cán cân công lý, nét mảnh, chỉ để trang trí bên phải hero (ẩn với trình đọc màn hình)
-function ScalesIcon() {
+// Bản xem trước câu trả lời ở hero: cho thấy chính thứ sản phẩm làm (trả lời kèm Điều, Khoản đã kiểm)
+// thay cho hình minh họa. Nội dung lấy đúng khoản 2 Điều 25 Bộ luật Lao động 2019.
+function AnswerPreview() {
   return (
-    <svg className="hero-art" viewBox="0 0 200 200" fill="none" aria-hidden="true">
-      <g stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
-        <circle cx="100" cy="26" r="7" />
-        <path d="M100 33V168M62 172H138M72 172C80 160 120 160 128 172" />
-        <path d="M34 54H166" />
-        <path d="M45 54L15 112M45 54L75 112M155 54L125 112M155 54L185 112" strokeWidth="2" />
-        <path d="M15 112H75C75 134 15 134 15 112Z" />
-        <path d="M125 112H185C185 134 125 134 125 112Z" />
-      </g>
-    </svg>
-  );
+    <div className="hero-preview" aria-label="Ví dụ một câu trả lời">
+      <p className="pv-label">Ví dụ câu trả lời</p>
+      <p className="pv-q">Thời gian thử việc tối đa bao lâu?</p>
+      <p className="pv-a">
+        Không quá 60 ngày với công việc cần trình độ cao đẳng trở lên, theo khoản 2 Điều 25
+        <span className="pv-num">[1]</span> Bộ luật Lao động 2019.
+      </p>
+      <div className="pv-cite">
+        <strong>
+          <span className="pv-num">[1]</span> Khoản 2 Điều 25 Bộ luật Lao động 45/2019/QH14
+        </strong>
+        <span className="pv-tags">
+          <span className="badge tone-ok">Còn hiệu lực</span>
+          <span className="badge tone-ok">Đã kiểm trích dẫn</span>
+        </span>
+      </div>
+    </div>
+  )
 }
 
 const n = (v: number) => v.toLocaleString("vi-VN");
@@ -95,16 +103,14 @@ export function HomePage() {
   return (
     <div className="home">
       <section className="home-hero">
-        <ScalesIcon />
         <div className="home-hero-inner">
-          <p className="eyebrow">
-            {user ? `Xin chào, ${user.display_name}` : "Trợ lý tra cứu pháp luật lao động"}
-          </p>
+          <div className="hero-copy">
+          {user && <p className="hero-greeting">Xin chào, {user.display_name}</p>}
           <h1>Hỏi đáp pháp luật lao động Việt Nam, mỗi ý kèm Điều và Khoản.</h1>
           <p className="lead">
             {stats
-              ? `Agent tra cứu ${n(stats.documents)} văn bản và ${n(stats.articles)} Điều, bỏ văn bản hết hiệu lực, rồi trích dẫn đúng Điều, Khoản để bạn kiểm chứng.`
-              : "Agent tra cứu kho văn bản, bỏ văn bản hết hiệu lực, rồi trích dẫn đúng Điều, Khoản để bạn kiểm chứng."}
+              ? `Tra cứu ${n(stats.documents)} văn bản pháp luật lao động, bỏ qua văn bản đã hết hiệu lực và dẫn đúng Điều, Khoản để bạn tự kiểm chứng.`
+              : "Tra cứu kho văn bản pháp luật lao động, bỏ qua văn bản đã hết hiệu lực và dẫn đúng Điều, Khoản để bạn tự kiểm chứng."}
           </p>
           <form className="quick-ask" onSubmit={ask}>
             <textarea
@@ -123,6 +129,8 @@ export function HomePage() {
             <a href="#cach-hoat-dong">Hệ thống hoạt động thế nào?</a>
             {!user && <Link href="/register">Tạo tài khoản để lưu lịch sử</Link>}
           </div>
+          </div>
+          <AnswerPreview />
         </div>
       </section>
 
@@ -258,7 +266,7 @@ export function HomePage() {
               </li>
               <li>
                 Đánh giá và <Link href="/gop-y">góp ý</Link> của bạn chỉ quản trị viên xem. Thấy câu
-                trả lời chưa đúng, hãy bấm 👎 dưới câu trả lời.
+                trả lời chưa đúng, hãy bấm nút &ldquo;Chưa tốt&rdquo; dưới câu trả lời.
               </li>
             </ul>
           </section>

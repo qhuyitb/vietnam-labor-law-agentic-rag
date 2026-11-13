@@ -10,7 +10,7 @@ import { ThumbDownIcon, ThumbUpIcon } from "./icons";
 
 const REASONS = Object.keys(FEEDBACK_REASON_LABELS) as FeedbackReason[];
 
-// Đánh giá một câu trả lời: 👍 gửi ngay, 👎 mở form chọn lý do và ghi chú. Bấm lại nút đang chọn
+// Đánh giá một câu trả lời: "Hữu ích" gửi ngay, "Chưa tốt" mở form chọn lý do và ghi chú. Bấm lại nút đang chọn
 // là bỏ đánh giá. Khách cũng đánh giá được (backend kiểm bằng session_id).
 export function FeedbackBar({
   answerId,

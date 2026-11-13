@@ -4,8 +4,8 @@ import { SiteFeedbackForm } from "./SiteFeedbackForm";
 
 const FAQ = [
   {
-    q: "Khi nào dùng nút 👍 / 👎, khi nào dùng form này?",
-    a: "Góp ý cho một câu trả lời cụ thể thì bấm 👍 / 👎 ngay dưới câu trả lời đó: quản trị viên thấy được cả câu hỏi, câu trả lời và trích dẫn bạn đã nhận. Form này dành cho góp ý chung về hệ thống.",
+    q: "Khi nào dùng nút Hữu ích / Chưa tốt, khi nào dùng form này?",
+    a: "Góp ý cho một câu trả lời cụ thể thì bấm nút Hữu ích hoặc Chưa tốt ngay dưới câu trả lời đó: quản trị viên thấy được cả câu hỏi, câu trả lời và trích dẫn bạn đã nhận. Form này dành cho góp ý chung về hệ thống.",
   },
   {
     q: "Thấy thiếu một văn bản thì báo thế nào?",
