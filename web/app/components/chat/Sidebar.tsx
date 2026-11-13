@@ -1,14 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 
 import type { HistoryGroup } from "@/lib/history.ts";
-import { roleLabel } from "@/lib/labels.ts";
 import type { ConversationSummary, User } from "@/lib/types.ts";
 
-import { ThemeToggle } from "../ThemeToggle";
-import { Avatar, CheckIcon, CloseIcon, PencilIcon, PlusIcon, TrashIcon } from "./icons";
+import { CheckIcon, CloseIcon, PencilIcon, PlusIcon, TrashIcon } from "./icons";
 
 interface Props {
   user: User | null;
@@ -23,32 +21,23 @@ interface Props {
   onOpen: (id: string) => void;
   onRename: (c: ConversationSummary, title: string) => Promise<boolean>;
   onDelete: (c: ConversationSummary) => void;
-  onProfile: () => void;
-  onLogout: () => void;
 }
 
-// Thanh bên trái: tạo hội thoại mới, lịch sử theo nhóm thời gian (US08), tài khoản ở chân (US03, US04)
+// Thanh bên trái: tạo hội thoại mới và lịch sử theo nhóm thời gian (US08). Điều hướng, chế độ sáng/tối
+// và tài khoản nằm ở header chung phía trên, như mọi trang khác (review #133).
 export function Sidebar(props: Props) {
   const { user, groups, activeId, busy, opening, error, open, onClose } = props;
   return (
     <aside className={open ? "sidebar open" : "sidebar"} aria-label="Lịch sử hội thoại">
-      <div className="sidebar-top">
-        <Link href="/" className="brand" onClick={onClose}>
-          Pháp luật lao động
-        </Link>
-        <button type="button" className="icon-button only-mobile" onClick={onClose} aria-label="Đóng">
+      <div className="sidebar-top only-mobile">
+        <span className="muted small">Lịch sử hội thoại</span>
+        <button type="button" className="icon-button" onClick={onClose} aria-label="Đóng">
           <CloseIcon />
         </button>
       </div>
       <button type="button" className="new-chat" onClick={props.onNew} disabled={busy}>
         <PlusIcon /> Cuộc trò chuyện mới
       </button>
-      <nav className="sidebar-links" aria-label="Cổng thông tin">
-        <Link href="/">Trang chủ</Link>
-        <Link href="/van-ban">Tra cứu văn bản</Link>
-        <Link href="/gop-y">Góp ý</Link>
-        <ThemeToggle label />
-      </nav>
 
       <nav className="history">
         {!user && (
@@ -82,20 +71,6 @@ export function Sidebar(props: Props) {
         ))}
       </nav>
 
-      <div className="sidebar-footer">
-        {user ? (
-          <UserMenu user={user} onProfile={props.onProfile} onLogout={props.onLogout} />
-        ) : (
-          <div className="guest-actions">
-            <Link href="/login" className="button">
-              Đăng nhập
-            </Link>
-            <Link href="/register" className="button secondary">
-              Đăng ký
-            </Link>
-          </div>
-        )}
-      </div>
     </aside>
   );
 }
@@ -193,73 +168,5 @@ function HistoryItem({
         </button>
       </span>
     </li>
-  );
-}
-
-// Chân thanh bên: avatar + tên, bấm thì menu xổ lên
-function UserMenu({
-  user,
-  onProfile,
-  onLogout,
-}: {
-  user: User;
-  onProfile: () => void;
-  onLogout: () => void;
-}) {
-  const [open, setOpen] = useState(false);
-  const box = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (!open) return;
-    const onDown = (e: MouseEvent) => {
-      if (!box.current?.contains(e.target as Node)) setOpen(false);
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setOpen(false);
-    };
-    document.addEventListener("mousedown", onDown);
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("mousedown", onDown);
-      document.removeEventListener("keydown", onKey);
-    };
-  }, [open]);
-
-  const choose = (action: () => void) => () => {
-    setOpen(false);
-    action();
-  };
-
-  return (
-    <div className="user-menu" ref={box}>
-      {open && (
-        <div className="user-menu-pop" role="menu">
-          <button type="button" role="menuitem" onClick={choose(onProfile)}>
-            Thông tin cá nhân &amp; Đổi mật khẩu
-          </button>
-          {user.role === "admin" && (
-            <Link href="/admin" role="menuitem" onClick={() => setOpen(false)}>
-              Trang quản trị
-            </Link>
-          )}
-          <button type="button" role="menuitem" className="danger-text" onClick={choose(onLogout)}>
-            Đăng xuất
-          </button>
-        </div>
-      )}
-      <button
-        type="button"
-        className="user-chip"
-        onClick={() => setOpen((v) => !v)}
-        aria-haspopup="menu"
-        aria-expanded={open}
-      >
-        <Avatar name={user.display_name || user.email} />
-        <span className="user-chip-text">
-          <span className="user-name">{user.display_name || user.email}</span>
-          <span className="muted small">{roleLabel(user.role)}</span>
-        </span>
-      </button>
-    </div>
   );
 }
