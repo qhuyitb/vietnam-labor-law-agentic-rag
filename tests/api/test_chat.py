@@ -248,15 +248,14 @@ def test_cau_hoi_hay_cau_bo_sung_chi_gom_khoang_trang_thi_422() -> None:
     assert logs(engine) == []
 
 
-def test_cors_cho_origin_cua_app_nextjs() -> None:
+def test_khong_bat_cors_chi_goi_qua_proxy_cung_origin() -> None:
+    # Review #129 B7: trình duyệt chỉ gọi route proxy của web/; không origin nào được gọi thẳng API
     client, _ = make_client([])
-    r = client.options(
-        "/invoke",
-        headers={"Origin": "http://localhost:3000", "Access-Control-Request-Method": "POST"},
-    )
-    assert r.headers["access-control-allow-origin"] == "http://localhost:3000"
-    r = client.options(
-        "/invoke",
-        headers={"Origin": "http://evil.example", "Access-Control-Request-Method": "POST"},
-    )
-    assert "access-control-allow-origin" not in r.headers
+    for origin in ("http://localhost:3000", "http://evil.example"):
+        r = client.options(
+            "/invoke",
+            headers={"Origin": origin, "Access-Control-Request-Method": "POST"},
+        )
+        assert "access-control-allow-origin" not in r.headers
+        r = client.get("/health", headers={"Origin": origin})
+        assert "access-control-allow-origin" not in r.headers

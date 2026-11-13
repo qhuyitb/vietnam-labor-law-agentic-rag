@@ -9,7 +9,7 @@ AD06). GĐ 5 trong `TODO.md`, issue #118.
 
 | Module | Việc |
 |---|---|
-| `main.py` | `create_app(runtime)` dựng FastAPI app: CORS, handler lỗi chung, lifespan đóng pool khi tắt. `app` ở cuối module là app chạy thật (`uvicorn lawrag.api.main:app`). |
+| `main.py` | `create_app(runtime)` dựng FastAPI app: handler lỗi chung, lifespan đóng pool khi tắt. `app` ở cuối module là app chạy thật (`uvicorn lawrag.api.main:app`). |
 | `chat.py` | `POST /invoke`, `POST /stream` (SSE), `POST /resume`; nhận người đăng nhập (nếu có), kiểm quyền sở hữu hội thoại, rate limit trước khi chạy; ghi `query_logs` và lịch sử hội thoại khi câu chạy xong. |
 | `auth.py` | `/auth/*`: đăng ký, đăng nhập, đăng xuất, xem và sửa hồ sơ, đổi mật khẩu; `current_user` đọc người đăng nhập từ cookie. |
 | `conversations.py` | `/conversations`: liệt kê, đọc, đổi tên, xóa hội thoại của tài khoản; `claim_session` (quyền sở hữu), `record_turn` (ghi lịch sử). |
@@ -191,6 +191,11 @@ Mọi lỗi (trừ 422 kiểm tra đầu vào của FastAPI) có thân `ErrorOut
 
 ## Quyết định phải giữ
 
+- **Không bật CORS.** Trình duyệt chỉ gọi route proxy cùng origin của app Next.js (`web/app/api`),
+  proxy chuyển cookie phiên `lawrag_session` lên API. Không origin nào được gọi thẳng API từ trình
+  duyệt, nên không cần `allow_credentials` hay danh sách method (review #129 B7). Muốn mở cho client
+  khác thì phải cấu hình CORS đầy đủ (credentials, đủ method, header `Cookie`) kèm test.
+
 - **Khởi động được khi GPU tắt.** Import `main` không mở kết nối nào; graph (mô hình embedding,
   Qdrant, checkpointer) dựng lười ở request đầu. Lỗi lúc dựng trả 503 kèm lý do, request sau dựng
   lại. Endpoint LLM đọc từ `.env` qua `config.py`.
@@ -311,7 +316,7 @@ curl -s -b cookies.txt localhost:8090/conversations
 
 Tài khoản admin và bảng `disabled_documents` cần migration `b7d2e5f1a9c3`: chạy `make migrate`.
 
-Biến `.env` riêng của API: `API_CORS_ORIGINS`, `REDIS_URL`,
+Biến `.env` riêng của API: `REDIS_URL`,
 `RATE_LIMIT_QUESTIONS`, `RATE_LIMIT_PER_IP`, `RATE_LIMIT_WINDOW_S`, `API_TRUST_PROXY_HEADERS`, `AUTH_COOKIE_NAME`,
 `AUTH_TOKEN_TTL_DAYS`, `AUTH_COOKIE_SECURE`, `AUTH_RATE_LIMIT_ATTEMPTS`, `AUTH_RATE_LIMIT_WINDOW_S`
 (xem `.env.example`).

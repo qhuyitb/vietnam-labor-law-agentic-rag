@@ -838,8 +838,8 @@ make migrate                     # tạo các bảng tài khoản, hội thoại
 make api                         # uvicorn ở 127.0.0.1:8090; ARGS="--reload" khi đang sửa code
 ```
 
-Trước khi chạy, đặt trong `.env` `API_CORS_ORIGINS` (origin của app Next.js, mặc định
-`http://localhost:3000`). Trang quản trị dùng tài khoản có vai trò admin, cấp một lần bằng
+API không bật CORS: trình duyệt chỉ gọi route proxy cùng origin của app Next.js, proxy chuyển
+tiếp lên API. Trang quản trị dùng tài khoản có vai trò admin, cấp một lần bằng
 `make create-admin EMAIL=quang@example.com` (chưa có tài khoản thì lệnh hỏi mật khẩu để tạo mới, có
 rồi thì nâng lên admin); không có cách nào nâng quyền qua API. Muốn hỏi thật thì cần
 vLLM ở `LLM_BASE_URL` như mục 3.7; GPU tắt thì API vẫn lên, câu hỏi nhận 503 kèm lý do.
@@ -995,7 +995,7 @@ khóa sai hoặc nhầm vùng thì mã 2. Lệnh không in khóa. Chạy trướ
 Các biến khác đáng chú ý: `SNAPSHOT_DATE` (ngày chụp kho, đi vào mọi chunk),
 `HITL_ENABLED` (tắt khi chạy đánh giá tự động), `MAX_ITERATIONS` và `MAX_TOOL_CALLS_TOTAL`
 (ngân sách gọi tool), `POSTGRES_DSN`, `QDRANT_URL`. Backend API (mục 3.8) đọc thêm
-`API_CORS_ORIGINS`, `REDIS_URL`, `RATE_LIMIT_QUESTIONS`, `RATE_LIMIT_WINDOW_S`,
+`REDIS_URL`, `RATE_LIMIT_QUESTIONS`, `RATE_LIMIT_PER_IP`, `RATE_LIMIT_WINDOW_S`,
 `API_TRUST_PROXY_HEADERS` (chỉ `true` khi API nhận request qua Cloudflare Tunnel).
 
 ---

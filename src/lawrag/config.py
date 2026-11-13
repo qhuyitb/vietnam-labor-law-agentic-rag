@@ -95,8 +95,7 @@ class Settings(BaseSettings):
     grade_skip_high: float = Field(default=0.95, ge=0.0, le=1.0)
     grade_skip_low: float = Field(default=0.05, ge=0.0, le=1.0)
 
-    # API (src/lawrag/api). Origin của app Next.js được gọi API, phân cách bằng dấu phẩy.
-    api_cors_origins: str = "http://localhost:3000"
+    # API (src/lawrag/api). Không có CORS: trình duyệt chỉ gọi qua proxy cùng origin của web/.
     # Redis giữ bộ đếm rate limit dùng chung giữa các bản sao API (#22); để trống thì đếm trong tiến
     # trình, chỉ đúng khi chạy một bản sao
     redis_url: str = "redis://localhost:6379/0"
