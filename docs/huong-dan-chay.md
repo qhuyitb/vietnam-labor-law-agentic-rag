@@ -863,6 +863,19 @@ curl -s localhost:8090/invoke -H 'Content-Type: application/json' \
 # {"session_id":"...","outcome":"answered","awaiting_reply":false,"final_answer":"...","citations":[...],...}
 ```
 
+Kiểm nhanh dịch vụ nào đang sống (trước buổi demo, sau khi bật GPU), không phải hỏi thử một câu:
+
+```bash
+curl -s localhost:8090/health                  # {"status":"ok"}: tiến trình API còn sống
+curl -s localhost:8090/ready                   # 200 nếu trả lời được câu hỏi, 503 nếu thiếu dịch vụ
+# {"status":"down","checks":{"postgres":{"ok":true,...},"llm":{"ok":false,"required":true,
+#   "detail":"ConnectError: ..."},"reranker":{"ok":true,"detail":"chạy trong tiến trình"},...}}
+```
+
+`status` là `ok` (mọi dịch vụ sống), `degraded` (chỉ Redis lỗi: vẫn trả lời, rate limit cho qua) hoặc
+`down` (thiếu PostgreSQL, Qdrant, LLM hay reranker ngoài tiến trình). Mỗi dịch vụ tối đa 3 giây, gọi
+song song, nên `/ready` trả lời trong khoảng 3 giây kể cả khi Docker hay GPU đang tắt.
+
 Cổng thông tin và góp ý không cần đăng nhập:
 
 ```bash

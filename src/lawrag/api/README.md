@@ -28,6 +28,7 @@ AD06). GĐ 5 trong `TODO.md`, issue #118.
 | `runtime.py` | `Runtime`: graph dựng lười, checkpointer `PostgresSaver` trên connection pool (tách riêng để xóa hội thoại không phải nạp mô hình), engine PostgreSQL, bốn rate limiter (câu hỏi của tài khoản; câu hỏi của khách theo IP; đăng ký và đăng nhập; đánh giá và góp ý), callback Langfuse. `service_error` ánh xạ lỗi hạ tầng sang 502/503/504. |
 | `querylog.py` | `UsageCounter` (callback đếm lượt gọi LLM và token), `write_query_log` ghi một dòng `query_logs` kèm JSON `Answer` đã trả, trả id dòng (`Answer.answer_id`). |
 | `ratelimit.py` | Rate limit cửa sổ cố định: Redis (dùng chung giữa các bản sao), in-memory (test, một bản sao). |
+| `health.py` | `GET /health` (liveness, không gọi gì) và `GET /ready` (gọi nhẹ PostgreSQL, Redis, Qdrant, LLM `/models`, reranker `/health` song song, mỗi cái tối đa 3 giây). Probe thay được qua `Runtime(probes=...)` cho test. |
 
 ## Endpoint
 
@@ -67,6 +68,8 @@ AD06). GĐ 5 trong `TODO.md`, issue #118.
 | `GET /public/documents`, `GET /public/document-types` | Tra cứu văn bản (`q`, `doc_type`, `eff_effect`, `page`, `page_size` ≤ 50); các loại văn bản có trong kho. |
 | `GET /public/documents/{doc_id}` | Thông tin, hiệu lực, mục lục các Điều, quan hệ với văn bản khác. |
 | `GET /public/articles/{article_id}` | Nguyên văn một Điều (`article_id` dạng `<doc_id>:<số Điều>`). |
+| `GET /health` | Liveness: `{"status": "ok"}`, không gọi dịch vụ nào. Cho healthcheck của Docker. |
+| `GET /ready` | Readiness: `{"status": "ok"/"degraded"/"down", "checks": {tên: {ok, required, latency_ms, detail}}}` cho `postgres`, `redis`, `qdrant`, `llm` (mô hình `LLM_MODEL` có trong `/models`), `reranker` (`local` thì bỏ qua, `tei`/`vllm` gọi `/health`). 200 khi `ok` hoặc `degraded` (chỉ Redis lỗi: rate limit cho qua), 503 khi thiếu dịch vụ bắt buộc. Tổng thời gian tối đa 3 giây; không cần đăng nhập, không lộ địa chỉ hay khóa. |
 
 Tài liệu OpenAPI tự sinh ở `/docs` khi API đang chạy.
 

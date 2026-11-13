@@ -327,6 +327,7 @@ Phụ trách phần ứng dụng (`api/` và giao diện): **Nguyễn Văn Quang
 - [ ] `record_escalation` không điền `escalations.query_log_id` nên cột luôn rỗng: không nối được câu leo thang với lượt hỏi gốc để xem lại câu trả lời; cần thống nhất với người làm Agent
 - [ ] Thread checkpoint của khách và của phiên dở không bao giờ bị xóa (khoảng 895 thread trong cơ sở dữ liệu cục bộ); cần lệnh dọn thread cũ
 - [ ] Quên mật khẩu qua email và xác minh email chưa làm; hiện quản trị viên đặt lại bằng `make reset-password`
+- [ ] Cột `trace_id` trong `query_logs` (id trace Langfuse của lượt hỏi) để từ một dòng log mở được trace tương ứng trên Langfuse Cloud (review #132)
 - [ ] AD05 Cập nhật dữ liệu và phần "thêm / cập nhật" văn bản của AD04: hàng đợi yêu cầu, tiến trình chạy riêng lần lượt crawl, xử lý, embedding, nạp DB cho từng văn bản; `processing/indexer.py` cần thay được chunk của một văn bản. Thống nhất với người làm pipeline trước
 - [ ] Giao diện cho US01–US04 và US08: trang đăng ký, đăng nhập, hồ sơ, danh sách hội thoại; route proxy của `web/` phải chuyển `Cookie` lên backend và `Set-Cookie` về trình duyệt; đăng nhập hay đăng xuất thì bắt đầu hội thoại mới
 - [ ] Giao diện Next.js (React): chatbot gọi FastAPI `/invoke` và `/stream` (đọc SSE), hiển thị streaming các bước; app Node đặt ngoài `src/lawrag` (đề xuất thư mục `web/`), có hướng dẫn chạy và test riêng
@@ -334,6 +335,7 @@ Phụ trách phần ứng dụng (`api/` và giao diện): **Nguyễn Văn Quang
 - [ ] UI hỗ trợ tạm dừng khi Agent hỏi lại (interrupt) và gửi câu trả lời của người dùng để resume graph
 - [ ] Trang quản trị trong app Next.js đăng nhập bằng tài khoản admin (cookie), không còn ô mật khẩu chung; thêm trang quản lý người dùng và văn bản. Cũ: xem hàng đợi leo thang (lọc theo lý do, xuất CSV) qua endpoint admin của FastAPI (endpoint đã có: `GET /admin/escalations`, `GET /admin/corpus-status`, `/admin/users`, `/admin/documents`; đăng nhập bằng cookie của `/auth/login`)
 - [ ] Khối trạng thái kho ở đầu trang quản trị (không phải dashboard): ngày snapshot, số văn bản, số Điều, số chunk, số văn bản có `validity_conflict`, số văn bản đổi từ lần `make delta` gần nhất
+- [x] `GET /health` (liveness) và `GET /ready` (PostgreSQL, Redis, Qdrant, LLM, reranker; mỗi cái tối đa 3 giây, gọi song song; 503 khi thiếu dịch vụ bắt buộc) cho healthcheck Docker, `make demo-fallback` và trang tổng quan quản trị (`api/health.py`, `tests/api/test_health.py`; review #132 C1). Thử với `.env` thật khi Docker và GPU tắt: trả `down` sau 3,0 giây, báo đúng từng thành phần. Trang tổng quan của `web/` chưa hiện kết quả này (làm ở #133)
 - [ ] Langfuse tracing đầy đủ: routing, truy xuất, rerank, đánh giá, sinh; độ trễ, token. Dùng Langfuse Cloud với SDK bản hiện hành (deviations #12); không lấy tracer ghim SDK `<3` cho server v2 bên `dev`
 - [ ] Dockerfile cho api và ui (ui là image Node build Next.js); `docker-compose.yml` đầy đủ (api, ui, Redis, service embedding/rerank; profile `monitoring`, `airflow`) chạy trên máy cá nhân
 - [x] Endpoint GPU cấu hình qua `.env`; app vẫn khởi động được khi GPU tắt (báo lỗi rõ ràng): graph dựng lười ở request đầu, lỗi hạ tầng trả 503/504 kèm lý do (`api/runtime.py`)

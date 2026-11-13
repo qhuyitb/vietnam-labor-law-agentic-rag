@@ -24,6 +24,7 @@ from lawrag.api import (
     chat,
     conversations,
     feedback,
+    health,
     public,
 )
 from lawrag.api.runtime import Runtime, ServiceError
@@ -57,6 +58,7 @@ def create_app(runtime: Runtime | None = None) -> FastAPI:
         expose_headers=["Retry-After"],
     )
     app.add_exception_handler(ServiceError, _service_error)
+    app.include_router(health.router)
     app.include_router(auth.router)
     app.include_router(chat.router)
     app.include_router(conversations.router)

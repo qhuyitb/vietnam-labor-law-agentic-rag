@@ -124,6 +124,7 @@ class Runtime:
         feedback_limiter: RateLimiter | None = None,
         checkpointer: Any = None,
         qdrant: Callable[[], QdrantInfo | None] | None = None,
+        probes: dict[str, Callable[[], Any]] | None = None,
     ) -> None:
         self.settings = settings
         # create_engine chưa mở kết nối nên PostgreSQL tắt lúc khởi động cũng không sao
@@ -146,6 +147,14 @@ class Runtime:
             settings.feedback_rate_limit_window_s,
         )
         self.qdrant_info = qdrant or (lambda: qdrant_info(settings))
+        # Probe của /ready (api/health.py); import ở đây vì health -> deps -> runtime
+        from lawrag.api.health import default_probes
+
+        self.probes = (
+            probes
+            if probes is not None
+            else default_probes(settings, self.engine, self.qdrant_info)
+        )
         self.trace_callbacks: list[Any] = []
         self._graph_factory = graph_factory or self._build_graph
         self._graph: CompiledStateGraph | None = None

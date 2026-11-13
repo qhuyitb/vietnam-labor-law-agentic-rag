@@ -39,6 +39,7 @@ def make_client(
     auth_limiter: RateLimiter | None = None,
     feedback_limiter: RateLimiter | None = None,
     qdrant: Callable[[], QdrantInfo | None] = lambda: QdrantInfo(points=42, status="green"),
+    probes: dict[str, Callable[[], Any]] | None = None,
     settings_overrides: dict[str, Any] | None = None,
     **overrides: Any,
 ) -> tuple[TestClient, Engine]:
@@ -61,6 +62,8 @@ def make_client(
         feedback_limiter=feedback_limiter or NoLimit(),
         checkpointer=checkpointer,
         qdrant=qdrant,
+        # Mặc định không probe gì ra ngoài: test /ready tự truyền probe giả
+        probes=probes if probes is not None else {},
     )
     return TestClient(create_app(runtime)), engine
 
