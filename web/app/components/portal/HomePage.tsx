@@ -45,14 +45,6 @@ const TOPICS = [
   },
 ];
 
-// Các kết quả hệ thống có thể trả về cho một câu hỏi
-const OUTCOMES = [
-  ["Đã trả lời", "Có căn cứ trong kho; câu trả lời kèm trích dẫn đã kiểm."],
-  ["Cần thêm thông tin", "Câu hỏi thiếu dữ kiện; hệ thống hỏi lại, bạn bổ sung để Agent tìm tiếp."],
-  ["Chưa đủ căn cứ", "Kho chưa có đoạn đủ để trả lời; hệ thống liệt kê văn bản liên quan để bạn tự tra."],
-  ["Ngoài phạm vi", "Câu hỏi không thuộc pháp luật lao động; hệ thống từ chối."],
-];
-
 // Bản xem trước câu trả lời ở hero: cho thấy chính thứ sản phẩm làm (trả lời kèm Điều, Khoản đã kiểm)
 // thay cho hình minh họa. Nội dung lấy đúng khoản 2 Điều 25 Bộ luật Lao động 2019.
 function AnswerPreview() {
@@ -126,7 +118,7 @@ export function HomePage() {
           </form>
           <div className="hero-links">
             <Link href="/van-ban">Tra cứu văn bản</Link>
-            <a href="#cach-hoat-dong">Hệ thống hoạt động thế nào?</a>
+            <Link href="/gioi-thieu">Hệ thống hoạt động thế nào?</Link>
             {!user && <Link href="/register">Tạo tài khoản để lưu lịch sử</Link>}
           </div>
           </div>
@@ -146,10 +138,6 @@ export function HomePage() {
         <div>
           <strong>{stats ? n(stats.articles) : "…"}</strong>
           <span>Điều</span>
-        </div>
-        <div>
-          <strong>{stats ? n(stats.clauses) : "…"}</strong>
-          <span>Khoản</span>
         </div>
         <div>
           <strong>{stats?.snapshot_date ? formatDate(stats.snapshot_date) : "…"}</strong>
@@ -202,42 +190,6 @@ export function HomePage() {
             </ul>
           </section>
 
-          <section className="card" id="cach-hoat-dong">
-            <h2>Cách hệ thống trả lời</h2>
-            <ol className="mini-flow">
-              <li>Phân tích câu hỏi và mốc thời gian áp dụng</li>
-              <li>Agent tự chọn công cụ tra cứu kho văn bản</li>
-              <li>Lọc bỏ văn bản hết hiệu lực, bị thay thế</li>
-              <li>Đánh giá ngữ cảnh, thiếu thì tìm thêm hoặc hỏi lại</li>
-              <li>Sinh câu trả lời, mỗi ý gắn trích dẫn Điều, Khoản</li>
-              <li>Kiểm từng trích dẫn với đoạn luật gốc</li>
-            </ol>
-            <p className="muted small">
-              Trong khung hỏi đáp, mục &quot;Các bước xử lý&quot; dưới mỗi câu trả lời cho thấy từng
-              bước Agent đã làm.
-            </p>
-          </section>
-        </div>
-
-        <section id="ket-qua">
-          <h2>Bốn loại kết quả</h2>
-          <div className="table-wrap">
-            <table>
-              <tbody>
-                {OUTCOMES.map(([label, text]) => (
-                  <tr key={label}>
-                    <th scope="row" className="nowrap">
-                      {label}
-                    </th>
-                    <td>{text}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </section>
-
-        <div className="home-columns">
           <section className="card" id="gioi-han">
             <h2>Phạm vi và giới hạn</h2>
             <ul>
@@ -252,23 +204,14 @@ export function HomePage() {
               </li>
               <li>Không đủ căn cứ trong kho thì hệ thống nói rõ thay vì đoán.</li>
               <li>Luôn mở thẻ trích dẫn để đọc đoạn luật gốc trước khi áp dụng.</li>
-            </ul>
-          </section>
-
-          <section className="card" id="du-lieu">
-            <h2>Dữ liệu của bạn</h2>
-            <ul>
-              <li>Khách hỏi không cần tài khoản; hội thoại không được lưu.</li>
-              <li>Có tài khoản thì lịch sử hội thoại được lưu để xem lại; bạn xóa được bất cứ lúc nào.</li>
               <li>
-                Câu hỏi được ghi vào nhật ký vận hành để thống kê và cải thiện hệ thống, kể cả sau khi
-                xóa hội thoại, nhưng không còn gắn với tài khoản.
-              </li>
-              <li>
-                Đánh giá và <Link href="/gop-y">góp ý</Link> của bạn chỉ quản trị viên xem. Thấy câu
-                trả lời chưa đúng, hãy bấm nút &ldquo;Chưa tốt&rdquo; dưới câu trả lời.
+                Thấy câu trả lời chưa đúng, hãy bấm nút &ldquo;Chưa tốt&rdquo; dưới câu trả lời hoặc{" "}
+                <Link href="/gop-y">gửi góp ý</Link>.
               </li>
             </ul>
+            <Link href="/gioi-thieu" className="small">
+              Hệ thống hoạt động thế nào? →
+            </Link>
           </section>
         </div>
       </div>

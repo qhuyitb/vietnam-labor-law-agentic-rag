@@ -15,9 +15,9 @@ export function SiteFooter() {
         <nav aria-label="Liên kết chân trang">
           <Link href="/hoi-dap">Hỏi đáp</Link>
           <Link href="/van-ban">Tra cứu văn bản</Link>
-          <Link href="/#cach-hoat-dong">Cách hệ thống trả lời</Link>
+          <Link href="/gioi-thieu">Giới thiệu hệ thống</Link>
           <Link href="/#gioi-han">Phạm vi và giới hạn</Link>
-          <Link href="/#du-lieu">Dữ liệu của bạn</Link>
+          <Link href="/gioi-thieu#du-lieu">Dữ liệu của bạn</Link>
           <Link href="/gop-y">Góp ý</Link>
         </nav>
       </div>

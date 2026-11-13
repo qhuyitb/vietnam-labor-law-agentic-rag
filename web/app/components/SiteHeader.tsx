@@ -63,6 +63,7 @@ const NAV = [
   ["/hoi-dap", "Hỏi đáp"],
   ["/van-ban", "Tra cứu văn bản"],
   ["/gop-y", "Góp ý"],
+  ["/gioi-thieu", "Giới thiệu"],
 ] as const;
 
 function CurrentNav({ admin }: { admin: boolean }) {
