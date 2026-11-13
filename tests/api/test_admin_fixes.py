@@ -203,3 +203,38 @@ def test_cau_da_xu_ly_ma_lai_that_bai_thi_mo_dong_moi() -> None:
     with Session(engine) as db:
         rows = list(db.scalars(select(Escalation).order_by(Escalation.id)))
     assert [(r.resolved, r.occurrences) for r in rows] == [(True, 1), (False, 1)]
+
+
+# --- B4 (review #132): hàng đợi sắp theo lần gặp gần nhất ---
+
+
+def test_cau_trung_vua_gap_lai_noi_len_dau_hang_doi() -> None:
+    """Kịch bản của review: hỏi A, hỏi B, hỏi lại A. A vừa gặp lại (2 lần) phải đứng trước B."""
+    client, engine = make_client([])
+    escalate(engine, "Câu A về lương tối thiểu?")
+    escalate(engine, "Câu B về bảo hiểm?")
+    escalate(engine, "Câu A về lương tối thiểu?")
+    admin = admin_client(client, engine)
+
+    def order(query: str = "") -> list[tuple[str, int]]:
+        items = admin.get(f"/admin/escalations{query}").json()["items"]
+        return [(i["question"], i["occurrences"]) for i in items]
+
+    a, b = ("Câu A về lương tối thiểu?", 2), ("Câu B về bảo hiểm?", 1)
+    assert order() == [a, b]
+    assert order("?sort=occurrences") == [a, b]
+    assert order("?sort=created") == [b, a]  # B được ghi nhận sau A
+    assert admin.get("/admin/escalations?sort=khac").status_code == 422
+
+    csv_text = admin.get("/admin/escalations?format=csv").text
+    assert csv_text.index("Câu A") < csv_text.index("Câu B")  # CSV cùng thứ tự với bảng
+
+
+def test_dong_cu_chua_co_last_seen_van_sap_theo_ngay_tao() -> None:
+    client, engine = make_client([])
+    old = add_escalation(engine, "Câu cũ")  # dòng tạo trước khi có cột last_seen_at: để trống
+    escalate(engine, "Câu mới")
+    with Session(engine) as db:
+        assert db.get(Escalation, old).last_seen_at is None
+    items = admin_client(client, engine).get("/admin/escalations").json()["items"]
+    assert [i["question"] for i in items] == ["Câu mới", "Câu cũ"]

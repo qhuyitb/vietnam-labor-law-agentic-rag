@@ -153,6 +153,21 @@ def escalations_csv(rows: list[Escalation]) -> str:
     return "﻿" + buffer.getvalue()
 
 
+# Thứ tự hàng đợi. Mặc định theo lần gặp gần nhất: câu trùng vừa thất bại lại (đã gộp, tăng
+# `occurrences`) phải nổi lên đầu chứ không nằm ở vị trí ngày tạo. Dòng cũ chưa có `last_seen_at` thì
+# lấy `created_at`. `id` giảm dần để hai dòng cùng thời điểm vẫn có thứ tự cố định.
+EscalationSort = Literal["last_seen", "occurrences", "created"]
+
+
+def escalation_order(sort: EscalationSort) -> tuple[Any, ...]:
+    last_seen = func.coalesce(Escalation.last_seen_at, Escalation.created_at)
+    if sort == "occurrences":
+        return (Escalation.occurrences.desc(), last_seen.desc(), Escalation.id.desc())
+    if sort == "created":
+        return (Escalation.created_at.desc(), Escalation.id.desc())
+    return (last_seen.desc(), Escalation.id.desc())
+
+
 @router.get("/escalations", response_model=EscalationPage)
 def list_escalations(
     request: Request,
@@ -160,16 +175,18 @@ def list_escalations(
     resolved: bool | None = None,
     page: int = Query(1, ge=1),
     page_size: int = Query(50, ge=1, le=200),
+    sort: EscalationSort = "last_seen",
     fmt: Literal["json", "csv"] = Query("json", alias="format"),
 ) -> EscalationPage | Response:
-    """Hàng đợi leo thang, mới nhất trước. `format=csv` xuất mọi dòng khớp bộ lọc (bỏ phân trang,
-    tối đa `CSV_MAX_ROWS`)."""
+    """Hàng đợi leo thang, gặp gần nhất trước (`sort=occurrences`: gặp nhiều nhất trước,
+    `sort=created`: ghi nhận đầu tiên mới nhất trước). `format=csv` xuất mọi dòng khớp bộ lọc theo
+    cùng thứ tự (bỏ phân trang, tối đa `CSV_MAX_ROWS`)."""
     stmt = select(Escalation)
     if reason is not None:
         stmt = stmt.where(Escalation.reason == reason)
     if resolved is not None:
         stmt = stmt.where(Escalation.resolved == resolved)
-    ordered = stmt.order_by(Escalation.created_at.desc(), Escalation.id.desc())
+    ordered = stmt.order_by(*escalation_order(sort))
     try:
         with Session(runtime_of(request).engine) as db:
             if fmt == "csv":
