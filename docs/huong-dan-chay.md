@@ -904,7 +904,7 @@ lại `make api`:
 
 ```bash
 API_TRUST_PROXY_HEADERS=true     # qua Cloudflare Tunnel: đếm theo IP thật của người hỏi, không phải IP của proxy
-RATE_LIMIT_GUEST_PER_IP=200      # khách đếm theo IP; cả phòng chung một IP công khai nên nâng hạn mức
+RATE_LIMIT_PER_IP=200            # tổng câu hỏi mỗi IP (khách và tài khoản); cả phòng chung một IP công khai nên nâng
 RATE_LIMIT_QUESTIONS=20          # mỗi tài khoản đã đăng nhập
 AUTH_COOKIE_SECURE=true
 ```

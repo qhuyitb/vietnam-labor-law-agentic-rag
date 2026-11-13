@@ -25,7 +25,7 @@ AD06). GĐ 5 trong `TODO.md`, issue #118.
 | `manage.py` | Lệnh trên máy cấp và thu hồi quyền admin (`make create-admin`, `revoke-admin`), đặt lại mật khẩu cho người quên mật khẩu (`make reset-password`, đăng xuất mọi phiên, không đổi vai trò, không mở khóa); không có endpoint nào nâng quyền. |
 | `schemas.py` | Hợp đồng request/response: `AskRequest`, `ResumeRequest`, `Answer`, `CitationOut`, `ErrorOut`; `answer_from_state` dựng `Answer` từ state của graph. |
 | `events.py` | `step_payload`: tóm gọn phần state một node vừa ghi thành sự kiện `step` của `/stream`. |
-| `runtime.py` | `Runtime`: graph dựng lười, checkpointer `PostgresSaver` trên connection pool (tách riêng để xóa hội thoại không phải nạp mô hình), engine PostgreSQL, bốn rate limiter (câu hỏi của tài khoản; câu hỏi của khách theo IP; đăng ký và đăng nhập; đánh giá và góp ý), callback Langfuse. `service_error` ánh xạ lỗi hạ tầng sang 502/503/504. |
+| `runtime.py` | `Runtime`: graph dựng lười, checkpointer `PostgresSaver` trên connection pool (tách riêng để xóa hội thoại không phải nạp mô hình), engine PostgreSQL, bốn rate limiter (câu hỏi mỗi tài khoản; tổng câu hỏi mỗi IP; đăng ký và đăng nhập; đánh giá và góp ý), callback Langfuse. `service_error` ánh xạ lỗi hạ tầng sang 502/503/504. |
 | `querylog.py` | `UsageCounter` (callback đếm lượt gọi LLM và token), `write_query_log` ghi một dòng `query_logs` kèm JSON `Answer` đã trả, trả id dòng (`Answer.answer_id`). |
 | `ratelimit.py` | Rate limit cửa sổ cố định: Redis (dùng chung giữa các bản sao), in-memory (test, một bản sao). |
 | `health.py` | `GET /health` (liveness, không gọi gì) và `GET /ready` (gọi nhẹ PostgreSQL, Redis, Qdrant, LLM `/models`, reranker `/health` song song, mỗi cái tối đa 3 giây). Probe thay được qua `Runtime(probes=...)` cho test. |
@@ -200,10 +200,10 @@ Mọi lỗi (trừ 422 kiểm tra đầu vào của FastAPI) có thân `ErrorOut
 - **HITL bật mặc định** (`HITL_ENABLED=true`); chạy đánh giá thì tắt (`make agent-dev` tự tắt).
 - **API stateless** (#22): tiến trình không giữ gì của phiên, chạy được nhiều bản sao. Redis chỉ
   giữ bộ đếm rate limit; Redis lỗi thì cho qua và log cảnh báo.
-- **Rate limit đếm theo tài khoản nếu đã đăng nhập, không thì theo IP**, hai hạn mức riêng:
-  `RATE_LIMIT_QUESTIONS` (mặc định 10) mỗi tài khoản và `RATE_LIMIT_GUEST_PER_IP` (mặc định 60) mỗi
-  IP cho khách, rộng hơn vì nhiều khách cùng wifi hay sau proxy chung một IP công khai (review #132
-  B6). `/resume` không trừ hạn mức: nó chỉ chạy khi phiên đang dừng chờ bổ sung, lượt hỏi gây ra lần
+- **Rate limit có hai bộ đếm:** `RATE_LIMIT_QUESTIONS` (mặc định 10) mỗi tài khoản, và
+  `RATE_LIMIT_PER_IP` (mặc định 60) là tổng mọi câu hỏi từ một IP, của khách lẫn tài khoản, rộng hơn
+  vì cả phòng cùng wifi hay sau proxy chung một IP công khai (review #132 B6). Tài khoản phải qua cả
+  hai; khách chỉ có bộ đếm theo IP. `/resume` không trừ hạn mức: nó chỉ chạy khi phiên đang dừng chờ bổ sung, lượt hỏi gây ra lần
   dừng đã được tính. Không đếm theo
   `session_id`: id do người gọi tự gửi, mỗi câu một id ngẫu nhiên là mỗi câu một bộ đếm mới, không
   bao giờ bị chặn. Sau Cloudflare Tunnel, IP kết nối là của `cloudflared`, nên đặt
@@ -312,7 +312,7 @@ curl -s -b cookies.txt localhost:8090/conversations
 Tài khoản admin và bảng `disabled_documents` cần migration `b7d2e5f1a9c3`: chạy `make migrate`.
 
 Biến `.env` riêng của API: `API_CORS_ORIGINS`, `REDIS_URL`,
-`RATE_LIMIT_QUESTIONS`, `RATE_LIMIT_GUEST_PER_IP`, `RATE_LIMIT_WINDOW_S`, `API_TRUST_PROXY_HEADERS`, `AUTH_COOKIE_NAME`,
+`RATE_LIMIT_QUESTIONS`, `RATE_LIMIT_PER_IP`, `RATE_LIMIT_WINDOW_S`, `API_TRUST_PROXY_HEADERS`, `AUTH_COOKIE_NAME`,
 `AUTH_TOKEN_TTL_DAYS`, `AUTH_COOKIE_SECURE`, `AUTH_RATE_LIMIT_ATTEMPTS`, `AUTH_RATE_LIMIT_WINDOW_S`
 (xem `.env.example`).
 

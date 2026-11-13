@@ -244,19 +244,34 @@ def test_rate_limit_dem_theo_tai_khoan_khong_ne_duoc_bang_doi_session_id() -> No
     assert ask(other, session_id="moi-3").status_code == 200  # tài khoản khác không bị ảnh hưởng
 
 
-def test_khach_va_tai_khoan_dem_bang_hai_han_muc_rieng() -> None:
-    # Review #132 B6: hạn mức tài khoản hết không chặn khách cùng IP; khách có hạn mức riêng theo IP
+def test_tai_khoan_het_luot_khong_chan_khach_cung_ip() -> None:
+    # Hạn mức riêng của một tài khoản hết thì người khác cùng IP vẫn hỏi được
     client, _ = make_client(
-        [*happy(), *happy(), *happy()],
+        [*happy(), *happy()],
         limiter=MemoryRateLimiter(1, 60, clock=lambda: 30.0),
-        guest_limiter=MemoryRateLimiter(1, 60, clock=lambda: 30.0),
+        ip_limiter=MemoryRateLimiter(10, 60, clock=lambda: 30.0),
     )
     guest = another_client(client)
     sign_up(client, "a@example.com")
     assert ask(client, session_id="tk-1").status_code == 200
     assert ask(client, session_id="tk-2").status_code == 429
     assert ask(guest, session_id="khach-1").status_code == 200
+
+
+def test_han_muc_tong_moi_ip_tinh_ca_khach_lan_tai_khoan() -> None:
+    # Review #132 B6: một IP có hạn mức tổng; câu hỏi của tài khoản cũng trừ vào đó
+    client, _ = make_client(
+        [*happy(), *happy(), *happy()],
+        limiter=MemoryRateLimiter(10, 60, clock=lambda: 30.0),
+        ip_limiter=MemoryRateLimiter(2, 60, clock=lambda: 30.0),
+    )
+    guest = another_client(client)
+    sign_up(client, "a@example.com")
+    assert ask(client, session_id="tk-1").status_code == 200
+    assert ask(guest, session_id="khach-1").status_code == 200
+    # Hai câu đã dùng hết hạn mức của IP: cả khách lẫn tài khoản đều bị chặn
     assert ask(guest, session_id="khach-2").status_code == 429
+    assert ask(client, session_id="tk-2").status_code == 429
 
 
 def test_make_title_gop_khoang_trang_va_cat_o_gioi_han() -> None:

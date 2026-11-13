@@ -119,7 +119,7 @@ class Runtime:
         graph_factory: Callable[[], CompiledStateGraph] | None = None,
         engine: Engine | None = None,
         limiter: RateLimiter | None = None,
-        guest_limiter: RateLimiter | None = None,
+        ip_limiter: RateLimiter | None = None,
         auth_limiter: RateLimiter | None = None,
         feedback_limiter: RateLimiter | None = None,
         checkpointer: Any = None,
@@ -129,12 +129,12 @@ class Runtime:
         self.settings = settings
         # create_engine chưa mở kết nối nên PostgreSQL tắt lúc khởi động cũng không sao
         self.engine = engine if engine is not None else _make_api_engine(settings.postgres_dsn)
-        # Câu hỏi của tài khoản (khóa `u:<id>`) và của khách (khóa `ip:<ip>`, hạn mức riêng rộng hơn)
+        # Câu hỏi: mỗi tài khoản (khóa `u:<id>`) và tổng mỗi IP cho cả khách lẫn tài khoản (`ip:<ip>`)
         self.limiter = limiter or make_rate_limiter(
             settings.redis_url, settings.rate_limit_questions, settings.rate_limit_window_s
         )
-        self.guest_limiter = guest_limiter or make_rate_limiter(
-            settings.redis_url, settings.rate_limit_guest_per_ip, settings.rate_limit_window_s
+        self.ip_limiter = ip_limiter or make_rate_limiter(
+            settings.redis_url, settings.rate_limit_per_ip, settings.rate_limit_window_s
         )
         # Đếm riêng cho đăng ký và đăng nhập, không chung hạn mức với câu hỏi
         self.auth_limiter = auth_limiter or make_rate_limiter(

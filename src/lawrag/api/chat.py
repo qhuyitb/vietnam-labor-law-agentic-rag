@@ -48,16 +48,17 @@ router = APIRouter(tags=["chat"])
 
 
 def check_rate(runtime: Runtime, request: Request, user: AuthUser | None) -> None:
-    """Đếm một câu hỏi theo tài khoản nếu đã đăng nhập, không thì theo IP; vượt thì 429 (#22).
+    """Đếm một câu hỏi; vượt hạn mức thì 429 (#22).
 
-    Khách không đếm theo `session_id`: id đó do khách tự gửi, mỗi câu một id ngẫu nhiên là mỗi câu
-    một bộ đếm mới, không bao giờ bị chặn. Khách đếm bằng bộ đếm riêng có hạn mức rộng hơn
-    (`rate_limit_guest_per_ip`), vì nhiều khách cùng wifi hay sau proxy chung một IP."""
-    if user:
-        decision = runtime.limiter.hit(f"u:{user.id}")
-    else:
-        ip = client_ip(request, trust_proxy=runtime.settings.api_trust_proxy_headers)
-        decision = runtime.guest_limiter.hit(f"ip:{ip}")
+    Hai bộ đếm: mỗi tài khoản (`rate_limit_questions`) và tổng mọi câu hỏi từ một IP, của khách lẫn
+    tài khoản (`rate_limit_per_ip`, rộng hơn vì cả phòng cùng wifi hay sau proxy chung một IP công
+    khai). Tài khoản phải qua cả hai; khách chỉ có bộ đếm theo IP. Không đếm theo `session_id`: id đó
+    do khách tự gửi, mỗi câu một id ngẫu nhiên là mỗi câu một bộ đếm mới, không bao giờ bị chặn."""
+    ip = client_ip(request, trust_proxy=runtime.settings.api_trust_proxy_headers)
+    decision = runtime.limiter.hit(f"u:{user.id}") if user else None
+    # Tài khoản đã hết lượt thì không trừ thêm vào bộ đếm chung của IP
+    if decision is None or decision.allowed:
+        decision = runtime.ip_limiter.hit(f"ip:{ip}")
     if not decision.allowed:
         raise ServiceError(
             429,
