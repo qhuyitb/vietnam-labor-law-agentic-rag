@@ -9,7 +9,6 @@ import {
   errorMessage,
   getConversation,
   listConversations,
-  logout,
   renameConversation,
   resumeSession,
   streamQuestion,
@@ -20,13 +19,11 @@ import { describeStep } from "@/lib/steps.ts";
 import type { AnswerFeedback, ConversationSummary, User } from "@/lib/types.ts";
 
 import { AnswerView } from "../AnswerView";
-import { useAuth } from "../AuthProvider";
 import { StepList } from "../StepList";
 import { CitationPanel } from "./CitationPanel";
 import { Composer } from "./Composer";
 import { FeedbackBar } from "./FeedbackBar";
 import { Avatar, BookIcon, MenuIcon, ScaleIcon } from "./icons";
-import { ProfileModal } from "./ProfileModal";
 import { Sidebar } from "./Sidebar";
 
 const NEW_TITLE = "Cuộc trò chuyện mới";
@@ -50,7 +47,6 @@ export function ChatApp({
   // Câu hỏi gõ ở trang chủ (`/hoi-dap?q=`): gửi ngay một lần khi mở trang
   initialQuestion?: string | null;
 }) {
-  const { setUser } = useAuth();
   const router = useRouter();
   const askedInitial = useRef(false);
   const [turns, setTurns] = useState<Turn[]>([]);
@@ -64,7 +60,6 @@ export function ChatApp({
   const [opening, setOpening] = useState<string | null>(null);
   const [panel, setPanel] = useState<PanelState>(CLOSED);
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [profileOpen, setProfileOpen] = useState(false);
   const abort = useRef<AbortController | null>(null);
   const nextId = useRef(1);
   const bottom = useRef<HTMLDivElement>(null);
@@ -217,16 +212,6 @@ export function ChatApp({
     }
   }
 
-  async function signOut() {
-    abort.current?.abort();
-    try {
-      await logout();
-    } catch {
-      // backend lỗi: vẫn coi như đã đăng xuất ở giao diện
-    }
-    setUser(null);
-  }
-
   const cite = (turnId: number) => (index: number) =>
     setPanel({ open: true, turnId, index });
 
@@ -245,8 +230,6 @@ export function ChatApp({
         onOpen={(id) => void open(id)}
         onRename={rename}
         onDelete={(c) => void remove(c)}
-        onProfile={() => setProfileOpen(true)}
-        onLogout={() => void signOut()}
       />
       {sidebarOpen && <div className="scrim only-mobile" onClick={() => setSidebarOpen(false)} />}
 
@@ -314,7 +297,6 @@ export function ChatApp({
         />
       )}
 
-      {profileOpen && user && <ProfileModal user={user} onClose={() => setProfileOpen(false)} />}
     </div>
   );
 }

@@ -10,12 +10,14 @@ import type { User } from "@/lib/types.ts";
 
 import { useAuth } from "./AuthProvider";
 import { Avatar, ScaleIcon } from "./chat/icons";
+import { ProfileModal } from "./chat/ProfileModal";
 import { ThemeToggle } from "./ThemeToggle";
 
 export function SiteHeader() {
   const { user, loading, setUser } = useAuth();
   const router = useRouter();
   const [leaving, setLeaving] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
 
   async function onLogout() {
     setLeaving(true);
@@ -32,30 +34,39 @@ export function SiteHeader() {
   const link = (href: string, label: string) => <Link href={href}>{label}</Link>;
 
   return (
-    <header className="site-header">
-      <Link href="/" className="brand">
-        <span className="brand-mark">
-          <ScaleIcon />
-        </span>
-        Hỏi đáp pháp luật lao động
-      </Link>
-      {/* usePathname cần Suspense (trang động như /van-ban/[docId] chưa biết đường dẫn lúc build);
-          trong lúc chờ vẫn hiện đủ menu, chỉ chưa đánh dấu trang đang xem */}
-      <Suspense fallback={<MainNav pathname="" admin={user?.role === "admin"} />}>
-        <CurrentNav admin={user?.role === "admin"} />
-      </Suspense>
-      <div className="account">
-        <ThemeToggle />
-        {loading ? null : user ? (
-          <HeaderUserMenu user={user} onLogout={onLogout} leaving={leaving} />
-        ) : (
-          <>
-            {link("/login", "Đăng nhập")}
-            {link("/register", "Đăng ký")}
-          </>
-        )}
-      </div>
-    </header>
+    <>
+      <header className="site-header">
+        <Link href="/" className="brand">
+          <span className="brand-mark">
+            <ScaleIcon />
+          </span>
+          Hỏi đáp pháp luật lao động
+        </Link>
+        {/* usePathname cần Suspense (trang động như /van-ban/[docId] chưa biết đường dẫn lúc build);
+            trong lúc chờ vẫn hiện đủ menu, chỉ chưa đánh dấu trang đang xem */}
+        <Suspense fallback={<MainNav pathname="" admin={user?.role === "admin"} />}>
+          <CurrentNav admin={user?.role === "admin"} />
+        </Suspense>
+        <div className="account">
+          <ThemeToggle />
+          {loading ? null : user ? (
+            <HeaderUserMenu
+              user={user}
+              onLogout={onLogout}
+              onProfile={() => setProfileOpen(true)}
+              leaving={leaving}
+            />
+          ) : (
+            <>
+              {link("/login", "Đăng nhập")}
+              {link("/register", "Đăng ký")}
+            </>
+          )}
+        </div>
+      </header>
+      {/* Cửa sổ hồ sơ (US04) vẽ ngoài <header>: header là sticky có z-index riêng và kiểu chữ riêng */}
+      {profileOpen && user && <ProfileModal user={user} onClose={() => setProfileOpen(false)} />}
+    </>
   );
 }
 
@@ -92,10 +103,12 @@ function MainNav({ pathname, admin }: { pathname: string; admin: boolean }) {
 function HeaderUserMenu({
   user,
   onLogout,
+  onProfile,
   leaving,
 }: {
   user: User;
   onLogout: () => void;
+  onProfile: () => void;
   leaving: boolean;
 }) {
   const [open, setOpen] = useState(false);
@@ -141,9 +154,17 @@ function HeaderUserMenu({
             <strong>{name}</strong>
             <span>{user.email}</span>
           </div>
-          <Link href="/profile" role="menuitem" onClick={() => setOpen(false)}>
+          {/* Mở cửa sổ hồ sơ tại chỗ, không rời trang (đang hỏi đáp dở cũng không mất); trang /profile vẫn có */}
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              setOpen(false);
+              onProfile();
+            }}
+          >
             Thông tin cá nhân &amp; Đổi mật khẩu
-          </Link>
+          </button>
           {user.role === "admin" && (
             <Link href="/admin" role="menuitem" onClick={() => setOpen(false)}>
               Trang quản trị

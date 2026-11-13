@@ -16,21 +16,23 @@ gọi LLM, truy xuất hay cơ sở dữ liệu. Đặt ở `web/` ngoài `src/l
   số hiệu, Điều/Khoản, đoạn nguyên văn, link vbpl.vn, nhãn hiệu lực (tô màu theo
   `eff_effect`/`article_eff_effect`) và `verified`; `warnings` hiện riêng. Luôn có dòng cảnh báo
   câu trả lời không thay thế tư vấn của luật sư.
-- **Bố cục ba cột.** Thanh bên trái (lịch sử, tài khoản), khung chat giữa (tiêu đề hội thoại, nút
-  ẩn/hiện panel căn cứ), panel Căn cứ pháp lý bên phải. Màn hình hẹp: thanh bên trượt ra bằng nút ☰,
-  panel nổi đè lên khung chat.
+- **Bố cục.** Header chung ở trên như mọi trang (điều hướng, sáng/tối, tài khoản; review #133), dưới
+  là ba cột: thanh bên trái nền trung tính (nút tạo hội thoại mới và lịch sử), khung chat giữa (tiêu
+  đề hội thoại, nút ẩn/hiện panel căn cứ), panel Căn cứ pháp lý bên phải. Màn hình hẹp: thanh bên
+  trượt ra bằng nút ☰, panel nổi đè lên khung chat.
 - **Lịch sử hội thoại (US08).** Thanh bên gom hội thoại theo Hôm nay / 7 ngày trước / Cũ hơn; mỗi mục
   sửa tên tại chỗ (`PATCH /conversations/{id}`) và xóa được; mở lại một hội thoại hiện lại các lượt,
-  kể cả trạng thái đang chờ bổ sung. Khách vẫn hỏi được nhưng không lưu, chân thanh bên là nút Đăng
-  nhập / Đăng ký.
+  kể cả trạng thái đang chờ bổ sung. Khách vẫn hỏi được nhưng không lưu; thanh bên nhắc đăng nhập.
 - **Câu trả lời và căn cứ (US06, US07).** Câu trả lời đọc Markdown giới hạn (đoạn, gạch đầu dòng, danh
   sách số, chữ đậm) bằng `lib/markdown.ts`, dựng phần tử React chứ không chèn HTML. Chỗ nhắc "Điều N" /
-  "Khoản K Điều N" khớp một trích dẫn thành thẻ bấm được; dưới câu trả lời là hàng thẻ mọi trích dẫn.
-  Bấm thẻ mở panel, thẻ tương ứng sáng lên: tên văn bản, số hiệu, Điều/Khoản, đoạn nguyên văn, hiệu
-  lực, link vbpl.vn. Backend không gắn mốc trích dẫn trong chữ, nên chỗ nào câu trả lời không nhắc số
-  Điều thì chỉ có hàng thẻ.
-- **Đánh giá câu trả lời.** Dưới mỗi câu trả lời đã xong có 👍 / 👎 (`POST /feedback/answers`,
-  mã là `Answer.answer_id`). 👎 mở form chọn lý do và ghi chú; bấm lại nút đang chọn là bỏ đánh
+  "Khoản K Điều N" khớp một trích dẫn giữ nguyên chữ, thêm số chỉ mục `[n]` nhỏ bấm được (review #133:
+  danh sách nguồn chỉ hiện đầy đủ ở panel). Dòng meta trên câu trả lời: thời điểm áp dụng luật (lấy từ
+  bước `intake`; lượt mở lại từ lịch sử không có các bước thì không hiện) và "x/y trích dẫn đã kiểm"
+  (bấm mở panel); nhãn kết quả chỉ hiện với `no_basis`, `refused`, `clarify`; thời gian xử lý nằm ở
+  "Các bước xử lý". Panel: mỗi thẻ có số `[n]`, đoạn nguyên văn, hiệu lực, link vbpl.vn; trích dẫn chưa
+  kiểm xếp sau, mờ hơn, kèm lời giải thích.
+- **Đánh giá câu trả lời.** Dưới mỗi câu trả lời đã xong có nút Hữu ích / Chưa tốt (icon nét;
+  `POST /feedback/answers`, mã là `Answer.answer_id`). Chưa tốt mở form chọn lý do và ghi chú; bấm lại nút đang chọn là bỏ đánh
   giá. Khách cũng đánh giá được. Mở lại hội thoại cũ thì đánh giá đã gửi hiện lại.
 - **Cổng thông tin.** `/` (trang chủ): ô hỏi nhanh, chủ đề thường gặp, kho văn bản (`/public/stats`),
   phạm vi và giới hạn. `/gioi-thieu` (Giới thiệu hệ thống, cho người muốn biết hệ thống làm việc ra
@@ -47,9 +49,10 @@ gọi LLM, truy xuất hay cơ sở dữ liệu. Đặt ở `web/` ngoài `src/l
 - **HITL.** Kết quả có `awaiting_reply: true` (graph dừng ở `ask_user`) thì ô nhập chuyển sang "Gửi
   bổ sung" và tin nhắn tiếp theo gọi `/resume`. Hỏi lại kiểu `awaiting_reply: false` (intake thấy câu
   thiếu ý) thì tin nhắn tiếp theo là câu hỏi mới cùng `session_id`.
-- **Tài khoản (US01–US04).** `/register` (có ô nhập lại mật khẩu), `/login`. Ở trang hỏi đáp, bấm
-  avatar ở chân thanh bên mở menu: Thông tin cá nhân & Đổi mật khẩu (cửa sổ hai tab), Trang quản trị
-  (admin), Đăng xuất. `/profile` vẫn có cùng hai form cho các trang khác. Phiên nằm trong cookie httpOnly do backend
+- **Tài khoản (US01–US04).** `/register` (có ô nhập lại mật khẩu), `/login`. Trên mọi trang, kể cả
+  hỏi đáp, bấm avatar ở góc phải header mở menu: Thông tin cá nhân & Đổi mật khẩu (cửa sổ hai tab
+  `ProfileModal`, mở tại chỗ nên không mất hội thoại đang dở), Trang quản trị (admin), Đăng xuất. Trang
+  `/profile` vẫn có cùng hai form. Phiên nằm trong cookie httpOnly do backend
   đặt; giao diện hỏi `/auth/me` khi mở trang để biết ai đang đăng nhập.
 - **Quản trị (`/admin`, AD01–AD04, AD06).** Chỉ tài khoản vai trò `admin` (cấp bằng
   `make create-admin`) thấy mục này; quyền thật do backend kiểm. Bốn tab:
@@ -60,7 +63,7 @@ gọi LLM, truy xuất hay cơ sở dữ liệu. Đặt ở `web/` ngoài `src/l
   - *Văn bản:* tìm theo số hiệu/tên, lọc hiệu lực, tình trạng sử dụng, mâu thuẫn hiệu lực; khung chi
     tiết (hiệu lực, số Điều/Khoản, văn bản liên quan); ngừng dùng (kèm lý do) và dùng lại.
   - *Hàng đợi leo thang:* lọc theo lý do, phân trang, xuất CSV.
-  - *Góp ý & đánh giá:* tỉ lệ 👍/👎, bảng lý do, danh sách đánh giá (kèm câu hỏi và câu trả lời
+  - *Góp ý & đánh giá:* tỉ lệ Hữu ích / Chưa tốt, bảng lý do, danh sách đánh giá (kèm câu hỏi và câu trả lời
     người dùng đã thấy) và góp ý chung, lọc, đánh dấu đã xử lý.
 
 ## Module
@@ -69,9 +72,9 @@ gọi LLM, truy xuất hay cơ sở dữ liệu. Đặt ở `web/` ngoài `src/l
 |---|---|
 | `app/layout.tsx`, `app/components/AuthProvider.tsx`, `SiteHeader.tsx` | Người đang đăng nhập cho cả app (`/auth/me`), header với điều hướng và vùng tài khoản. |
 | `app/hoi-dap/page.tsx`, `app/components/Home.tsx`, `chat/ChatApp.tsx` | Trang hỏi đáp: phiên (`session_id`), gửi câu hỏi qua `/stream`, câu bổ sung qua `/resume`, nút dừng. `ChatApp` dựng lại khi đổi người dùng. |
-| `app/(site)/` | Nhóm trang có header chung (đăng nhập, đăng ký, hồ sơ, quản trị, giới thiệu, tra cứu văn bản); trang hỏi đáp `/hoi-dap` nằm ngoài nhóm. |
+| `app/(site)/` | Nhóm trang có header chung (đăng nhập, đăng ký, hồ sơ, quản trị, giới thiệu, tra cứu văn bản); trang hỏi đáp `/hoi-dap` nằm ngoài nhóm (có header chung nhưng không có footer, khung chat chiếm phần còn lại của màn hình). |
 | `app/components/portal/` | `HomePage`, `FeedbackPage`, `SiteFeedbackForm`, `DocumentSearch`, `DocumentView`; `SiteHeader`, `SiteFooter` ở `app/components/`. |
-| `app/components/chat/` | `FeedbackBar` (👍/👎), `Sidebar` (lịch sử, sửa tên, xóa, menu tài khoản), `CitationPanel`, `Composer` (ô nhập tự giãn), `ProfileModal`, `icons` (SVG viết tay, avatar). |
+| `app/components/chat/` | `FeedbackBar` (Hữu ích / Chưa tốt), `Sidebar` (tạo mới, lịch sử, sửa tên, xóa), `CitationPanel`, `Composer` (ô nhập tự giãn), `ProfileModal` (cửa sổ hồ sơ, mở từ menu tài khoản trên header), `icons` (SVG viết tay, avatar). |
 | `app/login`, `app/register`, `app/profile`, `app/components/AuthForms.tsx` | Đăng nhập, đăng ký, hồ sơ và đổi mật khẩu. |
 | `app/components/StepList.tsx`, `AnswerView.tsx` | Các bước của Agent; câu trả lời theo outcome, thẻ trích dẫn, cảnh báo. |
 | `app/admin/page.tsx`, `app/components/admin/` | Trang quản trị: `AdminApp` (chặn theo vai trò, tab), `Overview`, `Users`, `Documents`, `Escalations`, `Pager`, hook `useLoad` (tải theo bộ lọc, bỏ phản hồi cũ về muộn). |
