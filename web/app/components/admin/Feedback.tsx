@@ -46,11 +46,11 @@ export function Feedback() {
           </div>
           <div className="stat">
             <div className="stat-value ok-text">{pct(stats.answers_up, stats.answers_total)}</div>
-            <div className="muted small">Hữu ích ({count(stats.answers_up)} 👍)</div>
+            <div className="muted small">Hữu ích ({count(stats.answers_up)} lượt)</div>
           </div>
           <div className="stat">
             <div className="stat-value error-text">{pct(stats.answers_down, stats.answers_total)}</div>
-            <div className="muted small">Chưa tốt ({count(stats.answers_down)} 👎)</div>
+            <div className="muted small">Chưa tốt ({count(stats.answers_down)} lượt)</div>
           </div>
           <div className="stat">
             <div className="stat-value">{count(stats.answers_new + stats.site_new)}</div>
@@ -158,8 +158,8 @@ function AnswerList({ onChange }: { onChange: () => void }) {
           aria-label="Đánh giá"
         >
           <option value="">Hữu ích và chưa tốt</option>
-          <option value="up">👍 Hữu ích</option>
-          <option value="down">👎 Chưa tốt</option>
+          <option value="up">Hữu ích</option>
+          <option value="down">Chưa tốt</option>
         </select>
         <select
           value={filters.reason ?? ""}
@@ -188,7 +188,7 @@ function AnswerList({ onChange }: { onChange: () => void }) {
           <li key={item.id} className={item.status === "resolved" ? "fb-item resolved" : "fb-item"}>
             <div className="fb-head">
               <span className={item.rating === "up" ? "badge tone-ok" : "badge tone-bad"}>
-                {item.rating === "up" ? "👍 Hữu ích" : "👎 Chưa tốt"}
+                {item.rating === "up" ? "Hữu ích" : "Chưa tốt"}
               </span>
               {item.reasons.map((r) => (
                 <span key={r} className="badge tone-warn">
