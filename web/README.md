@@ -8,8 +8,8 @@ gọi LLM, truy xuất hay cơ sở dữ liệu. Đặt ở `web/` ngoài `src/l
 ## Các trang
 
 - **Trang chủ (`/`).** Ô hỏi nhanh (gửi sang `/hoi-dap?q=`, khung chat tự gửi một lần rồi xóa
-  `?q`), số liệu kho, sáu chủ đề thường gặp (bấm là hỏi câu mẫu), văn bản mới ban hành, tóm tắt
-  cách hệ thống trả lời. Các trang trừ khung chat có header và footer chung (`app/(site)/layout.tsx`).
+  `?q`), bản xem trước một câu trả lời, số liệu kho, sáu chủ đề thường gặp (bấm là hỏi câu mẫu),
+  văn bản mới ban hành, phạm vi và giới hạn. Viết cho người dùng; phần kỹ thuật ở `/gioi-thieu`. Các trang trừ khung chat có header và footer chung (`app/(site)/layout.tsx`).
 - **Hỏi đáp (`/hoi-dap`).** Gọi `/stream`, đọc Server-Sent Events và hiện từng bước của Agent (phân tích
   câu hỏi, tool đã gọi kèm tham số, lọc hiệu lực, chấm ngữ cảnh, sinh, kiểm trích dẫn, tự đánh giá).
   Bốn outcome hiển thị khác nhau; `no_basis` liệt kê văn bản liên quan kèm cảnh báo. Trích dẫn hiện
@@ -32,8 +32,10 @@ gọi LLM, truy xuất hay cơ sở dữ liệu. Đặt ở `web/` ngoài `src/l
 - **Đánh giá câu trả lời.** Dưới mỗi câu trả lời đã xong có 👍 / 👎 (`POST /feedback/answers`,
   mã là `Answer.answer_id`). 👎 mở form chọn lý do và ghi chú; bấm lại nút đang chọn là bỏ đánh
   giá. Khách cũng đánh giá được. Mở lại hội thoại cũ thì đánh giá đã gửi hiện lại.
-- **Cổng thông tin.** `/` (trang chủ): ô hỏi nhanh, chủ đề thường gặp, kho văn bản (`/public/stats`), các bước Agent
-  làm, bốn loại kết quả, phạm vi và giới hạn, dữ liệu được lưu. `/gop-y`: form
+- **Cổng thông tin.** `/` (trang chủ): ô hỏi nhanh, chủ đề thường gặp, kho văn bản (`/public/stats`),
+  phạm vi và giới hạn. `/gioi-thieu` (Giới thiệu hệ thống, cho người muốn biết hệ thống làm việc ra
+  sao và để trình bày trước hội đồng): các bước hệ thống trả lời, bốn loại kết quả, kho dữ liệu, dữ
+  liệu của người dùng được lưu thế nào (review #133). `/gop-y`: form
   góp ý chung (`/feedback/site`) và câu hỏi thường gặp. `/van-ban`: tra cứu (`/public/documents`),
   cột lọc loại văn bản và hiệu lực; `/van-ban/[docId]?dieu=98`: thẻ thông tin, mục lục Điều theo
   Chương (bấm để đọc nguyên văn), văn bản liên quan, nút hỏi về văn bản. Thẻ trích dẫn trong panel
@@ -67,7 +69,7 @@ gọi LLM, truy xuất hay cơ sở dữ liệu. Đặt ở `web/` ngoài `src/l
 |---|---|
 | `app/layout.tsx`, `app/components/AuthProvider.tsx`, `SiteHeader.tsx` | Người đang đăng nhập cho cả app (`/auth/me`), header với điều hướng và vùng tài khoản. |
 | `app/hoi-dap/page.tsx`, `app/components/Home.tsx`, `chat/ChatApp.tsx` | Trang hỏi đáp: phiên (`session_id`), gửi câu hỏi qua `/stream`, câu bổ sung qua `/resume`, nút dừng. `ChatApp` dựng lại khi đổi người dùng. |
-| `app/(site)/` | Nhóm trang có header chung (đăng nhập, đăng ký, hồ sơ, quản trị, giới thiệu, tra cứu văn bản); trang hỏi đáp `/` nằm ngoài nhóm. |
+| `app/(site)/` | Nhóm trang có header chung (đăng nhập, đăng ký, hồ sơ, quản trị, giới thiệu, tra cứu văn bản); trang hỏi đáp `/hoi-dap` nằm ngoài nhóm. |
 | `app/components/portal/` | `HomePage`, `FeedbackPage`, `SiteFeedbackForm`, `DocumentSearch`, `DocumentView`; `SiteHeader`, `SiteFooter` ở `app/components/`. |
 | `app/components/chat/` | `FeedbackBar` (👍/👎), `Sidebar` (lịch sử, sửa tên, xóa, menu tài khoản), `CitationPanel`, `Composer` (ô nhập tự giãn), `ProfileModal`, `icons` (SVG viết tay, avatar). |
 | `app/login`, `app/register`, `app/profile`, `app/components/AuthForms.tsx` | Đăng nhập, đăng ký, hồ sơ và đổi mật khẩu. |

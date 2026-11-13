@@ -2341,7 +2341,7 @@ tr.resolved td {
 
 .stat-strip {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   max-width: 1200px;
   margin: -1.5rem auto 0;
   padding: 0 1rem;
@@ -2750,6 +2750,38 @@ button.filter-item.active {
   scroll-margin-top: 4.5rem;
 }
 
+/* --- trang giới thiệu hệ thống --- */
+
+.about section {
+  scroll-margin-top: 5rem;
+}
+
+.about-steps {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 0.75rem;
+  margin: 0 0 0.6rem;
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
+}
+
+.about-steps li {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding: 0.8rem 0.95rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  counter-increment: step;
+}
+
+.about-steps li strong::before {
+  content: counter(step) ". ";
+  color: var(--muted);
+}
+
 /* --- trang góp ý --- */
 
 .split-page {
@@ -2849,11 +2881,6 @@ button.filter-item.active {
   .stat-strip > div:first-child,
   .stat-strip > div:last-child {
     border-radius: 10px;
-  }
-
-  /* Ô cuối (ngày cập nhật) trải hết hàng, khỏi đứng lẻ một mình */
-  .stat-strip > div:last-child {
-    grid-column: 1 / -1;
   }
 
   .home-columns,
