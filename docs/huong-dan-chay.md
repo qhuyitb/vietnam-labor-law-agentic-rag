@@ -847,6 +847,25 @@ docker compose -f docker/docker-compose.yml --profile ui up -d --build ui
 # đổi cổng: UI_PORT=3001; đổi backend: API_URL=http://...
 ```
 
+Trên Linux, `host.docker.internal` trỏ vào địa chỉ của Docker bridge (thường `172.17.0.1`), không
+phải `127.0.0.1`, nên backend chạy bằng `make api` (mặc định `API_HOST=127.0.0.1`) không nhận kết
+nối từ container và giao diện báo lỗi 502 ở mọi câu hỏi. Windows và macOS (Docker Desktop) không gặp
+vì Docker Desktop tự chuyển tiếp vào `127.0.0.1` (review #133 W1):
+
+```bash
+make api API_HOST=0.0.0.0        # backend nghe mọi địa chỉ, container gọi được qua bridge
+# Chặn cổng 8090 với mạng ngoài, chỉ mở cho mạng Docker (ufw; firewalld làm tương tự):
+sudo ufw allow from 172.16.0.0/12 to any port 8090 proto tcp
+sudo ufw deny 8090/tcp
+curl -s http://172.17.0.1:8090/health   # từ máy: {"status":"ok"}
+docker compose -f docker/docker-compose.yml --profile ui exec ui \
+  node -e "fetch('http://host.docker.internal:8090/health').then(r=>r.text()).then(console.log)"
+```
+
+Không có tường lửa thì `0.0.0.0` mở API cho cả mạng LAN (kể cả `/admin/*`, chỉ còn lớp đăng nhập
+chặn), nên đừng bỏ bước `ufw`. Demo qua Cloudflare Tunnel không cần mở thêm gì: tunnel trỏ vào cổng
+3000 của giao diện, giao diện gọi backend trong máy.
+
 Kiểm tra đúng, thử tay trên trình duyệt:
 
 1. Trang chủ `/` có ô hỏi nhanh, số liệu kho, chủ đề thường gặp; gõ câu hỏi rồi Enter thì sang
