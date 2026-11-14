@@ -1,9 +1,10 @@
+import Link from "next/link";
 import { Fragment } from "react";
 
-import { appliedLaw } from "@/lib/format.ts";
+import { appliedLaw, formatNumber } from "@/lib/format.ts";
 import { OUTCOME_LABELS } from "@/lib/labels.ts";
 import { parseMarkdown, type Span } from "@/lib/markdown.ts";
-import type { Answer, Citation } from "@/lib/types.ts";
+import type { Answer, Calculation, Citation, MissingDoc, RelatedDoc } from "@/lib/types.ts";
 
 type OnCite = (index: number) => void;
 
@@ -91,6 +92,81 @@ function Warnings({ items }: { items: string[] }) {
   );
 }
 
+// Phép tính của tool calculate: công thức, giá trị đầu vào, kết quả và Điều luật chứa công thức để
+// người dùng tự kiểm (review #129)
+function Calculations({ items }: { items: Calculation[] }) {
+  if (items.length === 0) return null;
+  return (
+    <div className="calculations">
+      <strong>Phép tính</strong>
+      <ul>
+        {items.map((c, i) => (
+          <li key={i}>
+            <code>{c.expression}</code>
+            {Object.keys(c.inputs).length > 0 && (
+              <span className="muted">
+                {" "}
+                với{" "}
+                {Object.entries(c.inputs)
+                  .map(([k, v]) => `${k} = ${formatNumber(v)}`)
+                  .join(", ")}
+              </span>
+            )}{" "}
+            = <strong>{c.result}</strong>
+            {c.citation && <span className="muted small"> (theo {c.citation})</span>}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function docName(d: { doc_num: string | null; title: string | null }, fallback = ""): string {
+  if (d.doc_num && d.title) return `${d.title} ${d.doc_num}`;
+  return d.title || d.doc_num || fallback;
+}
+
+// Không có căn cứ: văn bản liên quan trong kho dẫn sang trang văn bản để người dùng tự tra; văn bản
+// chưa nạp dẫn ra vbpl.vn, gắn nhãn để không nhầm là căn cứ đã kiểm (review #133 W5)
+function NoBasisDocs({ related, missing }: { related: RelatedDoc[]; missing: MissingDoc[] }) {
+  if (related.length === 0 && missing.length === 0) return null;
+  return (
+    <div className="related">
+      {related.length > 0 && (
+        <>
+          <strong>Văn bản liên quan trong kho</strong>
+          <ul>
+            {related.map((d, i) => (
+              <li key={d.doc_id ?? i}>
+                {d.doc_id ? (
+                  <Link href={`/van-ban/${encodeURIComponent(d.doc_id)}`}>{docName(d, d.doc_id)}</Link>
+                ) : (
+                  docName(d)
+                )}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      {missing.length > 0 && (
+        <>
+          <strong>Văn bản chưa có trong kho</strong>
+          <ul>
+            {missing.map((m) => (
+              <li key={m.url}>
+                <a href={m.url} target="_blank" rel="noopener noreferrer">
+                  {docName(m, m.ref)}
+                </a>{" "}
+                <span className="badge tone-unknown">chưa có trong kho</span>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </div>
+  );
+}
+
 // Bốn outcome hiển thị khác nhau. Dòng meta dành cho thông tin giúp tin câu trả lời (thời điểm áp
 // dụng, số trích dẫn đã kiểm); nhãn kết quả chỉ hiện khi không phải câu trả lời thường. Chỗ nhắc
 // "Điều N" khớp một trích dẫn có số [n]; bấm số hoặc dòng "trích dẫn đã kiểm" mở bảng Căn cứ pháp lý.
@@ -103,7 +179,8 @@ export function AnswerView({
 }: {
   answer: Answer;
   onCite: OnCite;
-  // Từ bước `intake` của lượt này; undefined khi không có các bước
+  // Từ bước `intake` của lượt này; undefined khi không có các bước. Chỉ dùng khi câu trả lời không
+  // có `as_of` (backend cũ, hoặc câu lưu trước khi có trường này)
   asOf?: string | null;
   // Lượt này đang là câu hệ thống chờ người dùng bổ sung
   pending?: boolean;
@@ -115,7 +192,10 @@ export function AnswerView({
   const body = outcome === "clarify" ? (answer.clarify_question ?? answer.final_answer) : answer.final_answer;
   const total = answer.citations.length;
   const verified = answer.citations.filter((c) => c.verified).length;
-  const applied = outcome === "answered" || outcome === "no_basis" ? appliedLaw(asOf) : null;
+  const applied =
+    outcome === "answered" || outcome === "no_basis"
+      ? appliedLaw(answer.as_of ?? asOf, answer.as_of ? answer.as_of_precision : null)
+      : null;
   const showLabel = outcome !== null && outcome !== "answered";
   return (
     <div className={`answer outcome-${outcome ?? "none"}`}>
@@ -142,15 +222,10 @@ export function AnswerView({
         </p>
       )}
 
-      {outcome === "no_basis" && answer.related_docs.length > 0 && (
-        <div className="related">
-          <strong>Văn bản liên quan trong kho</strong>
-          <ul>
-            {answer.related_docs.map((d) => (
-              <li key={d}>{d}</li>
-            ))}
-          </ul>
-        </div>
+      {outcome !== "clarify" && <Calculations items={answer.calculations ?? []} />}
+
+      {outcome === "no_basis" && (
+        <NoBasisDocs related={answer.related_docs} missing={answer.missing_docs ?? []} />
       )}
 
       <Warnings items={answer.warnings} />

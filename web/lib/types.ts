@@ -24,6 +24,34 @@ export interface Citation {
   superseded?: boolean;
 }
 
+// Văn bản liên quan trong kho khi outcome="no_basis"; câu trả lời lưu trước review #129 chỉ có
+// số hiệu hoặc tên (`doc_id` null), khi đó không dẫn link
+export interface RelatedDoc {
+  doc_id: string | null;
+  doc_num: string | null;
+  title: string | null;
+}
+
+// Văn bản có trên vbpl.vn nhưng kho chưa nạp (tool check_source)
+export interface MissingDoc {
+  ref: string;
+  doc_num: string | null;
+  title: string | null;
+  url: string;
+}
+
+// Một phép tính của tool calculate: công thức trích từ Điều luật, đầu vào, kết quả
+export interface Calculation {
+  expression: string;
+  inputs: Record<string, number>;
+  result: string;
+  doc_id: string;
+  passage_id: string;
+  citation: string | null;
+}
+
+export type AsOfPrecision = "day" | "month" | "year";
+
 export interface Answer {
   session_id: string;
   outcome: Outcome | null;
@@ -32,7 +60,13 @@ export interface Answer {
   clarify_question: string | null;
   citations: Citation[];
   warnings: string[];
-  related_docs: string[];
+  related_docs: RelatedDoc[];
+  // Các trường dưới thiếu ở câu trả lời từ backend cũ
+  missing_docs?: MissingDoc[];
+  // Thời điểm áp dụng luật; null: áp dụng quy định hiện hành (hoặc câu trả lời lưu trước khi có trường)
+  as_of?: string | null;
+  as_of_precision?: AsOfPrecision | null;
+  calculations?: Calculation[];
   latency_ms: number;
   // Id để đánh giá câu trả lời; null khi đang chờ bổ sung hoặc backend không ghi được nhật ký
   answer_id?: number | null;
