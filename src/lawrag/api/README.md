@@ -10,7 +10,7 @@ AD06). GĐ 5 trong `TODO.md`, issue #118.
 | Module | Việc |
 |---|---|
 | `main.py` | `create_app(runtime)` dựng FastAPI app: handler lỗi chung, lifespan đóng pool khi tắt. `app` ở cuối module là app chạy thật (`uvicorn lawrag.api.main:app`). |
-| `chat.py` | `POST /invoke`, `POST /stream` (SSE), `POST /resume`; nhận người đăng nhập (nếu có), kiểm quyền sở hữu hội thoại, rate limit trước khi chạy; ghi `query_logs` và lịch sử hội thoại khi câu chạy xong. |
+| `chat.py` | `POST /invoke`, `POST /stream` (SSE), `POST /resume`, `POST /resume/stream` (SSE); nhận người đăng nhập (nếu có), kiểm quyền sở hữu hội thoại, rate limit trước khi chạy; ghi `query_logs` và lịch sử hội thoại khi câu chạy xong. |
 | `auth.py` | `/auth/*`: đăng ký, đăng nhập, đăng xuất, xem và sửa hồ sơ, đổi mật khẩu; `current_user` đọc người đăng nhập từ cookie. |
 | `conversations.py` | `/conversations`: liệt kê, đọc, đổi tên, xóa hội thoại của tài khoản; `claim_session` (quyền sở hữu), `record_turn` (ghi lịch sử). |
 | `passwords.py` | Băm và kiểm mật khẩu bằng scrypt của thư viện chuẩn (không thêm dependency). |
@@ -37,6 +37,7 @@ AD06). GĐ 5 trong `TODO.md`, issue #118.
 | `POST /invoke` | Hỏi một câu, chờ câu trả lời đầy đủ (`Answer`). |
 | `POST /stream` | Như `/invoke` nhưng trả Server-Sent Events: `step` sau mỗi node, cuối cùng `result` (`Answer`) hoặc `error` (`ErrorOut`). |
 | `POST /resume` | Gửi câu người dùng trả lời cho câu hỏi lại của một phiên đang dừng ở `ask_user` (HITL), chạy tiếp graph, trả `Answer`. |
+| `POST /resume/stream` | Như `/resume` nhưng trả Server-Sent Events như `/stream` (review #129 B8): sau khi bổ sung, graph chạy lại cả vòng truy xuất nên giao diện hiện được từng bước, và ping 15 giây giữ kết nối qua Cloudflare Quick Tunnel (request im lặng khoảng 100 giây bị cắt, lỗi 524). Phiên không chờ bổ sung trả thẳng 409 trước khi mở luồng; không trừ hạn mức câu hỏi. Giao diện nên dùng bản này. |
 | `POST /auth/register` | Tạo tài khoản bằng email và mật khẩu, đăng nhập luôn (đặt cookie). 201 kèm `UserOut`. |
 | `POST /auth/login` | Đăng nhập, đặt cookie phiên. |
 | `POST /auth/logout` | Xóa phiên khỏi cơ sở dữ liệu và xóa cookie. Chưa đăng nhập cũng trả 204. |
@@ -142,7 +143,7 @@ không lưu độ chính xác). Câu trả lời đã lưu trước khi có các
 Hai kiểu hỏi lại, cả hai `outcome = "clarify"` và `final_answer = clarify_question`:
 
 - `awaiting_reply = true`: hết vòng truy xuất mà ngữ cảnh vẫn mơ hồ, graph dừng ở `ask_user`. Câu
-  người dùng trả lời gửi vào `POST /resume`.
+  người dùng trả lời gửi vào `POST /resume/stream` (hoặc `POST /resume` nếu không cần từng bước).
 - `awaiting_reply = false`: intake thấy câu hỏi thiếu ý ngay từ đầu, graph đã kết thúc. Câu người
   dùng trả lời là một câu hỏi mới gửi vào `POST /invoke` (hoặc `/stream`) cùng `session_id`.
 

@@ -15,6 +15,7 @@ from collections.abc import Iterator
 from typing import Any
 
 from fastapi import APIRouter, Request
+from langgraph.types import Command
 from sse_starlette import EventSourceResponse
 
 from lawrag.agent.graph import resume_question, run_config, run_question
@@ -188,6 +189,55 @@ def _sse(event: str, data: str) -> dict[str, str]:
     return {"event": event, "data": data}
 
 
+def _run_events(
+    runtime: Runtime,
+    user: AuthUser | None,
+    session_id: str,
+    text: str,
+    graph: Any,
+    run_input: Any,
+    *,
+    resumed: bool,
+    tags: list[str],
+) -> Iterator[dict[str, str]]:
+    """Chạy graph và phát SSE: `step` sau mỗi node, cuối cùng `result` (dạng `Answer`) hoặc `error`
+    (dạng `ErrorOut`). Dùng chung cho `/stream` (câu hỏi mới) và `/resume/stream` (`Command(resume=…)`
+    chạy tiếp từ chỗ dừng). Câu chạy lỗi vẫn ghi lượt hỏi và `query_logs` như bản không stream."""
+    usage = UsageCounter()
+    start = time.perf_counter()
+    config = run_config(
+        thread_id=session_id,
+        callbacks=[*runtime.trace_callbacks, usage],
+        tags=tags,
+        session_id=session_id,
+    )
+    try:
+        interrupts: Any = ()
+        for chunk in graph.stream(run_input, config, stream_mode="updates"):
+            for node, update in chunk.items():
+                if node == "__interrupt__":
+                    interrupts = update
+                    continue
+                payload = step_payload(node, update)
+                if payload is not None:
+                    yield _sse("step", json.dumps(payload, ensure_ascii=False, default=str))
+        state = {**graph.get_state(config).values, "__interrupt__": interrupts}
+        answer = _finish(runtime, user, session_id, text, state, start, usage, resumed=resumed)
+    except Exception as exc:
+        record_failed_turn(runtime.engine, user, session_id, text)
+        _log_failure(runtime, session_id, text, exc, start, usage)
+        mapped = service_error(exc)
+        if mapped is None:
+            log.exception("lỗi khi chạy graph trên luồng SSE")
+        error = ErrorOut(
+            status=mapped.status if mapped else 500,
+            detail=mapped.detail if mapped else f"lỗi nội bộ: {type(exc).__name__}",
+        )
+        yield _sse("error", error.model_dump_json())
+        return
+    yield _sse("result", answer.model_dump_json())
+
+
 @router.post("/stream")
 def stream(body: AskRequest, request: Request) -> EventSourceResponse:
     """Như `/invoke` nhưng trả Server-Sent Events: `step` sau mỗi node, cuối cùng `result` (dạng
@@ -204,40 +254,48 @@ def stream(body: AskRequest, request: Request) -> EventSourceResponse:
         record_failed_turn(runtime.engine, user, session_id, body.question)
         _log_failure(runtime, session_id, body.question, exc, time.perf_counter(), UsageCounter())
         raise
+    events = _run_events(
+        runtime,
+        user,
+        session_id,
+        body.question,
+        graph,
+        new_state(body.question),
+        resumed=False,
+        tags=["api", "stream"],
+    )
+    return EventSourceResponse(events, ping=SSE_PING_S)
 
-    def events() -> Iterator[dict[str, str]]:
-        usage = UsageCounter()
-        start = time.perf_counter()
-        config = run_config(
-            thread_id=session_id,
-            callbacks=[*runtime.trace_callbacks, usage],
-            tags=["api", "stream"],
-            session_id=session_id,
+
+@router.post("/resume/stream")
+def resume_stream(body: ResumeRequest, request: Request) -> EventSourceResponse:
+    """Như `/resume` nhưng trả Server-Sent Events như `/stream` (review #129 B8): sau khi bổ sung,
+    graph chạy lại cả vòng truy xuất nên người dùng cần thấy từng bước, và qua Cloudflare Quick Tunnel
+    một request không trả byte nào khoảng 100 giây bị cắt (524); ping 15 giây giữ kết nối. Phiên không
+    chờ bổ sung thì trả thẳng 409 trước khi mở luồng."""
+    runtime = runtime_of(request)
+    user = current_user(request)
+    # Không trừ hạn mức, như /resume
+    claim_session(runtime, body.session_id, user, create=False)
+    try:
+        graph = runtime.graph()
+        snapshot = graph.get_state(run_config(thread_id=body.session_id))
+    except Exception as exc:
+        record_failed_turn(runtime.engine, user, body.session_id, body.reply)
+        _log_failure(runtime, body.session_id, body.reply, exc, time.perf_counter(), UsageCounter())
+        raise_mapped(exc)
+    if not snapshot.interrupts:
+        raise ServiceError(
+            409, "phiên không chờ câu trả lời; gửi câu hỏi mới vào /invoke hoặc /stream"
         )
-        try:
-            interrupts: Any = ()
-            for chunk in graph.stream(new_state(body.question), config, stream_mode="updates"):
-                for node, update in chunk.items():
-                    if node == "__interrupt__":
-                        interrupts = update
-                        continue
-                    payload = step_payload(node, update)
-                    if payload is not None:
-                        yield _sse("step", json.dumps(payload, ensure_ascii=False, default=str))
-            state = {**graph.get_state(config).values, "__interrupt__": interrupts}
-            answer = _finish(runtime, user, session_id, body.question, state, start, usage)
-        except Exception as exc:
-            record_failed_turn(runtime.engine, user, session_id, body.question)
-            _log_failure(runtime, session_id, body.question, exc, start, usage)
-            mapped = service_error(exc)
-            if mapped is None:
-                log.exception("lỗi khi chạy graph trên /stream")
-            error = ErrorOut(
-                status=mapped.status if mapped else 500,
-                detail=mapped.detail if mapped else f"lỗi nội bộ: {type(exc).__name__}",
-            )
-            yield _sse("error", error.model_dump_json())
-            return
-        yield _sse("result", answer.model_dump_json())
-
-    return EventSourceResponse(events(), ping=SSE_PING_S)
+    events = _run_events(
+        runtime,
+        user,
+        body.session_id,
+        body.reply,
+        graph,
+        Command(resume=body.reply),
+        resumed=True,
+        tags=["api", "stream", "resume"],
+    )
+    return EventSourceResponse(events, ping=SSE_PING_S)

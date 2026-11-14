@@ -185,6 +185,32 @@ def test_stream_dung_o_hitl_thi_ket_qua_cho_resume() -> None:
     assert body["outcome"] == "answered"
 
 
+def test_resume_stream_gui_tung_buoc_roi_ket_qua_va_cap_nhat_dong_dang_cho() -> None:
+    # Review #129 B8: bổ sung thông tin cũng thấy từng bước như khi hỏi
+    client, engine = make_client(hitl_replies(), max_iterations=1, hitl_enabled=True)
+    r = client.post("/stream", json={"question": MIN_WAGE, "session_id": "s-rs"})
+    assert json.loads(sse_events(r.text)[-1][1])["awaiting_reply"] is True
+    r = client.post("/resume/stream", json={"session_id": "s-rs", "reply": "Hà Nội"})
+    assert r.status_code == 200 and r.headers["content-type"].startswith("text/event-stream")
+    events = sse_events(r.text)
+    assert {e for e, _ in events[:-1]} == {"step"} and len(events) > 2
+    event, data = events[-1]
+    body = json.loads(data)
+    assert event == "result" and body["outcome"] == "answered" and body["awaiting_reply"] is False
+    # Cùng một dòng query_logs với lúc dừng (B2), đánh giá gắn vào dòng đó
+    [row] = logs(engine)
+    assert row.id == body["answer_id"] and row.reply == "Hà Nội" and row.awaiting is False
+
+
+def test_resume_stream_phien_khong_cho_thi_409_truoc_khi_mo_luong() -> None:
+    client, _ = make_client(happy())
+    client.post("/invoke", json={"question": MIN_WAGE, "session_id": "s-xong"})
+    r = client.post("/resume/stream", json={"session_id": "s-xong", "reply": "Hà Nội"})
+    assert r.status_code == 409 and r.json()["status"] == 409
+    r = client.post("/resume/stream", json={"session_id": "s-xong", "reply": "   "})
+    assert r.status_code == 422
+
+
 def _down_graph():
     deps = AgentDeps(
         settings=settings(), retriever=StubRetriever(), llm=DownChat(), escalation_engine=None
