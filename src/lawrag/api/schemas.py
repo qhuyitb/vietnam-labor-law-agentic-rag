@@ -18,8 +18,9 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from lawrag.agent.as_of import Precision, extract_as_of_detail
 from lawrag.agent.nodes.generate import validity_label
-from lawrag.agent.state import Citation, Outcome, State, passage_id_prefixes
+from lawrag.agent.state import Calculation, Citation, Outcome, State, passage_id_prefixes
 from lawrag.tools.base import Passage
 
 MAX_QUESTION_CHARS = 2000
@@ -109,11 +110,50 @@ def _passage_of(passage_id: str, by_id: dict[str, Passage]) -> Passage | None:
     return None
 
 
+class CalculationOut(BaseModel):
+    """Một phép tính của tool `calculate`, để giao diện hiện công thức, đầu vào, kết quả và Điều luật
+    chứa công thức cho người dùng tự kiểm (review #129)."""
+
+    expression: str
+    inputs: dict[str, float]
+    result: str
+    doc_id: str
+    passage_id: str
+    # Tên đoạn luật chứa công thức ("Điều 98 Bộ luật Lao động 45/2019/QH14"); None khi không còn đoạn
+    # đó trong ngữ cảnh
+    citation: str | None = None
+
+    @classmethod
+    def from_calculation(cls, c: Calculation, passage: Passage | None = None) -> CalculationOut:
+        return cls(
+            expression=c.expression,
+            inputs=dict(c.variables),
+            result=c.result_text,
+            doc_id=c.doc_id,
+            passage_id=c.passage_id,
+            citation=passage.citation if passage is not None else None,
+        )
+
+
+def as_of_precision(state: State | dict[str, Any], as_of: date | None) -> Precision | None:
+    """Độ chính xác của `as_of` (ngày, tháng hay chỉ năm), để giao diện ghi "năm 2019" thay vì
+    "01/01/2019". Node `intake` chỉ lưu ngày nên dò lại bằng cùng hàm regex trên câu hỏi; ngày do LLM
+    điền (chỉ giữ năm) không khớp regex thì là 01/01, tính là "year"."""
+    if as_of is None:
+        return None
+    for key in ("question", "standalone_question"):
+        found = extract_as_of_detail(state.get(key) or "")
+        if found and found[0] == as_of:
+            return found[1]
+    return "year" if (as_of.month, as_of.day) == (1, 1) else "day"
+
+
 class Answer(BaseModel):
     """Kết quả một lượt chạy graph.
 
     `final_answer` giữ sạch (không ghép "Căn cứ:" hay lời miễn trừ), giao diện tự render
-    `citations` và `warnings`. `related_docs` có khi `outcome="no_basis"`.
+    `citations` và `warnings`. `related_docs` có khi `outcome="no_basis"`. `as_of` là thời điểm áp
+    dụng luật (None: câu hỏi không nêu ngày, áp dụng quy định hiện hành), kèm độ chính xác.
     """
 
     session_id: str
@@ -124,6 +164,9 @@ class Answer(BaseModel):
     citations: list[CitationOut] = Field(default_factory=list)
     warnings: list[str] = Field(default_factory=list)
     related_docs: list[str] = Field(default_factory=list)
+    as_of: date | None = None
+    as_of_precision: Precision | None = None
+    calculations: list[CalculationOut] = Field(default_factory=list)
     latency_ms: int = 0
     # Id dòng `query_logs` của câu trả lời, dùng để đánh giá; None khi đang chờ bổ sung (chưa xong)
     # hoặc không ghi được nhật ký
@@ -159,6 +202,12 @@ def answer_from_state(
     return Answer(
         session_id=session_id,
         outcome=outcome,
+        as_of=as_of,
+        as_of_precision=as_of_precision(state, as_of),
+        calculations=[
+            CalculationOut.from_calculation(c, _passage_of(c.passage_id, by_id))
+            for c in state.get("calculations") or []
+        ],
         final_answer=state.get("final_answer"),
         clarify_question=state.get("final_answer") if outcome == "clarify" else None,
         citations=[

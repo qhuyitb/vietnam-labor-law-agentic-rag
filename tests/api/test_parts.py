@@ -122,3 +122,61 @@ def test_ma_loi_ghi_vao_query_logs() -> None:
             raise ServiceError(503, "chưa dựng được graph") from inner
     except ServiceError as outer:
         assert error_code(outer) == "dependency_down"
+
+
+def test_do_chinh_xac_cua_as_of() -> None:
+    from datetime import date
+
+    from lawrag.api.schemas import as_of_precision
+
+    day = date(2024, 7, 1)
+    assert as_of_precision({"question": "Ngày 01/07/2024 lương?"}, day) == "day"
+    assert as_of_precision({"question": "Tháng 7/2024 lương?"}, day) == "month"
+    assert as_of_precision({"question": "Năm 2024 lương?"}, date(2024, 1, 1)) == "year"
+    # Ngày do LLM điền (chỉ giữ năm), regex không thấy trong câu hỏi: 01/01 là "year"
+    assert as_of_precision({"question": "Hồi đó lương?"}, date(2019, 1, 1)) == "year"
+    assert as_of_precision({"question": "Hồi đó lương?"}, day) == "day"
+    assert as_of_precision({"question": "Lương?"}, None) is None
+
+
+def test_phep_tinh_trong_answer_kem_dieu_luat() -> None:
+    from lawrag.agent.state import Calculation, new_state
+    from lawrag.api.schemas import answer_from_state
+    from lawrag.tools.base import Passage
+
+    p = Passage(
+        passage_id="139264:98",
+        doc_id="139264",
+        doc_num="45/2019/QH14",
+        doc_title="Bộ luật Lao động",
+        level="article",
+        article_number="98",
+        citation="Điều 98 Bộ luật Lao động 45/2019/QH14",
+        text="Tiền lương làm thêm giờ...",
+    )
+    state = new_state("Làm thêm giờ?")
+    state["outcome"] = "answered"
+    state["final_answer"] = "Ít nhất 150%."
+    state["context"] = [p]
+    state["calculations"] = [
+        Calculation(
+            expression="luong * 1.5",
+            variables={"luong": 100.0},
+            passage_id=p.passage_id,
+            doc_id="139264",
+            result_text="150",
+        ),
+        Calculation(  # đoạn không còn trong ngữ cảnh: vẫn trả phép tính, thiếu tên Điều
+            expression="a + b",
+            variables={"a": 1.0, "b": 2.0},
+            passage_id="khong-co:1",
+            doc_id="x",
+            result_text="3",
+        ),
+    ]
+    out = answer_from_state("s1", state)
+    assert [(c.expression, c.inputs, c.result, c.doc_id) for c in out.calculations] == [
+        ("luong * 1.5", {"luong": 100.0}, "150", "139264"),
+        ("a + b", {"a": 1.0, "b": 2.0}, "3", "x"),
+    ]
+    assert out.calculations[0].citation == p.citation and out.calculations[1].citation is None

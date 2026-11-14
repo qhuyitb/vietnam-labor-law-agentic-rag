@@ -122,9 +122,22 @@ cũ là gửi kèm id của nó**.
   }],
   "warnings": ["…"],               // giao diện hiển thị riêng, không nằm trong final_answer
   "related_docs": [],              // văn bản liên quan khi outcome = no_basis
+  "as_of": "2019-06-01",           // thời điểm áp dụng luật; null: câu hỏi không nêu ngày, áp dụng
+                                   // quy định hiện hành
+  "as_of_precision": "day",        // day | month | year: câu chỉ nêu "năm 2019" thì as_of là 01/01/2019
+                                   // và precision là year, để giao diện ghi "năm 2019"
+  "calculations": [{               // phép tính của tool calculate, để người dùng tự kiểm
+    "expression": "luong_gio * 1.5", "inputs": {"luong_gio": 30000.0}, "result": "45000",
+    "doc_id": "139264", "passage_id": "139264:98",
+    "citation": "Điều 98 Bộ luật Lao động 45/2019/QH14"  // null khi đoạn không còn trong ngữ cảnh
+  }],
   "latency_ms": 18250
 }
 ```
+
+`as_of` lấy từ bước `intake`; độ chính xác tính lại ở API bằng cùng hàm regex trên câu hỏi (node
+không lưu độ chính xác). Câu trả lời đã lưu trước khi có các trường này đọc lại với giá trị mặc
+định (`as_of` null, `calculations` rỗng).
 
 Hai kiểu hỏi lại, cả hai `outcome = "clarify"` và `final_answer = clarify_question`:
 

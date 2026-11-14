@@ -7,7 +7,7 @@ import json
 from langgraph.checkpoint.memory import InMemorySaver
 from sqlalchemy import select
 from sqlalchemy.orm import Session
-from tests.agent.fakes import grade_json, intake_json, search, settings
+from tests.agent.fakes import answer_json, grade_json, intake_json, search, settings
 from tests.agent.test_agent_graph import MIN_WAGE, StubRetriever, happy
 from tests.api.helpers import DownChat, make_client, sse_events
 
@@ -117,6 +117,23 @@ def test_hitl_dung_hoi_lai_roi_resume_tra_loi() -> None:
     assert row.outcome == "answered" and row.iterations == 2 and row.tool_calls == 2
     assert row.awaiting is False and row.reply == "Hà Nội" and row.clarify_question == ASKED
     assert row.latency_ms >= paused_latency and row.llm_calls > 0
+
+
+def test_cau_hoi_neu_ngay_thi_answer_tra_thoi_diem_ap_dung_va_do_chinh_xac() -> None:
+    # Đề xuất của review #129: giao diện hiện "áp dụng quy định tại ngày …" ngay trên câu trả lời
+    q = "Ngày 01/07/2024 mức lương tối thiểu vùng I là bao nhiêu?"
+    replies = happy(
+        q,
+        intake=intake_json(q, as_of="2024-07-01"),
+        answer=answer_json("Theo 74/2024/NĐ-CP.", [("168670:3", "Mức lương tối thiểu vùng I")]),
+    )
+    client, _ = make_client(replies)
+    body = client.post("/invoke", json={"question": q}).json()
+    assert (body["as_of"], body["as_of_precision"]) == ("2024-07-01", "day")
+    # Câu không nêu ngày: quy định hiện hành
+    client, _ = make_client(happy())
+    body = client.post("/invoke", json={"question": MIN_WAGE}).json()
+    assert (body["as_of"], body["as_of_precision"], body["calculations"]) == (None, None, [])
 
 
 def test_resume_phien_khong_cho_thi_409() -> None:
