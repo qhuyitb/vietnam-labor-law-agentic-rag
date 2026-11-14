@@ -4,7 +4,7 @@ import type { Answer, AnswerFeedback, Message, StepEvent } from "./types.ts";
 
 export interface Turn {
   id: number;
-  // "reply": câu người dùng trả lời cho câu hỏi lại của hệ thống (gửi vào /resume)
+  // "reply": câu người dùng trả lời cho câu hỏi lại của hệ thống (gửi vào /resume/stream)
   kind: "ask" | "reply";
   text: string;
   steps: StepEvent[];

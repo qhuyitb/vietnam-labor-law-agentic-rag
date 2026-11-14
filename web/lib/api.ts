@@ -134,16 +134,17 @@ export function handleMessage(m: SseMessage, onStep: (s: StepEvent) => void): An
   return null;
 }
 
-export async function streamQuestion(
-  question: string,
-  sessionId: string | null,
+// Gửi một request SSE (/stream hoặc /resume/stream), gọi `onStep` theo từng bước, trả Answer cuối
+async function streamAnswer(
+  path: string,
+  body: unknown,
   onStep: (s: StepEvent) => void,
   signal?: AbortSignal,
 ): Promise<Answer> {
-  const res = await fetch("/api/stream", {
+  const res = await fetch(`/api/${path}`, {
     method: "POST",
     headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
-    body: JSON.stringify(sessionId ? { question, session_id: sessionId } : { question }),
+    body: JSON.stringify(body),
     signal,
   });
   if (!res.ok || !res.body) throw await failure(res);
@@ -166,19 +167,25 @@ export async function streamQuestion(
   return answer;
 }
 
-export async function resumeSession(
-  sessionId: string,
-  reply: string,
+export function streamQuestion(
+  question: string,
+  sessionId: string | null,
+  onStep: (s: StepEvent) => void,
   signal?: AbortSignal,
 ): Promise<Answer> {
-  const res = await fetch("/api/resume", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ session_id: sessionId, reply }),
-    signal,
-  });
-  if (!res.ok) throw await failure(res);
-  return (await res.json()) as Answer;
+  const body = sessionId ? { question, session_id: sessionId } : { question };
+  return streamAnswer("stream", body, onStep, signal);
+}
+
+// Trả lời câu hệ thống hỏi lại: graph chạy lại cả vòng truy xuất nên cũng phát từng bước như khi hỏi
+// (review #133 W12); ping SSE giữ kết nối qua Cloudflare Tunnel khi chạy lâu
+export function resumeStream(
+  sessionId: string,
+  reply: string,
+  onStep: (s: StepEvent) => void,
+  signal?: AbortSignal,
+): Promise<Answer> {
+  return streamAnswer("resume/stream", { session_id: sessionId, reply }, onStep, signal);
 }
 
 // --- tài khoản ---

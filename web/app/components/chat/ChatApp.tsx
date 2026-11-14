@@ -10,13 +10,13 @@ import {
   getConversation,
   listConversations,
   renameConversation,
-  resumeSession,
+  resumeStream,
   streamQuestion,
 } from "@/lib/api.ts";
 import { isAwaiting, newSessionId, turnsFromMessages, type Turn } from "@/lib/conversation.ts";
 import { groupConversations } from "@/lib/history.ts";
 import { describeStep } from "@/lib/steps.ts";
-import type { AnswerFeedback, ConversationSummary, User } from "@/lib/types.ts";
+import type { AnswerFeedback, ConversationSummary, StepEvent, User } from "@/lib/types.ts";
 
 import { AnswerView } from "../AnswerView";
 import { StepList } from "../StepList";
@@ -52,7 +52,7 @@ export function ChatApp({
   const [turns, setTurns] = useState<Turn[]>([]);
   const [input, setInput] = useState("");
   const [sessionId, setSessionId] = useState<string | null>(null);
-  // Graph đang dừng ở ask_user: tin nhắn tiếp theo là câu trả lời gửi vào /resume
+  // Graph đang dừng ở ask_user: tin nhắn tiếp theo là câu trả lời gửi vào /resume/stream
   const [awaitingReply, setAwaitingReply] = useState(false);
   const [busy, setBusy] = useState(false);
   const [conversations, setConversations] = useState<ConversationSummary[]>([]);
@@ -125,16 +125,12 @@ export function ChatApp({
     setBusy(true);
     const controller = new AbortController();
     abort.current = controller;
+    const onStep = (step: StepEvent) => update(id, (t) => ({ steps: [...t.steps, step] }));
     try {
       const answer =
         kind === "reply" && sessionId
-          ? await resumeSession(sessionId, text, controller.signal)
-          : await streamQuestion(
-              text,
-              sid,
-              (step) => update(id, (t) => ({ steps: [...t.steps, step] })),
-              controller.signal,
-            );
+          ? await resumeStream(sessionId, text, onStep, controller.signal)
+          : await streamQuestion(text, sid, onStep, controller.signal);
       setSessionId(answer.session_id);
       setAwaitingReply(answer.awaiting_reply);
       update(id, () => ({ answer, running: false }));

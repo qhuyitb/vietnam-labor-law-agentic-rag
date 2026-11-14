@@ -26,9 +26,12 @@ gọi LLM, truy xuất hay cơ sở dữ liệu. Đặt ở `web/` ngoài `src/l
 - **Câu trả lời và căn cứ (US06, US07).** Câu trả lời đọc Markdown giới hạn (đoạn, gạch đầu dòng, danh
   sách số, chữ đậm) bằng `lib/markdown.ts`, dựng phần tử React chứ không chèn HTML. Chỗ nhắc "Điều N" /
   "Khoản K Điều N" khớp một trích dẫn giữ nguyên chữ, thêm số chỉ mục `[n]` nhỏ bấm được (review #133:
-  danh sách nguồn chỉ hiện đầy đủ ở panel). Dòng meta trên câu trả lời: thời điểm áp dụng luật (lấy từ
-  bước `intake`; lượt mở lại từ lịch sử không có các bước thì không hiện) và "x/y trích dẫn đã kiểm"
-  (bấm mở panel); nhãn kết quả chỉ hiện với `no_basis`, `refused`, `clarify`; thời gian xử lý nằm ở
+  danh sách nguồn chỉ hiện đầy đủ ở panel). Dòng meta trên câu trả lời: thời điểm áp dụng luật (`Answer.as_of`
+  kèm độ chính xác: câu hỏi chỉ nêu năm thì ghi "năm 2019", không ghi 01/01/2019; câu trả lời từ backend
+  cũ không có trường này thì lấy từ bước `intake`, mở lại từ lịch sử thì không hiện) và "x/y trích dẫn
+  đã kiểm" (bấm mở panel); phép tính của tool `calculate` (công thức, đầu vào, kết quả, Điều chứa công
+  thức). Khi không có căn cứ (`no_basis`): văn bản liên quan trong kho dẫn sang `/van-ban/{doc_id}`, văn
+  bản chưa nạp dẫn ra vbpl.vn kèm nhãn "chưa có trong kho" (review #133 W5); nhãn kết quả chỉ hiện với `no_basis`, `refused`, `clarify`; thời gian xử lý nằm ở
   "Các bước xử lý". Panel: mỗi thẻ có số `[n]`, đoạn nguyên văn, hiệu lực, link vbpl.vn; trích dẫn chưa
   kiểm xếp sau, mờ hơn, kèm lời giải thích.
 - **Đánh giá câu trả lời.** Dưới mỗi câu trả lời đã xong có nút Hữu ích / Chưa tốt (icon nét;
@@ -45,11 +48,12 @@ gọi LLM, truy xuất hay cơ sở dữ liệu. Đặt ở `web/` ngoài `src/l
   và văn bản ngoài kho thu gọn; `lib/relations.ts`), nút hỏi về văn bản. Thẻ trích dẫn trong panel
   Căn cứ link tới đúng Điều.
 - **Mất phiên và máy chủ treo.** Proxy chờ backend tối đa 30 giây (trừ `/invoke`, `/stream`,
-  `/resume`) rồi trả 504; trình duyệt chờ 35 giây. API cần đăng nhập trả 401 (phiên hết hạn, đổi
+  `/resume`, `/resume/stream`) rồi trả 504; trình duyệt chờ 35 giây. API cần đăng nhập trả 401 (phiên hết hạn, đổi
   mật khẩu ở máy khác, bị khóa) thì giao diện về trạng thái khách. Đang đăng nhập mà mở `/login`,
   `/register` thì trang báo tài khoản hiện tại và nút đăng xuất để đổi tài khoản.
 - **HITL.** Kết quả có `awaiting_reply: true` (graph dừng ở `ask_user`) thì ô nhập chuyển sang "Gửi
-  bổ sung" và tin nhắn tiếp theo gọi `/resume`. Hỏi lại kiểu `awaiting_reply: false` (intake thấy câu
+  bổ sung" và tin nhắn tiếp theo gọi `/resume/stream` (SSE như `/stream`: lượt bổ sung chạy lại cả vòng
+  truy xuất nên cũng hiện từng bước, review #133 W12). Hỏi lại kiểu `awaiting_reply: false` (intake thấy câu
   thiếu ý) thì tin nhắn tiếp theo là câu hỏi mới cùng `session_id`.
 - **Tài khoản (US01–US04).** `/register` (có ô nhập lại mật khẩu), `/login`. Trên mọi trang, kể cả
   hỏi đáp, bấm avatar ở góc phải header mở menu: Thông tin cá nhân & Đổi mật khẩu (cửa sổ hai tab
@@ -76,7 +80,7 @@ gọi LLM, truy xuất hay cơ sở dữ liệu. Đặt ở `web/` ngoài `src/l
 | Đường dẫn | Việc |
 |---|---|
 | `app/layout.tsx`, `app/components/AuthProvider.tsx`, `SiteHeader.tsx` | Người đang đăng nhập cho cả app (`/auth/me`), header với điều hướng và vùng tài khoản. |
-| `app/hoi-dap/page.tsx`, `app/components/Home.tsx`, `chat/ChatApp.tsx` | Trang hỏi đáp: phiên (`session_id`), gửi câu hỏi qua `/stream`, câu bổ sung qua `/resume`, nút dừng. `ChatApp` dựng lại khi đổi người dùng. |
+| `app/hoi-dap/page.tsx`, `app/components/Home.tsx`, `chat/ChatApp.tsx` | Trang hỏi đáp: phiên (`session_id`), gửi câu hỏi qua `/stream`, câu bổ sung qua `/resume/stream`, nút dừng. `ChatApp` dựng lại khi đổi người dùng. |
 | `app/(site)/` | Nhóm trang có header chung (đăng nhập, đăng ký, hồ sơ, quản trị, giới thiệu, tra cứu văn bản); trang hỏi đáp `/hoi-dap` nằm ngoài nhóm (có header chung nhưng không có footer, khung chat chiếm phần còn lại của màn hình). |
 | `app/components/portal/` | `HomePage`, `FeedbackPage`, `SiteFeedbackForm`, `DocumentSearch`, `DocumentView`; `SiteHeader`, `SiteFooter` ở `app/components/`. |
 | `app/components/chat/` | `FeedbackBar` (Hữu ích / Chưa tốt), `Sidebar` (tạo mới, lịch sử, sửa tên, xóa), `CitationPanel`, `Composer` (ô nhập tự giãn), `ProfileModal` (cửa sổ hồ sơ, mở từ menu tài khoản trên header), `icons` (SVG viết tay, avatar). |
