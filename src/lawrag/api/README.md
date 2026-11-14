@@ -122,7 +122,12 @@ cũ là gửi kèm id của nó**.
     "superseded": false            // văn bản đã bị văn bản khác thay thế
   }],
   "warnings": ["…"],               // giao diện hiển thị riêng, không nằm trong final_answer
-  "related_docs": [],              // văn bản liên quan khi outcome = no_basis
+  "related_docs": [{               // chỉ khi outcome = no_basis: văn bản liên quan trong kho để tự tra
+    "doc_id": "139264", "doc_num": "45/2019/QH14", "title": "Bộ luật Lao động"
+  }],                              // (câu trả lời cũ lưu dạng chuỗi đọc lại thành {"doc_num": "…"})
+  "missing_docs": [{               // chỉ khi outcome = no_basis: có trên vbpl.vn nhưng kho chưa nạp
+    "ref": "12/2022/NĐ-CP", "doc_num": "12/2022/NĐ-CP", "title": "…", "url": "https://vbpl.vn/…"
+  }],
   "as_of": "2019-06-01",           // thời điểm áp dụng luật; null: câu hỏi không nêu ngày, áp dụng
                                    // quy định hiện hành
   "as_of_precision": "day",        // day | month | year: câu chỉ nêu "năm 2019" thì as_of là 01/01/2019
@@ -135,6 +140,11 @@ cũ là gửi kèm id của nó**.
   "latency_ms": 18250
 }
 ```
+
+Với `no_basis`, `final_answer` trả ra không còn hai đoạn `finalize` ghép cho người đọc chữ trơn
+(danh sách văn bản chưa nạp, danh sách văn bản liên quan), vì đã có `missing_docs` và `related_docs`
+(review #129 B1). Chỉ tầng API bỏ; state và `finalize` giữ nguyên chữ vì `run_baseline` và bước chấm
+đọc state. Làm sạch ngay trong `finalize` đang chờ thống nhất với người làm Agent.
 
 `as_of` lấy từ bước `intake`; độ chính xác tính lại ở API bằng cùng hàm regex trên câu hỏi (node
 không lưu độ chính xác). Câu trả lời đã lưu trước khi có các trường này đọc lại với giá trị mặc

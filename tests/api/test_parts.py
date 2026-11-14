@@ -180,3 +180,67 @@ def test_phep_tinh_trong_answer_kem_dieu_luat() -> None:
         ("a + b", {"a": 1.0, "b": 2.0}, "3", "x"),
     ]
     assert out.calculations[0].citation == p.citation and out.calculations[1].citation is None
+
+
+def _law(doc_id: str, article: str, doc_num: str, title: str):
+    from lawrag.tools.base import Passage
+
+    return Passage(
+        passage_id=f"{doc_id}:{article}",
+        doc_id=doc_id,
+        doc_num=doc_num,
+        doc_title=title,
+        level="article",
+        article_number=article,
+        citation=f"Điều {article} {title} {doc_num}",
+        text="…",
+    )
+
+
+def test_no_basis_tach_van_ban_lien_quan_va_van_ban_chua_nap_khoi_cau_tra_loi() -> None:
+    """Review #129 B1: chữ trong `final_answer` do chính `finalize` ghép; API bỏ hai danh sách đã
+    thành trường riêng. State (run_baseline, bước chấm) vẫn giữ nguyên chữ."""
+    from lawrag.agent.nodes.finalize import _no_basis
+    from lawrag.agent.state import MissingDoc, new_state
+    from lawrag.api.schemas import answer_from_state
+
+    state = new_state("Hưởng chế độ gì?")
+    state["context"] = [
+        _law("139264", "98", "45/2019/QH14", "Bộ luật Lao động"),
+        _law("139264", "99", "45/2019/QH14", "Bộ luật Lao động"),
+        _law("183939", "3", "293/2025/NĐ-CP", "Nghị định 293/2025"),
+    ]
+    state["missing_docs"] = [
+        MissingDoc(
+            ref="12/2022/NĐ-CP",
+            doc_num="12/2022/NĐ-CP",
+            title="Nghị định xử phạt",
+            url="https://vbpl.vn/x",
+        )
+    ]
+    state.update(
+        _no_basis(state, "Bản nháp có căn cứ một phần.", "mô hình báo ngữ cảnh không đủ căn cứ")
+    )
+    assert "Văn bản liên quan trong kho" in state["final_answer"]  # state giữ chữ đã ghép
+
+    out = answer_from_state("s1", state)
+    assert out.outcome == "no_basis"
+    assert "Văn bản liên quan trong kho" not in out.final_answer
+    assert "vbpl.vn" not in out.final_answer and "Bản nháp có căn cứ một phần." in out.final_answer
+    assert [(d.doc_id, d.doc_num) for d in out.related_docs] == [
+        ("139264", "45/2019/QH14"),
+        ("183939", "293/2025/NĐ-CP"),
+    ]
+    assert [(m.doc_num, m.url) for m in out.missing_docs] == [
+        ("12/2022/NĐ-CP", "https://vbpl.vn/x")
+    ]
+
+
+def test_cau_tra_loi_cu_luu_related_docs_dang_chuoi_van_doc_duoc() -> None:
+    from lawrag.api.schemas import Answer
+
+    old = Answer.model_validate_json(
+        '{"session_id": "s", "outcome": "no_basis", "final_answer": "…", "related_docs": ["45/2019/QH14"]}'
+    )
+    assert [(d.doc_id, d.doc_num) for d in old.related_docs] == [(None, "45/2019/QH14")]
+    assert old.missing_docs == []

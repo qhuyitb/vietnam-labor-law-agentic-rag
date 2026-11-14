@@ -82,7 +82,12 @@ def test_khong_du_can_cu_tra_no_basis_va_co_dong_escalations() -> None:
         max_iterations=1,
     )
     body = client.post("/invoke", json={"question": MIN_WAGE}).json()
-    assert body["outcome"] == "no_basis" and body["related_docs"] == ["293/2025/NĐ-CP"]
+    assert body["outcome"] == "no_basis"
+    # Review #129 B1: văn bản liên quan có doc_id để giao diện dẫn link, không còn ghép vào chữ
+    assert [(d["doc_id"], d["doc_num"]) for d in body["related_docs"]] == [
+        ("183939", "293/2025/NĐ-CP")
+    ]
+    assert "Văn bản liên quan trong kho" not in body["final_answer"]
     assert any("không đủ căn cứ" in w for w in body["warnings"])
     with Session(engine) as db:
         [esc] = db.scalars(select(Escalation))
