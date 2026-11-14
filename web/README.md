@@ -43,7 +43,9 @@ gọi LLM, truy xuất hay cơ sở dữ liệu. Đặt ở `web/` ngoài `src/l
   liệu của người dùng được lưu thế nào (review #133). `/gop-y`: form
   góp ý chung (`/feedback/site`) và câu hỏi thường gặp. `/van-ban`: tra cứu (`/public/documents`),
   cột lọc loại văn bản và hiệu lực; `/van-ban/[docId]?dieu=98`: thẻ thông tin, mục lục Điều theo
-  Chương (bấm để đọc nguyên văn: bỏ dòng tiêu đề Điều lặp, mỗi Khoản và Điểm một dòng), văn bản liên
+  Chương (bấm để đọc nguyên văn: bỏ dòng tiêu đề Điều lặp, mỗi Khoản và Điểm một dòng; trên nguyên văn là hiệu lực
+  riêng của Điều và từng Khoản từ `validity_events`: phần bị tác động, ngày, văn bản tác động, ghi rõ khi
+  suy từ văn bản sửa đổi; review #133 W8), văn bản liên
   quan theo nhóm (hướng dẫn, sửa đổi bổ sung, thay thế, bãi bỏ lên đầu; căn cứ ban hành, dẫn chiếu
   và văn bản ngoài kho thu gọn; `lib/relations.ts`), nút hỏi về văn bản. Thẻ trích dẫn trong panel
   Căn cứ link tới đúng Điều.

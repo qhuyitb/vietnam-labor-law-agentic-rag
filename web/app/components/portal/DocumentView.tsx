@@ -6,9 +6,15 @@ import { useEffect, useRef, useState } from "react";
 
 import { errorMessage, getArticle, getPublicDocument } from "@/lib/api.ts";
 import { formatDate } from "@/lib/format.ts";
-import { effectLabel, effectTone } from "@/lib/labels.ts";
+import { effectLabel, effectTone, isInferredEvent, validityEventText } from "@/lib/labels.ts";
 import { articleBlocks, groupRelations, type RelationGroup } from "@/lib/relations.ts";
-import type { ArticleSummary, PublicArticle, PublicDocumentDetail, Relation } from "@/lib/types.ts";
+import type {
+  ArticleSummary,
+  ArticleValidityEvent,
+  PublicArticle,
+  PublicDocumentDetail,
+  Relation,
+} from "@/lib/types.ts";
 
 import { count } from "../admin/Pager";
 
@@ -181,6 +187,9 @@ export function DocumentView() {
                           {!t && <p className="muted small">Đang tải…</p>}
                           {typeof t === "string" && <p className="error small">{t}</p>}
                           {t && typeof t !== "string" && (
+                            <ValidityEvents events={t.validity_events ?? []} />
+                          )}
+                          {t && typeof t !== "string" && (
                             <div className="article-text">
                               {articleBlocks(t.text, a.number).map((b, i) => (
                                 <p key={i} className={`art-${b.kind}`}>
@@ -209,6 +218,36 @@ export function DocumentView() {
         </aside>
       </div>
     </div>
+  );
+}
+
+// Hiệu lực riêng của Điều và từng Khoản, đặt trên nguyên văn để người đọc biết phần nào không còn
+// áp dụng trước khi đọc (review #133 W8)
+function ValidityEvents({ events }: { events: ArticleValidityEvent[] }) {
+  if (events.length === 0) return null;
+  return (
+    <ul className="validity-events">
+      {events.map((e, i) => (
+        <li key={i}>
+          <span className={`badge tone-${effectTone(e.effect)}`}>{effectLabel(e.effect)}</span>
+          <span>
+            {validityEventText(e)}
+            {e.source_doc_num && (
+              <>
+                {" "}
+                theo{" "}
+                {e.source_in_corpus && e.source_doc_id ? (
+                  <Link href={`/van-ban/${encodeURIComponent(e.source_doc_id)}`}>{e.source_doc_num}</Link>
+                ) : (
+                  e.source_doc_num
+                )}
+              </>
+            )}
+            {isInferredEvent(e) && <span className="muted small"> (suy từ văn bản sửa đổi)</span>}
+          </span>
+        </li>
+      ))}
+    </ul>
   );
 }
 
