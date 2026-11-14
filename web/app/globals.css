@@ -2055,6 +2055,26 @@ button.article-head:hover:not(:disabled) {
   margin: 0.6rem 0 0;
 }
 
+/* Hiệu lực của Điều, Khoản: trên nguyên văn */
+.validity-events {
+  list-style: none;
+  margin: 0.6rem 0 0;
+  padding: 0.5rem 0.65rem;
+  border-radius: 6px;
+  background: var(--surface-2);
+  font-size: 0.88rem;
+}
+
+.validity-events li {
+  display: flex;
+  gap: 0.5rem;
+  align-items: baseline;
+}
+
+.validity-events li + li {
+  margin-top: 0.35rem;
+}
+
 /* Mỗi Khoản, Điểm một dòng; Điểm thụt vào dưới Khoản */
 .article-text p {
   margin: 0 0 0.45rem;

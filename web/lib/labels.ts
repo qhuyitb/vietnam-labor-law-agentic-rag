@@ -1,6 +1,7 @@
 // Nhãn tiếng Việt và mức màu cho các mã backend trả về.
 
-import type { Citation, EscalationReason, Outcome } from "./types.ts";
+import { formatDate } from "./format.ts";
+import type { ArticleValidityEvent, Citation, EscalationReason, Outcome } from "./types.ts";
 
 export const OUTCOME_LABELS: Record<Outcome, string> = {
   answered: "Đã trả lời",
@@ -77,6 +78,23 @@ export function effectLabel(effect: string | null): string {
 // Màu nhãn hiệu lực của một văn bản (không xét riêng Điều)
 export function effectTone(effect: string | null): Tone {
   return validityTone({ eff_effect: effect } as Citation);
+}
+
+// Phần bị tác động có khi là cả một câu dài của văn bản sửa đổi: cắt cho gọn
+const PART_MAX = 160;
+
+// Một dòng hiệu lực trong Điều: "Khoản 2, Điều 98: Hết hiệu lực toàn bộ từ 01/07/2025". Văn bản tác
+// động hiện riêng (có link). Dữ liệu suy từ văn bản sửa đổi được ghi rõ là suy ra.
+export function validityEventText(e: ArticleValidityEvent): string {
+  const raw = (e.provision_text ?? "").trim();
+  const part = raw.length > PART_MAX ? `${raw.slice(0, PART_MAX).trimEnd()}…` : raw;
+  const when = e.event_date ? ` từ ${formatDate(e.event_date)}` : "";
+  const what = `${effectLabel(e.effect)}${when}`;
+  return part ? `${part}: ${what}` : what;
+}
+
+export function isInferredEvent(e: ArticleValidityEvent): boolean {
+  return e.source !== "history";
 }
 
 export const ROLE_LABELS: Record<string, string> = { user: "Người dùng", admin: "Quản trị viên" };

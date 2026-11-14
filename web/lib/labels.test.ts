@@ -2,7 +2,14 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { appliedLaw, formatDate, formatDateTime, formatNumber } from "./format.ts";
-import { provision, reasonLabel, validityTone, verifiedFirst } from "./labels.ts";
+import {
+  isInferredEvent,
+  provision,
+  reasonLabel,
+  validityEventText,
+  validityTone,
+  verifiedFirst,
+} from "./labels.ts";
 import { describeStep } from "./steps.ts";
 import type { Citation } from "./types.ts";
 
@@ -118,3 +125,22 @@ test("bảng căn cứ: đã kiểm trước, chưa kiểm sau, giữ vị trí 
     ],
   );
 });
+
+test("hiệu lực của Khoản: phần bị tác động, nhãn, ngày; câu dài bị cắt; dữ liệu suy ra ghi rõ", () => {
+  const e = {
+    provision_text: "Khoản 2, Điều 98",
+    effect: "expired_total",
+    event_date: "2025-07-01",
+    source_doc_id: "1",
+    source_doc_num: "12/2025/NĐ-CP",
+    source_in_corpus: true,
+    source: "history",
+  };
+  assert.equal(validityEventText(e), "Khoản 2, Điều 98: Hết hiệu lực toàn bộ từ 01/07/2025");
+  assert.equal(isInferredEvent(e), false);
+  assert.equal(validityEventText({ ...e, provision_text: null, event_date: null }), "Hết hiệu lực toàn bộ");
+  const long = validityEventText({ ...e, provision_text: "x".repeat(300) });
+  assert.ok(long.startsWith(`${"x".repeat(160)}…: `));
+  assert.equal(isInferredEvent({ ...e, source: "amending_text" }), true);
+});
+

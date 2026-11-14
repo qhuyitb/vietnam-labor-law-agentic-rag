@@ -323,9 +323,24 @@ export interface PublicDocumentDetail extends PublicDocument {
   relation_total: number;
 }
 
+// Một sự kiện hiệu lực của Điều hoặc một Khoản của nó (bảng article_status). `eff_effect` của Điều
+// chỉ có khi cả Điều bị tác động; Khoản hết hiệu lực thì chỉ có ở đây
+export interface ArticleValidityEvent {
+  provision_text: string | null;
+  effect: string;
+  event_date: string | null;
+  source_doc_id: string | null;
+  source_doc_num: string | null;
+  source_in_corpus: boolean;
+  // history: vbpl ghi; amending_text, amending_edge: suy từ văn bản sửa đổi
+  source: string;
+}
+
 export interface PublicArticle extends ArticleSummary {
   doc_id: string;
   text: string;
+  // Thiếu khi backend chưa có trường này
+  validity_events?: ArticleValidityEvent[];
 }
 
 // --- quản trị góp ý (admin_feedback.py) ---
