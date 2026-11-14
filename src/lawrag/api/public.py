@@ -18,7 +18,15 @@ from sqlalchemy.orm import Session
 from lawrag.api.admin_documents import RelationOut, _relations
 from lawrag.api.deps import LIKE_ESCAPE, like_pattern, runtime_of
 from lawrag.api.runtime import ServiceError, raise_mapped
-from lawrag.storage.models import Article, Clause, DisabledDocument, Document, Snapshot
+from lawrag.storage.models import (
+    Article,
+    ArticleStatus,
+    Clause,
+    DisabledDocument,
+    Document,
+    ExternalDocument,
+    Snapshot,
+)
 
 router = APIRouter(prefix="/public", tags=["public"])
 
@@ -207,14 +215,62 @@ def get_document(doc_id: str, request: Request) -> PublicDocumentDetail:
         raise_mapped(exc)
 
 
+class ArticleValidityEvent(BaseModel):
+    """Một sự kiện hiệu lực của Điều (bảng `article_status`): Điều, hay một Khoản của nó, hết hiệu lực
+    từ ngày nào, do văn bản nào. `eff_effect` của Điều chỉ có khi cả Điều bị tác động; Khoản hết hiệu
+    lực thì Điều vẫn để trống, nên giao diện đọc danh sách này để ghi nhãn đúng phần bị tác động."""
+
+    provision_text: str | None  # "Khoản 7, Điều 4", None khi nguồn không ghi
+    effect: str
+    event_date: date | None
+    source_doc_id: str | None
+    source_doc_num: str | None
+    # Văn bản tác động có trong kho thì giao diện dẫn sang `/van-ban/{source_doc_id}`
+    source_in_corpus: bool
+    # history: nguồn vbpl ghi; amending_text, amending_edge: suy từ văn bản sửa đổi
+    source: str
+
+
 class PublicArticle(ArticleSummary):
     doc_id: str
     text: str
+    validity_events: list[ArticleValidityEvent]
+
+
+def _validity_events(db: Session, article_id: str) -> list[ArticleValidityEvent]:
+    rows = db.scalars(
+        select(ArticleStatus)
+        .where(ArticleStatus.article_id == article_id)
+        .order_by(ArticleStatus.event_date.is_(None), ArticleStatus.event_date, ArticleStatus.id)
+    ).all()
+    sources = {r.source_doc_id for r in rows if r.source_doc_id}
+    known = {
+        d.doc_id: d.doc_num
+        for d in db.scalars(select(Document).where(Document.doc_id.in_(sources), _not_disabled()))
+    }
+    external = {
+        x.doc_id: x.doc_num
+        for x in db.scalars(select(ExternalDocument).where(ExternalDocument.doc_id.in_(sources)))
+    }
+    return [
+        ArticleValidityEvent(
+            provision_text=r.provision_text,
+            effect=r.effect,
+            event_date=r.event_date,
+            source_doc_id=r.source_doc_id,
+            source_doc_num=known.get(r.source_doc_id) or external.get(r.source_doc_id)
+            if r.source_doc_id
+            else None,
+            source_in_corpus=r.source_doc_id in known,
+            source=r.source,
+        )
+        for r in rows
+    ]
 
 
 @router.get("/articles/{article_id}", response_model=PublicArticle)
 def get_article(article_id: str, request: Request) -> PublicArticle:
-    """Nội dung nguyên văn một Điều."""
+    """Nội dung nguyên văn một Điều, kèm các sự kiện hiệu lực của Điều và của từng Khoản."""
     try:
         with Session(runtime_of(request).engine) as db:
             a = db.get(Article, article_id)
@@ -229,6 +285,7 @@ def get_article(article_id: str, request: Request) -> PublicArticle:
                 chapter_title=a.chapter_title,
                 eff_effect=a.eff_effect,
                 text=a.text,
+                validity_events=_validity_events(db, a.article_id),
             )
     except ServiceError:
         raise

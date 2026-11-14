@@ -67,8 +67,8 @@ AD06). GĐ 5 trong `TODO.md`, issue #118.
 | `PATCH /admin/feedback/answers/{id}`, `PATCH /admin/feedback/site/{id}` | `{"status": "resolved"}` hoặc `"new"` (mở lại). |
 | `GET /public/stats` | Số văn bản (và còn hiệu lực), Điều, Khoản, ngày snapshot, lần nạp gần nhất. |
 | `GET /public/documents`, `GET /public/document-types` | Tra cứu văn bản (`q`, `doc_type`, `eff_effect`, `page`, `page_size` ≤ 50); các loại văn bản có trong kho. |
-| `GET /public/documents/{doc_id}` | Thông tin, hiệu lực, mục lục các Điều, quan hệ với văn bản khác. |
-| `GET /public/articles/{article_id}` | Nguyên văn một Điều (`article_id` dạng `<doc_id>:<số Điều>`). |
+| `GET /public/documents/{doc_id}` | Thông tin, hiệu lực, mục lục các Điều, quan hệ với văn bản khác (tối đa 100, quan hệ hướng dẫn, sửa đổi, thay thế, bãi bỏ xếp trước dẫn chiếu và căn cứ; tổng ở `relation_total`). |
+| `GET /public/articles/{article_id}` | Nguyên văn một Điều (`article_id` dạng `<doc_id>:<số Điều>`), kèm `validity_events`: sự kiện hiệu lực của Điều và từng Khoản từ bảng `article_status` (phần bị tác động, ngày, văn bản tác động). `eff_effect` chỉ có khi cả Điều bị tác động. |
 | `GET /health` | Liveness: `{"status": "ok"}`, không gọi dịch vụ nào. Cho healthcheck của Docker. |
 | `GET /ready` | Readiness: `{"status": "ok"/"degraded"/"down", "checks": {tên: {ok, required, latency_ms, detail}}}` cho `postgres`, `redis`, `qdrant`, `llm` (mô hình `LLM_MODEL` có trong `/models`), `reranker` (`local` thì bỏ qua, `tei`/`vllm` gọi `/health`). 200 khi `ok` hoặc `degraded` (chỉ Redis lỗi: rate limit cho qua), 503 khi thiếu dịch vụ bắt buộc. Tổng thời gian tối đa 3 giây; không cần đăng nhập, không lộ địa chỉ hay khóa. |
 

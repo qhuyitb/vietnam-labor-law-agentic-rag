@@ -14,7 +14,7 @@ from typing import Literal
 
 from fastapi import APIRouter, Depends, Query, Request
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import delete, func, or_, select
+from sqlalchemy import case, delete, func, or_, select
 from sqlalchemy.orm import Session
 
 from lawrag.api.audit import log_action
@@ -32,6 +32,12 @@ from lawrag.storage.models import (
 
 # Số quan hệ văn bản trả về trong trang chi tiết; tổng số vẫn có ở `relation_total`
 MAX_RELATIONS = 100
+
+# Thứ tự trước khi cắt `MAX_RELATIONS` (review #133 W8): Bộ luật Lao động có 272 quan hệ, xếp theo id
+# thì 89/100 dòng đầu là "Căn cứ ban hành" và các nghị định hướng dẫn bị cắt mất. Quan hệ làm đổi nội
+# dung hay hiệu lực (hướng dẫn, sửa đổi, thay thế, bãi bỏ...) lên trước, dẫn chiếu và căn cứ xuống
+# cuối. Mã là `referenceType` của vbpl (`vbpl.vocab.REFERENCE_TYPES`); mã không có ở đây xếp sau cùng.
+RELATION_PRIORITY: tuple[int, ...] = (9, 10, 12, 1, 5, 11, 6, 7, 8, 14, 4, 2, 3)
 
 router = APIRouter(prefix="/admin/documents", tags=["admin"], dependencies=[Depends(require_admin)])
 
@@ -165,7 +171,19 @@ def _relations(db: Session, doc_id: str) -> tuple[list[RelationOut], int]:
     where = or_(DocRelation.source_doc_id == doc_id, DocRelation.target_doc_id == doc_id)
     total = db.scalar(select(func.count()).select_from(DocRelation).where(where)) or 0
     edges = list(
-        db.scalars(select(DocRelation).where(where).order_by(DocRelation.id).limit(MAX_RELATIONS))
+        db.scalars(
+            select(DocRelation)
+            .where(where)
+            .order_by(
+                case(
+                    {code: i for i, code in enumerate(RELATION_PRIORITY)},
+                    value=DocRelation.reference_type,
+                    else_=len(RELATION_PRIORITY),
+                ),
+                DocRelation.id,
+            )
+            .limit(MAX_RELATIONS)
+        )
     )
     others = {e.target_doc_id if e.source_doc_id == doc_id else e.source_doc_id for e in edges}
     known = {d.doc_id: d for d in db.scalars(select(Document).where(Document.doc_id.in_(others)))}

@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 from tests.api.helpers import make_client
 from tests.api.test_admin_documents import DECREE, LAW, seed
 
-from lawrag.storage.models import DisabledDocument, Snapshot
+from lawrag.storage.models import ArticleStatus, DisabledDocument, DocRelation, Snapshot
 
 
 def client_with_docs():
@@ -67,3 +67,75 @@ def test_van_ban_ngung_su_dung_bi_an() -> None:
     assert LAW not in [d["doc_id"] for d in client.get("/public/documents").json()["items"]]
     assert client.get(f"/public/documents/{LAW}").status_code == 404
     assert client.get(f"/public/articles/{LAW}:98").status_code == 404
+
+
+def test_dieu_tra_ve_su_kien_hieu_luc_cua_dieu_va_khoan() -> None:
+    # Review #133 W8: Khoản hết hiệu lực thì `eff_effect` của Điều để trống, sự kiện nằm ở bảng
+    # article_status
+    client, engine = client_with_docs()
+    with Session(engine) as db:
+        db.add_all(
+            [
+                ArticleStatus(
+                    doc_id=LAW,
+                    article_id=f"{LAW}:98",
+                    provision_text="Khoản 2, Điều 98",
+                    status_code="HHL",
+                    effect="expired_total",
+                    event_date=date(2025, 7, 1),
+                    source_doc_id=DECREE,
+                    source="history",
+                ),
+                ArticleStatus(
+                    doc_id=LAW,
+                    article_id=f"{LAW}:98",
+                    provision_text="Khoản 1, Điều 98",
+                    status_code="HHL",
+                    effect="expired_total",
+                    event_date=date(2024, 1, 1),
+                    source_doc_id="ngoai-kho",
+                    source="amending_text",
+                ),
+            ]
+        )
+        db.commit()
+    article = client.get(f"/public/articles/{LAW}:98").json()
+    assert article["eff_effect"] is None
+    events = article["validity_events"]
+    assert [e["provision_text"] for e in events] == ["Khoản 1, Điều 98", "Khoản 2, Điều 98"]
+    assert events[1]["source_doc_num"] == "293/2025/NĐ-CP" and events[1]["source_in_corpus"] is True
+    assert events[0]["source_doc_num"] is None and events[0]["source_in_corpus"] is False
+    assert client.get(f"/public/articles/{LAW}:99").json()["validity_events"] == []
+
+
+def test_quan_he_quan_trong_xep_truoc_khi_cat(monkeypatch) -> None:
+    # Review #133 W8: nhiều "Căn cứ ban hành" có id nhỏ không đẩy văn bản hướng dẫn ra khỏi danh sách
+    from lawrag.api import admin_documents
+
+    client, engine = client_with_docs()
+    with Session(engine) as db:
+        db.add_all(
+            DocRelation(
+                source_doc_id=LAW,
+                target_doc_id=f"cc{i}",
+                reference_type=3,
+                label_vi="Căn cứ ban hành",
+                group="open_citation",
+            )
+            for i in range(5)
+        )
+        db.commit()
+        db.add(
+            DocRelation(
+                source_doc_id="1",
+                target_doc_id=LAW,
+                reference_type=10,
+                label_vi="Văn bản được sửa đổi bổ sung",
+                group="genealogy",
+            )
+        )
+        db.commit()
+    monkeypatch.setattr(admin_documents, "MAX_RELATIONS", 2)
+    doc = client.get(f"/public/documents/{LAW}").json()
+    assert doc["relation_total"] > 2
+    assert [r["other_doc_id"] for r in doc["relations"]] == [DECREE, "1"]  # mã 9 rồi mã 10
