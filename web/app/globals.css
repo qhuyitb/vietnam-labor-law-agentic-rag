@@ -1173,12 +1173,14 @@ button.cite-num:hover:not(:disabled) {
 }
 
 .related,
+.calculations,
 .warnings {
   margin-top: 0.75rem;
   font-size: 0.9rem;
 }
 
 .related ul,
+.calculations ul,
 .warnings ul {
   margin: 0.35rem 0 0;
   padding-left: 1.2rem;
@@ -1186,6 +1188,23 @@ button.cite-num:hover:not(:disabled) {
 
 .warnings {
   color: var(--muted);
+}
+
+.related strong + ul + strong {
+  display: block;
+  margin-top: 0.5rem;
+}
+
+.related li .badge {
+  margin-left: 0.25rem;
+  font-size: 0.72rem;
+}
+
+.calculations code {
+  font-size: 0.85rem;
+  padding: 0.05rem 0.3rem;
+  border-radius: 4px;
+  background: var(--surface-2);
 }
 
 /* màn hình chào */

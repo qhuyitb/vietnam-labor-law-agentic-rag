@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { appliedLaw, formatDate, formatDateTime } from "./format.ts";
+import { appliedLaw, formatDate, formatDateTime, formatNumber } from "./format.ts";
 import { provision, reasonLabel, validityTone, verifiedFirst } from "./labels.ts";
 import { describeStep } from "./steps.ts";
 import type { Citation } from "./types.ts";
@@ -89,6 +89,18 @@ test("thời điểm áp dụng luật: ngày nêu trong câu hỏi, không nêu
   assert.equal(appliedLaw(null), "Áp dụng quy định hiện hành");
   // Lượt mở lại từ lịch sử không có bước intake: không đoán
   assert.equal(appliedLaw(undefined), null);
+});
+
+test("thời điểm áp dụng theo độ chính xác backend trả: chỉ năm thì không bịa ngày 01/01", () => {
+  assert.equal(appliedLaw("2019-01-01", "year"), "Áp dụng quy định năm 2019");
+  assert.equal(appliedLaw("2019-06-01", "month"), "Áp dụng quy định tháng 06/2019");
+  assert.equal(appliedLaw("2019-06-15", "day"), "Áp dụng quy định tại ngày 15/06/2019");
+  assert.equal(appliedLaw(null, null), "Áp dụng quy định hiện hành");
+});
+
+test("số trong phép tính viết theo kiểu Việt Nam", () => {
+  assert.equal(formatNumber(5000000), "5.000.000");
+  assert.equal(formatNumber(1.5), "1,5");
 });
 
 test("bảng căn cứ: đã kiểm trước, chưa kiểm sau, giữ vị trí gốc để khớp số [n]", () => {
