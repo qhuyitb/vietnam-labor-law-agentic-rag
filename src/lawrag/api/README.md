@@ -26,7 +26,7 @@ AD06). GĐ 5 trong `TODO.md`, issue #118.
 | `schemas.py` | Hợp đồng request/response: `AskRequest`, `ResumeRequest`, `Answer`, `CitationOut`, `ErrorOut`; `answer_from_state` dựng `Answer` từ state của graph. |
 | `events.py` | `step_payload`: tóm gọn phần state một node vừa ghi thành sự kiện `step` của `/stream`. |
 | `runtime.py` | `Runtime`: graph dựng lười, checkpointer `PostgresSaver` trên connection pool (tách riêng để xóa hội thoại không phải nạp mô hình), engine PostgreSQL, bốn rate limiter (câu hỏi mỗi tài khoản; tổng câu hỏi mỗi IP; đăng ký và đăng nhập; đánh giá và góp ý), callback Langfuse. `service_error` ánh xạ lỗi hạ tầng sang 502/503/504. |
-| `querylog.py` | `UsageCounter` (callback đếm lượt gọi LLM và token), `write_query_log` ghi một dòng `query_logs` kèm JSON `Answer` đã trả, trả id dòng (`Answer.answer_id`). |
+| `querylog.py` | `UsageCounter` (callback đếm lượt gọi LLM và token), `write_query_log` ghi một dòng `query_logs` kèm JSON `Answer` đã trả, trả id dòng (`Answer.answer_id`); `finish_pending_query_log` cập nhật dòng đang chờ bổ sung khi `/resume` xong; `write_failed_query_log` ghi câu chạy lỗi (mã lỗi ở `error`). |
 | `ratelimit.py` | Rate limit cửa sổ cố định: Redis (dùng chung giữa các bản sao), in-memory (test, một bản sao). |
 | `health.py` | `GET /health` (liveness, không gọi gì) và `GET /ready` (gọi nhẹ PostgreSQL, Redis, Qdrant, LLM `/models`, reranker `/health` song song, mỗi cái tối đa 3 giây). Probe thay được qua `Runtime(probes=...)` cho test. |
 
@@ -251,10 +251,22 @@ Mọi lỗi (trừ 422 kiểm tra đầu vào của FastAPI) có thân `ErrorOut
   `escalations` **giữ lại** làm số liệu vận hành (mục 4.6) và dữ liệu phân tích lỗi, nhưng `query_logs`
   bị tách khỏi hội thoại (`session_id` về NULL) nên không còn lần ngược ra tài khoản; hai bảng này vẫn
   chứa chữ của câu hỏi.
-- **`query_logs` ghi khi câu chạy xong.** Câu dừng ở `ask_user` được ghi khi `/resume` chạy xong;
-  `latency_ms` và token của dòng đó chỉ tính lượt `/resume` (API không giữ số đo giữa hai request),
-  còn `iterations` (số lần `grade_context` chấm) và `tool_calls` tính cả hai lượt. `trace_id` chưa
-  điền. Câu không trả lời được thì node `record_escalation` của graph ghi `escalations`.
+- **Mọi câu hỏi đều có một dòng `query_logs`** (review #129 B2, B3), để đếm được số câu phải hỏi
+  lại, số người bỏ đi giữa chừng và tỷ lệ lỗi:
+  - Câu chạy xong: `outcome` là một trong bốn loại kết quả.
+  - Câu dừng ở `ask_user` (HITL): ghi ngay khi dừng với `outcome="clarify"`, `awaiting=true` và
+    `clarify_question` là câu hệ thống hỏi. `/resume` chạy xong thì **cập nhật chính dòng đó**
+    (`outcome` cuối, `awaiting=false`, `reply` là câu người dùng bổ sung; hỏi lại lần nữa thì
+    `reply` nối thêm và dòng vẫn chờ). `latency_ms` và token cộng dồn các lượt; `iterations` và
+    `tool_calls` đọc từ state nên đã tính cả các lượt. Người dùng bỏ đi, gửi câu khác vào cùng phiên
+    thì dòng cũ còn `awaiting=true`, đếm được là câu bỏ dở.
+  - Câu chạy lỗi (LLM tắt, quá thời gian, Qdrant hay PostgreSQL tắt, lỗi code): `outcome` để trống,
+    không thêm loại kết quả thứ năm; `error` là `llm_down`, `llm_timeout`, `llm_error`, `qdrant_down`,
+    `db_down`, `dependency_down` hoặc `internal`, kèm `latency_ms` và token đã tốn. Áp cho `/invoke`,
+    `/stream` và `/resume`. Mã lỗi dò cả lỗi gốc bọc trong `ServiceError`.
+  - `trace_id` chưa điền. Câu không trả lời được thì node `record_escalation` ghi `escalations`.
+  - Dòng khách không có `user_id` được tạo cùng lúc ghi nhật ký (kể cả câu dừng hỏi lại), nên tài khoản
+    đăng nhập sau không giành được phiên của khách đó.
 - **Quản trị viên là tài khoản có vai trò `admin`** (AD01, AD02), không còn mật khẩu chung
   `ADMIN_PASSWORD`: đăng nhập và đăng xuất bằng chính `/auth/login`, `/auth/logout` (cookie phiên),
   `/auth/me` trả `role` để giao diện hiện lối vào trang quản trị. Quyền admin **chỉ cấp bằng lệnh trên

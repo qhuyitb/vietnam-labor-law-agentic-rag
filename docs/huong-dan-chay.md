@@ -914,8 +914,18 @@ Không bật `API_TRUST_PROXY_HEADERS` thì mọi khách mang IP của proxy (`1
 429 kèm số giây phải chờ (`Retry-After`).
 
 Request hỏi đầu tiên chậm hơn các request sau vì phải nạp BGE-M3, reranker và dựng checkpointer.
-Mỗi câu chạy xong thêm một dòng vào bảng `query_logs` (`outcome`, số vòng, số lượt tool, token, độ
-trễ); câu không trả lời được thêm một dòng `escalations`. Vượt `RATE_LIMIT_QUESTIONS` câu trong
+Mỗi câu hỏi thêm một dòng vào bảng `query_logs` (`outcome`, số vòng, số lượt tool, token, độ
+trễ). Câu dừng hỏi lại ghi ngay (`awaiting`) và được cập nhật khi người dùng bổ sung; câu chạy lỗi
+(GPU tắt...) ghi với `outcome` trống và mã lỗi ở `error`. Câu không trả lời được thêm một dòng
+`escalations`. Ba cột `error`, `awaiting`, `clarify_question`, `reply` cần migration `f2a9c4e7b1d3`:
+chạy `make migrate`. Xem tỷ lệ lỗi theo loại:
+
+```sql
+SELECT error, count(*) FROM query_logs WHERE error IS NOT NULL GROUP BY error ORDER BY 2 DESC;
+SELECT count(*) FILTER (WHERE awaiting) AS bo_giua_chung, count(*) FILTER (WHERE outcome = 'clarify') AS hoi_lai FROM query_logs;
+```
+
+Mỗi tài khoản vượt `RATE_LIMIT_QUESTIONS` câu, hoặc một IP vượt `RATE_LIMIT_PER_IP` câu, trong
 `RATE_LIMIT_WINDOW_S` giây thì nhận 429 kèm `Retry-After`. Tài liệu OpenAPI tự sinh ở
 `http://localhost:8090/docs`.
 

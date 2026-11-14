@@ -102,3 +102,23 @@ def test_chi_doc_ip_tu_header_khi_bat_trust_proxy() -> None:
     xff = {"X-Forwarded-For": "198.51.100.1, 10.0.0.1"}
     assert client_ip(_request(xff), trust_proxy=True) == "198.51.100.1"
     assert client_ip(_request({}), trust_proxy=True) == "127.0.0.1"
+
+
+def test_ma_loi_ghi_vao_query_logs() -> None:
+    import httpx
+    import openai
+
+    from lawrag.api.runtime import ServiceError, error_code
+
+    request = httpx.Request("POST", "http://gpu/v1/chat/completions")
+    assert error_code(openai.APITimeoutError(request=request)) == "llm_timeout"
+    assert error_code(openai.APIConnectionError(request=request)) == "llm_down"
+    assert error_code(ValueError("lỗi code")) == "internal"
+    # Lỗi gốc nằm trong ServiceError bọc ngoài (graph chưa dựng được)
+    try:
+        try:
+            raise ConnectionError("reranker tắt")
+        except ConnectionError as inner:
+            raise ServiceError(503, "chưa dựng được graph") from inner
+    except ServiceError as outer:
+        assert error_code(outer) == "dependency_down"

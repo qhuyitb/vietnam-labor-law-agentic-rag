@@ -327,7 +327,8 @@ Phụ trách phần ứng dụng (`api/` và giao diện): **Nguyễn Văn Quang
 - [ ] `record_escalation` không điền `escalations.query_log_id` nên cột luôn rỗng: không nối được câu leo thang với lượt hỏi gốc để xem lại câu trả lời; cần thống nhất với người làm Agent
 - [ ] Thread checkpoint của khách và của phiên dở không bao giờ bị xóa (khoảng 895 thread trong cơ sở dữ liệu cục bộ); cần lệnh dọn thread cũ
 - [ ] Quên mật khẩu qua email và xác minh email chưa làm; hiện quản trị viên đặt lại bằng `make reset-password`
-- [ ] Cột `trace_id` trong `query_logs` (id trace Langfuse của lượt hỏi) để từ một dòng log mở được trace tương ứng trên Langfuse Cloud (review #132)
+- [x] `query_logs` ghi cả câu chạy lỗi (`outcome` trống, mã lỗi ở `error`, không thêm loại kết quả thứ năm) và câu dừng ở hỏi lại (ghi ngay với `awaiting`, `/resume` xong cập nhật chính dòng đó, lưu `clarify_question` và `reply`), để đếm được tỷ lệ lỗi và số người bỏ đi giữa chừng (`api/querylog.py`, `api/chat.py`, migration `f2a9c4e7b1d3`, review #129 B2, B3)
+- [ ] Ghi giá trị vào cột `trace_id` của `query_logs` (id trace Langfuse của lượt hỏi): cột đã có nhưng chưa bao giờ được ghi; ghi xong thì từ một dòng log mở được trace tương ứng trên Langfuse Cloud (review #132)
 - [ ] AD05 Cập nhật dữ liệu và phần "thêm / cập nhật" văn bản của AD04: hàng đợi yêu cầu, tiến trình chạy riêng lần lượt crawl, xử lý, embedding, nạp DB cho từng văn bản; `processing/indexer.py` cần thay được chunk của một văn bản. Thống nhất với người làm pipeline trước
 - [ ] Giao diện cho US01–US04 và US08: trang đăng ký, đăng nhập, hồ sơ, danh sách hội thoại; route proxy của `web/` phải chuyển `Cookie` lên backend và `Set-Cookie` về trình duyệt; đăng nhập hay đăng xuất thì bắt đầu hội thoại mới
 - [ ] Giao diện Next.js (React): chatbot gọi FastAPI `/invoke` và `/stream` (đọc SSE), hiển thị streaming các bước; app Node đặt ngoài `src/lawrag` (đề xuất thư mục `web/`), có hướng dẫn chạy và test riêng

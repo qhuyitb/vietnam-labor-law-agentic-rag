@@ -48,7 +48,7 @@ Vận hành, không dựng lại được:
 | `auth_tokens` | phiên đăng nhập: chỉ lưu SHA-256 của token trong cookie, có hạn dùng; đăng xuất là xóa dòng |
 | `sessions` | hội thoại (`session_id` cũng là `thread_id` của checkpointer); `user_id` có khi người hỏi đã đăng nhập, khách thì trống; `title` là câu hỏi đầu tiên |
 | `messages` | từng lượt hỏi và trả lời của hội thoại thuộc tài khoản; lượt trả lời lưu JSON `Answer` (trích dẫn, cảnh báo...) vì checkpoint chỉ giữ 12 lượt chữ |
-| `query_logs` | mỗi câu hỏi một dòng: `outcome`, số vòng lặp, số lượt tool, token, độ trễ, JSON `Answer` đã trả (để xem lại câu trả lời được đánh giá, kể cả của khách) |
+| `query_logs` | mỗi câu hỏi một dòng: `outcome` (trống khi câu chạy lỗi), `error` (mã lỗi), `awaiting`, `clarify_question`, `reply` (câu dừng ở hỏi lại), số vòng lặp, số lượt tool, token, độ trễ, JSON `Answer` đã trả (để xem lại câu trả lời được đánh giá, kể cả của khách) |
 | `escalations` | hàng đợi leo thang: câu hỏi không trả lời được, kèm ngữ cảnh và lý do. Câu trùng (cùng câu hỏi đã chuẩn hóa qua `question_key`, cùng lý do, còn chưa xử lý) được gộp: tăng `occurrences`, cập nhật `last_seen_at`. Quản trị viên đánh dấu đã xử lý: `resolved_at`, `resolved_by`, `resolution_note` |
 | `disabled_documents` | văn bản quản trị viên cho ngừng sử dụng (lý do, ai, khi nào); node `filter_validity` bỏ đoạn của chúng ở mỗi câu hỏi. Không có khóa ngoại tới `documents` vì `make load-db` xóa rồi chèn lại `documents` |
 | `answer_feedback` | đánh giá của người dùng cho một câu trả lời (một dòng `query_logs` có nhiều nhất một đánh giá): `up`/`down`, lý do (JSON), ghi chú, trạng thái xử lý. Xóa hội thoại thì `user_id` về NULL, đánh giá còn lại làm số liệu |

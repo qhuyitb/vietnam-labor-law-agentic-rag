@@ -74,6 +74,29 @@ def service_error(exc: BaseException) -> ServiceError | None:
     return None
 
 
+def error_code(exc: BaseException) -> str:
+    """Mã lỗi ngắn ghi vào `query_logs.error` (review #129 B3), để tính tỷ lệ lỗi theo loại. Dò cả
+    lỗi gốc bọc bên trong (`ServiceError` "chưa dựng được graph" bọc lỗi kết nối Qdrant...)."""
+    seen: set[int] = set()
+    current: BaseException | None = exc
+    while current is not None and id(current) not in seen:
+        seen.add(id(current))
+        if isinstance(current, openai.APITimeoutError):
+            return "llm_timeout"
+        if isinstance(current, openai.APIConnectionError):
+            return "llm_down"
+        if isinstance(current, openai.APIStatusError):
+            return "llm_error"
+        if isinstance(current, ResponseHandlingException):
+            return "qdrant_down"
+        if isinstance(current, psycopg.OperationalError | sqlalchemy.exc.OperationalError):
+            return "db_down"
+        if isinstance(current, httpx.TransportError | ConnectionError):
+            return "dependency_down"
+        current = current.__cause__ or current.__context__
+    return "internal"
+
+
 @dataclass(frozen=True)
 class QdrantInfo:
     """Trạng thái collection Qdrant cho trang quản trị (AD06)."""

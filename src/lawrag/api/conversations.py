@@ -54,8 +54,9 @@ def claim_session(
     """Cho phép `user` (None là khách) dùng `session_id`, hoặc 404 nếu không được.
 
     - Có dòng `sessions`: chỉ chủ của dòng dùng được (khách là chủ của dòng không có `user_id`).
-    - Chưa có dòng, là khách: cho qua. Id của khách là bí mật của người cầm nó; dòng của khách chỉ
-      được `query_logs` tạo khi câu hỏi chạy xong, nên phiên khách đang chờ hỏi lại chưa có dòng.
+    - Chưa có dòng, là khách: cho qua. Id của khách là bí mật của người cầm nó; dòng của khách
+      (không có `user_id`) do `query_logs` tạo khi ghi nhật ký câu hỏi, kể cả câu dừng ở hỏi lại hay
+      câu chạy lỗi, nên tài khoản không giành được phiên của khách đã ghi nhật ký.
     - Chưa có dòng, là tài khoản: chỉ được **mở hội thoại mới** (`create`, tức `/invoke`, `/stream`)
       bằng id chưa có checkpoint, và tạo luôn dòng mang `user_id` để người khác không giành được.
       Id đã có checkpoint mà chưa có dòng là phiên dở của khách hoặc thread của lượt đánh giá; nhận

@@ -183,7 +183,8 @@ def test_hitl_luot_dung_hoi_lai_va_luot_resume_deu_vao_lich_su() -> None:
     assert [m["role"] for m in paused] == ["user", "assistant"]
     assert paused[1]["answer"]["awaiting_reply"] is True
     assert paused[1]["content"] == ASKED
-    assert rows(engine, QueryLog) == []  # câu chưa xong
+    # Câu dừng ở hỏi lại đã ghi nhật ký, đang chờ bổ sung (review #129 B2)
+    assert [(r.outcome, r.awaiting) for r in rows(engine, QueryLog)] == [("clarify", True)]
 
     r = client.post("/resume", json={"session_id": sid, "reply": "Hà Nội"})
     assert r.status_code == 200
@@ -320,7 +321,9 @@ def test_nguoi_dang_nhap_khong_chiem_thread_da_co_checkpoint_ma_chua_co_dong_ses
     for path in ("/invoke", "/stream"):
         r = ask(client, "Chen vào", session_id="khach-do-dang", path=path)
         assert r.status_code == 404
-    assert rows(engine, Conversation) == []  # không tạo dòng nào cho người chen ngang
+    # Không tạo dòng nào cho người chen ngang; dòng duy nhất là của chính khách (không có user_id),
+    # tạo khi câu dừng ở hỏi lại được ghi nhật ký
+    assert [r.user_id for r in rows(engine, Conversation)] == [None]
 
 
 def test_nguoi_dang_nhap_khong_chiem_thread_cua_luot_danh_gia() -> None:

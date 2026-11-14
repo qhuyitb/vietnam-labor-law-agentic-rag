@@ -28,8 +28,13 @@ from lawrag.api.conversations import (
 )
 from lawrag.api.deps import client_ip, runtime_of
 from lawrag.api.events import step_payload
-from lawrag.api.querylog import UsageCounter, write_query_log
-from lawrag.api.runtime import Runtime, ServiceError, raise_mapped, service_error
+from lawrag.api.querylog import (
+    UsageCounter,
+    finish_pending_query_log,
+    write_failed_query_log,
+    write_query_log,
+)
+from lawrag.api.runtime import Runtime, ServiceError, error_code, raise_mapped, service_error
 from lawrag.api.schemas import (
     Answer,
     AskRequest,
@@ -75,24 +80,50 @@ def _finish(
     state: dict[str, Any],
     start: float,
     usage: UsageCounter,
+    *,
+    resumed: bool = False,
 ) -> Answer:
-    """Dựng `Answer`, ghi `query_logs` (khi câu đã xong) và lịch sử hội thoại của tài khoản. `text`
-    là câu hỏi hoặc câu bổ sung người dùng vừa gửi."""
+    """Dựng `Answer`, ghi `query_logs` và lịch sử hội thoại của tài khoản. `text` là câu hỏi, hoặc câu
+    bổ sung khi `resumed`. Câu dừng ở hỏi lại cũng ghi ngay (`awaiting`); `/resume` xong thì cập nhật
+    chính dòng đó thay vì ghi dòng mới (review #129 B2)."""
     latency_ms = int((time.perf_counter() - start) * 1000)
     answer = answer_from_state(session_id, state, latency_ms=latency_ms)
+    asked = answer.clarify_question if answer.awaiting_reply else None
+    common = {
+        "latency_ms": latency_ms,
+        "usage": usage,
+        "answer": answer.model_dump_json(),
+        "clarify_question": asked,
+    }
+    if resumed:
+        log_id = finish_pending_query_log(runtime.engine, session_id, state, reply=text, **common)
+    else:
+        log_id = write_query_log(runtime.engine, session_id, state, **common)
     if not answer.awaiting_reply:
-        log_id = write_query_log(
-            runtime.engine,
-            session_id,
-            state,
-            latency_ms=latency_ms,
-            usage=usage,
-            answer=answer.model_dump_json(),
-        )
-        # Mã để đánh giá câu trả lời (POST /feedback/answers); None khi không ghi được nhật ký
+        # Mã để đánh giá câu trả lời (POST /feedback/answers); None khi không ghi được nhật ký. Câu
+        # đang chờ bổ sung chưa có câu trả lời nên chưa đánh giá được.
         answer = answer.model_copy(update={"answer_id": log_id})
     record_turn(runtime.engine, user, session_id, text, answer)
     return answer
+
+
+def _log_failure(
+    runtime: Runtime,
+    session_id: str,
+    text: str,
+    exc: BaseException,
+    start: float,
+    usage: UsageCounter,
+) -> None:
+    """Câu chạy lỗi: ghi một dòng `query_logs` có mã lỗi (review #129 B3)."""
+    write_failed_query_log(
+        runtime.engine,
+        session_id,
+        text,
+        error=error_code(exc),
+        latency_ms=int((time.perf_counter() - start) * 1000),
+        usage=usage,
+    )
 
 
 @router.post("/invoke", response_model=Answer)
@@ -117,6 +148,7 @@ def invoke(body: AskRequest, request: Request) -> Answer:
         )
     except Exception as exc:
         record_failed_turn(runtime.engine, user, session_id, body.question)
+        _log_failure(runtime, session_id, body.question, exc, start, usage)
         raise_mapped(exc)
     return _finish(runtime, user, session_id, body.question, state, start, usage)
 
@@ -147,8 +179,9 @@ def resume(body: ResumeRequest, request: Request) -> Answer:
         # 409 (phiên không chờ) là từ chối yêu cầu, không phải câu bổ sung chạy hỏng: không ghi
         if is_run_failure(exc):
             record_failed_turn(runtime.engine, user, body.session_id, body.reply)
+            _log_failure(runtime, body.session_id, body.reply, exc, start, usage)
         raise_mapped(exc)
-    return _finish(runtime, user, body.session_id, body.reply, state, start, usage)
+    return _finish(runtime, user, body.session_id, body.reply, state, start, usage, resumed=True)
 
 
 def _sse(event: str, data: str) -> dict[str, str]:
@@ -167,8 +200,9 @@ def stream(body: AskRequest, request: Request) -> EventSourceResponse:
     claim_session(runtime, session_id, user, create=True)
     try:
         graph = runtime.graph()
-    except Exception:
+    except Exception as exc:
         record_failed_turn(runtime.engine, user, session_id, body.question)
+        _log_failure(runtime, session_id, body.question, exc, time.perf_counter(), UsageCounter())
         raise
 
     def events() -> Iterator[dict[str, str]]:
@@ -194,6 +228,7 @@ def stream(body: AskRequest, request: Request) -> EventSourceResponse:
             answer = _finish(runtime, user, session_id, body.question, state, start, usage)
         except Exception as exc:
             record_failed_turn(runtime.engine, user, session_id, body.question)
+            _log_failure(runtime, session_id, body.question, exc, start, usage)
             mapped = service_error(exc)
             if mapped is None:
                 log.exception("lỗi khi chạy graph trên /stream")

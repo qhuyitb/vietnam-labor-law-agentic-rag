@@ -44,6 +44,7 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    false,
     func,
     true,
 )
@@ -347,7 +348,11 @@ class Message(Base):
 
 
 class QueryLog(Base):
-    """Mỗi câu hỏi một dòng. Đây là nguồn số liệu vận hành của mục 4.6 trong đề cương."""
+    """Mỗi câu hỏi một dòng. Đây là nguồn số liệu vận hành của mục 4.6 trong đề cương.
+
+    Câu chạy lỗi cũng một dòng: `outcome` trống, mã lỗi ở `error`. Câu dừng ở hỏi lại (HITL) ghi ngay
+    khi dừng (`awaiting`, `clarify_question`), cập nhật khi người dùng bổ sung (`reply`); người dùng bỏ
+    đi thì dòng còn `awaiting`."""
 
     __tablename__ = "query_logs"
 
@@ -357,8 +362,15 @@ class QueryLog(Base):
     standalone_question: Mapped[str | None] = mapped_column(Text)
     route_label: Mapped[str | None] = mapped_column(String(40))
 
-    # Bốn loại kết quả: answered | clarify | refused | no_basis
-    outcome: Mapped[str] = mapped_column(String(20), index=True)
+    # Bốn loại kết quả: answered | clarify | refused | no_basis; trống khi câu chạy lỗi (xem `error`)
+    outcome: Mapped[str | None] = mapped_column(String(20), index=True)
+    # Câu chạy lỗi: llm_timeout | llm_down | llm_error | qdrant_down | dependency_down | db_down |
+    # internal. Không thêm outcome thứ năm để giữ đúng bốn loại kết quả của đề cương.
+    error: Mapped[str | None] = mapped_column(String(40), index=True)
+    # Đang dừng ở hỏi lại chờ người dùng bổ sung; câu hệ thống hỏi và câu người dùng bổ sung
+    awaiting: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    clarify_question: Mapped[str | None] = mapped_column(Text)
+    reply: Mapped[str | None] = mapped_column(Text)
     iterations: Mapped[int] = mapped_column(Integer, default=0)
     tool_calls: Mapped[int] = mapped_column(Integer, default=0)
     llm_calls: Mapped[int] = mapped_column(Integer, default=0)

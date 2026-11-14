@@ -103,13 +103,20 @@ def test_hitl_dung_hoi_lai_roi_resume_tra_loi() -> None:
     paused = client.post("/invoke", json={"question": MIN_WAGE, "session_id": "s-hitl"}).json()
     assert paused["outcome"] == "clarify" and paused["awaiting_reply"] is True
     assert paused["clarify_question"] == ASKED
-    assert logs(engine) == []  # câu chưa xong thì chưa ghi
+    # Review #129 B2: câu dừng ở hỏi lại ghi ngay, chờ người dùng bổ sung
+    [pending] = logs(engine)
+    assert (pending.outcome, pending.awaiting, pending.clarify_question) == ("clarify", True, ASKED)
+    paused_latency = pending.latency_ms
     r = client.post("/resume", json={"session_id": "s-hitl", "reply": "Hà Nội"})
     assert r.status_code == 200
     body = r.json()
     assert body["outcome"] == "answered" and body["awaiting_reply"] is False
+    # Cập nhật chính dòng đó: mỗi câu hỏi vẫn một dòng; đánh giá gắn vào đúng dòng này
     [row] = logs(engine)
+    assert row.id == pending.id == body["answer_id"]
     assert row.outcome == "answered" and row.iterations == 2 and row.tool_calls == 2
+    assert row.awaiting is False and row.reply == "Hà Nội" and row.clarify_question == ASKED
+    assert row.latency_ms >= paused_latency and row.llm_calls > 0
 
 
 def test_resume_phien_khong_cho_thi_409() -> None:
@@ -173,14 +180,28 @@ def test_gpu_tat_thi_503_kem_ly_do() -> None:
     r = client.post("/invoke", json={"question": MIN_WAGE})
     assert r.status_code == 503
     assert "LLM_BASE_URL" in r.json()["detail"]
-    assert logs(engine) == []
+    # Review #129 B3: câu lỗi vẫn một dòng, không có outcome, mã lỗi ở `error`
+    [row] = logs(engine)
+    assert (row.outcome, row.error, row.question) == (None, "llm_down", MIN_WAGE)
 
 
 def test_gpu_tat_thi_stream_gui_su_kien_error() -> None:
-    client, _ = make_client(graph_factory=_down_graph)
+    client, engine = make_client(graph_factory=_down_graph)
     r = client.post("/stream", json={"question": MIN_WAGE})
     event, data = sse_events(r.text)[-1]
     assert event == "error" and json.loads(data)["status"] == 503
+    assert [(row.outcome, row.error) for row in logs(engine)] == [(None, "llm_down")]
+
+
+def test_nguoi_dung_bo_di_khi_dang_cho_thi_dong_van_cho() -> None:
+    # Review #129 B2: dừng hỏi lại rồi gửi câu khác hẳn cùng phiên; câu đầu vẫn đếm được là bỏ dở
+    client, engine = make_client(
+        [*hitl_replies()[:4], *happy()], max_iterations=1, hitl_enabled=True
+    )
+    client.post("/invoke", json={"question": MIN_WAGE, "session_id": "s-bo"})
+    client.post("/invoke", json={"question": "Câu khác hẳn?", "session_id": "s-bo"})
+    rows = sorted(logs(engine), key=lambda r: r.id)
+    assert [(r.outcome, r.awaiting) for r in rows] == [("clarify", True), ("answered", False)]
 
 
 def test_chua_dung_duoc_graph_thi_503_va_lan_sau_dung_lai() -> None:
@@ -190,11 +211,13 @@ def test_chua_dung_duoc_graph_thi_503_va_lan_sau_dung_lai() -> None:
         calls.append(1)
         raise ConnectionError("Qdrant chưa chạy")
 
-    client, _ = make_client(graph_factory=factory)
+    client, engine = make_client(graph_factory=factory)
     r = client.post("/invoke", json={"question": MIN_WAGE})
     assert r.status_code == 503 and "chưa dựng được graph" in r.json()["detail"]
     assert client.post("/stream", json={"question": MIN_WAGE}).status_code == 503
     assert len(calls) == 2
+    # Mã lỗi lấy từ lỗi gốc bên trong "chưa dựng được graph"
+    assert [r.error for r in logs(engine)] == ["dependency_down", "dependency_down"]
 
 
 def test_vuot_rate_limit_thi_429_kem_thoi_gian_cho() -> None:

@@ -1,9 +1,12 @@
-"""Ghi `query_logs`: mỗi câu hỏi chạy xong một dòng, nguồn số liệu vận hành của đề cương mục 4.6.
+"""Ghi `query_logs`: mỗi câu hỏi một dòng, nguồn số liệu vận hành của đề cương mục 4.6.
 
-Câu dừng ở `ask_user` chưa ghi; dòng được ghi khi `/resume` chạy xong câu đó. Vì API không giữ
-state giữa hai request, `latency_ms` và token của dòng đó chỉ tính lượt `/resume`, còn số vòng truy
-xuất và số lượt tool đọc từ state nên tính cả hai lượt. Ghi lỗi chỉ log cảnh báo, không làm mất câu
-trả lời của người dùng.
+- Câu chạy xong: một dòng với `outcome`.
+- Câu dừng ở `ask_user` (HITL): ghi ngay khi dừng (`outcome="clarify"`, `awaiting`), `/resume` xong thì
+  cập nhật chính dòng đó (kết quả cuối, `reply`, cộng dồn thời gian và token của các lượt). Người dùng
+  bỏ đi thì dòng còn `awaiting`, đếm được (review #129 B2).
+- Câu chạy lỗi: một dòng `outcome` trống, mã lỗi ở `error` (review #129 B3).
+
+Ghi lỗi chỉ log cảnh báo, không làm mất câu trả lời của người dùng.
 """
 
 from __future__ import annotations
@@ -14,7 +17,7 @@ from typing import Any
 
 from langchain_core.callbacks import BaseCallbackHandler
 from langchain_core.outputs import LLMResult
-from sqlalchemy import Engine
+from sqlalchemy import Engine, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -71,7 +74,7 @@ def query_log_row(
         question=state["question"],
         standalone_question=state.get("standalone_question"),
         route_label=state.get("route_label"),
-        outcome=state.get("outcome") or "",
+        outcome=state.get("outcome") or None,
         iterations=len(state.get("grade_log") or []),
         tool_calls=len(state.get("tool_trace") or []),
         llm_calls=usage.llm_calls,
@@ -102,9 +105,10 @@ def write_query_log(
     latency_ms: int,
     usage: UsageCounter,
     answer: str | None = None,
+    clarify_question: str | None = None,
 ) -> int | None:
     """Ghi một dòng, trả `id`; không có engine hoặc ghi lỗi thì trả None. `answer` là JSON `Answer`
-    đã trả cho người dùng."""
+    đã trả cho người dùng. Có `clarify_question` là câu đang dừng ở hỏi lại chờ bổ sung."""
     if engine is None:
         return None
     try:
@@ -113,9 +117,115 @@ def write_query_log(
             row = query_log_row(
                 session_id, state, latency_ms=latency_ms, usage=usage, answer=answer
             )
+            if clarify_question is not None:
+                row.outcome, row.awaiting, row.clarify_question = "clarify", True, clarify_question
             db.add(row)
             db.commit()
             return row.id
     except Exception:  # lỗi ghi log không được làm hỏng câu trả lời
         log.warning("không ghi được query_logs", exc_info=True)
         return None
+
+
+def finish_pending_query_log(
+    engine: Engine | None,
+    session_id: str,
+    state: State,
+    *,
+    reply: str,
+    latency_ms: int,
+    usage: UsageCounter,
+    answer: str | None = None,
+    clarify_question: str | None = None,
+) -> int | None:
+    """`/resume` chạy xong: cập nhật dòng đang chờ mới nhất của phiên thay vì ghi dòng mới, để mỗi
+    câu hỏi vẫn là một dòng. Số vòng và số lượt tool đọc từ state (đã cộng dồn qua các lượt), thời
+    gian và token cộng thêm lượt này. Lại dừng hỏi lại lần nữa (`clarify_question`) thì dòng vẫn
+    chờ. Không thấy dòng đang chờ (ghi lúc dừng bị lỗi) thì ghi dòng mới."""
+    if engine is None:
+        return None
+    try:
+        with Session(engine) as db:
+            row = db.scalar(
+                select(QueryLog)
+                .where(QueryLog.session_id == session_id, QueryLog.awaiting.is_(True))
+                .order_by(QueryLog.id.desc())
+                .limit(1)
+            )
+            if row is not None:
+                run = query_log_row(
+                    session_id, state, latency_ms=latency_ms, usage=usage, answer=answer
+                )
+                row.reply = f"{row.reply}\n{reply}" if row.reply else reply
+                row.standalone_question = run.standalone_question or row.standalone_question
+                row.iterations, row.tool_calls = run.iterations, run.tool_calls
+                row.llm_calls += run.llm_calls
+                row.prompt_tokens += run.prompt_tokens
+                row.completion_tokens += run.completion_tokens
+                row.latency_ms += run.latency_ms
+                row.citation_count, row.answer = run.citation_count, answer
+                if clarify_question is None:
+                    row.outcome, row.awaiting = run.outcome, False
+                else:
+                    row.outcome, row.clarify_question = "clarify", clarify_question
+                db.commit()
+                return row.id
+    except Exception:
+        log.warning("không cập nhật được query_logs của câu đang chờ", exc_info=True)
+        return None
+    row_id = write_query_log(
+        engine,
+        session_id,
+        state,
+        latency_ms=latency_ms,
+        usage=usage,
+        answer=answer,
+        clarify_question=clarify_question,
+    )
+    if row_id is not None:
+        _set_reply(engine, row_id, reply)
+    return row_id
+
+
+def _set_reply(engine: Engine, row_id: int, reply: str) -> None:
+    try:
+        with Session(engine) as db:
+            row = db.get(QueryLog, row_id)
+            if row is not None:
+                row.reply = reply
+                db.commit()
+    except Exception:
+        log.warning("không ghi được câu bổ sung vào query_logs", exc_info=True)
+
+
+def write_failed_query_log(
+    engine: Engine | None,
+    session_id: str,
+    question: str,
+    *,
+    error: str,
+    latency_ms: int,
+    usage: UsageCounter,
+) -> None:
+    """Câu chạy lỗi (LLM tắt, quá thời gian, graph hỏng): vẫn một dòng, `outcome` trống, mã lỗi ở
+    `error`, kèm thời gian và token đã tốn, để tính được tỷ lệ lỗi và độ sẵn sàng (review #129 B3)."""
+    if engine is None:
+        return
+    try:
+        _ensure_session(engine, session_id)
+        with Session(engine) as db:
+            db.add(
+                QueryLog(
+                    session_id=session_id,
+                    question=question,
+                    outcome=None,
+                    error=error,
+                    llm_calls=usage.llm_calls,
+                    prompt_tokens=usage.prompt_tokens,
+                    completion_tokens=usage.completion_tokens,
+                    latency_ms=latency_ms,
+                )
+            )
+            db.commit()
+    except Exception:
+        log.warning("không ghi được query_logs của câu chạy lỗi", exc_info=True)
