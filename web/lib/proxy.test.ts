@@ -20,6 +20,10 @@ test("chỉ chuyển tiếp endpoint và method được phép", () => {
     "http://api:8090/admin/escalations?reason=out_of_scope&page=2",
   );
   assert.equal(targetUrl("http://api:8090", ["stream"], "GET", ""), null);
+  assert.equal(
+    targetUrl("http://api:8090", ["resume", "stream"], "POST", "")?.href,
+    "http://api:8090/resume/stream",
+  );
   assert.equal(targetUrl("http://api:8090", ["docs"], "GET", ""), null);
   assert.equal(targetUrl("http://api:8090", ["admin", "..", "docs"], "GET", ""), null);
   assert.equal(targetUrl("http://api:8090", ["admin"], "GET", ""), null);
@@ -144,6 +148,7 @@ test("SSE tắt buffer, giữ Retry-After và tên file CSV", () => {
 
 test("hỏi đáp không giới hạn thời gian, API khác chờ tối đa 30 giây", () => {
   for (const p of ["invoke", "stream", "resume"]) assert.equal(upstreamTimeoutMs([p]), null);
+  assert.equal(upstreamTimeoutMs(["resume", "stream"]), null);
   assert.equal(upstreamTimeoutMs(["auth", "login"]), 30_000);
   assert.equal(upstreamTimeoutMs(["admin", "documents"]), 30_000);
 });

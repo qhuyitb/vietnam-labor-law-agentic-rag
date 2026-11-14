@@ -11,6 +11,7 @@ const ROUTES: readonly { pattern: RegExp; methods: readonly Method[] }[] = [
   { pattern: /^invoke$/, methods: ["POST"] },
   { pattern: /^stream$/, methods: ["POST"] },
   { pattern: /^resume$/, methods: ["POST"] },
+  { pattern: /^resume\/stream$/, methods: ["POST"] },
   { pattern: /^auth\/(register|login|logout|change-password)$/, methods: ["POST"] },
   { pattern: /^auth\/me$/, methods: ["GET", "PATCH"] },
   { pattern: /^conversations$/, methods: ["GET"] },
@@ -85,8 +86,8 @@ export function forwardResponseHeaders(upstream: Headers): Headers {
 // PostgreSQL), trả 504 thay vì để giao diện quay mãi. Hỏi đáp không giới hạn vì LLM có thể chạy vài
 // phút và /stream giữ kết nối suốt lúc chạy.
 export const UPSTREAM_TIMEOUT_MS = 30_000;
-const LONG_RUNNING = new Set(["invoke", "stream", "resume"]);
+const LONG_RUNNING = new Set(["invoke", "stream", "resume", "resume/stream"]);
 
 export function upstreamTimeoutMs(path: readonly string[]): number | null {
-  return path.length === 1 && LONG_RUNNING.has(path[0]) ? null : UPSTREAM_TIMEOUT_MS;
+  return LONG_RUNNING.has(path.join("/")) ? null : UPSTREAM_TIMEOUT_MS;
 }
