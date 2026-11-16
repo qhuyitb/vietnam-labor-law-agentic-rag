@@ -1,4 +1,4 @@
-.PHONY: setup lock lint format test test-all up down gateway-check discover crawl coverage delta process generate-article-metadata metadata-pull metadata-push knowledge formula-audit corpus-stats migrate migration index index-payload load-db reindex llm-check langfuse-check data-pull data-pull-raw data-push index-pull index-ensure index-push search rerank-check testset eval-retrieval eval-tune eval-plots eval-citations baseline-dev agent-dev testset-hitl agent-hitl
+.PHONY: setup lock lint format test test-all up down gateway-check discover crawl coverage delta process generate-article-metadata metadata-pull metadata-push knowledge formula-audit corpus-stats migrate migration index index-payload load-db reindex llm-check langfuse-check data-pull data-pull-raw data-push index-pull index-ensure index-push search rerank-check testset eval-retrieval eval-tune eval-plots eval-citations eval-compare baseline-dev agent-dev testset-hitl agent-hitl
 
 PY ?= .venv/bin/python
 PIP ?= .venv/bin/pip
@@ -138,6 +138,9 @@ eval-plots:       ## Phase 3: charts from retrieval results -> docs/results/figu
 
 eval-citations:   ## Phase 6: citation, numeric-answer and baseline outcome metrics -> docs/results
 	$(PY) -m lawrag.eval.citation_eval $(ARGS)
+
+eval-compare:     ## Phase 6: per-question A vs B (agent vs baseline): win/loss/tie, McNemar, bootstrap CI -> docs/results
+	$(PY) -m lawrag.eval.compare_runs $(ARGS)
 
 testset-hitl:     ## Phase 6: clarify (HITL) sheet -> data/testset/questions_hitl.jsonl, labels checked against the corpus
 	SNAPSHOT_DATE=$${SNAPSHOT_DATE:-2026-01-01} $(PY) -m lawrag.eval.testset --csv data/testset/questions_hitl.csv --out data/testset/questions_hitl.jsonl $(ARGS)

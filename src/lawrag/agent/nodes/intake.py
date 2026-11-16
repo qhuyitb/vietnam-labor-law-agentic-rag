@@ -239,7 +239,9 @@ def intake(state: State, deps: AgentDeps) -> dict[str, Any]:
         asked = (result.clarify_question or "").strip()
         out["clarify_question"] = asked or refusal_message("clarify_default")
     else:
-        out["sub_questions"] = _clean_sub_questions(result.sub_questions, standalone)
+        if deps.settings.multihop_enabled:
+            # Cấu hình 5c (bỏ multi-hop, deviation #62): không tách câu con, truy xuất câu độc lập
+            out["sub_questions"] = _clean_sub_questions(result.sub_questions, standalone)
         as_of, warnings = resolve_as_of(question, standalone, result.as_of, history_text)
         out["as_of"] = as_of
         if warnings:

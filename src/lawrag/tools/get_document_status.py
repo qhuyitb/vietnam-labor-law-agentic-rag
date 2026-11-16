@@ -228,6 +228,15 @@ _EFFECT_TITLE_PREFIXES = ("hiệu lực thi hành", "hiệu lực và", "hiệu 
 MAX_EFFECT_KILLERS = 2
 
 
+def is_effect_article(title: str | None, text: str | None = None) -> bool:
+    """Điều nói về hiệu lực của văn bản theo đủ ba tầng của `effect_article`, xét trên một Điều.
+
+    `filter_validity` dùng để nhận đoạn hiệu lực mà tool này trả kèm (không có session ở node).
+    """
+    t = _norm(title)
+    return "hiệu lực" in t or (t.startswith("điều khoản thi hành") and "hiệu lực" in _norm(text))
+
+
 def effect_article(session: Session, doc_id: str) -> Article | None:
     """Điều quy định hiệu lực của văn bản; None nếu không có.
 

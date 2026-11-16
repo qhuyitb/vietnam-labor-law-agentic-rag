@@ -23,6 +23,7 @@ from typing import Any
 
 from pydantic import BaseModel, ValidationError
 
+from lawrag.config import Settings
 from lawrag.tools.base import Passage, ToolContext, ToolUnavailableError
 from lawrag.tools.calculate import CalculateInput, calculate
 from lawrag.tools.check_source import CheckSourceInput, check_source
@@ -109,8 +110,46 @@ TOOLS: tuple[AgentTool, ...] = (
 TOOLS_BY_NAME = {t.name: t for t in TOOLS}
 
 
-def tool_specs() -> list[dict[str, Any]]:
-    """Mô tả 8 tool theo định dạng tool calling của OpenAI (vLLM `--tool-call-parser hermes`)."""
+def disabled_tools(settings: Settings) -> frozenset[str]:
+    """Tool bị gỡ theo cờ ablation trong config (deviation #62); cấu hình đầy đủ thì rỗng."""
+    off: set[str] = set()
+    if not settings.multihop_enabled:
+        off.add("get_related_documents")
+    if not settings.calculate_enabled:
+        off.add("calculate")
+    return frozenset(off)
+
+
+def strip_disabled_tools(prompt: str, disabled: frozenset[str]) -> str:
+    """Bỏ khỏi prompt các mục chỉ dạy cách dùng tool đã gỡ, để mô hình không gọi tool không có.
+
+    Một mục là dòng bắt đầu bằng `- ` cùng các dòng thụt lề hai dấu cách ngay sau nó. Bỏ mục mô tả
+    tool (`` - `tên`: ``) và mục ví dụ (`- VIỆC CẦN TRA: ...`) có nhắc `` `tên` ``; quy tắc chung
+    khác giữ nguyên. Không có tool nào bị gỡ thì trả lại đúng chuỗi cũ.
+    """
+    if not disabled:
+        return prompt
+    blocks: list[list[str]] = []
+    for line in prompt.split("\n"):
+        if line.startswith("  ") and blocks and blocks[-1][0].startswith("- "):
+            blocks[-1].append(line)
+        else:
+            blocks.append([line])
+
+    def dropped(block: list[str]) -> bool:
+        head, text = block[0], "\n".join(block)
+        return any(
+            head.startswith(f"- `{name}`")
+            or (head.startswith("- VIỆC CẦN TRA") and f"`{name}`" in text)
+            for name in disabled
+        )
+
+    return "\n".join(line for block in blocks if not dropped(block) for line in block)
+
+
+def tool_specs(disabled: frozenset[str] = frozenset()) -> list[dict[str, Any]]:
+    """Mô tả 8 tool theo định dạng tool calling của OpenAI (vLLM `--tool-call-parser hermes`),
+    trừ tool bị gỡ theo cờ ablation (`disabled`)."""
     return [
         {
             "type": "function",
@@ -121,6 +160,7 @@ def tool_specs() -> list[dict[str, Any]]:
             },
         }
         for t in TOOLS
+        if t.name not in disabled
     ]
 
 

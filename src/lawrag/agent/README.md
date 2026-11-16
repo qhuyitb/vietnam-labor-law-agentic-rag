@@ -81,6 +81,39 @@ cứ). Ghi vào `state.outcome` và bảng `query_logs`, để bảng kết qu�
 Khi chạy đánh giá tự động phải tắt HITL bằng `HITL_ENABLED=false`, vì pipeline không trả lời được
 `interrupt()`.
 
+## Cấu hình ablation (deviation #62)
+
+Bỏ từng thành phần của graph agent bằng cờ env, không sửa code giữa các lượt; mặc định bật hết.
+
+| Cấu hình | Cờ | Bỏ gì |
+|---|---|---|
+| 5a bỏ CRAG | `CRAG_ENABLED=false` | node `grade_context`, `expand_or_rewrite`, `ask_user`: một vòng truy xuất rồi sinh; `self_critique` chỉ còn sinh lại hoặc kết thúc |
+| 5b bỏ Self-RAG | `SELF_CRITIQUE_ENABLED=false` | node `self_critique`: kiểm trích dẫn đạt thì kết thúc |
+| 5c bỏ multi-hop | `MULTIHOP_ENABLED=false` | tool `get_related_documents` và câu con của `intake` |
+| 6 bỏ calculate | `CALCULATE_ENABLED=false` | tool `calculate` (đo trên nhóm 5) |
+
+Tool bị gỡ thì mất khỏi schema tool calling, và mục mô tả, ví dụ của nó bị bỏ khỏi prompt
+`agent_retrieve` (`toolbox.strip_disabled_tools`); cấu hình đầy đủ giữ nguyên prompt. `run_baseline`
+ghi cờ vào `config` của jsonl và gắn `no-crag`, `no-selfrag`, `no-multihop`, `no-calculate` vào tên
+file.
+
+## Thinking ở `agent_retrieve` (deviation #60, hướng b)
+
+`AGENT_RETRIEVE_THINKING=true` bật thinking mode của Qwen3 **chỉ** cho vòng ReAct của `agent_retrieve`,
+nơi mô hình chọn tỷ lệ, nhánh điều luật và dựng biểu thức cho `calculate`. `AgentDeps.retrieve_llm`
+là client riêng với trần token `LLM_THINKING_MAX_TOKENS` (mặc định 4096, vì khối `<think>` dài; prompt cộng trần không được vượt context 16k);
+`intake` (đề cương: tắt thinking ở node phân loại) và các node ép JSON (`grade_context`,
+`expand_or_rewrite`, `generate`, `self_critique`, dùng `json_schema` nên không có chỗ cho `<think>`)
+vẫn dùng client chung tắt thinking. `run_baseline` ghi `agent_retrieve_thinking` vào `config` và gắn
+`think-retrieve` vào tên file. `LLM_THINKING=true` (bật ở mọi node) giữ cho thí nghiệm cũ 30/10.
+
+## Chạy song song (`--workers`)
+
+`run_baseline --workers N` chạy N câu cùng lúc để vLLM gộp lô, giảm tổng thời gian; `config.workers`
+ghi lại N. Các câu tranh GPU nên độ trễ từng câu là độ trễ lúc tải: chỉ báo độ trễ p50/p95 từ lượt
+`--workers 1` (mặc định). Độ đo chất lượng (trúng nhãn, số đúng, từ chối) không phụ thuộc N, trừ nhiễu
+nhỏ do vLLM gộp lô (cùng mức nhiễu giữa hai lượt tuần tự).
+
 ## Cách chạy
 
 ```bash

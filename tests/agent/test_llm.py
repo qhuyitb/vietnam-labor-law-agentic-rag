@@ -49,6 +49,8 @@ def test_chat_model_doc_tham_so_co_dinh_tu_config() -> None:
     assert (llm.temperature, llm.seed, llm.max_tokens) == (0.2, 7, 512)
     assert llm.extra_body == {"reasoning": {"enabled": False}}
     assert chat_model(settings, thinking=True).extra_body == {"reasoning": {"enabled": True}}
+    # Client thinking của agent_retrieve có trần token riêng (khối <think> dài)
+    assert chat_model(settings, thinking=True, max_tokens=4096).max_tokens == 4096
 
 
 def test_judge_luon_la_vllm_temperature_0(settings: Settings) -> None:
@@ -155,3 +157,19 @@ def test_structured_vuot_tran_token_thi_thu_lai_roi_bao_loi_co_cau_truc() -> Non
     # Hết lượt thử thì ném StructuredOutputError để node dùng đường dự phòng, không hỏng cả câu hỏi
     with pytest.raises(StructuredOutputError):
         invoke_structured(_LengthThenOk(["length", "length"]), Route, [HumanMessage(content="q")])
+
+
+def test_chat_model_anthropic_chi_cho_thi_nghiem() -> None:
+    pytest.importorskip("langchain_anthropic")
+    base = dict(_env_file=None, llm_provider_kind="anthropic", llm_model="claude-haiku-5-5")
+    with pytest.raises(ValueError, match="ANTHROPIC_API_KEY"):
+        chat_model(Settings(**base))
+    llm = chat_model(Settings(**base, anthropic_api_key="k", llm_max_tokens=512))
+    assert llm.model == "claude-haiku-5-5" and llm.max_tokens == 512
+    # Không gửi temperature (Claude Haiku 5.5 trả 400 với sampling khác mặc định)
+    assert llm.temperature is None
+    assert llm.thinking == {"type": "disabled"}
+    assert chat_model(Settings(**base, anthropic_api_key="k"), thinking=True).thinking == {
+        "type": "adaptive"
+    }
+    assert thinking_body("anthropic", enabled=False) == {}
