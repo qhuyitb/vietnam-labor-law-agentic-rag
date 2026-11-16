@@ -81,7 +81,8 @@ Compose dựng sẵn database `lawrag`, chỉ cần tạo bảng:
 make migrate                      # alembic upgrade head
 ```
 
-Kiểm tra 10 bảng đã có:
+Kiểm tra 18 bảng đã có (11 bảng kho tri thức và vận hành, thêm `users`, `auth_tokens`, `messages`,
+`disabled_documents`, `answer_feedback`, `site_feedback`, `admin_actions`):
 
 ```bash
 docker compose -f docker/docker-compose.yml exec postgres \
@@ -241,7 +242,7 @@ mất vài giây. Chấp nhận được cho đồ án. Có GPU thì đặt `EMB
 ```bash
 make setup                                  # môi trường Python
 make up                                     # Qdrant, PostgreSQL
-make migrate                                # 10 bảng
+make migrate                                # 18 bảng
 # tạo project trên cloud.langfuse.com, chép khóa vào .env (mục 5)
 .venv/bin/pip install -e ".[models]"        # mô hình embedding và reranker
 make gateway-check && make discover && make crawl

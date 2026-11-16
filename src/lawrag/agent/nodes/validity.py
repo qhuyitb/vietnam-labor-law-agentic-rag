@@ -12,6 +12,10 @@ văn bản thay thế; văn bản mâu thuẫn thì ưu tiên cấp cao hơn, c�
 - Mâu thuẫn: node đứng trước rerank nên không sắp xếp (rerank sẽ xếp đè); `generate` thấy loại văn
   bản và ngày ban hành trong nhãn từng đoạn, quy tắc 8 của prompt nói cách phân xử.
 - Cờ `validity_conflict` của nguồn thành ghi chú, không tự phân xử.
+- Văn bản quản trị viên đã ngừng sử dụng (`deps.disabled_doc_ids`, bảng `disabled_documents`) bị
+  bỏ ở cả đầu vào (để nhánh "lọc xong rỗng thì giữ danh sách gốc" không đưa chúng trở lại) lẫn
+  đầu ra (đoạn của văn bản thay thế tìm thêm), kèm cảnh báo; nên chúng không bao giờ vào ngữ
+  cảnh hay trích dẫn.
 - `validity_hint` (văn bản cùng tên ban hành sau; hướng dẫn văn bản nay đã hết hiệu lực, suy ở
   `processing/validity.validity_hints`) thành ghi chú "cần kiểm", không loại đoạn.
 
@@ -192,14 +196,30 @@ def _current(
     return kept, warnings, notes
 
 
+def _drop_disabled(
+    passages: list[Passage], disabled: frozenset[str]
+) -> tuple[list[Passage], list[str]]:
+    """Bỏ đoạn của văn bản đang ngừng sử dụng; trả các đoạn còn lại và tên văn bản đã bỏ."""
+    if not disabled:
+        return passages, []
+    dropped = [_doc(p) for p in passages if p.doc_id in disabled]
+    return [p for p in passages if p.doc_id not in disabled], dropped
+
+
 def filter_validity(state: State, deps: AgentDeps) -> dict[str, Any]:
     """Lọc hiệu lực cho `retrieved`, ghi `validated` cho rerank, `validity_notes` và `warnings`."""
-    passages = unique_passages(state.get("retrieved") or [])
+    # Lượt đo tắt cờ này (run_baseline) để danh sách ngừng dùng trên trang quản trị không đổi số đo
+    disabled = deps.disabled_doc_ids() if deps.settings.disabled_docs_enabled else frozenset()
+    passages, dropped = _drop_disabled(unique_passages(state.get("retrieved") or []), disabled)
     as_of = state.get("as_of")
     if as_of is not None:
         kept, warnings, notes = _by_date(passages, as_of)
     else:
         kept, warnings, notes = _current(passages, deps, query_of(state))
+    kept, dropped_after = _drop_disabled(kept, disabled)
+    if dropped or dropped_after:
+        names = ", ".join(dict.fromkeys([*dropped, *dropped_after]))
+        warnings.append(f"bỏ qua văn bản đang ngừng sử dụng: {names}")
     for p in kept:
         if p.validity_conflict:
             _add_note(
