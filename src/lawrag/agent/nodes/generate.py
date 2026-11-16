@@ -79,6 +79,13 @@ def validity_label(passage: Passage, as_of: date | None = None) -> str:
     làm quote và mọi trích dẫn bị loại.
     """
     label = _current_label(passage)
+    # Điều hiệu lực của văn bản mới, `filter_validity` giữ làm căn cứ dù văn bản chưa có hiệu lực vào
+    # ngày hỏi: nhãn hôm nay ("còn hiệu lực") sẽ làm mô hình áp dụng văn bản đó vào ngày hỏi
+    if as_of is not None and passage.eff_from is not None and passage.eff_from > as_of:
+        return (
+            f"văn bản chưa có hiệu lực vào ngày {as_of:%d/%m/%Y}, có hiệu lực từ ngày "
+            f"{passage.eff_from:%d/%m/%Y}"
+        )
     # Không có ngày bắt đầu hiệu lực thì không khẳng định được đoạn áp dụng vào ngày hỏi
     known = passage.eff_from is not None
     # `eff_end` như `filter_validity`: nguồn để trống ngày hết thì dùng ngày suy từ văn bản thay

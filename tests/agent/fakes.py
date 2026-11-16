@@ -27,6 +27,8 @@ class ScriptedChat(BaseChatModel):
 
     replies: list[AIMessage] = Field(default_factory=list)
     seen: list[list[BaseMessage]] = Field(default_factory=list)
+    # Tên các tool được bind ở mỗi lần `bind_tools`
+    bound: list[list[str]] = Field(default_factory=list)
     _i: int = PrivateAttr(default=0)
 
     @property
@@ -43,6 +45,7 @@ class ScriptedChat(BaseChatModel):
         return ChatResult(generations=[ChatGeneration(message=self._next(messages))])
 
     def bind_tools(self, tools, **kwargs):  # noqa: ANN001 - tool call đã nằm sẵn trong AIMessage
+        self.bound.append([t["function"]["name"] if isinstance(t, dict) else str(t) for t in tools])
         return self
 
     def with_structured_output(self, schema, **kwargs):  # noqa: ANN001

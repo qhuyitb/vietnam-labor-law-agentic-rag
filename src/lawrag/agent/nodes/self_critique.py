@@ -86,6 +86,7 @@ def route_after_critique(state: State, settings: Settings) -> str:
         and state.get("critique_rounds", 0) < MAX_CRITIQUE_ROUNDS
     ):
         return "generate"
-    if (no_basis or not critique.complete) and can_loop(state, settings):
+    # Cấu hình 5a (bỏ CRAG): chỉ một vòng truy xuất, không có expand_or_rewrite để quay lại
+    if settings.crag_enabled and (no_basis or not critique.complete) and can_loop(state, settings):
         return "expand_or_rewrite"
     return "finalize"
