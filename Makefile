@@ -1,4 +1,4 @@
-.PHONY: setup lock lint format test test-all up down gateway-check discover crawl coverage delta process generate-article-metadata metadata-pull metadata-push knowledge corpus-stats migrate migration index index-payload load-db reindex llm-check langfuse-check data-pull data-pull-raw data-push index-pull index-ensure index-push search rerank-check testset eval-retrieval eval-tune eval-plots eval-citations eval-compare baseline-dev agent-dev testset-hitl agent-hitl
+.PHONY: setup lock lint format test test-all up down gateway-check discover crawl coverage delta process generate-article-metadata metadata-pull metadata-push knowledge formula-audit corpus-stats migrate migration index index-payload load-db reindex llm-check langfuse-check data-pull data-pull-raw data-push index-pull index-ensure index-push search rerank-check testset eval-retrieval eval-tune eval-plots eval-citations eval-compare baseline-dev agent-dev testset-hitl agent-hitl
 
 PY ?= .venv/bin/python
 PIP ?= .venv/bin/pip
@@ -87,6 +87,9 @@ metadata-push:  ## Upload generated Article metadata cache to the shared HF data
 	@test -s data/processed/generated_article_metadata.jsonl || \
 		(echo "không thấy cache; chạy make generate-article-metadata trước"; exit 1)
 	$(HF) upload $(HF_DATASET) data/processed/generated_article_metadata.jsonl processed/generated_article_metadata.jsonl --repo-type dataset --commit-message "Update generated Article metadata"
+
+formula-audit:    ## Phase 2: list chunks/images where vbpl lost a formula; patched ones from processing/formula_patches.py
+	$(PY) -m lawrag.processing.formula_patches --audit $(ARGS)
 
 knowledge:        ## Phase 2: relations, article-level validity and definitions -> data/processed
 	$(PY) -m lawrag.processing.knowledge
