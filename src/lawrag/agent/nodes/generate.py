@@ -81,7 +81,8 @@ def validity_label(passage: Passage, as_of: date | None = None) -> str:
     label = _current_label(passage)
     # Không có ngày bắt đầu hiệu lực thì không khẳng định được đoạn áp dụng vào ngày hỏi
     known = passage.eff_from is not None
-    if as_of is not None and known and valid_on(passage.eff_from, passage.eff_to, as_of):
+    # `eff_end` như `filter_validity`: nguồn để trống ngày hết thì dùng ngày suy từ văn bản thay
+    if as_of is not None and known and valid_on(passage.eff_from, passage.eff_end, as_of):
         current = _DOC_VALIDITY.get("in_force")
         if label != current:
             return f"văn bản có hiệu lực vào ngày {as_of:%d/%m/%Y}, nay {label}"
@@ -181,12 +182,21 @@ def calculations_block(state: State) -> str:
     calculations = state.get("calculations") or []
     if not calculations:
         return ""
-    lines = [
-        f"- {c.expression} với {c.variables} = {c.result_text} "
-        f"(công thức từ passage_id={c.passage_id})"
-        for c in calculations
-    ]
-    return "KẾT QUẢ TÍNH (chép đúng con số, trích dẫn đoạn chứa công thức):\n" + "\n".join(lines)
+    lines: list[str] = []
+    for c in calculations:
+        lines.append(
+            f"- {c.expression} với {c.variables} = {c.result_text} "
+            f"(công thức từ passage_id={c.passage_id})"
+        )
+        lines += [f"  CHÚ Ý: {note.removeprefix('LƯU Ý: ')}" for note in c.notes]
+    head = "KẾT QUẢ TÍNH (chép đúng con số, trích dẫn đoạn chứa công thức):"
+    if any(c.notes for c in calculations):
+        head += (
+            "\nPhép tính có dòng CHÚ Ý có thể thiếu dữ kiện hoặc dùng sai tỷ lệ: có phép tính khác"
+            " không có CHÚ Ý thì dùng phép tính đó; không có thì nêu rõ trong câu trả lời rằng kết quả"
+            " chưa dùng đủ dữ kiện của câu hỏi."
+        )
+    return head + "\n" + "\n".join(lines)
 
 
 def _critique_feedback(state: State) -> str | None:

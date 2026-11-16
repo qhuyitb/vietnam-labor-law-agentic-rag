@@ -1,4 +1,4 @@
-.PHONY: setup lock lint format test test-all up down gateway-check discover crawl coverage delta process generate-article-metadata metadata-pull metadata-push knowledge corpus-stats migrate migration index index-payload load-db reindex llm-check langfuse-check data-pull data-pull-raw data-push index-pull index-ensure index-push search rerank-check testset eval-retrieval eval-tune eval-plots eval-citations baseline-dev agent-dev
+.PHONY: setup lock lint format test test-all up down gateway-check discover crawl coverage delta process generate-article-metadata metadata-pull metadata-push knowledge corpus-stats migrate migration index index-payload load-db reindex llm-check langfuse-check data-pull data-pull-raw data-push index-pull index-ensure index-push search rerank-check testset eval-retrieval eval-tune eval-plots eval-citations baseline-dev agent-dev testset-hitl agent-hitl
 
 PY ?= .venv/bin/python
 PIP ?= .venv/bin/pip
@@ -135,6 +135,12 @@ eval-plots:       ## Phase 3: charts from retrieval results -> docs/results/figu
 
 eval-citations:   ## Phase 6: citation, numeric-answer and baseline outcome metrics -> docs/results
 	$(PY) -m lawrag.eval.citation_eval $(ARGS)
+
+testset-hitl:     ## Phase 6: clarify (HITL) sheet -> data/testset/questions_hitl.jsonl, labels checked against the corpus
+	SNAPSHOT_DATE=$${SNAPSHOT_DATE:-2026-01-01} $(PY) -m lawrag.eval.testset --csv data/testset/questions_hitl.csv --out data/testset/questions_hitl.jsonl $(ARGS)
+
+agent-hitl:       ## Phase 6: run the agent with HITL on, answering clarify questions from the sheet (needs vLLM, PostgreSQL)
+	INDEX_ID=$(INDEX_ID) $(PY) -m lawrag.agent.run_baseline --hitl --split all --limit 0 $(ARGS)
 
 baseline-dev:     ## Phase 4: run the baseline graph on 10 dev questions (needs vLLM up) -> docs/results/baseline
 	INDEX_ID=$(INDEX_ID) $(PY) -m lawrag.agent.run_baseline --split dev --limit 10 $(ARGS)

@@ -23,6 +23,7 @@ from typing import Any, Literal
 
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage
+from openai import LengthFinishReasonError
 from pydantic import BaseModel
 
 from lawrag.config import Settings
@@ -34,6 +35,12 @@ THINK_BLOCK_RE = re.compile(r"<think>.*?(</think>|$)", re.DOTALL)
 FIX_JSON_PROMPT = (
     "Câu trả lời vừa rồi không khớp schema JSON đã cho. Lỗi: {error}\n"
     "Hãy trả lời lại bằng đúng một đối tượng JSON theo schema, không thêm chữ nào khác."
+)
+
+
+# Lời nhắc khi câu trả lời chạm trần `llm_max_tokens` (mô hình sinh lặp không dừng)
+LENGTH_ERROR = (
+    "câu trả lời vượt giới hạn token, có thể đang lặp; trả lời ngắn gọn, chỉ đối tượng JSON"
 )
 
 
@@ -118,12 +125,24 @@ def invoke_structured[T: BaseModel](
     Lượt nào JSON không khớp schema thì nối vào hội thoại câu trả lời hỏng và lỗi kiểm tra, rồi
     hỏi lại; hết `retries` lượt sửa thì ném `StructuredOutputError`. Lỗi mạng không bắt ở đây,
     `ChatOpenAI` đã tự thử lại.
+
+    Câu trả lời chạm trần token (`LengthFinishReasonError`, mô hình sinh lặp) cũng tính là một lượt
+    hỏng: hỏi lại từ hội thoại gốc kèm lời nhắc trả lời ngắn, không nối phần sinh dở. Trước đây lỗi
+    này ném thẳng ra ngoài, không đi đường dự phòng của node (buổi đo 01/11, q5-04 hỏng cả câu hỏi).
     """
     runnable = llm.with_structured_output(schema, method="json_schema", include_raw=True)
     history = list(messages)
     raw_text, error_text = "", ""
     for _ in range(retries + 1):
-        result = runnable.invoke(history)
+        try:
+            result = runnable.invoke(history)
+        except LengthFinishReasonError:
+            raw_text, error_text = "", LENGTH_ERROR
+            history = [
+                *messages,
+                HumanMessage(content=FIX_JSON_PROMPT.format(error=error_text)),
+            ]
+            continue
         parsed = result.get("parsed")
         if isinstance(parsed, schema):
             return parsed

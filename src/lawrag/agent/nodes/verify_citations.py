@@ -167,10 +167,16 @@ def explain_quote_mismatch(
     # (88/2015/NĐ-CP), đẩy nhãn hiệu lực xuống dòng sau
     headers = {format_passage(passage, d).removesuffix(passage.text.strip()) for d in (None, as_of)}
     if any(quote_in_text(quote, header) for header in headers):
-        return (
+        reason = (
             f"{QUOTE_MISMATCH}: quote lấy từ dòng tiêu đề hoặc nhãn trong ngoặc (tên văn bản, loại, "
             "hiệu lực), không phải nguyên văn; chép một câu ở phần nguyên văn bên dưới dòng đó"
         )
+        # Kèm câu nguyên văn để chép, như nhánh quote gần đúng: buổi đo 01/11 (q3-16, q3-24), lượt
+        # sinh lại chép lại y hệt nhãn hiệu lực dù đoạn là đúng Điều hiệu lực
+        suggestion = _body_sentence(passage.text)
+        if suggestion:
+            reason += f'; ví dụ câu nguyên văn của đoạn: "{suggestion}"'
+        return reason
     if _CALC_QUOTE_RE.search(_NOT_CALC_RE.sub(" ", quote)):
         return (
             f"{QUOTE_MISMATCH}: quote là phép tính hoặc kết quả tính; trích câu của điều luật nêu "
@@ -201,6 +207,24 @@ def explain_quote_mismatch(
             f'; không bỏ chữ ở giữa (lược thì dùng "..."); câu gần nhất trong đoạn: "{closest}"'
         )
     return reason
+
+
+SUGGESTION_CHARS = 200
+
+
+def _body_sentence(text: str) -> str | None:
+    """Câu nguyên văn đầu tiên nói về hiệu lực, không có thì câu đầu tiên sau tên Điều; cắt gọn."""
+    lines = [line.strip() for line in text.splitlines() if line.strip()]
+    if lines and re.match(r"^Điều\s+\S+\.", lines[0]) and len(lines) > 1:
+        lines = lines[1:]  # dòng tên Điều không phải câu quy định
+    if not lines:
+        return None
+    line = next((x for x in lines if "hiệu lực" in x.casefold()), lines[0])
+    # Bỏ qua số thứ tự đầu dòng ("1.", "a)") khi tìm chỗ hết câu
+    lead = re.match(r"^(\d+|[a-zđ])[.)]\s*", line)
+    end = line.find(". ", lead.end() if lead else 0)
+    sentence = line[: end + 1] if 0 < end < SUGGESTION_CHARS else line[:SUGGESTION_CHARS]
+    return sentence.strip() or None
 
 
 def closest_line(quote: str, text: str) -> str | None:
