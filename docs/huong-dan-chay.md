@@ -562,7 +562,7 @@ with server version 1.12.4` không làm hỏng việc ghi. Kiểm tra xong ở m
 ### 3.3. Nạp kho tri thức vào PostgreSQL
 
 ```bash
-make up && make migrate                # PostgreSQL phải đang chạy và đã có 11 bảng (mục 4)
+make up && make migrate                # PostgreSQL phải đang chạy và đã có 18 bảng (mục 4)
 make load-db
 ```
 
@@ -682,6 +682,9 @@ make baseline-dev
 make baseline-dev ARGS="--verify"                # thử bật verify_citations + sinh lại
 make baseline-dev ARGS="--no-checkpoint"         # không ghi checkpoint vào PostgreSQL
 make baseline-dev ARGS="--limit 0 --ids q1-01,q1-02"
+# Văn bản đã "ngừng sử dụng" trên trang quản trị mặc định KHÔNG áp vào lượt đo (config ghi disabled_docs_enabled=false);
+# muốn áp thì thêm --disabled-docs, config ghi kèm disabled_doc_ids
+make agent-dev ARGS="--disabled-docs"
 
 # 3. Graph agentic đầy đủ (11 node, HITL tắt)
 make agent-dev
@@ -831,26 +834,98 @@ endpoint, dạng request/response và mã lỗi: [src/lawrag/api/README.md](../s
 
 ```bash
 make up                          # PostgreSQL, Qdrant, Redis
+make migrate                     # tạo các bảng tài khoản, hội thoại, đánh giá và nhật ký quản trị nếu chưa có
 make api                         # uvicorn ở 127.0.0.1:8090; ARGS="--reload" khi đang sửa code
 ```
 
-Trước khi chạy, đặt trong `.env`: `ADMIN_PASSWORD` (để trống thì trang quản trị trả 503),
-`API_CORS_ORIGINS` (origin của app Next.js, mặc định `http://localhost:3000`). Muốn hỏi thật thì cần
+API không bật CORS: trình duyệt chỉ gọi route proxy cùng origin của app Next.js, proxy chuyển
+tiếp lên API. Trang quản trị dùng tài khoản có vai trò admin, cấp một lần bằng
+`make create-admin EMAIL=quang@example.com` (chưa có tài khoản thì lệnh hỏi mật khẩu để tạo mới, có
+rồi thì nâng lên admin); không có cách nào nâng quyền qua API. Muốn hỏi thật thì cần
 vLLM ở `LLM_BASE_URL` như mục 3.7; GPU tắt thì API vẫn lên, câu hỏi nhận 503 kèm lý do.
+
+Quên mật khẩu (chưa có gửi email): quản trị viên đặt lại trên máy chủ bằng
+`make reset-password EMAIL=user@example.com`. Lệnh hỏi mật khẩu mới, đăng xuất mọi phiên của tài khoản
+đó và in `đã đặt lại mật khẩu cho user@example.com, mọi phiên đã bị đăng xuất`. Hạ một quản trị viên về
+tài khoản thường: `.venv/bin/python -m lawrag.api.manage revoke-admin --email ban@example.com` (in
+`đã hạ ban@example.com về tài khoản thường, mọi phiên đã bị đăng xuất`). Email không có trong cơ sở dữ
+liệu thì cả hai lệnh in `lỗi: …` và thoát với mã 1.
 
 Kiểm tra đúng:
 
 ```bash
-curl -s localhost:8090/admin/corpus-status -H "Authorization: Bearer $ADMIN_PASSWORD"
+curl -s -c admin.txt localhost:8090/auth/login -H 'Content-Type: application/json' \
+  -d '{"email": "quang@example.com", "password": "…"}'
+curl -s -b admin.txt localhost:8090/admin/corpus-status
 # {"snapshot_date":"2026-10-01","documents":2156,"articles":...,"chunks":32729,"validity_conflicts":...}
 curl -s localhost:8090/invoke -H 'Content-Type: application/json' \
   -d '{"question": "Làm thêm giờ vào ngày lễ được trả lương thế nào?"}'
 # {"session_id":"...","outcome":"answered","awaiting_reply":false,"final_answer":"...","citations":[...],...}
 ```
 
+Kiểm nhanh dịch vụ nào đang sống (trước buổi demo, sau khi bật GPU), không phải hỏi thử một câu:
+
+```bash
+curl -s localhost:8090/health                  # {"status":"ok"}: tiến trình API còn sống
+curl -s localhost:8090/ready                   # 200 nếu trả lời được câu hỏi, 503 nếu thiếu dịch vụ
+# {"status":"down","checks":{"postgres":{"ok":true,...},"llm":{"ok":false,"required":true,
+#   "detail":"ConnectError: ..."},"reranker":{"ok":true,"detail":"chạy trong tiến trình"},...}}
+```
+
+`status` là `ok` (mọi dịch vụ sống), `degraded` (chỉ Redis lỗi: vẫn trả lời, rate limit cho qua) hoặc
+`down` (thiếu PostgreSQL, Qdrant, LLM hay reranker ngoài tiến trình). Mỗi dịch vụ tối đa 3 giây, gọi
+song song, nên `/ready` trả lời trong khoảng 3 giây kể cả khi Docker hay GPU đang tắt.
+
+Cổng thông tin và góp ý không cần đăng nhập:
+
+```bash
+curl -s localhost:8090/public/stats
+# {"documents":2156,"in_force_documents":1137,"articles":19649,"clauses":52752,"snapshot_date":"2026-10-01",...}
+curl -s localhost:8090/feedback/site -H 'Content-Type: application/json'   -d '{"kind": "bug", "content": "Thử góp ý chung từ dòng lệnh"}'      # 201; quản trị viên thấy ở tab "Góp ý & đánh giá"
+```
+
+Tài khoản và lịch sử hội thoại: đăng ký rồi gọi tiếp bằng cùng một cookie (`-c` lưu cookie, `-b` gửi lại).
+Khách không cần cookie vẫn hỏi được nhưng không có lịch sử.
+
+```bash
+curl -s -c cookies.txt localhost:8090/auth/register -H 'Content-Type: application/json' \
+  -d '{"email": "quang@example.com", "password": "mat-khau-dai-123"}'
+curl -s -b cookies.txt -c cookies.txt localhost:8090/invoke -H 'Content-Type: application/json' \
+  -d '{"question": "Làm thêm giờ vào ngày lễ được trả lương thế nào?"}'
+curl -s -b cookies.txt localhost:8090/conversations
+# {"items":[{"id":"...","title":"Làm thêm giờ vào ngày lễ...",...}],"total":1,...}
+```
+
+Cookie `lawrag_session` là httpOnly; khi vào bằng HTTPS (Cloudflare Tunnel) đặt `AUTH_COOKIE_SECURE=true`
+trong `.env`. Chi tiết quyền sở hữu hội thoại và các quyết định bảo mật ở README của `api/`.
+
+**Trước buổi demo hay bảo vệ** (nhiều người hỏi cùng lúc, cùng một wifi), đặt trong `.env` rồi chạy
+lại `make api`:
+
+```bash
+API_TRUST_PROXY_HEADERS=true     # qua Cloudflare Tunnel: đếm theo IP thật của người hỏi, không phải IP của proxy
+RATE_LIMIT_PER_IP=200            # tổng câu hỏi mỗi IP (khách và tài khoản); cả phòng chung một IP công khai nên nâng
+RATE_LIMIT_QUESTIONS=20          # mỗi tài khoản đã đăng nhập
+AUTH_COOKIE_SECURE=true
+```
+
+Không bật `API_TRUST_PROXY_HEADERS` thì mọi khách mang IP của proxy (`127.0.0.1`) và chung một bộ
+đếm cho cả hệ thống. Câu bổ sung khi hệ thống hỏi lại (`/resume`) không trừ hạn mức. Vượt hạn mức trả
+429 kèm số giây phải chờ (`Retry-After`).
+
 Request hỏi đầu tiên chậm hơn các request sau vì phải nạp BGE-M3, reranker và dựng checkpointer.
-Mỗi câu chạy xong thêm một dòng vào bảng `query_logs` (`outcome`, số vòng, số lượt tool, token, độ
-trễ); câu không trả lời được thêm một dòng `escalations`. Vượt `RATE_LIMIT_QUESTIONS` câu trong
+Mỗi câu hỏi thêm một dòng vào bảng `query_logs` (`outcome`, số vòng, số lượt tool, token, độ
+trễ). Câu dừng hỏi lại ghi ngay (`awaiting`) và được cập nhật khi người dùng bổ sung; câu chạy lỗi
+(GPU tắt...) ghi với `outcome` trống và mã lỗi ở `error`. Câu không trả lời được thêm một dòng
+`escalations`. Ba cột `error`, `awaiting`, `clarify_question`, `reply` cần migration `f2a9c4e7b1d3`:
+chạy `make migrate`. Xem tỷ lệ lỗi theo loại:
+
+```sql
+SELECT error, count(*) FROM query_logs WHERE error IS NOT NULL GROUP BY error ORDER BY 2 DESC;
+SELECT count(*) FILTER (WHERE awaiting) AS bo_giua_chung, count(*) FILTER (WHERE outcome = 'clarify') AS hoi_lai FROM query_logs;
+```
+
+Mỗi tài khoản vượt `RATE_LIMIT_QUESTIONS` câu, hoặc một IP vượt `RATE_LIMIT_PER_IP` câu, trong
 `RATE_LIMIT_WINDOW_S` giây thì nhận 429 kèm `Retry-After`. Tài liệu OpenAPI tự sinh ở
 `http://localhost:8090/docs`.
 
@@ -863,7 +938,7 @@ Cần Docker. Bản đầy đủ gồm cài Docker, tạo khóa Langfuse Cloud, 
 
 ```bash
 make up                                     # Qdrant, PostgreSQL, Redis
-make migrate                                # tạo 11 bảng
+make migrate                                # tạo 18 bảng
 make down                                   # dừng khi xong
 ```
 
@@ -930,7 +1005,7 @@ khóa sai hoặc nhầm vùng thì mã 2. Lệnh không in khóa. Chạy trướ
 Các biến khác đáng chú ý: `SNAPSHOT_DATE` (ngày chụp kho, đi vào mọi chunk),
 `HITL_ENABLED` (tắt khi chạy đánh giá tự động), `MAX_ITERATIONS` và `MAX_TOOL_CALLS_TOTAL`
 (ngân sách gọi tool), `POSTGRES_DSN`, `QDRANT_URL`. Backend API (mục 3.8) đọc thêm
-`ADMIN_PASSWORD`, `API_CORS_ORIGINS`, `REDIS_URL`, `RATE_LIMIT_QUESTIONS`, `RATE_LIMIT_WINDOW_S`,
+`REDIS_URL`, `RATE_LIMIT_QUESTIONS`, `RATE_LIMIT_PER_IP`, `RATE_LIMIT_WINDOW_S`,
 `API_TRUST_PROXY_HEADERS` (chỉ `true` khi API nhận request qua Cloudflare Tunnel).
 
 ---

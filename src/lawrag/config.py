@@ -6,7 +6,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
-from pydantic import Field, SecretStr
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -85,23 +85,42 @@ class Settings(BaseSettings):
     # 10k để chừa chỗ cho system prompt, câu hỏi và max_tokens của câu trả lời.
     generate_context_budget_tokens: int = Field(default=10_000, ge=1_000)
     hitl_enabled: bool = True
+    # Áp danh sách văn bản quản trị viên đã ngừng sử dụng (bảng `disabled_documents`) ở node
+    # `filter_validity`. Bật cho API; `run_baseline` tắt mặc định để một cú bấm trên trang quản trị
+    # không lặng lẽ đổi số đo (giống `hitl_enabled`, review #132 B5).
+    disabled_docs_enabled: bool = True
     # grade_context chỉ gọi LLM khi điểm rerank cao nhất nằm ở vùng xám (đề cương node 7). Điểm
     # là sigmoid của cross-encoder, trong (0, 1). Số ban đầu lấy từ lượt bản cơ sở 22/10 (24/43 câu
     # dev ≥ 0,95; câu nhóm 4 cao nhất 0,913), chỉnh lại ở buổi GPU.
     grade_skip_high: float = Field(default=0.95, ge=0.0, le=1.0)
     grade_skip_low: float = Field(default=0.05, ge=0.0, le=1.0)
 
-    # API (src/lawrag/api). Origin của app Next.js được gọi API, phân cách bằng dấu phẩy.
-    api_cors_origins: str = "http://localhost:3000"
-    # Mật khẩu endpoint /admin/*; để trống là khóa trang quản trị (demo mở ra Internet, #27)
-    admin_password: SecretStr = SecretStr("")
+    # API (src/lawrag/api). Không có CORS: trình duyệt chỉ gọi qua proxy cùng origin của web/.
     # Redis giữ bộ đếm rate limit dùng chung giữa các bản sao API (#22); để trống thì đếm trong tiến
     # trình, chỉ đúng khi chạy một bản sao
     redis_url: str = "redis://localhost:6379/0"
-    # Số câu hỏi (/invoke, /stream, /resume) mỗi session_id, hoặc mỗi IP khi không có session_id,
-    # trong một cửa sổ; 0 là tắt
+    # Số câu hỏi (/invoke, /stream) mỗi tài khoản trong một cửa sổ; 0 là tắt. /resume (câu bổ sung
+    # khi hệ thống hỏi lại) không tính: nó chỉ chạy được khi phiên đang dừng chờ, lượt đó đã tính
     rate_limit_questions: int = Field(default=10, ge=0)
     rate_limit_window_s: int = Field(default=60, ge=1)
+    # Tổng số câu hỏi từ một IP (khách và tài khoản cộng lại), cùng cửa sổ, hạn mức rộng hơn: sau
+    # Cloudflare hay trong cùng một wifi (buổi bảo vệ) cả phòng chung một IP công khai (review #132
+    # B6); 0 là tắt
+    rate_limit_per_ip: int = Field(default=60, ge=0)
+    # Đăng nhập: cookie httpOnly giữ token phiên, bảng `auth_tokens` giữ bản băm của token
+    auth_cookie_name: str = "lawrag_session"
+    auth_token_ttl_days: int = Field(default=14, ge=1)
+    # Thuộc tính Secure của cookie: bật khi người dùng vào bằng HTTPS (Cloudflare Tunnel). Để tắt khi
+    # chạy http://localhost, vì cookie Secure không gửi lại qua HTTP trên một số trình duyệt
+    auth_cookie_secure: bool = False
+    # Số lần đăng ký / đăng nhập mỗi IP (và mỗi email khi đăng nhập) trong một cửa sổ, chống dò mật
+    # khẩu; 0 là tắt
+    auth_rate_limit_attempts: int = Field(default=10, ge=0)
+    auth_rate_limit_window_s: int = Field(default=300, ge=1)
+    # Số lần gửi đánh giá câu trả lời và góp ý mỗi IP (hoặc tài khoản) trong một cửa sổ, chống spam;
+    # 0 là tắt
+    feedback_rate_limit_attempts: int = Field(default=30, ge=0)
+    feedback_rate_limit_window_s: int = Field(default=600, ge=1)
     # Đọc IP người dùng từ CF-Connecting-IP / X-Forwarded-For. Chỉ bật khi API chỉ nhận request qua
     # Cloudflare Tunnel; bật khi API mở thẳng ra mạng thì ai cũng giả được IP để né rate limit
     api_trust_proxy_headers: bool = False

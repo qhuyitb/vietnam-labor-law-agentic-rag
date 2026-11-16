@@ -1,4 +1,4 @@
-.PHONY: setup lock lint format test test-all up down gateway-check discover crawl coverage delta process generate-article-metadata metadata-pull metadata-push knowledge corpus-stats migrate migration index index-payload load-db reindex llm-check langfuse-check data-pull data-pull-raw data-push index-pull index-ensure index-push search rerank-check testset eval-retrieval eval-tune eval-plots eval-citations baseline-dev agent-dev testset-hitl agent-hitl api
+.PHONY: setup lock lint format test test-all up down gateway-check discover crawl coverage delta process generate-article-metadata metadata-pull metadata-push knowledge corpus-stats migrate migration index index-payload load-db reindex llm-check langfuse-check data-pull data-pull-raw data-push index-pull index-ensure index-push search rerank-check testset eval-retrieval eval-tune eval-plots eval-citations baseline-dev agent-dev testset-hitl agent-hitl api create-admin reset-password
 
 PY ?= .venv/bin/python
 PIP ?= .venv/bin/pip
@@ -185,6 +185,12 @@ index-pull:       ## Download the Qdrant index $(INDEX_ID) from HF and restore i
 	@curl -sf "$(QDRANT_URL)/collections/$(COLLECTION)" | $(PY) -c \
 		"import sys,json; r=json.load(sys.stdin)['result']; print('index:', r['points_count'], 'point,', r['status'])"
 	$(MAKE) index-ensure
+
+create-admin:     ## Phase 5: grant admin to EMAIL (creates the account if missing, asks for its password): make create-admin EMAIL=you@example.com
+	$(PY) -m lawrag.api.manage create-admin --email $(EMAIL)
+
+reset-password:   ## Phase 5: set a new password for EMAIL (asks for it) and log out all its sessions: make reset-password EMAIL=user@example.com
+	$(PY) -m lawrag.api.manage reset-password --email $(EMAIL)
 
 api:              ## Phase 5: run the FastAPI backend on API_HOST:API_PORT; ARGS="--reload" while editing code
 	$(PY) -m uvicorn lawrag.api.main:app --host $(API_HOST) --port $(API_PORT) $(ARGS)

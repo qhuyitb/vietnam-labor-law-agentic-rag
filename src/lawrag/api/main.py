@@ -11,10 +11,21 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
-from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from lawrag.api import admin, chat
+from lawrag.api import (
+    admin,
+    admin_documents,
+    admin_feedback,
+    admin_users,
+    audit,
+    auth,
+    chat,
+    conversations,
+    feedback,
+    health,
+    public,
+)
 from lawrag.api.runtime import Runtime, ServiceError
 from lawrag.api.schemas import ErrorOut
 from lawrag.config import get_settings
@@ -37,17 +48,20 @@ def create_app(runtime: Runtime | None = None) -> FastAPI:
 
     app = FastAPI(title="lawrag API", version="0.1.0", lifespan=lifespan)
     app.state.runtime = runtime
-    origins = [o.strip() for o in runtime.settings.api_cors_origins.split(",") if o.strip()]
-    app.add_middleware(
-        CORSMiddleware,
-        allow_origins=origins,
-        allow_methods=["GET", "POST"],
-        allow_headers=["Authorization", "Content-Type"],
-        expose_headers=["Retry-After"],
-    )
+    # Không bật CORS: trình duyệt chỉ gọi route proxy cùng origin của app Next.js (web/app/api), proxy
+    # chuyển cookie phiên lên đây. Gọi thẳng API từ origin khác bị trình duyệt chặn (review #129 B7).
     app.add_exception_handler(ServiceError, _service_error)
+    app.include_router(health.router)
+    app.include_router(auth.router)
     app.include_router(chat.router)
+    app.include_router(conversations.router)
+    app.include_router(feedback.router)
+    app.include_router(public.router)
     app.include_router(admin.router)
+    app.include_router(admin_users.router)
+    app.include_router(admin_documents.router)
+    app.include_router(admin_feedback.router)
+    app.include_router(audit.router)
     return app
 
 

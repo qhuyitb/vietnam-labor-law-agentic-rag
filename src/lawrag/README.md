@@ -12,7 +12,7 @@ trả lời một câu hỏi khác nhau.
 | `tools/` | Agent gọi được những gì | qua `vbpl/` (`check_source`) | [tools/README.md](tools/README.md) |
 | `agent/` | Điều phối ra sao | không | [agent/README.md](agent/README.md) |
 | `eval/` | Đo chất lượng thế nào | không | [eval/README.md](eval/README.md) |
-| `api/` | Phục vụ qua HTTP thế nào (FastAPI: `/invoke`, `/stream`, `/resume`, `/admin/*`) | không | [api/README.md](api/README.md) |
+| `api/` | Phục vụ qua HTTP thế nào (FastAPI: `/invoke`, `/stream`, `/resume`, `/auth/*`, `/conversations`, `/feedback/*`, `/public/*`, `/admin/*`, `/health`, `/ready`) | không | [api/README.md](api/README.md) |
 | `ui/` | Người dùng thấy gì | không | [ui/README.md](ui/README.md) |
 
 Các module nằm ở tầng gốc vì nhiều package cùng dùng:
