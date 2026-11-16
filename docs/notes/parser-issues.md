@@ -69,3 +69,106 @@ mất phần cuối khi embedding).
 
 Còn lại: 117 văn bản "số Điều nhảy cóc" (phần lớn là văn bản sửa đổi và trích dẫn ở đường class,
 cùng loại Luật 35/2018 trong TODO), văn bản kèm theo có Điều chưa tách (TODO GĐ 2).
+
+## Đối chiếu 5 văn bản với Công báo (2026-10-28, issue #81 mục 1)
+
+Năm văn bản, chọn để có cả luật, nghị định, thông tư, cả hai đường parse, và có trong nhãn của bộ kiểm thử:
+
+| Văn bản | doc_id | Loại | Đường parse | Số Điều trong kho | Công báo |
+|---|---|---|---|---:|---|
+| 84/2015/QH13 (An toàn, vệ sinh lao động) | 70811 | Luật | `prov-*` | 93 | có |
+| 58/2020/NĐ-CP | 142815 | Nghị định | `prov-*` | 17 | có |
+| 88/2015/NĐ-CP | 85953 | Nghị định | **dự phòng (regex)** | 3 | có |
+| 10/2020/TT-BLĐTBXH | 146696 | Thông tư | `prov-*` | 12 | **chưa tìm thấy PDF Công báo**; metadata VBPL để trống ngày đăng công báo |
+| 18/2021/TT-BLĐTBXH | 153297 | Thông tư | `prov-*` | 10 | có |
+| 19/2016/TT-BYT (**thay cho TT 10/2020 ở phần so chữ**) | 157059 | Thông tư | `prov-*` | 25 | có (Công báo số 1073 + 1074, ngày 05-10-2016) |
+
+TT 10/2020 vẫn nằm trong năm văn bản kiểm cấu trúc với VBPL, nhưng không tìm được bản Công báo nên phần so chữ
+với Công báo dùng TT 19/2016/TT-BYT (có trong nhãn của 5 câu hỏi). Đề bài ghi so chữ của chính năm văn bản, nên
+đây là một chỗ khác với yêu cầu, cần @qhuyitb đồng ý.
+
+**Cấu trúc (từ `chunks.jsonl`):** số Điều của cả 5 văn bản liên tục từ 1 tới N, N khớp `parser_report.jsonl`
+(93, 17, 3, 12, 10), không có Điều trùng số. Điều dài được tách thành chunk theo Khoản nên không có chunk
+cấp Điều (ví dụ Điều 6 và Điều 14 của Luật 84); đó là thiết kế, không phải thiếu Điều.
+
+### Đối chiếu cấu trúc với VBPL (2026-10-28)
+
+Đã so tên văn bản, chuỗi ngữ cảnh đầu, số/thứ tự Điều, tiêu đề Điều, Khoản và Chương/Mục trên nguồn VBPL
+với năm bảng trong `.tmp/parser_check/`. Tổng cộng 131/135 dòng Điều khớp; 4 dòng để trống ô kiểm vì số
+Khoản trong kho không phản ánh đúng cấu trúc nguồn. Các ô đã kiểm được đánh dấu `☑` trong từng bảng.
+
+| Văn bản, vị trí | So với nguồn VBPL | Kết quả trong kho |
+|---|---|---|
+| TT 10/2020, Điều 3 | Có đoạn dẫn không đánh số, sau đó là Khoản 1–10 | Bảng đếm 11 và ghi `None,1,…,10`; đoạn dẫn không phải Khoản, nên số Khoản thực là 10. Nội dung vẫn có trong kho. |
+| NĐ 88/2015, Điều 1 | Có dòng “3. Bổ sung Điều 4a vào sau Điều 4 như sau:” | Kho mất số 3; nội dung thêm Điều 4a bị nhập vào phần Khoản 2. |
+| Luật 84/2015, Điều 33 | Có Khoản 1–4 | Chữ Khoản 1 có trong kho nhưng nằm ở đoạn không số (`None`); nhãn cấu trúc của kho thiếu số 1, tiếp đó là 2–4. |
+| Luật 84/2015, Điều 38 | Có đoạn dẫn không đánh số, sau đó là Khoản 1–11 | Bảng đếm 12 và ghi `None,1,…,11`; đoạn dẫn không phải Khoản, nên số Khoản thực là 11. Nội dung vẫn có trong kho. |
+
+Các tiêu đề Điều và Chương/Mục còn lại, cùng các Khoản được đánh số, khớp nguồn VBPL. TT 18 có 10 Điều;
+NĐ 58 có 17 Điều; TT 10 có 12 Điều; NĐ 88 có 3 Điều; Luật 84 có 93 Điều. Các chuỗi ngữ cảnh đầu
+khớp tiêu đề văn bản và Điều 1. NĐ 88 không có nhãn cấu trúc `prov-*`; kiểm Điều/Khoản dựa trên nội dung
+toàn văn, đúng với việc văn bản này đi qua parser dự phòng.
+
+**Công báo TT 10/2020:** đã tìm theo số hiệu trên cổng Công báo điện tử nhưng không tìm thấy trang văn bản
+hay PDF tương ứng. Người dùng đã thêm `.tmp/parser_check/VanBanGoc_TT 10 2020 BLĐTBXH.pdf`; đây là PDF
+văn bản gốc VBPL (19 trang, metadata tạo bằng Word 2016), không có đầu trang/số Công báo. Đã trích chữ
+riêng thành `.tmp/parser_check/vbpl-tt-10-text.txt`; bản này có 12 Điều và 5 Chương, phù hợp cấu trúc
+chính của bảng. Thuộc tính VBPL vẫn để trống ngày/số đăng Công báo. Không đổi tên bản gốc thành Công báo;
+phần so chữ TT 10 với Công báo vẫn chờ tìm được bản Công báo.
+
+**Cách đối chiếu chữ:** bản Công báo (PDF) tách thành chữ, bỏ khoảng trắng (PDF tách chữ chèn khoảng trắng giữa
+từ, ví dụ "Th ủ tướng"), bỏ tiêu đề trang "CÔNG BÁO/Số...". Mỗi chunk của kho được tìm như chuỗi con của văn bản
+Công báo: khớp nguyên văn, chỉ lệch hoa/thường hoặc dấu câu hoặc cách viết "hằng/hàng", hoặc lệch chữ.
+
+| Văn bản | Chunk | Khớp nguyên văn | Chỉ lệch hoa/thường, dấu câu, "hằng/hàng" | Lệch chữ |
+|---|---:|---:|---:|---:|
+| Luật 84/2015/QH13 | 138 | 96 | 40 | 2 (Điều 87, Điều 88) |
+| NĐ 58/2020/NĐ-CP | 21 | 14 | 5 | 2 |
+| NĐ 88/2015/NĐ-CP | 28 | 24 | 2 | 2 |
+| TT 18/2021/TT-BLĐTBXH | 14 | 11 | 0 | 3 (đều là phụ lục, xem dưới) |
+| TT 19/2016/TT-BYT | 25 | 15 | 10 | 0 |
+
+**TT 19/2016/TT-BYT: không có chỗ lệch chữ nào.** Mười chunk lệch nhẹ gồm 5 chỗ "hằng" và "hàng" (Điều 1, 9, 10, 11,
+12), 3 chỗ hoa/thường ("trung ương" và "Trung ương" ở Điều 17, "Y tế" và "y tế" ở Điều 19, "cổng" và "Cổng" ở
+Điều 21) và 2 chỗ dấu câu (Điều 3 thiếu dấu chấm sau "(nếu có)"; Điều 13 thừa dấu phẩy sau "rà soát").
+
+### Bảy chỗ lệch chữ, đã đối chiếu trên bản Công báo
+
+| # | Văn bản, vị trí | Kho (vbpl) | Công báo |
+|---|---|---|---|
+| 1 | Luật 84, Điều 87 khoản 3 | dừng ở "…quy chuẩn kỹ thuật quốc gia báo cáo" | "báo cáo Thủ tướng Chính phủ xem xét, quyết định." và đoạn "Việc thẩm định tiêu chuẩn quốc gia, quy chuẩn kỹ thuật quốc gia…" |
+| 2 | Luật 84, Điều 87 khoản 4 | dừng ở "…các bộ, cơ quan ngang bộ trình" | "trình Thủ tướng Chính phủ quyết định phân công…" |
+| 3 | Luật 84, Điều 88 khoản 1 | dừng ở "Hội đồng do" | "Hội đồng do Thủ tướng Chính phủ thành lập, bao gồm đại diện…" |
+| 4 | NĐ 58, Điều 8 | "đế tổ chức thực hiện" | "để tổ chức thực hiện" |
+| 5 | NĐ 58, Điều 10 khoản 5 điểm a | "tổ chức đánh an toàn" (thiếu "giá") | "tổ chức đánh giá an toàn" |
+| 6 | NĐ 88, Điều 1 | dòng "Bổ sung Điều 4a vào sau Điều 4 như sau:" không có số "3." nên Điều 4a nằm trong chunk Khoản 2 và không có Khoản 3 | "3. Bổ sung Điều 4a vào sau Điều 4 như sau:" |
+| 7 | NĐ 88, Điều 1 khoản 7 | "không trao đối với tổ chức đại diện" | "không trao đổi với tổ chức đại diện" |
+
+**Cả bảy chỗ đã có sẵn trong HTML thô của vbpl** (`data/raw/docs/<id>.json`; ví dụ mục 3 kết thúc đúng ở
+"…Hội đồng do</p>"), nên parser sao chép trung thực nguồn: đây là lỗi chất lượng của nguồn, không phải lỗi parser.
+Hai điều cần chú ý:
+
+- Mục 1 đến 3 là **đoạn bị cắt giữa câu ngay trước cụm "Thủ tướng Chính phủ"**, nặng hơn lỗi chính tả vì câu
+  mất chủ thể. Quét thử toàn kho: 155 dòng (trong 150.590 dòng của chunk Điều và Khoản) kết thúc bằng từ không thể
+  là cuối câu ("của" 57 lần, "trình" 23 lần, "được", "hoặc", "do"…) ở 91 văn bản. Đây là cận dưới, chưa kiểm từng
+  dòng nên chưa kết luận nguyên nhân chung. Các Điều của hai văn bản này dùng làm nhãn trong
+  `questions_draft1.csv` (Luật 84: Điều 21, 23, 27, 38, 46, 73; NĐ 58: Điều 4) không nằm trong danh sách lệch chữ
+  (khớp nguyên văn hoặc chỉ lệch hoa/thường, dấu câu, "hằng/hàng"); Điều 87 và 88 Luật 84 không phải nhãn. 91 văn
+  bản còn lại chưa kiểm xem có Điều nào là nhãn không.
+- NĐ 88/2015 là văn bản đi đường dự phòng, nên mục 6 làm số Khoản trong kho không khớp văn bản gốc: trích dẫn
+  "khoản 3 Điều 1" sẽ không có chunk nào tương ứng.
+
+### Không phải lỗi
+
+- "hằng năm" (vbpl) và "hàng năm" (Công báo): hai cách viết đều đúng; chiếm phần lớn số chunk "chỉ lệch" của Luật 84.
+- Lệch hoa/thường ("trung ương" và "Trung ương", "bộ" và "Bộ") và dấu câu cuối câu: bản vbpl và Công báo khác
+  nhau, nội dung giống.
+
+### Chưa làm
+
+- Đối chiếu **TT 10/2020/TT-BLĐTBXH** với Công báo khi tìm được bản PDF chính thức; cổng Công báo hiện không có kết quả theo số hiệu
+  (đã thay bằng TT 19/2016/TT-BYT cho phần so chữ, xem trên).
+- Phụ lục TT 18/2021 (3 chunk): biểu mẫu và bảng không so tự động được; Công báo tách chữ từ PDF lẫn thứ tự các ví dụ
+  (HTML vbpl có cả "2320 giờ" của ví dụ công ty X và "2296 giờ" của ví dụ công nhân A, hai ví dụ khác nhau).
+
+Đề xuất: lỗi nguồn ở mục 1 đến 7 có vá từ Công báo hay không do @qhuyitb quyết; chưa sửa dữ liệu.

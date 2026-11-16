@@ -190,7 +190,7 @@ rỗng nên phải tự parse; `/history` và `/diagram` đều có dữ liệu.
 - [x] Lấy đủ payload `/doc/139264` để xem `references[]`, `documentFields`, `documentMajors`
       (`references[]` của văn bản này rỗng, quan hệ phải lấy từ `/diagram`).
 - Thử server action cây điều khoản, ghi lại build id hiện tại (chỉ khi cần).
-- Kiểm tra bằng mắt trên vbpl.vn trang Luật BHXH 41/2024 để xác nhận lỗi ở mục 7.
+- [x] Đối chiếu trực tiếp trang Luật BHXH 41/2024 trên vbpl.vn (2026-10-28); kết quả hiện tại ghi dưới đây.
 
 ## 10. Nguồn tham khảo
 
@@ -212,3 +212,9 @@ rỗng nên phải tự parse; `/history` và `/diagram` đều có dữ liệu.
 - Không truyền `keyword` thì `total` = 172.455 (khác 49.521 của lần kiểm 2026-09-15, có thể do bộ
   lọc mặc định đã đổi). `pageSize=500` chạy được, trang 99 vẫn trả đủ 500 item.
 - Vì vậy `vbpl/coverage.py` lật hết danh mục rồi lọc tiêu đề ở phía mình.
+
+## 11. Tình trạng live Luật BHXH 41/2024 (kiểm 2026-10-28)
+
+Trang [Luật 41/2024/QH15](https://vbpl.vn/van-ban/chi-tiet/luat-bao-hiem-xa-hoi-so-41-2024-qh15--175027) hiện trả về ngày có hiệu lực `2025-07-01`, tình trạng **Hết hiệu lực một phần (HHL1P)**, không có `effTo`; dữ liệu trang ghi cập nhật `2026-10-15`. Đây khác snapshot cũ trong mục 6/7 ghi `HHL`, `effTo=2026-01-01`, nên kết luận cũ rằng live vbpl đang báo hết hiệu lực toàn bộ từ 2026-01-01 đã lỗi thời. Metadata pipeline hiện `in_force` cũng không khớp trạng thái live `HHL1P`.
+
+Nội dung Điều 140 Luật 41/2024 quy định Luật 58/2014/QH13 (đã sửa đổi) và Nghị quyết 93/2015/QH13 hết hiệu lực từ 01/07/2025; không quy định Luật 41/2024 tự hết hiệu lực. Trong dữ liệu văn bản trả về trên trang không thấy Luật Việc làm 74/2025/QH15 là văn bản thay thế. Bản lưu HTML để kiểm tra trạng thái trang: `.tmp/validity_review/vbpl-175027.html` (ghi nhận bằng mô tả thay cho ảnh chụp màn hình).
