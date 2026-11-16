@@ -17,9 +17,12 @@ _NUMBER_RE = re.compile(
     re.IGNORECASE,
 )
 _NUMBER_WORDS = {"nghìn": 1e3, "ngàn": 1e3, "triệu": 1e6, "tỷ": 1e9, "tỉ": 1e9}
-# Số chỉ vị trí hoặc định danh (Điều 113, khoản 7, năm 2019, số 45) không phải đáp án số.
+# Số chỉ vị trí hoặc định danh (Điều 113, khoản 7, năm 2019, số 45) không phải đáp án số. Sau
+# "năm" chỉ bỏ năm dương lịch 4 chữ số: "nghỉ hằng năm 14 ngày", "mỗi năm 12 ngày" là số liệu
+# (buổi đo 07/11, q5-07 trả lời đúng 14 ngày mà bị chấm sai).
 _REFERENCE_NUMBER_RE = re.compile(
-    r"\b(?:điều|khoản|điểm|mục|chương|phần|phụ\s+lục|số|năm)\s+\d+[a-zđ]?\b", re.IGNORECASE
+    r"\b(?:(?:điều|khoản|điểm|mục|chương|phần|phụ\s+lục|số)\s+\d+[a-zđ]?|năm\s+\d{4})\b",
+    re.IGNORECASE,
 )
 
 

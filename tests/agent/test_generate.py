@@ -319,3 +319,15 @@ def test_khoi_ket_qua_tinh_hien_chu_y_cua_calc_check():
     assert "CHÚ Ý: câu hỏi có số 3" in block and "chưa dùng đủ dữ kiện" in block
     clean = calc.model_copy(update={"notes": []})
     assert "CHÚ Ý" not in calculations_block({**s, "calculations": [clean]})
+
+
+def test_validity_label_van_ban_chua_co_hieu_luc_vao_ngay_hoi() -> None:
+    """Điều hiệu lực của văn bản mới được `filter_validity` giữ làm căn cứ (07/11, q3-22): nhãn hôm nay
+    "còn hiệu lực" sẽ làm mô hình áp dụng văn bản đó vào ngày hỏi."""
+    from datetime import date
+
+    new = P98.model_copy(update={"eff_effect": "in_force", "eff_from": date(2026, 9, 10)})
+    assert validity_label(new, date(2026, 9, 9)) == (
+        "văn bản chưa có hiệu lực vào ngày 09/09/2026, có hiệu lực từ ngày 10/09/2026"
+    )
+    assert validity_label(new, date(2026, 9, 10)) == validity_label(new)
