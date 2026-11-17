@@ -505,6 +505,42 @@ def test_gioi_han_doc_so_kieu_viet_nam() -> None:
     assert found == [] and solution is not None
 
 
+P_MIN = Passage.from_chunk(
+    make_chunk(
+        "1",
+        "9",
+        "Người sử dụng lao động phải trả thêm một khoản tiền ít nhất bằng 03 tháng tiền lương; "
+        "khoản hỗ trợ không quá 03 tháng tiền lương.",
+    )
+)
+
+
+def min_table(formula: str, quote: str) -> CalcTable:
+    return CalcTable(
+        needs_calculation=True,
+        facts=[
+            CalcFact(name="so_thang", value=3, quote="ít nhất 3 tháng tiền lương"),
+            CalcFact(name="luong", value=9_000_000, quote="9 triệu đồng"),
+        ],
+        cases=[CalcCase(passage_id="1:9", quotes=[quote], formula=formula)],
+    )
+
+
+def test_muc_toi_thieu_la_du_kien_trong_cong_thuc() -> None:
+    """ "ít nhất bằng 03 tháng tiền lương" mà câu hỏi cũng nêu 3 tháng: số 3 đã vào công thức qua dữ
+    kiện là đã áp mức tối thiểu (lượt dev 17/11 giữ nhầm bảng đúng). Cụm "không quá" thì vẫn phải
+    viết số đó trong công thức (min)."""
+    question = "Công ty phải trả thêm ít nhất 3 tháng tiền lương, lương 9 triệu đồng. Là bao nhiêu?"
+    floor_quote = "phải trả thêm một khoản tiền ít nhất bằng 03 tháng tiền lương"
+    found, solution = check_table(min_table("so_thang * luong", floor_quote), question, [P_MIN])
+    assert found == [] and solution is not None
+    assert solution.calculation.result_text == "27000000"
+    cap_quote = "khoản hỗ trợ không quá 03 tháng tiền lương"
+    assert "mà công thức không có số 3" in problems(
+        min_table("so_thang * luong", cap_quote), question, [P_MIN]
+    )
+
+
 def test_cu_du_n_nam_phai_lam_tron_xuong() -> None:
     assert "nên công thức phải dùng floor(...) với số 5" in problems(
         leave("ngay_co_ban + so_nam / 5"), Q114, [P114]

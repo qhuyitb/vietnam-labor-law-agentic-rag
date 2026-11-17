@@ -341,7 +341,13 @@ def _check_chosen(
         bound = found[0]
         percent = "%" in match.group(2) or "phần trăm" in match.group(2).casefold()
         targets = [bound, bound / 100] if percent else [bound]  # 75% viết 75% hay 0.75
-        if not any(_close(target, lit) for target in targets for lit in literals):
+        phrase = match.group(1).casefold()
+        present = list(literals)
+        if phrase in ("ít nhất", "tối thiểu") or "thấp hơn" in phrase:
+            # Mức tối thiểu ("ít nhất bằng 02 tháng tiền lương") có thể vào công thức qua dữ kiện câu
+            # hỏi cũng nêu số đó (lượt dev 17/11); mức trần thì vẫn phải viết thẳng trong min(...)
+            present += list(used.values())
+        if not any(_close(target, lit) for target in targets for lit in present):
             problems.append(
                 f"{label}: quote có '{match.group(0)}' mà công thức không có số {format_vn(bound)}; áp "
                 "giới hạn bằng min/max, hoặc tách quote nếu cụm này thuộc trường hợp khác"
