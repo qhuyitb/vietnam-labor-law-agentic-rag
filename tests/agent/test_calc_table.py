@@ -377,8 +377,44 @@ def test_khong_truong_hop_nao_khop() -> None:
 
 
 def test_nhieu_truong_hop_cung_khop() -> None:
+    # Trường hợp 2 ra 10 triệu, trường hợp 3 ra 8,5 triệu: chọn bên nào cũng được là mơ hồ
     bad = with_case(1, when="luong_moi < luong_cu")
     assert "nhiều trường hợp cùng khớp (2, 3)" in problems(bad)
+
+
+def test_nhieu_truong_hop_cung_khop_cung_ket_qua_lay_truong_hop_dau() -> None:
+    # Văn bản hướng dẫn nhắc lại đúng mức của luật: hai dòng cùng khớp nhưng cùng một con số
+    t = table()
+    repeat = t.cases[2].model_copy(
+        update={"formula": "max(85% * luong_cu, luong_moi, luong_toi_thieu)"}
+    )
+    t = t.model_copy(update={"cases": [*t.cases, repeat]})
+    found, solution = check_table(t, QUESTION, [P29_K3])
+    assert found == [] and solution is not None and solution.chosen == 2
+    assert solution.calculation.result_text == "8500000"
+
+
+def test_cung_ket_qua_chon_truong_hop_dau_qua_phep_kiem() -> None:
+    # Dòng đầu gắn nhầm quote (không có 85%), dòng nhắc lại có quote đúng: dòng sau là căn cứ
+    t = table()
+    wrong_quote = t.cases[2].model_copy(update={"quotes": [CASE_QUOTES[0]]})
+    t = t.model_copy(update={"cases": [t.cases[0], t.cases[1], wrong_quote, t.cases[2]]})
+    found, solution = check_table(t, QUESTION, [P29_K3])
+    assert found == [] and solution is not None and solution.chosen == 3
+
+
+def test_cung_ket_qua_khong_dong_nao_qua_phep_kiem() -> None:
+    t = table()
+    wrong_quote = t.cases[2].model_copy(update={"quotes": [CASE_QUOTES[0]]})
+    t = t.model_copy(update={"cases": [t.cases[0], t.cases[1], wrong_quote, wrong_quote]})
+    assert "trường hợp 3: tỷ lệ 85% không có trong quote" in problems(t)
+
+
+def test_nhieu_truong_hop_cung_khop_co_cong_thuc_loi_van_mo_ho() -> None:
+    t = table()
+    broken = t.cases[2].model_copy(update={"formula": "luong_cu / (so_ngay - 40)"})
+    t = t.model_copy(update={"cases": [*t.cases, broken]})
+    assert "nhiều trường hợp cùng khớp (3, 4)" in problems(t)
 
 
 # --- Phép kiểm 8–10: trường hợp được chọn ---

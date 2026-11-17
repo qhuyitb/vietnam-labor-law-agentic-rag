@@ -9,7 +9,7 @@ Haiku 5.5 đúng 23/25: phần chọn trường hợp là chỗ mô hình nhỏ 
 Cách làm, theo hướng "dịch luật thành biểu diễn hình thức rồi để bộ giải chạy" (Faithful CoT, Jurayj
 và cộng sự): mô hình không chọn và không tính, chỉ (1) chép mọi trường hợp của quy tắc trong đoạn
 luật thành bảng (điều kiện, công thức, quote nguyên văn) và (2) trích dữ kiện từ câu hỏi (kèm quote).
-Code kiểm bảng bằng các phép tất định dưới đây, chọn đúng một trường hợp khớp dữ kiện, rồi tính bằng
+Code kiểm bảng bằng các phép tất định dưới đây, chọn một trường hợp khớp dữ kiện, rồi tính bằng
 bộ đánh giá AST của tool `calculate` (không dùng `eval`). Lỗi nào cũng thành câu tiếng Việt để mô hình
 sửa ở lượt làm lại; vẫn lỗi thì không đưa con số. Khác `calc_check` (chỉ nhắc trong Observation của
 vòng ReAct), các phép kiểm ở đây là bắt buộc.
@@ -26,7 +26,9 @@ Phép kiểm, theo thứ tự (`check_table`):
    trong đoạn `passage_id` (so cả cấp Điều và Khoản; mã văn bản trơn không phải một đoạn);
 5. mọi tên dùng trong điều kiện và công thức là dữ kiện;
 6. điều kiện và công thức đúng cú pháp;
-7. đúng một trường hợp khớp dữ kiện;
+7. đúng một trường hợp khớp dữ kiện; nhiều trường hợp cùng khớp mà công thức cho cùng một kết quả
+   (luật và văn bản hướng dẫn nhắc lại một mức) thì chọn trường hợp đầu qua được phép kiểm 8–10,
+   khác kết quả mới là lỗi;
 8. tỷ lệ trong công thức của trường hợp được chọn có trong quote của nó (hệ số thập phân viết thẳng
    trong quote như "0,4 tháng" không tính là tỷ lệ); dữ kiện có số được dùng trong công thức của nó hay
    trong điều kiện chọn trường hợp;
@@ -253,8 +255,28 @@ def _check_facts(table: CalcTable, question: str) -> list[str]:
     return problems
 
 
+def _same_result(table: CalcTable, matched: list[int]) -> bool:
+    """Mọi trường hợp khớp cho cùng một kết quả: chọn trường hợp nào cũng ra một con số.
+
+    Gặp khi luật và văn bản hướng dẫn nhắc lại cùng một mức (lượt dev 17/11: Điều 98 BLLĐ và Điều 55
+    Nghị định 145/2020 cùng "ít nhất bằng 300%"); khác kết quả hay có công thức lỗi thì vẫn mơ hồ.
+    """
+    values = {f.name: f.value for f in table.facts}
+    results: list[float] = []
+    for i in matched:
+        case = table.cases[i]
+        used = {n: values[n] for n in sorted(_names(case.formula) or set()) if n in values}
+        params = CalculateInput(expression=case.formula, variables=used, passage_id=case.passage_id)
+        result = calculate(None, params)
+        if result.error is not None or result.result is None:
+            return False
+        results.append(result.result)
+    return all(_close(results[0], r) for r in results[1:])
+
+
 def _check_cases(table: CalcTable, passages: list[Passage]) -> tuple[list[str], list[int]]:
-    """Phép kiểm 4–7; trả (lỗi, chỉ số các trường hợp khớp dữ kiện)."""
+    """Phép kiểm 4–7; trả (lỗi, chỉ số các trường hợp khớp dữ kiện). Nhiều trường hợp khớp mà khác
+    kết quả là lỗi và trả danh sách rỗng."""
     from lawrag.agent.nodes.verify_citations import quote_in_text
 
     problems: list[str] = []
@@ -298,9 +320,10 @@ def _check_cases(table: CalcTable, passages: list[Passage]) -> tuple[list[str], 
             problems.append(f"{label}: điều kiện lỗi: {exc}")
     if table.cases and not matched and all_evaluated:
         problems.append("không trường hợp nào khớp dữ kiện; sửa điều kiện hoặc dữ kiện")
-    if len(matched) > 1:
+    if len(matched) > 1 and not _same_result(table, matched):
         listed = ", ".join(str(i + 1) for i in matched)
         problems.append(f"nhiều trường hợp cùng khớp ({listed}); sửa điều kiện cho loại trừ nhau")
+        matched = []
     return problems, matched
 
 
@@ -385,13 +408,20 @@ def check_table(
     problems = _check_facts(table, question)
     case_problems, matched = _check_cases(table, passages)
     problems += case_problems
-    if len(matched) != 1:
+    if not matched:
         return problems, None
-    chosen_problems, calculation = _check_chosen(table, matched[0], passages)
-    problems += chosen_problems
-    if problems or calculation is None:
+    # Nhiều trường hợp khớp cùng kết quả: trường hợp đầu qua phép kiểm 8–10 là căn cứ của con số
+    first_problems: list[str] = []
+    for chosen in matched:
+        chosen_problems, calculation = _check_chosen(table, chosen, passages)
+        if calculation is not None:
+            break
+        first_problems = first_problems or chosen_problems
+    else:
+        return problems + first_problems, None
+    if problems:
         return problems, None
-    return [], CalcSolution(chosen=matched[0], calculation=calculation)
+    return [], CalcSolution(chosen=chosen, calculation=calculation)
 
 
 def _feedback(table: CalcTable, problems: list[str]) -> str:
