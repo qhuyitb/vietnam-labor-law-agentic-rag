@@ -133,6 +133,8 @@ Ràng buộc:
   khoản luật gốc), ít nhất một quote nằm trong đoạn `passage_id`; phép tính trỏ id đoạn trích dẫn được.
 - Dữ kiện không có quote (điều kiện câu hỏi không nêu, giá trị 0) chỉ dùng trong điều kiện, không dùng
   trong công thức: thiếu số liệu thì không ra con số.
+- Dữ kiện có số trong câu hỏi phải được dùng (công thức của trường hợp được chọn hoặc điều kiện chọn
+  trường hợp); hệ số thập phân viết thẳng trong quote ("0,4 tháng") không bị coi là tỷ lệ.
 - `run_baseline` ghi `calc_table_enabled` vào `config`, gắn `calc-table` vào tên file, và ghi trường
   `calc_table` vào mỗi dòng.
 
