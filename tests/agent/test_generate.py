@@ -331,3 +331,52 @@ def test_validity_label_van_ban_chua_co_hieu_luc_vao_ngay_hoi() -> None:
         "văn bản chưa có hiệu lực vào ngày 09/09/2026, có hiệu lực từ ngày 10/09/2026"
     )
     assert validity_label(new, date(2026, 9, 10)) == validity_label(new)
+
+
+# --- Ngân sách ngữ cảnh: một đoạn rất dài không được chiếm hết chỗ (buổi đo 07/11, q2-22) ---
+
+CUT_MARK = "…(đoạn dài, đã cắt bớt)"
+
+
+def test_fit_context_cat_doan_dai_va_giu_doan_sau() -> None:
+    big = P98.model_copy(update={"passage_id": "139264:98:9", "text": "x" * 120_000})
+    p114 = P113.model_copy(update={"passage_id": "139264:114"})
+
+    def count(s: str) -> int:
+        return len(s) // 10
+
+    kept, dropped = fit_context([big, P113, p114], count, budget=10_000, max_passage_tokens=4000)
+    assert [p.passage_id for p in kept] == ["139264:98:9", "139264:113", "139264:114"]
+    assert dropped == 0
+    assert kept[0].text.endswith(CUT_MARK)
+    assert count(format_passage(kept[0])) <= 4000
+    # generate chạy lại trên `context` đã cắt (sinh lại) thì không cắt thêm lần nữa
+    again, _ = fit_context(kept, count, budget=10_000, max_passage_tokens=4000)
+    assert again[0].text == kept[0].text
+
+
+def test_fit_context_doan_khong_vua_thi_xet_doan_sau() -> None:
+    costs = {"139264:98:1": 6000, "139264:113": 5000, "139264:114": 3000}
+    p114 = P113.model_copy(update={"passage_id": "139264:114"})
+
+    def count(s: str) -> int:
+        return next(c for pid, c in costs.items() if f"[passage_id={pid}]" in s)
+
+    kept, dropped = fit_context([P98, P113, p114], count, budget=10_000)
+    assert [p.passage_id for p in kept] == ["139264:98:1", "139264:114"] and dropped == 1
+
+
+def test_generate_cat_doan_dai_theo_cau_hinh() -> None:
+    big = P98.model_copy(update={"text": "x" * 120_000})
+    llm = ScriptedChat(replies=[answer_json("x", [("139264:98:1", "x")])])
+    deps = AgentDeps(
+        settings=settings(generate_passage_max_tokens=2000),
+        retriever=make_retriever([]),
+        llm=llm,
+        count_tokens=lambda s: len(s) // 10,
+    )
+    state = new_state("q")
+    state["context"] = [big, P113]
+    out = generate(state, deps)
+    assert [p.passage_id for p in out["context"]] == ["139264:98:1", "139264:113"]
+    assert out["context"][0].text.endswith(CUT_MARK)

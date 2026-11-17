@@ -92,6 +92,9 @@ class Settings(BaseSettings):
     # Ngân sách token cho phần ngữ cảnh trong prompt của node generate. vLLM chạy context 16k;
     # 10k để chừa chỗ cho system prompt, câu hỏi và max_tokens của câu trả lời.
     generate_context_budget_tokens: int = Field(default=10_000, ge=1_000)
+    # Trần token cho một đoạn trong prompt của generate: đoạn dài hơn bị cắt (kèm dấu báo), để một
+    # đoạn cả Mục hay Chương không chiếm hết ngân sách ngữ cảnh (buổi đo 07/11, q2-22).
+    generate_passage_max_tokens: int = Field(default=4_000, ge=200)
     hitl_enabled: bool = True
     # Cấu hình ablation của graph agent (deviation #62), đổi qua env, không sửa code giữa các lượt:
     # 5a tắt CRAG (bỏ grade_context và expand_or_rewrite, một vòng truy xuất rồi sinh); 5b tắt

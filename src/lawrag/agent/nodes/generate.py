@@ -166,19 +166,55 @@ def as_of_block(state: State) -> str:
     return f"THỜI ĐIỂM ÁP DỤNG: {as_of:%d/%m/%Y} (trả lời theo văn bản có hiệu lực vào ngày này)"
 
 
+CUT_MARK = " …(đoạn dài, đã cắt bớt)"
+
+
+def _cap(
+    passage: Passage, cost: int, max_tokens: int, count: Callable[[Passage], int]
+) -> tuple[Passage, int]:
+    """Cắt text của đoạn dài hơn `max_tokens`, thêm dấu báo đã cắt; trả (đoạn, chi phí).
+
+    Phần đầu đoạn (passage_id, chuỗi ngữ cảnh) và dấu cắt không co theo tỷ lệ nên trừ ra trước; vẫn
+    vượt thì cắt thêm. Kết quả luôn ≤ `max_tokens` (khi phần đầu còn chỗ), nên generate chạy lại trên
+    `context` đã cắt không cắt thêm lần nữa."""
+    overhead = count(passage.model_copy(update={"text": CUT_MARK}))
+    room = max(max_tokens - overhead, 1)
+    keep = max(1, int(len(passage.text) * room / max(cost - overhead, 1)))
+    while True:
+        capped = passage.model_copy(update={"text": passage.text[:keep].rstrip() + CUT_MARK})
+        capped_cost = count(capped)
+        if capped_cost <= max_tokens or keep == 1:
+            return capped, capped_cost
+        keep = max(1, int(keep * 0.9))
+
+
 def fit_context(
     passages: list[Passage],
     count_tokens: Callable[[str], int],
     budget: int,
     as_of: date | None = None,
+    max_passage_tokens: int | None = None,
 ) -> tuple[list[Passage], int]:
-    """Giữ đoạn theo thứ tự tới khi vượt `budget` token; đoạn đầu luôn giữ. Trả (giữ, số bỏ)."""
+    """Xếp đoạn theo thứ tự vào ngân sách `budget` token; trả (đoạn giữ, số đoạn bỏ).
+
+    Đoạn đầu luôn giữ. Đoạn sau không vừa phần còn lại thì bỏ và xét tiếp đoạn sau nữa, không dừng
+    hẳn. Đoạn dài hơn `max_passage_tokens` bị cắt (kèm `CUT_MARK`) trước khi xếp; `context` lưu đúng
+    bản đã cắt nên verify_citations đối chiếu đúng những gì mô hình thấy. Buổi đo 07/11, q2-22: đoạn
+    đầu là cả "Mục II" của TT 19/2004 (lấy bằng `get_document(include_parent=true)`) chiếm hết 10k
+    token, 7 đoạn sau bị bỏ, trong đó có BLLĐ Điều 47 và NĐ 145 Điều 8 đã truy xuất được.
+    """
+
+    def count(p: Passage) -> int:
+        return count_tokens(format_passage(p, as_of))
+
     kept: list[Passage] = []
     used = 0
     for passage in passages:
-        cost = count_tokens(format_passage(passage, as_of))
+        cost = count(passage)
+        if max_passage_tokens is not None and cost > max_passage_tokens:
+            passage, cost = _cap(passage, cost, max_passage_tokens, count)
         if kept and used + cost > budget:
-            break
+            continue
         kept.append(passage)
         used += cost
     return kept, len(passages) - len(kept)
@@ -265,9 +301,13 @@ def generate(state: State, deps: AgentDeps) -> dict[str, Any]:
             "critique": None,
         }
     kept, dropped = fit_context(
-        context, deps.count_tokens, deps.settings.generate_context_budget_tokens, state.get("as_of")
+        context,
+        deps.count_tokens,
+        deps.settings.generate_context_budget_tokens,
+        state.get("as_of"),
+        max_passage_tokens=deps.settings.generate_passage_max_tokens,
     )
-    warnings = [f"bỏ {dropped} đoạn cuối vì vượt ngân sách token ngữ cảnh"] if dropped else []
+    warnings = [f"bỏ {dropped} đoạn vì vượt ngân sách token ngữ cảnh"] if dropped else []
     system, user_template = load_prompt("generate")
     user = user_template.format(
         context="\n\n".join(format_passage(p, state.get("as_of")) for p in kept),
