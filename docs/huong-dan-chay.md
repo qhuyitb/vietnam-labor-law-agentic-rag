@@ -693,6 +693,10 @@ MULTIHOP_ENABLED=false make agent-dev ARGS="--split test --limit 0"       # 5c -
 CALCULATE_ENABLED=false make agent-dev ARGS="--split test --limit 0 --ids <câu nhóm 5>"  # 6
 # Thinking chỉ ở agent_retrieve (dựng phép tính; deviation #60) -> agent-think-retrieve-<split>-<giờ>.jsonl
 AGENT_RETRIEVE_THINKING=true make agent-dev ARGS="--limit 0"
+# Bảng trường hợp cho câu tính toán (deviation #72) -> agent-calc-table-<split>-<giờ>.jsonl;
+# mỗi dòng có trường calc_table (status verified/withheld/skipped, problems, bảng, phép tính)
+CALC_TABLE_ENABLED=true make agent-dev ARGS="--limit 0"
+CALC_TABLE_ENABLED=true make agent-dev ARGS="--split test --limit 0 --workers 4"
 # Chạy song song 4 câu (nhanh hơn; độ trễ trong jsonl không dùng để báo cáo, config.workers = 4)
 make agent-dev ARGS="--split test --limit 0 --workers 4"
 # Bộ câu hỏi lại (HITL): HITL bật, tự trả lời câu hỏi lại bằng cột tra_loi_bo_sung
