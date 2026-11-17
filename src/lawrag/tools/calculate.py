@@ -11,7 +11,9 @@ Biểu thức đi qua `ast.parse` rồi duyệt cây theo danh sách trắng:
 
 `floor` (làm tròn xuống) cho các quy định kiểu "cứ đủ 05 năm thì tăng thêm 01 ngày" (Điều 114 BLLĐ).
 
-Nút nào khác (gọi hàm lạ, thuộc tính, chỉ số, so sánh, chuỗi, lambda...) là lỗi. Ký hiệu `%` sau một
+Nút nào khác (gọi hàm lạ, thuộc tính, chỉ số, so sánh, chuỗi, lambda...) là lỗi. Riêng
+`evaluate_condition` (điều kiện của bảng trường hợp, `agent/calc_table.py`, deviation #72) nhận thêm
+phép so sánh và `and`, `or`, `not`; tool vẫn từ chối so sánh. Ký hiệu `%` sau một
 số hay một biến nghĩa là **phần trăm** (`150%` là 1,5), không phải chia lấy dư: công thức trong luật
 viết theo phần trăm, còn chia lấy dư không có nghĩa trong tính lương, trợ cấp. Ký hiệu toán viết tay
 `×`, `÷`, `−` được đổi sang `*`, `/`, `-`. Phần thập phân dùng dấu chấm (`1.5`); dấu phẩy trong số
@@ -28,7 +30,7 @@ from __future__ import annotations
 
 import ast
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from decimal import (
     ROUND_FLOOR,
     ROUND_HALF_UP,
@@ -50,7 +52,9 @@ MAX_ROUND_DIGITS = 6
 
 _NAME_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 # `150%`, `ty_le%`, `(a + b)%`: phần trăm khi theo sau là hết chuỗi, dấu cách, toán tử hoặc ngoặc đóng
-_PERCENT_RE = re.compile(r"%(?=\s*($|[-+*/),]))")
+# `%` là phần trăm khi đứng trước hết chuỗi, toán tử, ngoặc đóng, dấu phẩy; trong điều kiện của bảng
+# trường hợp còn đứng trước phép so sánh hay and/or/not (`ty_le >= 5% and ty_le <= 30%`)
+_PERCENT_RE = re.compile(r"%(?=\s*($|[-+*/),<>=!]|(?:and|or|not)\b))")
 _DECIMAL_COMMA_RE = re.compile(r"\d,\d{1,2}(?!\d)")
 _SYMBOLS = str.maketrans({"×": "*", "÷": "/", "−": "-", "–": "-"})
 
@@ -188,6 +192,54 @@ def _parse(expression: str) -> ast.Expression:
     if sum(1 for _ in ast.walk(tree)) > MAX_NODES:
         raise UnsafeExpressionError("biểu thức quá phức tạp, tách thành nhiều lần tính")
     return tree
+
+
+_COMPARE: dict[type[ast.cmpop], Callable[[Decimal, Decimal], bool]] = {
+    ast.Eq: lambda a, b: a == b,
+    ast.NotEq: lambda a, b: a != b,
+    ast.Lt: lambda a, b: a < b,
+    ast.LtE: lambda a, b: a <= b,
+    ast.Gt: lambda a, b: a > b,
+    ast.GtE: lambda a, b: a >= b,
+}
+
+
+def _decimals(values: Mapping[str, float]) -> dict[str, Decimal]:
+    return {k: _check(_number(v)) for k, v in values.items()}
+
+
+def _truth(node: ast.AST, variables: dict[str, Decimal]) -> bool:
+    if isinstance(node, ast.BoolOp):
+        values = [_truth(v, variables) for v in node.values]
+        return all(values) if isinstance(node.op, ast.And) else any(values)
+    if isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.Not):
+        return not _truth(node.operand, variables)
+    if isinstance(node, ast.Compare):
+        left = _evaluate(node.left, variables)
+        for op, comparator in zip(node.ops, node.comparators, strict=True):
+            compare = _COMPARE.get(type(op))
+            if compare is None:
+                raise UnsafeExpressionError("chỉ được so sánh bằng ==, !=, <, <=, >, >=")
+            right = _evaluate(comparator, variables)
+            if not compare(left, right):
+                return False
+            left = right
+        return True
+    raise UnsafeExpressionError(
+        "điều kiện phải là phép so sánh (==, !=, <, <=, >, >=) nối bằng and, or, not"
+    )
+
+
+def evaluate_condition(expression: str, variables: Mapping[str, float]) -> bool:
+    """Xét điều kiện của một trường hợp trong bảng (`so_nam >= 20 and la_nam == 1`); rỗng là luôn
+    đúng. Danh sách trắng: phép so sánh, `and`, `or`, `not`; hai vế là biểu thức số học như tool
+    `calculate`. Không dùng `eval`; lỗi thì ném `UnsafeExpressionError`."""
+    if not expression.strip():
+        return True
+    tree = _parse(expression)
+    with localcontext() as ctx_decimal:
+        ctx_decimal.prec = 28
+        return _truth(tree.body, _decimals(variables))
 
 
 def format_number(value: Decimal) -> str:

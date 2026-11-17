@@ -46,6 +46,7 @@ from typing import Any
 
 from lawrag.agent.nodes.generate import format_passage
 from lawrag.agent.state import Citation, State, passage_id_prefixes
+from lawrag.numbers import numbers_in
 from lawrag.tools.base import Passage
 
 MAX_REGENERATIONS = 1
@@ -74,6 +75,12 @@ CALC_UNCITED = (
     "phép tính dựa trên đoạn này nhưng câu trả lời không trích nó; trích câu của đoạn này nêu công "
     "thức hoặc tỷ lệ"
 )
+# Bảng trường hợp đạt (deviation #72) mà câu trả lời không nêu con số kết quả: sinh lại kèm phản hồi
+CALC_NUMBER_MISSING = (
+    "câu trả lời phải nêu đúng con số kết quả tính {result} (đã kiểm theo bảng trường hợp)"
+)
+_CALC_NUMBER_PREFIX = CALC_NUMBER_MISSING.split("{")[0]
+NUMBER_TOLERANCE = 0.005  # cùng dung sai với độ đo số đúng của citation_eval
 _PUNCT = str.maketrans({"“": '"', "”": '"', "‘": "'", "’": "'", "–": "-", "—": "-", " ": " "})
 
 NEXT_AFTER_REGENERATE = "generate"
@@ -318,9 +325,10 @@ def verify_citations(state: State) -> dict[str, Any]:
                 citation.model_copy(update={"verified": False, "reject_reason": reason})
             )
 
-    rejected += _uncited_calculations(state, by_id, verified)
-    warnings: list[str] = []
     answer = state.get("draft_answer") or ""
+    rejected += _uncited_calculations(state, by_id, verified)
+    rejected += _missing_calc_number(state, answer)
+    warnings: list[str] = []
     stray = stray_articles(answer, context)
     if stray:
         warnings.append(
@@ -328,15 +336,16 @@ def verify_citations(state: State) -> dict[str, Any]:
         )
     if not needs_regeneration(answer, verified, rejected, state.get("regenerations", 0)):
         uncited = [c for c in rejected if c.reject_reason == CALC_UNCITED]
-        if len(rejected) > len(uncited):
-            warnings.append(
-                f"đã loại {len(rejected) - len(uncited)} trích dẫn không kiểm chứng được"
-            )
+        no_number = [c for c in rejected if (c.reject_reason or "").startswith(_CALC_NUMBER_PREFIX)]
+        dropped = len(rejected) - len(uncited) - len(no_number)
+        if dropped:
+            warnings.append(f"đã loại {dropped} trích dẫn không kiểm chứng được")
         if uncited:
             warnings.append(
                 "câu trả lời không trích đoạn chứa công thức của phép tính: "
                 + ", ".join(c.passage_id for c in uncited)
             )
+        warnings += [f"câu trả lời chưa đạt: {c.reject_reason}" for c in no_number]
         if answer and not verified:
             warnings.append("câu trả lời không còn trích dẫn nào kiểm chứng được")
     return {"citations": verified, "rejected_citations": rejected, "warnings": warnings}
@@ -366,6 +375,30 @@ def _uncited_calculations(
             )
         )
     return missing
+
+
+def _missing_calc_number(state: State, answer: str) -> list[Citation]:
+    """Bảng trường hợp đạt mà bản nháp không có số nào khớp kết quả (dung sai `NUMBER_TOLERANCE`)."""
+    calc_state = state.get("calc_table")
+    if not answer.strip() or calc_state is None or calc_state.status != "verified":
+        return []
+    calc = calc_state.calculation
+    if calc is None:
+        return []
+    expected = float(calc.result_text)
+    tolerance = NUMBER_TOLERANCE * max(abs(expected), 1.0)
+    if any(abs(n - expected) <= tolerance for n in numbers_in(answer)):
+        return []
+    result = f"{calc.result_text} {calc_state.unit}".rstrip()
+    return [
+        Citation(
+            passage_id=calc.passage_id,
+            doc_id=calc.doc_id,
+            quote="",
+            verified=False,
+            reject_reason=CALC_NUMBER_MISSING.format(result=result),
+        )
+    ]
 
 
 def needs_regeneration(

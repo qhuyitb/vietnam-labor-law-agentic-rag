@@ -104,6 +104,12 @@ class Settings(BaseSettings):
     self_critique_enabled: bool = True
     multihop_enabled: bool = True
     calculate_enabled: bool = True
+    # Bảng trường hợp cho câu tính toán (deviation #72): generate cho mô hình chép quy tắc thành bảng
+    # (điều kiện, công thức, quote) và trích dữ kiện; code chọn trường hợp, tính và kiểm. Mặc định tắt,
+    # đo như một biến thể riêng. Tắt `calculate_enabled` (cấu hình 6) thì bảng cũng tắt.
+    calc_table_enabled: bool = False
+    calc_table_retries: int = Field(default=1, ge=0)
+    calc_table_context_budget_tokens: int = Field(default=6_000, ge=1_000)
     # grade_context chỉ gọi LLM khi điểm rerank cao nhất nằm ở vùng xám (đề cương node 7). Điểm
     # là sigmoid của cross-encoder, trong (0, 1). Số ban đầu lấy từ lượt bản cơ sở 22/10 (24/43 câu
     # dev ≥ 0,95; câu nhóm 4 cao nhất 0,913), chỉnh lại ở buổi GPU.

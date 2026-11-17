@@ -61,6 +61,21 @@ def test_khong_ra_doan_nao_thi_no_basis_khong_goi_llm() -> None:
     assert state["outcome"] == "no_basis" and llm.seen == []
 
 
+def test_bat_co_bang_truong_hop_khong_doi_ban_co_so() -> None:
+    """Bản cơ sở (cấu hình 3) dùng chung node generate: bật `CALC_TABLE_ENABLED` không được thêm bước
+    bảng vào bản cơ sở, vì `run_baseline` không ghi cờ và tag cho graph này."""
+    llm = ScriptedChat(replies=[GOOD])
+    d = AgentDeps(
+        settings=settings(calc_table_enabled=True),
+        retriever=make_retriever(CHUNKS),
+        llm=llm,
+        reranker=FakeReranker(),
+    )
+    question = "Lương 50.000 đồng/giờ, làm thêm 2 giờ vào ngày thường thì được trả bao nhiêu?"
+    state = run_question(build_baseline_graph(d), question, thread_id="t-calc")
+    assert len(llm.seen) == 1 and state.get("calc_table") is None
+
+
 def test_checkpoint_luu_va_doc_lai_state() -> None:
     d, _ = deps([GOOD])
     graph = build_baseline_graph(d, checkpointer=InMemorySaver())

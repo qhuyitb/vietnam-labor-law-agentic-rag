@@ -7,6 +7,13 @@ và tăng `regenerations`: phản hồi về trích dẫn bị loại (từ veri
 self_critique (khi đó tăng thêm `critique_rounds`). Phép tính của tool calculate vào prompt thành
 khối KẾT QUẢ TÍNH để mô hình chép đúng con số thay vì tự tính.
 
+Bật cờ `calc_table_enabled` (deviation #72) thì câu cần tính đi thêm một bước trước khi sinh:
+`agent/calc_table.py` cho mô hình chép quy tắc thành bảng trường hợp, code chọn trường hợp, tính và
+kiểm. Đạt thì khối KẾT QUẢ TÍNH chỉ còn phép tính của bảng; không đạt thì khối dặn không đưa con số.
+Bảng tính một lần, lượt sinh lại dùng lại; ngữ cảnh đổi thì tính lại. Generate được gọi thay cho hỏi
+lại (nhánh B của `route_after_grade`) mà bảng không đạt thì không sinh câu trả lời,
+`route_after_generate` đưa sang hỏi lại như cũ.
+
 Structured output hỏng sau mọi lượt sửa (`StructuredOutputError`, `ValidationError`) thì không ném
 ra ngoài mà coi như không đủ căn cứ (`has_basis=False`) kèm cảnh báo, như grade_context và
 self_critique; lỗi API của LLM và lỗi khác vẫn nổi lên.
@@ -17,16 +24,17 @@ from __future__ import annotations
 import logging
 from collections.abc import Callable
 from datetime import date
-from typing import Any
+from typing import Any, cast
 
 from langchain_core.messages import HumanMessage, SystemMessage
 from pydantic import BaseModel, ConfigDict, ValidationError
 
+from lawrag.agent.calc_table import calc_passages, needs_calc, run_calc_table
 from lawrag.agent.deps import AgentDeps
 from lawrag.agent.llm import StructuredOutputError, invoke_structured, load_prompt
 from lawrag.agent.nodes.retrieve import query_of
 from lawrag.agent.nodes.validity import PROMPT_WARNING_PREFIXES
-from lawrag.agent.state import Citation, State
+from lawrag.agent.state import CalcTableResult, Citation, State
 from lawrag.retrieval.filters import valid_on
 from lawrag.tools.base import Passage
 
@@ -220,11 +228,36 @@ def fit_context(
     return kept, len(passages) - len(kept)
 
 
+VERIFIED_HEAD = (
+    "KẾT QUẢ TÍNH (đã kiểm theo bảng trường hợp; chép đúng con số, trích dẫn đoạn chứa công thức):"
+)
+WITHHELD_BLOCK = (
+    "CHƯA TÍNH ĐƯỢC CHẮC CHẮN: phép tính chưa qua bước kiểm ({reason}). Nêu công thức và căn cứ, nói "
+    "rõ chưa tính được con số chắc chắn, không tự đưa ra con số kết quả; vẫn được nêu các mức, tỷ lệ "
+    "ghi trong điều luật."
+)
+
+
 def calculations_block(state: State) -> str:
-    """Khối kết quả của tool calculate cho prompt; rỗng nếu không có phép tính nào."""
+    """Khối kết quả tính cho prompt; rỗng nếu không có phép tính nào.
+
+    Bảng trường hợp (`calc_table`) đạt thì chỉ còn phép tính của bảng; không đạt thì khối dặn không
+    đưa con số. Không có bảng thì là các phép tính `calculate` của agent_retrieve như trước.
+    """
+    calc_state = state.get("calc_table")
+    if calc_state is not None and calc_state.status == "withheld":
+        reason = calc_state.problems[0] if calc_state.problems else "chưa rõ lỗi"
+        return WITHHELD_BLOCK.format(reason=reason)
     calculations = state.get("calculations") or []
     if not calculations:
         return ""
+    if calc_state is not None and calc_state.status == "verified":
+        lines = []
+        for c in calculations:
+            lines.append(f"- Kết quả: {c.result_text} {calc_state.unit}".rstrip())
+            lines.append(f"- Công thức: {c.expression} (passage_id={c.passage_id})")
+            lines += [f"- {step}" for step in c.steps]
+        return VERIFIED_HEAD + "\n" + "\n".join(lines)
     lines: list[str] = []
     for c in calculations:
         lines.append(
@@ -268,6 +301,41 @@ def _feedback(state: State) -> str:
     return "\nTrích dẫn bị loại ở lượt trước, hãy sửa:\n" + "\n".join(lines)
 
 
+def _pending_clarify(state: State) -> bool:
+    """Generate được gọi thay cho hỏi lại (nhánh B ở `route_after_grade`): vòng cuối chấm mơ hồ, có
+    câu hỏi lại, chưa có bản nháp."""
+    return (
+        state.get("draft_answer") is None
+        and state.get("retrieval_eval") == "ambiguous"
+        and bool(state.get("clarify_question"))
+    )
+
+
+def route_after_generate(state: State) -> str:
+    """Cạnh sau generate: đang chờ hỏi lại mà bảng trường hợp không đạt thì generate không sinh câu
+    trả lời (`draft_answer` vẫn None) nên đi hỏi lại như cũ; còn lại đi verify_citations."""
+    return "ask_user" if _pending_clarify(state) else "verify_citations"
+
+
+def _calc_table(state: State, deps: AgentDeps, kept: list[Passage]) -> CalcTableResult:
+    """Bảng trường hợp của câu hỏi: dùng lại khi ngữ cảnh không đổi (lượt sinh lại), không thì tính."""
+    ids = [p.passage_id for p in kept]
+    previous = state.get("calc_table")
+    if previous is not None and previous.context_ids == ids:
+        return previous
+    as_of = state.get("as_of")
+    passages, _ = fit_context(
+        calc_passages(kept, state.get("calculations") or []),
+        deps.count_tokens,
+        deps.settings.calc_table_context_budget_tokens,
+        as_of,
+        max_passage_tokens=deps.settings.generate_passage_max_tokens,
+    )
+    context_text = "\n\n".join(format_passage(p, as_of) for p in passages)
+    result = run_calc_table(query_of(state), passages, context_text, deps)
+    return result.model_copy(update={"context_ids": ids})
+
+
 def _to_citation(generated: GeneratedCitation, by_id: dict[str, Passage]) -> Citation:
     passage = by_id.get(generated.passage_id)
     return Citation(
@@ -282,8 +350,11 @@ def _to_citation(generated: GeneratedCitation, by_id: dict[str, Passage]) -> Cit
     )
 
 
-def generate(state: State, deps: AgentDeps) -> dict[str, Any]:
-    """Sinh câu trả lời và trích dẫn từ `context`; ngữ cảnh rỗng thì không gọi LLM, `has_basis=False`."""
+def generate(state: State, deps: AgentDeps, *, use_calc_table: bool = False) -> dict[str, Any]:
+    """Sinh câu trả lời và trích dẫn từ `context`; ngữ cảnh rỗng thì không gọi LLM, `has_basis=False`.
+
+    `use_calc_table`: chỉ graph agent bật (bước bảng trường hợp khi cờ `calc_table_enabled`); bản cơ
+    sở (cấu hình 3) dùng chung node này nên không đổi khi cờ bật."""
     is_retry = state.get("draft_answer") is not None
     regenerations = state.get("regenerations", 0) + (1 if is_retry else 0)
     rounds = state.get("critique_rounds", 0)
@@ -308,13 +379,26 @@ def generate(state: State, deps: AgentDeps) -> dict[str, Any]:
         max_passage_tokens=deps.settings.generate_passage_max_tokens,
     )
     warnings = [f"bỏ {dropped} đoạn vì vượt ngân sách token ngữ cảnh"] if dropped else []
+    updates: dict[str, Any] = {}
+    if use_calc_table and needs_calc(state, deps.settings):
+        calc_state = _calc_table(state, deps, kept)
+        if _pending_clarify(state) and calc_state.status != "verified":
+            # Đi hỏi lại: giữ `calculations` của agent_retrieve để vòng sau (lời gọi trùng trả từ cache,
+            # không ghi lại) rerank vẫn giữ đoạn công thức
+            return {"context": kept, "calc_table": calc_state, "warnings": warnings}
+        updates["calc_table"] = calc_state
+        if calc_state.status == "verified" and calc_state.calculation is not None:
+            updates["calculations"] = [calc_state.calculation]
+        elif calc_state.status == "withheld":
+            updates["calculations"] = []
+    view = cast(State, {**state, **updates})
     system, user_template = load_prompt("generate")
     user = user_template.format(
         context="\n\n".join(format_passage(p, state.get("as_of")) for p in kept),
         question=query_of(state),
         warnings=retrieval_warnings(state, kept),
         as_of=as_of_block(state),
-        calculations=calculations_block(state),
+        calculations=calculations_block(view),
         feedback=_feedback(state),
     )
     try:
@@ -332,6 +416,7 @@ def generate(state: State, deps: AgentDeps) -> dict[str, Any]:
             "regenerations": regenerations,
             "critique_rounds": rounds,
             "critique": None,
+            **updates,
             "warnings": [
                 *warnings,
                 f"generate lỗi, coi như không đủ căn cứ: {type(exc).__name__}",
@@ -347,5 +432,6 @@ def generate(state: State, deps: AgentDeps) -> dict[str, Any]:
         "regenerations": regenerations,
         "critique_rounds": rounds,
         "critique": None,
+        **updates,
         "warnings": warnings,
     }

@@ -602,3 +602,36 @@ def test_select_questions_ban_co_so_include_refuse() -> None:
     assert [
         x.id for x in select_questions(qs, split="dev", limit=10, ids=None, include_refuse=True)
     ] == ["q1-01", "q4-01"]
+
+
+def test_tag_va_cau_hinh_cua_bang_truong_hop(tmp_path) -> None:
+    """Deviation #72: lượt bật bảng trường hợp gắn tag `calc-table` và tự ghi cờ vào `config`."""
+    from lawrag.agent.run_baseline import ablation_tag
+
+    assert ablation_tag(settings(calc_table_enabled=True)) == "calc-table"
+    assert ablation_tag(settings(calc_table_enabled=True, crag_enabled=False)) == (
+        "no-crag-calc-table"
+    )
+    llm = ScriptedChat(
+        replies=[
+            intake_json("Làm thêm giờ ngày thường trả bao nhiêu?"),
+            answer_json("Ít nhất 150%.", [("139264:98", "ít nhất bằng 150%")]),
+        ]
+    )
+    d = AgentDeps(settings=settings(), retriever=make_retriever([CHUNK]), llm=llm)
+    out = tmp_path / "out.jsonl"
+    args = ["--graph", "agent", "--file", str(write(tmp_path, [q("q1-01")]))]
+    assert main([*args, "--out", str(out), "--no-checkpoint"], deps=d) == 0
+    row = json.loads(out.read_text(encoding="utf-8").splitlines()[0])
+    assert row["config"]["calc_table_enabled"] is False
+    assert row["config"]["generate_passage_max_tokens"] == d.settings.generate_passage_max_tokens
+    assert row["calc_table"] is None
+
+
+def test_record_ghi_trang_thai_bang_truong_hop() -> None:
+    from lawrag.agent.state import CalcTableResult
+
+    state = new_state("q")
+    state["calc_table"] = CalcTableResult(status="withheld", attempts=2, problems=["lỗi"])
+    row = record(q("q1-01"), state, latency_s=1.0, error=None, config={"graph": "agent"})
+    assert row["calc_table"]["status"] == "withheld" and row["calc_table"]["problems"] == ["lỗi"]
