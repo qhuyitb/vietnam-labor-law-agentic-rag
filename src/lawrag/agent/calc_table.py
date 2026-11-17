@@ -34,7 +34,8 @@ Phép kiểm, theo thứ tự (`check_table`):
    trong điều kiện chọn trường hợp;
 9. cụm giới hạn ("tối đa", "không quá", "ít nhất", "tối thiểu", "không thấp hơn" kèm một số, đọc theo
    kiểu Việt Nam: 5.000.000, 20 triệu, 75%) trong quote của trường hợp được chọn có số đó trong công thức
-   (75% viết `75%` hay `0.75` đều được); "cứ đủ N" thì công thức có `floor` và N;
+   hay trong điều kiện của trường hợp (75% viết `75%` hay `0.75` đều được); "cứ đủ N" thì công thức có
+   `floor` và N;
 10. kết quả hữu hạn, không âm.
 """
 
@@ -357,6 +358,9 @@ def _check_chosen(
         if fact.quote.strip() and question_numbers(fact.quote) and fact.name not in in_use
     ]
     literals = [value for value, _ in expression_literals(case.formula)]
+    # Giới hạn áp bằng điều kiện của trường hợp ("không quá 12 giờ" thành `... <= 12` trong `when`)
+    # cũng là đã dùng, như khi áp bằng min/max (lượt test 17/11, q2-39)
+    applied = literals + [value for value, _ in expression_literals(case.when)]
     for match in _BOUND_RE.finditer(quotes):
         found = numbers_in(match.group(2))
         if not found:
@@ -365,7 +369,7 @@ def _check_chosen(
         percent = "%" in match.group(2) or "phần trăm" in match.group(2).casefold()
         targets = [bound, bound / 100] if percent else [bound]  # 75% viết 75% hay 0.75
         phrase = match.group(1).casefold()
-        present = list(literals)
+        present = list(applied)
         if phrase in ("ít nhất", "tối thiểu") or "thấp hơn" in phrase:
             # Mức tối thiểu ("ít nhất bằng 02 tháng tiền lương") có thể vào công thức qua dữ kiện câu
             # hỏi cũng nêu số đó (lượt dev 17/11); mức trần thì vẫn phải viết thẳng trong min(...)

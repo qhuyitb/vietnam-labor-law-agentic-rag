@@ -184,6 +184,17 @@ def test_du_kien_dieu_kien_dang_co_khong_va_phan_tram_va_nam_thang_hop_le() -> N
     assert [p for p in found if "khớp số trong quote" in p or "thiếu quote" in p] == []
 
 
+def test_so_thang_dung_rieng_khong_doi_sang_nam() -> None:
+    """ "6 tháng" chỉ nhận 6, không nhận 0,5 năm. Nới ra thì lượt test 17/11 (q5-18) có bảng dùng 0,5
+    chỉ ở điều kiện, bỏ bước tính theo tỷ lệ mà vẫn đạt và ra số sai; giữ chặt để bảng đó bị giữ lại."""
+    t = table()
+    t = t.model_copy(
+        update={"facts": [*t.facts, CalcFact(name="thoi_gian", value=0.5, quote="6 tháng")]}
+    )
+    found, _ = check_table(t, QUESTION + " Đã làm 6 tháng.", [P29_K3])
+    assert "dữ kiện thoi_gian: giá trị 0,5 không khớp số trong quote '6 tháng'" in found
+
+
 def test_so_trong_cau_hoi_khong_co_du_kien_nao_chua() -> None:
     question = QUESTION.replace("40 ngày làm việc", "40 ngày làm việc trong 2 đợt")
     assert "câu hỏi có số 2 nhưng không dữ kiện nào chứa số này trong quote" in problems(
@@ -575,6 +586,29 @@ def test_muc_toi_thieu_la_du_kien_trong_cong_thuc() -> None:
     assert "mà công thức không có số 3" in problems(
         min_table("so_thang * luong", cap_quote), question, [P_MIN]
     )
+
+
+def test_gioi_han_ap_bang_dieu_kien_cua_truong_hop() -> None:
+    """Mức trần áp bằng điều kiện tách trường hợp (`... <= 5000000`) cũng là đã dùng, như min(...)
+    (lượt test 17/11, q2-39)."""
+    quote = "Mức hỗ trợ bằng 50% tiền lương nhưng không quá 5.000.000 đồng"
+    t = CalcTable(
+        needs_calculation=True,
+        facts=[CalcFact(name="luong", value=8_000_000, quote="8 triệu đồng")],
+        cases=[
+            CalcCase(
+                passage_id="1:7",
+                quotes=[quote],
+                when="50% * luong <= 5000000",
+                formula="50% * luong",
+            ),
+            CalcCase(
+                passage_id="1:7", quotes=[quote], when="50% * luong > 5000000", formula="5000000"
+            ),
+        ],
+    )
+    found, solution = check_table(t, "Lương 8 triệu đồng. Được hỗ trợ bao nhiêu?", [P_CAP])
+    assert found == [] and solution is not None and solution.calculation.result_text == "4000000"
 
 
 def test_cu_du_n_nam_phai_lam_tron_xuong() -> None:
