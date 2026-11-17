@@ -441,6 +441,8 @@ def test_bang_khong_dat_thi_khong_dua_con_so() -> None:
     assert out["calc_table"].status == "withheld" and out["calculations"] == []
     prompt = llm.seen[2][-1].content
     assert "CHƯA TÍNH ĐƯỢC CHẮC CHẮN" in prompt and "vẫn được nêu các mức, tỷ lệ" in prompt
+    # Chưa tính được không có nghĩa là thiếu căn cứ (lượt dev 17/11: mô hình đặt has_basis false)
+    assert "không phải ngữ cảnh thiếu căn cứ" in prompt
 
 
 def test_co_tat_thi_khong_goi_bang() -> None:

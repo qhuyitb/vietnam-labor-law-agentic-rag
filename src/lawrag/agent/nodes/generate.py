@@ -232,9 +232,11 @@ VERIFIED_HEAD = (
     "KẾT QUẢ TÍNH (đã kiểm theo bảng trường hợp; chép đúng con số, trích dẫn đoạn chứa công thức):"
 )
 WITHHELD_BLOCK = (
-    "CHƯA TÍNH ĐƯỢC CHẮC CHẮN: phép tính chưa qua bước kiểm ({reason}). Nêu công thức và căn cứ, nói "
-    "rõ chưa tính được con số chắc chắn, không tự đưa ra con số kết quả; vẫn được nêu các mức, tỷ lệ "
-    "ghi trong điều luật."
+    "CHƯA TÍNH ĐƯỢC CHẮC CHẮN: phép tính chưa qua bước kiểm ({reason}). Đây là giới hạn của bước "
+    "tính, không phải ngữ cảnh thiếu căn cứ: nếu các đoạn có quy định trả lời được câu hỏi thì "
+    "`has_basis` vẫn là true; không tự nêu lý do khác (như còn thiếu thông tin) khi câu hỏi và ngữ "
+    "cảnh không nói vậy. Nêu công thức và căn cứ, nói rõ chưa tính được con số chắc chắn, không tự "
+    "đưa ra con số kết quả; vẫn được nêu các mức, tỷ lệ ghi trong điều luật."
 )
 
 
