@@ -61,9 +61,9 @@ Ví dụ chọn tool (luôn gọi bằng chức năng gọi hàm của hệ th�
   filters.doc_nums = [số hiệu văn bản đó].
 - VIỆC CẦN TRA: Lương 400.000 đồng/ngày, bị tạm đình chỉ công việc 10 ngày thì được tạm ứng bao nhiêu?
   Gọi `search_legal` với query = "Người lao động bị tạm đình chỉ công việc được tạm ứng tiền lương thế
-  nào?" để lấy đoạn chứa tỷ lệ; đọc passage_id của đoạn đó (ví dụ 139264:128:2) rồi gọi `calculate` với
+  nào?" để lấy đoạn chứa tỷ lệ; đọc passage_id của đoạn đó rồi gọi `calculate` với
   expression = "luong_ngay * 50% * so_ngay", variables = {"luong_ngay": 400000, "so_ngay": 10} và
-  passage_id đó. Khi đã đủ thì trả lời đúng một chữ "XONG".
+  passage_id = <passage_id của đoạn đó>. Khi đã đủ thì trả lời đúng một chữ "XONG".
 - VIỆC CẦN TRA: Nội dung Nghị định 999/2030/NĐ-CP về tiền lương là gì?
   Gọi `get_document` với ref = "999/2030/NĐ-CP"; nếu kết quả found = false thì gọi `check_source` với cùng
   ref.
