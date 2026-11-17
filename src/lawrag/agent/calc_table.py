@@ -27,7 +27,9 @@ Phép kiểm, theo thứ tự (`check_table`):
 5. mọi tên dùng trong điều kiện và công thức là dữ kiện;
 6. điều kiện và công thức đúng cú pháp;
 7. đúng một trường hợp khớp dữ kiện;
-8. tỷ lệ trong công thức của trường hợp được chọn có trong quote của nó;
+8. tỷ lệ trong công thức của trường hợp được chọn có trong quote của nó (hệ số thập phân viết thẳng
+   trong quote như "0,4 tháng" không tính là tỷ lệ); dữ kiện có số được dùng trong công thức của nó hay
+   trong điều kiện chọn trường hợp;
 9. cụm giới hạn ("tối đa", "không quá", "ít nhất", "tối thiểu", "không thấp hơn" kèm một số, đọc theo
    kiểu Việt Nam: 5.000.000, 20 triệu, 75%) trong quote của trường hợp được chọn có số đó trong công thức
    (75% viết `75%` hay `0.75` đều được); "cứ đủ N" thì công thức có `floor` và N;
@@ -202,7 +204,10 @@ def _names(expression: str) -> set[str] | None:
     return {
         node.id
         for node in ast.walk(tree)
-        if isinstance(node, ast.Name) and node.id not in _FUNCTIONS
+        if isinstance(node, ast.Name)
+        and node.id not in _FUNCTIONS
+        and node.id.lower()
+        not in ("true", "false")  # hằng logic kiểu JSON, `evaluate_condition` hiểu
     }
 
 
@@ -310,9 +315,23 @@ def _check_chosen(
     used = {n: values[n] for n in sorted(_names(case.formula) or set()) if n in values}
     cited = _cited_id(case, passages)
     params = CalculateInput(expression=case.formula, variables=used, passage_id=cited)
+    quote_numbers = numbers_in(quotes)
     problems = [
         f"{label}: tỷ lệ {format_vn(rate)}% không có trong quote của trường hợp"
-        for _, rate in rates_not_in_passage(params, quotes)
+        for value, rate in rates_not_in_passage(params, quotes)
+        # Hệ số thập phân viết thẳng trong quote ("cộng thêm 0,4 tháng tiền lương") không phải tỷ lệ
+        if not (value != rate and any(_close(value, n) for n in quote_numbers))
+    ]
+    # Spec: mọi số liệu của câu hỏi phải được dùng, ở công thức của trường hợp này hay ở điều kiện
+    # chọn trường hợp (lượt dev 17/11: công thức bỏ quên số giờ mà bảng vẫn đạt)
+    in_use = (_names(case.formula) or set()) | {
+        n for c in table.cases for n in (_names(c.when) or set())
+    }
+    problems += [
+        f"dữ kiện {fact.name} có số trong câu hỏi nhưng {label} không dùng; đưa vào công thức nếu đó "
+        "là số liệu của phép tính"
+        for fact in table.facts
+        if fact.quote.strip() and question_numbers(fact.quote) and fact.name not in in_use
     ]
     literals = [value for value, _ in expression_literals(case.formula)]
     for match in _BOUND_RE.finditer(quotes):

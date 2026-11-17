@@ -179,8 +179,9 @@ def test_du_kien_dieu_kien_dang_co_khong_va_phan_tram_va_nam_thang_hop_le() -> N
     ]
     t = table()
     t = t.model_copy(update={"facts": [*t.facts, *extra]})
-    found, solution = check_table(t, question, [P29_K3])
-    assert found == [] and solution is not None
+    # Ba dữ kiện thêm là số liệu thừa của bảng này: chỉ xét phép kiểm 2 (giá trị khớp quote)
+    found, _ = check_table(t, question, [P29_K3])
+    assert [p for p in found if "khớp số trong quote" in p or "thiếu quote" in p] == []
 
 
 def test_so_trong_cau_hoi_khong_co_du_kien_nao_chua() -> None:
@@ -295,6 +296,66 @@ def test_du_kien_khong_quote_van_dung_duoc_trong_dieu_kien() -> None:
     cases[2] = cases[2].model_copy(update={"when": cases[2].when + " and ngay_le == 0"})
     found, solution = check_table(t.model_copy(update={"cases": cases}), QUESTION, [P29_K3])
     assert found == [] and solution is not None
+
+
+def test_du_kien_co_so_phai_duoc_dung() -> None:
+    """Spec: mọi số liệu của câu hỏi phải được dùng. Lượt dev 17/11: bảng bỏ quên số giờ trong công
+    thức (`luong_gio * 300%`) mà vẫn "đạt", ra một nửa con số đúng."""
+    t = overtime("Vào ngày thường, ít nhất bằng 150%", passage_id="139264:98:1")
+    t = t.model_copy(
+        update={"cases": [t.cases[0].model_copy(update={"formula": "luong_gio * 150%"})]}
+    )
+    assert "dữ kiện so_gio có số trong câu hỏi nhưng trường hợp 1 không dùng" in problems(
+        t, Q98, [P98_K1]
+    )
+
+
+def test_dieu_kien_true_false_kieu_json() -> None:
+    """Mô hình hay viết `true` cho trường hợp luôn áp dụng (lượt dev 17/11)."""
+    t = overtime("Vào ngày thường, ít nhất bằng 150%", passage_id="139264:98:1")
+    t = t.model_copy(update={"cases": [t.cases[0].model_copy(update={"when": "true"})]})
+    found, solution = check_table(t, Q98, [P98_K1])
+    assert found == [] and solution is not None
+
+
+P_TNLD = Passage.from_chunk(
+    make_chunk(
+        "1",
+        "3",
+        "Ít nhất bằng 1,5 tháng tiền lương nếu bị suy giảm khả năng lao động từ 5% đến 10%; nếu bị "
+        "suy giảm khả năng lao động từ 11% đến 80% thì cứ tăng 1% sẽ được cộng thêm 0,3 tháng tiền "
+        "lương.",
+    )
+)
+
+
+def test_he_so_thap_phan_viet_trong_quote_khong_phai_ty_le() -> None:
+    """ "cộng thêm 0,3 tháng tiền lương" là hệ số có trong quote, không phải tỷ lệ 30% (lượt dev 17/11:
+    bảng đúng bị giữ lại vì "tỷ lệ 40% không có trong quote")."""
+    t = CalcTable(
+        needs_calculation=True,
+        facts=[
+            CalcFact(name="ty_le", value=20, quote="suy giảm 20%"),
+            CalcFact(name="luong", value=9_000_000, quote="9 triệu đồng"),
+        ],
+        cases=[
+            CalcCase(
+                passage_id="1:3",
+                quotes=[
+                    "nếu bị suy giảm khả năng lao động từ 11% đến 80% thì cứ tăng 1% sẽ được cộng "
+                    "thêm 0,3 tháng tiền lương"
+                ],
+                when="ty_le >= 11 and ty_le <= 80",
+                formula="(1.5 + (ty_le - 10) * 0.3) * luong",
+            )
+        ],
+    )
+    question = (
+        "Tôi bị suy giảm 20% khả năng lao động, lương 9 triệu đồng. Được bồi thường bao nhiêu?"
+    )
+    found, solution = check_table(t, question, [P_TNLD])
+    assert found == [] and solution is not None
+    assert solution.calculation.result_text == "40500000"
 
 
 def test_bien_chua_co_trong_du_kien() -> None:
@@ -414,13 +475,13 @@ P_CAP = Passage.from_chunk(
 Q_CAP = "Lương 14 triệu đồng, mức bình quân 8 triệu đồng. Được hỗ trợ bao nhiêu?"
 
 
-def capped(formula: str, quote: str) -> CalcTable:
+def capped(formula: str, quote: str, with_average: bool = True) -> CalcTable:
+    facts = [CalcFact(name="luong", value=14_000_000, quote="14 triệu đồng")]
+    if with_average:
+        facts.append(CalcFact(name="binh_quan", value=8_000_000, quote="8 triệu đồng"))
     return CalcTable(
         needs_calculation=True,
-        facts=[
-            CalcFact(name="luong", value=14_000_000, quote="14 triệu đồng"),
-            CalcFact(name="binh_quan", value=8_000_000, quote="8 triệu đồng"),
-        ],
+        facts=facts,
         cases=[CalcCase(passage_id="1:7", quotes=[quote], formula=formula)],
     )
 
@@ -428,10 +489,13 @@ def capped(formula: str, quote: str) -> CalcTable:
 def test_gioi_han_doc_so_kieu_viet_nam() -> None:
     """ "không quá 5.000.000 đồng" là 5 triệu, không phải 5; "tối đa bằng 75%" nhận cả 0.75."""
     quote = "Mức hỗ trợ bằng 50% tiền lương nhưng không quá 5.000.000 đồng"
-    found, solution = check_table(capped("min(50% * luong, 5000000)", quote), Q_CAP, [P_CAP])
+    question = "Lương 14 triệu đồng. Được hỗ trợ bao nhiêu?"
+    found, solution = check_table(
+        capped("min(50% * luong, 5000000)", quote, with_average=False), question, [P_CAP]
+    )
     assert found == [] and solution is not None and solution.calculation.result_text == "5000000"
     assert "mà công thức không có số 5.000.000" in problems(
-        capped("50% * luong", quote), Q_CAP, [P_CAP]
+        capped("50% * luong", quote, with_average=False), question, [P_CAP]
     )
     found, solution = check_table(
         capped("min(luong, 0.75 * binh_quan)", "tổng mức hưởng tối đa bằng 75% mức bình quân"),

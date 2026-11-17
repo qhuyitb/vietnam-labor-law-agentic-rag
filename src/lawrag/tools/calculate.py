@@ -208,19 +208,41 @@ def _decimals(values: Mapping[str, float]) -> dict[str, Decimal]:
     return {k: _check(_number(v)) for k, v in values.items()}
 
 
+# Mô hình hay viết hằng logic kiểu JSON (`true`) cho trường hợp luôn áp dụng
+_BOOL_NAMES = {"true": True, "false": False}
+
+
+def _boolean(node: ast.AST) -> bool | None:
+    """`True`/`False` hay `true`/`false` thành giá trị logic; nút khác trả None."""
+    if isinstance(node, ast.Constant) and isinstance(node.value, bool):
+        return node.value
+    if isinstance(node, ast.Name) and node.id.lower() in _BOOL_NAMES:
+        return _BOOL_NAMES[node.id.lower()]
+    return None
+
+
+def _side(node: ast.AST, variables: dict[str, Decimal]) -> Decimal:
+    """Một vế của phép so sánh: hằng logic là 1/0 (`ngay_le == true`), còn lại tính như số học."""
+    value = _boolean(node)
+    return Decimal(int(value)) if value is not None else _evaluate(node, variables)
+
+
 def _truth(node: ast.AST, variables: dict[str, Decimal]) -> bool:
+    value = _boolean(node)
+    if value is not None:
+        return value
     if isinstance(node, ast.BoolOp):
         values = [_truth(v, variables) for v in node.values]
         return all(values) if isinstance(node.op, ast.And) else any(values)
     if isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.Not):
         return not _truth(node.operand, variables)
     if isinstance(node, ast.Compare):
-        left = _evaluate(node.left, variables)
+        left = _side(node.left, variables)
         for op, comparator in zip(node.ops, node.comparators, strict=True):
             compare = _COMPARE.get(type(op))
             if compare is None:
                 raise UnsafeExpressionError("chỉ được so sánh bằng ==, !=, <, <=, >, >=")
-            right = _evaluate(comparator, variables)
+            right = _side(comparator, variables)
             if not compare(left, right):
                 return False
             left = right
@@ -232,8 +254,9 @@ def _truth(node: ast.AST, variables: dict[str, Decimal]) -> bool:
 
 def evaluate_condition(expression: str, variables: Mapping[str, float]) -> bool:
     """Xét điều kiện của một trường hợp trong bảng (`so_nam >= 20 and la_nam == 1`); rỗng là luôn
-    đúng. Danh sách trắng: phép so sánh, `and`, `or`, `not`; hai vế là biểu thức số học như tool
-    `calculate`. Không dùng `eval`; lỗi thì ném `UnsafeExpressionError`."""
+    đúng. Danh sách trắng: phép so sánh, `and`, `or`, `not`, hằng logic `true`/`false` (mọi kiểu
+    viết hoa thường, so sánh thì là 1/0); hai vế là biểu thức số học như tool `calculate`. Không dùng
+    `eval`; lỗi thì ném `UnsafeExpressionError`."""
     if not expression.strip():
         return True
     tree = _parse(expression)
