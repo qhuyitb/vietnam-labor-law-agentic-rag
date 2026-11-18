@@ -296,6 +296,27 @@ def rename_conversation(
         raise_mapped(exc)
 
 
+def delete_conversation_data(runtime: Runtime, session_id: str) -> None:
+    """Xóa một hội thoại: checkpoint, các lượt hỏi đáp và dòng hội thoại. `query_logs` và đánh giá
+    còn lại làm số liệu nhưng tách khỏi hội thoại và tài khoản. Không kiểm quyền sở hữu: người gọi
+    (xóa một hội thoại, tự xóa tài khoản) đã kiểm."""
+    # Checkpoint trước: lỗi ở đây thì chưa mất gì và xóa lại được. Xóa dòng trước mà checkpoint còn
+    # thì ai tạo lại cùng id sẽ nhận lại ngữ cảnh cũ.
+    runtime.checkpointer().delete_thread(session_id)
+    with Session(runtime.engine) as db:
+        # Đánh giá còn lại làm số liệu nhưng không lần ngược ra tài khoản được nữa
+        logs = select(QueryLog.id).where(QueryLog.session_id == session_id)
+        db.execute(
+            update(AnswerFeedback).where(AnswerFeedback.query_log_id.in_(logs)).values(user_id=None)
+        )
+        db.execute(
+            update(QueryLog).where(QueryLog.session_id == session_id).values(session_id=None)
+        )
+        db.execute(delete(Message).where(Message.session_id == session_id))
+        db.execute(delete(Conversation).where(Conversation.session_id == session_id))
+        db.commit()
+
+
 @router.delete("/{session_id}", status_code=204)
 def delete_conversation(session_id: str, request: Request, user: CurrentUser) -> Response:
     """Xóa hội thoại: các lượt hỏi đáp, checkpoint của graph và dòng hội thoại.
@@ -308,23 +329,7 @@ def delete_conversation(session_id: str, request: Request, user: CurrentUser) ->
             row = db.get(Conversation, session_id)
             if row is None or row.user_id != user.id:
                 raise not_found()
-        # Checkpoint trước: lỗi ở đây thì chưa mất gì và xóa lại được. Xóa dòng trước mà checkpoint
-        # còn thì ai tạo lại cùng id sẽ nhận lại ngữ cảnh cũ.
-        runtime.checkpointer().delete_thread(session_id)
-        with Session(runtime.engine) as db:
-            # Đánh giá còn lại làm số liệu nhưng không lần ngược ra tài khoản được nữa
-            logs = select(QueryLog.id).where(QueryLog.session_id == session_id)
-            db.execute(
-                update(AnswerFeedback)
-                .where(AnswerFeedback.query_log_id.in_(logs))
-                .values(user_id=None)
-            )
-            db.execute(
-                update(QueryLog).where(QueryLog.session_id == session_id).values(session_id=None)
-            )
-            db.execute(delete(Message).where(Message.session_id == session_id))
-            db.execute(delete(Conversation).where(Conversation.session_id == session_id))
-            db.commit()
+        delete_conversation_data(runtime, session_id)
     except ServiceError:
         raise
     except Exception as exc:

@@ -14,6 +14,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
 from lawrag.api import (
+    account,
     admin,
     admin_documents,
     admin_feedback,
@@ -53,6 +54,7 @@ def create_app(runtime: Runtime | None = None) -> FastAPI:
     app.add_exception_handler(ServiceError, _service_error)
     app.include_router(health.router)
     app.include_router(auth.router)
+    app.include_router(account.router)
     app.include_router(chat.router)
     app.include_router(conversations.router)
     app.include_router(feedback.router)
