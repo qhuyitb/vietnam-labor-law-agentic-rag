@@ -896,7 +896,12 @@ Kiểm tra đúng, thử tay trên trình duyệt:
 4. Tài khoản: `/register` tạo tài khoản (mật khẩu ngắn hơn 8 ký tự hay hai lần nhập không khớp thì
    báo lỗi ngay), xong là đã đăng nhập, header hiện tên kèm "Hồ sơ" và "Đăng xuất". `/profile` sửa
    tên hiển thị và đổi mật khẩu (sai mật khẩu hiện tại báo "Mật khẩu hiện tại không đúng"). Đăng xuất
-   rồi đăng nhập lại bằng mật khẩu mới.
+   rồi đăng nhập lại bằng mật khẩu mới. Form đăng ký có đoạn thông báo xử lý dữ liệu: chưa tích "Tôi đã
+   đọc và đồng ý" thì nút "Đăng ký" bị vô hiệu. Xóa tài khoản: avatar > Thông tin cá nhân > tab "Xóa tài
+   khoản" (hoặc `/profile`), nhập mật khẩu và tích xác nhận; xong là về trang chủ ở trạng thái khách, đăng
+   nhập lại bằng tài khoản đó báo sai thông tin. Tài khoản admin chỉ thấy hướng dẫn thu hồi quyền trước.
+   Mở `/van-ban/999999999` (mã không có trong kho) phải ra "Không tìm thấy văn bản" với HTTP 404
+   (`curl -I http://localhost:3000/van-ban/999999999`).
 5. Lịch sử hội thoại: đã đăng nhập thì khung chat `/hoi-dap` có thanh bên. Hỏi một câu là hội thoại hiện trong
    thanh bên; "+ Hội thoại mới" rồi bấm lại hội thoại cũ thì các lượt cũ hiện lại và hỏi tiếp được;
    nút × xóa hội thoại. Khách (chưa đăng nhập) không có thanh bên, có dòng nhắc đăng nhập để lưu.

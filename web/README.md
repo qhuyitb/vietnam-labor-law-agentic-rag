@@ -60,7 +60,12 @@ gọi LLM, truy xuất hay cơ sở dữ liệu. Đặt ở `web/` ngoài `src/l
 - **Tài khoản (US01–US04).** `/register` (có ô nhập lại mật khẩu), `/login`. Trên mọi trang, kể cả
   hỏi đáp, bấm avatar ở góc phải header mở menu: Thông tin cá nhân & Đổi mật khẩu (cửa sổ hai tab
   `ProfileModal`, mở tại chỗ nên không mất hội thoại đang dở), Trang quản trị (admin), Đăng xuất. Trang
-  `/profile` vẫn có cùng hai form. Phiên nằm trong cookie httpOnly do backend
+  `/profile` vẫn có cùng các form. Tab/mục thứ ba **Xóa tài khoản** (`DELETE /auth/me`): nhập lại mật
+  khẩu và tích xác nhận; quản trị viên chỉ thấy hướng dẫn thu hồi quyền admin trước (backend không cho
+  admin tự xóa qua API). Form đăng ký có đoạn thông báo xử lý dữ liệu và ô "Tôi đã đọc và đồng ý"
+  (chưa tích thì nút bị vô hiệu); ô hỏi nhắc không nhập thông tin định danh; trang Giới thiệu mục
+  "Dữ liệu của bạn" nêu đúng lưu gì, bao lâu, xóa thế nào. Mọi câu chữ này ở `lib/privacy.ts`, khớp
+  mục "Dữ liệu cá nhân" của `src/lawrag/api/README.md` (review #133). Phiên nằm trong cookie httpOnly do backend
   đặt; giao diện hỏi `/auth/me` khi mở trang để biết ai đang đăng nhập.
 - **Quản trị (`/admin`, AD01–AD04, AD06).** Chỉ tài khoản vai trò `admin` (cấp bằng
   `make create-admin`) thấy mục này; quyền thật do backend kiểm. Bốn tab:
@@ -90,12 +95,14 @@ gọi LLM, truy xuất hay cơ sở dữ liệu. Đặt ở `web/` ngoài `src/l
 | `app/components/StepList.tsx`, `AnswerView.tsx` | Các bước của Agent; câu trả lời theo outcome, thẻ trích dẫn, cảnh báo. |
 | `app/admin/page.tsx`, `app/components/admin/` | Trang quản trị: `AdminApp` (chặn theo vai trò, tab), `Overview`, `Users`, `Documents`, `Escalations`, `Pager`, hook `useLoad` (tải theo bộ lọc, bỏ phản hồi cũ về muộn). |
 | `app/api/[...path]/route.ts` | Proxy cùng origin tới backend (`API_URL`), chuyển nguyên stream SSE. |
+| `proxy.ts`, `lib/documents.ts` | Kiểm mã văn bản với backend trước khi vẽ `/van-ban/<mã>`: mã không có thì chuyển sang trang tĩnh `/van-ban/khong-tim-thay` (`notFound()`) để nhận HTTP 404; backend tắt hay chậm thì cho qua (review #133). |
 | `lib/proxy.ts` | Danh sách endpoint được chuyển tiếp, URL đích, header đi qua (gồm IP người dùng cho rate limit). |
 | `lib/api.ts` | Hàm gọi API phía trình duyệt (hỏi đáp, tài khoản, hội thoại, quản trị), xử lý sự kiện SSE, câu báo lỗi theo mã HTTP. |
 | `lib/markdown.ts`, `lib/history.ts` | Markdown giới hạn và gắn thẻ trích dẫn; nhóm lịch sử theo thời gian. |
 | `lib/conversation.ts` | Chuyển tin nhắn đã lưu của một hội thoại thành các lượt hiển thị; hội thoại có đang chờ bổ sung không. |
 | `lib/sse.ts` | Bộ đọc SSE theo từng mẩu (đúng cả khi `\r\n` bị cắt giữa hai mẩu). |
 | `lib/steps.ts`, `lib/labels.ts`, `lib/format.ts` | Diễn giải sự kiện `step`, nhãn tiếng Việt, màu hiệu lực, định dạng ngày giờ. |
+| `lib/privacy.ts` | Câu chữ về dữ liệu cá nhân dùng chung cho trang Giới thiệu, form đăng ký, ô hỏi, thanh bên (hạn lưu `RETENTION_DAYS` = 90 ngày như backend). |
 | `lib/relations.ts` | Nhóm và xếp văn bản liên quan theo loại quan hệ; tách nguyên văn một Điều thành Khoản, Điểm. |
 | `lib/types.ts` | Kiểu dữ liệu khớp schema của backend (`src/lawrag/api/README.md`). |
 
@@ -107,7 +114,8 @@ gọi LLM, truy xuất hay cơ sở dữ liệu. Đặt ở `web/` ngoài `src/l
   tunnel đổi mỗi lần chạy cũng không phải build lại; backend vẫn chỉ nghe ở `127.0.0.1`.
 - **Proxy chỉ mở các endpoint giao diện dùng** (danh sách `ROUTES` trong `lib/proxy.ts`: hỏi đáp,
   `/auth/*`, `/conversations*`, `/admin/*` với đúng method); `/docs`, `/openapi.json`, đường khác hay
-  method khác trả 404. Đoạn `.`/`..` bị chặn, từng đoạn đường dẫn được mã hóa.
+  method khác trả 404. Đoạn `.`/`..` bị chặn, từng đoạn đường dẫn được mã hóa. Chỉ POST, PATCH và
+  DELETE có thân (`forwardsBody`): `DELETE /auth/me` kèm mật khẩu, còn các DELETE khác không gửi thân.
 - **Phiên đăng nhập là cookie httpOnly của backend.** Proxy chuyển header `Cookie` lên backend và giữ
   từng `Set-Cookie` trả về; JavaScript không đọc được token. Không chuyển `Authorization`.
 - **Chặn quyền ở giao diện chỉ để hiển thị.** Ẩn mục Quản trị và tắt nút khóa quản trị viên không thay
