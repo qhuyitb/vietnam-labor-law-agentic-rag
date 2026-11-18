@@ -11,8 +11,8 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 from tests.agent.fakes import ScriptedChat, settings
 from tests.agent.test_agent_graph import MIN_WAGE, StubRetriever, happy
-from tests.api.helpers import make_client
-from tests.api.test_chat import _down_graph, hitl_replies
+from tests.api.helpers import make_client, sse_events
+from tests.api.test_chat import _down_graph, hitl_replies, logs
 
 from lawrag.agent.deps import AgentDeps
 from lawrag.agent.graph import build_agent_graph
@@ -156,3 +156,51 @@ def test_khong_con_dong_hoi_thoai_rong_khi_hoi_loi() -> None:
         client.post("/invoke", json={"question": f"Câu {i}", "session_id": f"s{i}"})
     convs = rows(engine, Conversation)
     assert len(convs) == 3 and all(c.title for c in convs)
+
+
+class DiesAfterScript(ScriptedChat):
+    """Trả theo kịch bản, hết kịch bản thì GPU tắt (lỗi kết nối): lượt chạy tiếp theo hỏng."""
+
+    def _next(self, messages):  # noqa: ANN001, ANN202
+        if self._i >= len(self.replies):
+            raise APIConnectionError(request=httpx.Request("POST", "http://llm"))
+        return super()._next(messages)
+
+
+def pausing_graph():
+    """Graph dừng hỏi lại ở lượt đầu rồi GPU tắt, để lượt bổ sung (`resume`) chạy lỗi."""
+    deps = AgentDeps(
+        settings=settings(max_iterations=1, hitl_enabled=True),
+        retriever=StubRetriever(),
+        llm=DiesAfterScript(replies=hitl_replies()[:4]),
+        escalation_engine=None,
+    )
+    graph = build_agent_graph(deps, checkpointer=InMemorySaver())
+    return lambda: graph
+
+
+def test_resume_loi_thi_cap_nhat_dong_dang_cho_khong_ghi_cau_hoi_moi() -> None:
+    # Review #129 vòng 2: câu bổ sung chạy lỗi không thành một "câu hỏi" mới trong query_logs, và
+    # câu hỏi gốc không còn bị tính là người dùng bỏ đi
+    client, engine = make_client(graph_factory=pausing_graph())
+    client.post("/invoke", json={"question": MIN_WAGE, "session_id": "s-rl"})
+    r = client.post("/resume", json={"session_id": "s-rl", "reply": "Hà Nội"})
+    assert r.status_code == 503
+    [row] = logs(engine)
+    assert (row.question, row.reply, row.awaiting) == (MIN_WAGE, "Hà Nội", False)
+    # Như mọi dòng lỗi: outcome NULL; câu từng hỏi lại vẫn nhận ra qua clarify_question
+    assert row.error == "llm_down" and row.outcome is None and row.clarify_question
+
+
+def test_resume_stream_loi_cung_cap_nhat_dong_dang_cho() -> None:
+    client, engine = make_client(graph_factory=pausing_graph())
+    client.post("/stream", json={"question": MIN_WAGE, "session_id": "s-rsl"})
+    r = client.post("/resume/stream", json={"session_id": "s-rsl", "reply": "Hà Nội"})
+    assert sse_events(r.text)[-1][0] == "error"
+    [row] = logs(engine)
+    assert (row.question, row.reply, row.awaiting, row.error) == (
+        MIN_WAGE,
+        "Hà Nội",
+        False,
+        "llm_down",
+    )

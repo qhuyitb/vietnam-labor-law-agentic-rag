@@ -31,6 +31,7 @@ from lawrag.api.deps import client_ip, runtime_of
 from lawrag.api.events import step_payload
 from lawrag.api.querylog import (
     UsageCounter,
+    fail_pending_query_log,
     finish_pending_query_log,
     write_failed_query_log,
     write_query_log,
@@ -115,15 +116,19 @@ def _log_failure(
     exc: BaseException,
     start: float,
     usage: UsageCounter,
+    *,
+    resumed: bool = False,
 ) -> None:
-    """Câu chạy lỗi: ghi một dòng `query_logs` có mã lỗi (review #129 B3)."""
+    """Câu chạy lỗi: ghi một dòng `query_logs` có mã lỗi (review #129 B3). Lượt bổ sung (`resumed`)
+    lỗi thì cập nhật dòng đang chờ của phiên, không ghi câu bổ sung thành một câu hỏi mới."""
+    error = error_code(exc)
+    latency_ms = int((time.perf_counter() - start) * 1000)
+    if resumed and fail_pending_query_log(
+        runtime.engine, session_id, text, error=error, latency_ms=latency_ms, usage=usage
+    ):
+        return
     write_failed_query_log(
-        runtime.engine,
-        session_id,
-        text,
-        error=error_code(exc),
-        latency_ms=int((time.perf_counter() - start) * 1000),
-        usage=usage,
+        runtime.engine, session_id, text, error=error, latency_ms=latency_ms, usage=usage
     )
 
 
@@ -180,7 +185,7 @@ def resume(body: ResumeRequest, request: Request) -> Answer:
         # 409 (phiên không chờ) là từ chối yêu cầu, không phải câu bổ sung chạy hỏng: không ghi
         if is_run_failure(exc):
             record_failed_turn(runtime.engine, user, body.session_id, body.reply)
-            _log_failure(runtime, body.session_id, body.reply, exc, start, usage)
+            _log_failure(runtime, body.session_id, body.reply, exc, start, usage, resumed=True)
         raise_mapped(exc)
     return _finish(runtime, user, body.session_id, body.reply, state, start, usage, resumed=True)
 
@@ -225,7 +230,7 @@ def _run_events(
         answer = _finish(runtime, user, session_id, text, state, start, usage, resumed=resumed)
     except Exception as exc:
         record_failed_turn(runtime.engine, user, session_id, text)
-        _log_failure(runtime, session_id, text, exc, start, usage)
+        _log_failure(runtime, session_id, text, exc, start, usage, resumed=resumed)
         mapped = service_error(exc)
         if mapped is None:
             log.exception("lỗi khi chạy graph trên luồng SSE")
@@ -282,7 +287,15 @@ def resume_stream(body: ResumeRequest, request: Request) -> EventSourceResponse:
         snapshot = graph.get_state(run_config(thread_id=body.session_id))
     except Exception as exc:
         record_failed_turn(runtime.engine, user, body.session_id, body.reply)
-        _log_failure(runtime, body.session_id, body.reply, exc, time.perf_counter(), UsageCounter())
+        _log_failure(
+            runtime,
+            body.session_id,
+            body.reply,
+            exc,
+            time.perf_counter(),
+            UsageCounter(),
+            resumed=True,
+        )
         raise_mapped(exc)
     if not snapshot.interrupts:
         raise ServiceError(
