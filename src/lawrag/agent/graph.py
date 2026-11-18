@@ -22,6 +22,12 @@ Graph agentic (`build_agent_graph`, cấu hình 4, đủ 11 node của đề cư
 
 `ask_user` dừng graph bằng `interrupt()` (cần checkpointer); `resume_question` gửi câu người dùng
 trả lời để chạy tiếp. Chỗ khác chữ đề cương: deviation #44–#49.
+
+Cấu hình 5a (`crag_enabled=False`, deviation #62) bỏ `grade_context`, `expand_or_rewrite` và
+`ask_user`: `rerank → generate`, một vòng truy xuất; self_critique chỉ còn sinh lại hoặc kết thúc.
+Cấu hình 5b (`self_critique_enabled=False`, bỏ Self-RAG) bỏ `self_critique`: kiểm trích dẫn đạt
+thì kết thúc. Cấu hình 5c, 6 giữ nguyên graph, chỉ gỡ tool (`toolbox.disabled_tools`) và câu con
+(`intake`).
 """
 
 from __future__ import annotations
@@ -106,12 +112,16 @@ def build_agent_graph(deps: AgentDeps, *, checkpointer: Any = None) -> CompiledS
     graph.add_node("agent_retrieve", partial(agent_retrieve, deps=deps))
     graph.add_node("filter_validity", partial(filter_validity, deps=deps))
     graph.add_node("rerank", partial(rerank, deps=deps, source="validated"))
-    graph.add_node("grade_context", partial(grade_context, deps=deps))
-    graph.add_node("expand_or_rewrite", partial(expand_or_rewrite, deps=deps))
-    graph.add_node("ask_user", partial(ask_user, deps=deps))
+    crag = settings.crag_enabled
+    if crag:
+        graph.add_node("grade_context", partial(grade_context, deps=deps))
+        graph.add_node("expand_or_rewrite", partial(expand_or_rewrite, deps=deps))
+        graph.add_node("ask_user", partial(ask_user, deps=deps))
     graph.add_node("generate", partial(generate, deps=deps))
     graph.add_node("verify_citations", verify_citations)
-    graph.add_node("self_critique", partial(self_critique, deps=deps))
+    critique = settings.self_critique_enabled
+    if critique:
+        graph.add_node("self_critique", partial(self_critique, deps=deps))
     graph.add_node("finalize", partial(finalize, verify=True))
     graph.add_node("record_escalation", partial(record_escalation, deps=deps))
     graph.add_edge(START, "intake")
@@ -122,25 +132,34 @@ def build_agent_graph(deps: AgentDeps, *, checkpointer: Any = None) -> CompiledS
     )
     graph.add_edge("agent_retrieve", "filter_validity")
     graph.add_edge("filter_validity", "rerank")
-    graph.add_edge("rerank", "grade_context")
-    graph.add_conditional_edges(
-        "grade_context",
-        partial(route_after_grade, settings=settings),
-        ["generate", "expand_or_rewrite", "ask_user", "finalize"],
-    )
-    graph.add_edge("expand_or_rewrite", "agent_retrieve")
-    graph.add_conditional_edges("ask_user", route_after_ask_user, ["agent_retrieve", "finalize"])
+    if crag:
+        graph.add_edge("rerank", "grade_context")
+        graph.add_conditional_edges(
+            "grade_context",
+            partial(route_after_grade, settings=settings),
+            ["generate", "expand_or_rewrite", "ask_user", "finalize"],
+        )
+        graph.add_edge("expand_or_rewrite", "agent_retrieve")
+        graph.add_conditional_edges(
+            "ask_user", route_after_ask_user, ["agent_retrieve", "finalize"]
+        )
+    else:
+        graph.add_edge("rerank", "generate")
     graph.add_edge("generate", "verify_citations")
     graph.add_conditional_edges(
         "verify_citations",
         route_after_verify_baseline,
-        {NEXT_AFTER_REGENERATE: "generate", NEXT_AFTER_PASS: "self_critique"},
+        {
+            NEXT_AFTER_REGENERATE: "generate",
+            NEXT_AFTER_PASS: "self_critique" if critique else "finalize",
+        },
     )
-    graph.add_conditional_edges(
-        "self_critique",
-        partial(route_after_critique, settings=settings),
-        ["generate", "expand_or_rewrite", "finalize"],
-    )
+    if critique:
+        graph.add_conditional_edges(
+            "self_critique",
+            partial(route_after_critique, settings=settings),
+            ["generate", "expand_or_rewrite", "finalize"] if crag else ["generate", "finalize"],
+        )
     graph.add_edge("finalize", "record_escalation")
     graph.add_edge("record_escalation", END)
     return graph.compile(checkpointer=checkpointer)

@@ -9,7 +9,7 @@ Một trích dẫn (`Citation`) chỉ được giữ khi qua đủ bốn phép k
 4. `quote` không rỗng và nằm trong nguyên văn đoạn đó. So sau khi chuẩn hóa NFC, chữ thường, gộp
    khoảng trắng, thống nhất dấu nháy và gạch ngang; `...` hay `…` trong quote là chỗ lược, các phần
    phải xuất hiện đúng thứ tự. Phần dài từ `MIN_FUZZY_CHARS` ký tự được phép lệch nhỏ (khớp ≥
-   `FUZZY_RATIO` theo cửa sổ trượt) vì mô hình 14B hay chép sai vài chữ, nhưng **không chỗ lệch nào
+   `FUZZY_RATIO` với một cửa sổ cùng độ dài, trượt từng ký tự) vì mô hình 14B hay chép sai vài chữ, nhưng **không chỗ lệch nào
    được chạm chữ số**: lệch một con số ("150%" thành "200%") là sai nghĩa, không phải chép lệch.
 
 Trích dẫn qua kiểm được ghi lại các trường hiển thị (số hiệu, chuỗi trích dẫn, link) lấy từ đoạn
@@ -102,15 +102,24 @@ def _close_match(part: str, chunk: str) -> bool:
 
 
 def _fuzzy_in(part: str, text: str) -> bool:
-    """`part` gần khớp một đoạn liên tục của `text`, theo cửa sổ trượt cùng độ dài."""
+    """`part` gần khớp một đoạn liên tục của `text`, theo cửa sổ trượt cùng độ dài.
+
+    Cửa sổ trượt từng ký tự, nên kết quả chỉ phụ thuộc nội dung chứ không phụ thuộc vị trí câu trong
+    đoạn: bản cũ trượt bước `len(part) // 8`, cùng một quote (q5-10, bỏ cụm "ngày nghỉ có hưởng
+    lương" giữa câu Điều 98) qua trên fixture 533 ký tự mà trượt trên đoạn thật 995 ký tự. Cửa sổ nào
+    có cận trên `quick_ratio` dưới `FUZZY_RATIO` thì bỏ qua, không chạy `SequenceMatcher` đầy đủ.
+    """
     window = len(part)
     if window >= len(text):
         return _close_match(part, text)
-    step = max(1, window // 8)
-    return any(
-        _close_match(part, text[start : start + window])
-        for start in range(0, len(text) - window + 1, step)
-    )
+    bound = SequenceMatcher(None, autojunk=False)
+    bound.set_seq2(part)
+    for start in range(len(text) - window + 1):
+        chunk = text[start : start + window]
+        bound.set_seq1(chunk)
+        if bound.quick_ratio() >= FUZZY_RATIO and _close_match(part, chunk):
+            return True
+    return False
 
 
 def quote_in_text(quote: str, text: str) -> bool:

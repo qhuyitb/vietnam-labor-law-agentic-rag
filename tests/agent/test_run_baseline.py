@@ -7,6 +7,7 @@ import json
 
 import httpx
 import psycopg
+import pytest
 from openai import APIConnectionError, APITimeoutError
 from tests.agent.fakes import (
     DONE,
@@ -417,6 +418,32 @@ def test_bang_dem_doan_tu_cau_con(capsys) -> None:
     assert "đoạn từ câu con trong ngữ cảnh: 2/5" in capsys.readouterr().out
 
 
+def test_bang_tinh_ca_cau_ky_vong_hoi_lai(capsys) -> None:
+    # Bộ `--hitl` chỉ có câu `expected_route = clarify`; trước đây bảng ra "answered 0, gold_hit 0"
+    rows = [
+        {
+            "id": rid,
+            "group": 1,
+            "outcome": outcome,
+            "citations": [],
+            "rejected_citations": [],
+            "gold_hit": hit,
+            "latency_s": 1.0,
+            "expected_route": route,
+            "route_label": "retrieve",
+            "sub_questions": [],
+            "context": [],
+        }
+        for rid, outcome, hit, route in [
+            ("h1-01", "answered", True, "clarify"),
+            ("h1-02", "no_basis", False, "clarify"),
+            ("q4-01", "refused", False, "refuse"),
+        ]
+    ]
+    _print_table(rows)
+    assert "tổng 3 câu: answered 1, gold_hit 1" in capsys.readouterr().out
+
+
 def test_record_ban_co_so_khong_co_truong_route() -> None:
     row = record(
         q("q1-01"), new_state("q"), latency_s=1.0, error=None, config={"graph": "baseline"}
@@ -536,3 +563,76 @@ def test_hitl_tra_loi_khi_intake_hoi_lai_va_khi_khong_hoi_lai():
         graph, _hitl_question(), thread_id="t", callbacks=[], tags=[], session_id="s"
     )
     assert info["asked"] is False and len(graph.inputs) == 1
+
+
+class SameReplyChat(ScriptedChat):
+    """Luôn trả cùng một câu viết sẵn, an toàn khi nhiều luồng gọi (thứ tự không quan trọng)."""
+
+    def _next(self, messages):  # noqa: ANN001
+        return self.replies[0]
+
+
+def test_main_workers_chay_song_song_ghi_du_cau_va_cau_hinh(tmp_path, capsys) -> None:
+    llm = SameReplyChat(
+        replies=[answer_json("Ít nhất 150%.", [("139264:98", "ít nhất bằng 150%")])]
+    )
+    d = AgentDeps(settings=settings(), retriever=make_retriever([CHUNK]), llm=llm)
+    out = tmp_path / "out.jsonl"
+    ids = [f"q1-0{i}" for i in range(1, 6)]
+    code = main(
+        [
+            "--file",
+            str(write(tmp_path, [q(i) for i in ids])),
+            "--out",
+            str(out),
+            "--no-checkpoint",
+            "--workers",
+            "3",
+        ],
+        deps=d,
+    )
+    rows = [json.loads(line) for line in out.read_text(encoding="utf-8").splitlines()]
+    assert code == 0 and sorted(r["id"] for r in rows) == ids
+    assert all(r["outcome"] == "answered" and r["config"]["workers"] == 3 for r in rows)
+    # Bảng in theo thứ tự câu hỏi dù jsonl ghi theo thứ tự xong trước
+    printed = [
+        line.split()[0] for line in capsys.readouterr().out.splitlines() if line[:3] == "q1-"
+    ]
+    assert printed == ids
+
+
+def test_main_workers_llm_tat_thi_dung(tmp_path) -> None:
+    d = AgentDeps(settings=settings(), retriever=make_retriever([CHUNK]), llm=DownChat())
+    out = tmp_path / "out.jsonl"
+    code = main(
+        [
+            "--file",
+            str(write(tmp_path, [q("q1-01"), q("q1-02"), q("q1-03")])),
+            "--out",
+            str(out),
+            "--no-checkpoint",
+            "--workers",
+            "2",
+        ],
+        deps=d,
+    )
+    assert code == 2
+
+
+def test_main_workers_mac_dinh_1_va_tu_choi_0(tmp_path) -> None:
+    llm = ScriptedChat(replies=[answer_json("Ít nhất 150%.", [("139264:98", "ít nhất bằng 150%")])])
+    d = AgentDeps(settings=settings(), retriever=make_retriever([CHUNK]), llm=llm)
+    out = tmp_path / "out.jsonl"
+    path = str(write(tmp_path, [q("q1-01")]))
+    assert main(["--file", path, "--out", str(out), "--no-checkpoint"], deps=d) == 0
+    assert json.loads(out.read_text().splitlines()[0])["config"]["workers"] == 1
+    with pytest.raises(SystemExit):
+        main(["--file", path, "--out", str(out), "--no-checkpoint", "--workers", "0"], deps=d)
+
+
+def test_select_questions_ban_co_so_include_refuse() -> None:
+    qs = [q("q1-01"), q("q4-01", route="refuse", group=4, gold=[])]
+    assert [x.id for x in select_questions(qs, split="dev", limit=10, ids=None)] == ["q1-01"]
+    assert [
+        x.id for x in select_questions(qs, split="dev", limit=10, ids=None, include_refuse=True)
+    ] == ["q1-01", "q4-01"]

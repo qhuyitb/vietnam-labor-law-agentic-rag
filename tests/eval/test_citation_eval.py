@@ -476,3 +476,13 @@ def test_hitl_scores_asking_detail_and_answer_after_reply() -> None:
     assert h["answered_after"] == 2 and h["correct_after"] == 1
     assert h["stage"] == {"grade": 1, "intake": 1, "không hỏi lại": 1}
     assert h["detail_match_rate"] == 0.5
+
+
+def test_hang_nam_kem_so_khong_bi_bo_nhu_nam_duong_lich() -> None:
+    # 07/11, q5-07: "nghỉ hằng năm 14 ngày" bị xóa mất 14 vì "năm <số>" bị coi là năm dương lịch
+    answer = "người lao động được nghỉ hằng năm 14 ngày làm việc; 12 năm đủ 2 lần 5 năm"
+    assert 14.0 in numbers_in(answer)
+    assert number_correct(answer, 14) is True
+    # Năm dương lịch (4 chữ số) vẫn bị bỏ
+    assert numbers_in("Luật có hiệu lực từ năm 2019") == []
+    assert numbers_in("mỗi năm 12 ngày") == [12.0]

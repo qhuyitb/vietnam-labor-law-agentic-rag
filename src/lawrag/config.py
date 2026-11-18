@@ -19,13 +19,21 @@ class Settings(BaseSettings):
     llm_base_url: str = "http://localhost:8000/v1"
     llm_model: str = "Qwen/Qwen3-14B-AWQ"
     llm_api_key: str = "EMPTY"
-    llm_provider_kind: Literal["vllm", "openrouter"] = "vllm"
+    # "anthropic": chỉ cho thí nghiệm so mô hình ngoài số báo cáo (deviation #70), đề cương cấm API
+    # thương mại; khóa đọc từ ANTHROPIC_API_KEY, không dùng LLM_API_KEY
+    llm_provider_kind: Literal["vllm", "openrouter", "anthropic"] = "vllm"
+    anthropic_api_key: str = ""
     llm_temperature: float = 0.1
     llm_max_tokens: int = 2048
     llm_seed: int | None = 42
     llm_timeout_s: int = 120
     # Thinking mode của Qwen3 cho mọi node (chỉ để thí nghiệm, mặc định tắt; ghi vào kết quả đo)
     llm_thinking: bool = False
+    # Thinking chỉ ở `agent_retrieve`, nơi mô hình chọn tỷ lệ và dựng biểu thức cho `calculate`
+    # (deviation #60 hướng (b)); `intake` và các node ép JSON giữ tắt. Trần token riêng vì khối
+    # <think> dài, dùng trần chung 2048 thì lời gọi tool bị cắt.
+    agent_retrieve_thinking: bool = False
+    llm_thinking_max_tokens: int = 4096
 
     # Mô hình chấm điểm LLM-as-judge (Qwen3-32B tự host, chỉ bật khi đánh giá).
     judge_base_url: str = "http://localhost:8001/v1"
@@ -89,6 +97,15 @@ class Settings(BaseSettings):
     # `filter_validity`. Bật cho API; `run_baseline` tắt mặc định để một cú bấm trên trang quản trị
     # không lặng lẽ đổi số đo (giống `hitl_enabled`, review #132 B5).
     disabled_docs_enabled: bool = True
+
+    # Cấu hình ablation của graph agent (deviation #62), đổi qua env, không sửa code giữa các lượt:
+    # 5a tắt CRAG (bỏ grade_context và expand_or_rewrite, một vòng truy xuất rồi sinh); 5b tắt
+    # Self-RAG (bỏ self_critique); 5c tắt multi-hop (gỡ get_related_documents khỏi tool, không
+    # tách câu con); 6 gỡ tool calculate (đo trên nhóm 5).
+    crag_enabled: bool = True
+    self_critique_enabled: bool = True
+    multihop_enabled: bool = True
+    calculate_enabled: bool = True
     # grade_context chỉ gọi LLM khi điểm rerank cao nhất nằm ở vùng xám (đề cương node 7). Điểm
     # là sigmoid của cross-encoder, trong (0, 1). Số ban đầu lấy từ lượt bản cơ sở 22/10 (24/43 câu
     # dev ≥ 0,95; câu nhóm 4 cao nhất 0,913), chỉnh lại ở buổi GPU.

@@ -209,3 +209,22 @@ def test_make_client_truyen_timeout_cho_server(monkeypatch: pytest.MonkeyPatch) 
     monkeypatch.setattr(qdrant_storage, "QdrantClient", lambda **kw: seen.update(kw))
     make_client("http://localhost:6333", timeout=90)
     assert seen == {"url": "http://localhost:6333", "timeout": 90}
+
+
+def test_xoa_point_cu_cua_van_ban_khong_con_trong_chunks(client: QdrantClient) -> None:
+    # Vá công thức làm Điều 57 dài quá ngưỡng, tách xuống Khoản: point "57" cũ phải bị xóa
+    from lawrag.processing.indexer import delete_stale_points
+
+    old = [make_chunk("9", "56", "Điều 56 cũ"), make_chunk("9", "57", "Điều 57 cũ")]
+    other = make_chunk("8", "1", "văn bản khác")
+    index_chunks(client, COLLECTION, FakeEmbedder(), [*old, other])
+    new = [
+        make_chunk("9", "56", "Điều 56 có công thức"),
+        make_chunk("9", "57", "Khoản 1", clause="1"),
+        make_chunk("9", "57", "Khoản 2", clause="2"),
+    ]
+    index_chunks(client, COLLECTION, FakeEmbedder(), new)
+    removed = delete_stale_points(client, COLLECTION, "9", {c.chunk_id for c in new})
+    assert removed == 1
+    ids = {p.payload["chunk_id"] for p in client.scroll(COLLECTION, limit=100)[0]}
+    assert ids == {"9:56", "9:57:1", "9:57:2", "8:1"}

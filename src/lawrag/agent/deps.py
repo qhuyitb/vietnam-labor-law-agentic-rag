@@ -87,6 +87,14 @@ class AgentDeps:
     escalation_engine: Engine | None = None
     disabled_doc_ids: Callable[[], frozenset[str]] = no_disabled_docs
 
+    # Client bật thinking cho `agent_retrieve` (`AGENT_RETRIEVE_THINKING`); None thì dùng `llm`
+    retrieve_llm: BaseChatModel | None = None
+
+    @property
+    def react_llm(self) -> BaseChatModel:
+        """LLM của vòng ReAct: client thinking nếu đã bật, không thì client chung."""
+        return self.retrieve_llm or self.llm
+
     def tool_context(self) -> ToolContext:
         if self.tools is None:
             self.tools = ToolContext(retriever=self.retriever)
@@ -106,6 +114,11 @@ class AgentDeps:
             settings=settings,
             retriever=retriever,
             llm=chat_model(settings, thinking=settings.llm_thinking),
+            retrieve_llm=(
+                chat_model(settings, thinking=True, max_tokens=settings.llm_thinking_max_tokens)
+                if settings.agent_retrieve_thinking
+                else None
+            ),
             reranker=retriever.reranker,
             count_tokens=tokenizer_counter(settings.llm_model),
             tools=ToolContext(engine=engine, retriever=retriever, gateway=GatewayClient()),

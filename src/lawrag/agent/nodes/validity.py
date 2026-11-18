@@ -40,6 +40,7 @@ from lawrag.agent.nodes.retrieve import query_of
 from lawrag.agent.state import State
 from lawrag.retrieval.filters import RetrievalFilters, effective_status, valid_on
 from lawrag.tools.base import Passage
+from lawrag.tools.get_document_status import is_effect_article
 
 log = logging.getLogger(__name__)
 
@@ -56,6 +57,23 @@ PROMPT_WARNING_PREFIXES = (
 
 def _doc(p: Passage) -> str:
     return p.doc_num or p.doc_title
+
+
+def _where(p: Passage) -> str:
+    return f"Điều {p.article_number} {_doc(p)}" if p.article_number else _doc(p)
+
+
+def _future_effect_article(p: Passage, as_of: date) -> bool:
+    """Điều hiệu lực của văn bản bắt đầu có hiệu lực sau ngày hỏi.
+
+    Câu "văn bản cũ hết hiệu lực kể từ ngày văn bản này có hiệu lực" nằm ở văn bản mới, nên với câu
+    hỏi "ngày X văn bản nào còn áp dụng" Điều này là căn cứ dù văn bản mới chưa có hiệu lực vào ngày
+    X (`get_document_status` trả kèm đúng để trích dẫn được). Buổi đo 07/11, q3-22: bị loại ở đây,
+    ngữ cảnh chỉ còn văn bản cũ và `grade_context` chấm không dùng được.
+    """
+    return (
+        p.eff_from is not None and p.eff_from > as_of and is_effect_article(p.article_title, p.text)
+    )
 
 
 def article_key(p: Passage) -> str:
@@ -80,11 +98,23 @@ def _by_date(passages: list[Passage], as_of: date) -> tuple[list[Passage], list[
     kept: list[Passage] = []
     warnings: list[str] = []
     notes: Notes = {}
+    applicable = 0
     for p in passages:
         if not valid_on(p.eff_from, p.eff_end, as_of):
+            if _future_effect_article(p, as_of):
+                kept.append(p)
+                _add_note(
+                    notes,
+                    article_key(p),
+                    f"{_where(p)} là điều về hiệu lực của văn bản chưa có hiệu lực vào ngày {day} "
+                    f"(có hiệu lực từ ngày {p.eff_from:%d/%m/%Y}): chỉ dùng làm căn cứ về ngày bắt "
+                    "đầu hiệu lực và văn bản bị thay thế, không áp dụng quy định khác của văn bản "
+                    "này vào ngày đó",
+                )
             continue
         if p.superseded_by_doc_id and p.superseded_by_doc_id in started:
             continue
+        applicable += 1
         kept.append(p)
         if p.superseded_by_doc_id and p.eff_end is not None:
             _add_note(
@@ -107,17 +137,22 @@ def _by_date(passages: list[Passage], as_of: date) -> tuple[list[Passage], list[
                     "ghi ngày hết hiệu lực"
                 )
             else:
-                text = f"quy định tại thời điểm {day}: {_doc(p)} nay đã hết hiệu lực"
+                # Nói rõ văn bản áp dụng được vào ngày hỏi: "quy định tại thời điểm X: Y nay đã hết
+                # hiệu lực" bị mô hình đọc thành Y hết hiệu lực vào ngày X rồi trả no_basis (01/11:
+                # q3-16, q3-18, q3-24; 07/11: h3-01, h3-02)
+                text = (
+                    f"quy định tại thời điểm {day}: {_doc(p)} có hiệu lực vào ngày đó nên áp dụng "
+                    f"được cho câu hỏi; nay đã hết hiệu lực (từ ngày {p.eff_end:%d/%m/%Y})"
+                )
             _add_note(notes, p.doc_id, text)
         if p.article_eff_effect in DEAD_EFFECTS:
-            where = f"Điều {p.article_number} {_doc(p)}" if p.article_number else _doc(p)
             _add_note(
                 notes,
                 article_key(p),
-                f"quy định tại thời điểm {day}: {where} về sau đã bị sửa đổi hoặc bãi bỏ, kho "
+                f"quy định tại thời điểm {day}: {_where(p)} về sau đã bị sửa đổi hoặc bãi bỏ, kho "
                 "không có ngày cụ thể",
             )
-    if not kept and passages:
+    if not applicable and passages:
         warnings.append(f"không có văn bản nào có hiệu lực vào ngày {day} trong kết quả tìm")
         kept = list(passages)
     return kept, warnings, notes

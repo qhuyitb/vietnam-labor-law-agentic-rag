@@ -116,8 +116,9 @@ def test_so_mo_ta_khoang_tinh_binh_quan_va_nam_thang_gop_khong_bi_nhac():
         passage_id="139264:46",
     )
     assert unused_question_numbers(q14, p14) == []
-    # Biến không khớp "5 năm 6 tháng" thì cụm đó vẫn được soát: dùng nhầm 4 năm thì nhắc số 5
+    # Biến không khớp "5 năm 6 tháng" thì cụm đó vẫn được soát: dùng nhầm 4 năm thì nhắc cả 5 và 6
+    # (trước 07/11 số 6 bị bỏ vì "năm 6" bị đọc nhầm là năm dương lịch)
     p4 = CalculateInput(
         expression="t * 0.5 * luong", variables={"t": 4, "luong": 12000000}, passage_id="139264:46"
     )
-    assert unused_question_numbers(q14, p4) == [5.0]
+    assert unused_question_numbers(q14, p4) == [5.0, 6.0]
