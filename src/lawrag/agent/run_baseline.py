@@ -467,17 +467,28 @@ def main(argv: list[str] | None = None, *, deps: AgentDeps | None = None) -> int
                     write(run_one(question))
             else:
                 # Ghi theo thứ tự xong trước; bảng in cuối sắp lại theo thứ tự câu hỏi
+                unreachable: _LLMUnreachableError | None = None
                 with ThreadPoolExecutor(max_workers=args.workers) as pool:
                     futures = [pool.submit(run_one, q) for q in questions]
                     try:
                         for future in as_completed(futures):
                             write(future.result())
-                    except _LLMUnreachableError:
+                    except _LLMUnreachableError as exc:
+                        unreachable = exc
                         for future in futures:
                             future.cancel()
-                        raise
+                if unreachable is not None:
+                    # Pool đã chờ các câu đang chạy xong: ghi nốt các câu xong mà chưa ghi
+                    written = {r["id"] for r in rows}
+                    for future in futures:
+                        if future.cancelled() or future.exception() is not None:
+                            continue
+                        if future.result()["id"] not in written:
+                            write(future.result())
                 order = {q.id: i for i, q in enumerate(questions)}
                 rows.sort(key=lambda r: order[r["id"]])
+                if unreachable is not None:
+                    raise unreachable
         except _LLMUnreachableError as exc:
             print(
                 f"không gọi được LLM ({exc}); kiểm LLM_BASE_URL rồi chạy make llm-check",

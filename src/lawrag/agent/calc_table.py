@@ -19,7 +19,8 @@ Phép kiểm, theo thứ tự (`check_table`):
 1. cấu trúc: có dữ kiện, có trường hợp, tên dữ kiện hợp lệ và không trùng;
 2. quote dữ kiện nằm trong câu hỏi, giá trị khớp số trong quote (chia 100 với phần trăm, N + M/12 hay
    N×12 + M với "N năm M tháng", 0/1 với điều kiện có/không); dữ kiện không có quote (điều kiện có/không
-   câu hỏi không nêu, giá trị 0) chỉ được dùng trong điều kiện, không được dùng trong công thức;
+   câu hỏi không nêu, giá trị 0) chỉ được dùng trong điều kiện, không được dùng trong công thức; dữ
+   kiện 0/1 mà quote có số khác ("12 triệu, không kể phụ cấp") cũng không được dùng trong công thức;
 3. mọi số trong câu hỏi nằm trong quote của một dữ kiện;
 4. mỗi trường hợp có ít nhất một quote; quote nằm nguyên văn trong một đoạn của ngữ cảnh (công thức hay
    gộp phần "Trong đó" của nghị định với khoản luật gốc, như `calc_check`), và ít nhất một quote nằm
@@ -46,6 +47,7 @@ import logging
 import math
 import re
 from dataclasses import dataclass
+from functools import lru_cache
 
 from langchain_core.messages import HumanMessage, SystemMessage
 from pydantic import ValidationError
@@ -59,6 +61,7 @@ from lawrag.agent.calc_check import (
 from lawrag.agent.deps import AgentDeps
 from lawrag.agent.llm import StructuredOutputError, invoke_structured, load_prompt
 from lawrag.agent.nodes.retrieve import query_of
+from lawrag.agent.quote_match import quote_in_text
 from lawrag.agent.state import (
     CalcCase,
     CalcTable,
@@ -145,18 +148,30 @@ def _close(a: float, b: float) -> bool:
     return math.isclose(a, b, rel_tol=1e-6, abs_tol=1e-9)
 
 
-def _allowed_values(quote: str) -> list[float]:
-    """Giá trị hợp lệ của một dữ kiện theo quote của nó."""
+def _numeric_values(quote: str) -> list[float]:
+    """Giá trị số đọc được từ quote: số trong quote, phần trăm chia 100, "N năm M tháng"."""
     numbers = numbers_in(quote)
-    allowed = list(numbers)
-    lowered = quote.casefold()
-    if "%" in quote or "phần trăm" in lowered:
-        allowed += [n / 100 for n in numbers]
+    values = list(numbers)
+    if "%" in quote or "phần trăm" in quote.casefold():
+        values += [n / 100 for n in numbers]
     for years, months in _YEAR_MONTH_RE.findall(quote):
-        allowed += [int(years) + int(months) / 12, int(years) * 12 + int(months)]
-    if not numbers or any(word in lowered for word in _CONDITION_WORDS):
+        values += [int(years) + int(months) / 12, int(years) * 12 + int(months)]
+    return values
+
+
+def _allowed_values(quote: str) -> list[float]:
+    """Giá trị hợp lệ của một dữ kiện theo quote của nó: giá trị số, thêm 0/1 khi quote là điều kiện
+    có/không."""
+    allowed = _numeric_values(quote)
+    lowered = quote.casefold()
+    if not numbers_in(quote) or any(word in lowered for word in _CONDITION_WORDS):
         allowed += [0.0, 1.0]
     return allowed
+
+
+def _flag_with_number(value: float, quote: str) -> bool:
+    """Giá trị 0/1 chỉ hợp lệ nhờ từ điều kiện, trong khi quote có số mà giá trị không khớp số đó."""
+    return bool(numbers_in(quote)) and not any(_close(value, a) for a in _numeric_values(quote))
 
 
 def _passage_text(passage_id: str, passages: list[Passage]) -> str | None:
@@ -178,8 +193,6 @@ def _cited_id(case: CalcCase, passages: list[Passage]) -> str:
     """Id đoạn trong ngữ cảnh mà câu trả lời trích được cho phép tính: chính `passage_id`, Điều chứa
     nó, hoặc Khoản con đầu tiên chứa một quote của trường hợp (bảng ghi id cấp Điều khi ngữ cảnh chỉ
     có các Khoản; verify_citations tra trích dẫn theo đúng id)."""
-    from lawrag.agent.nodes.verify_citations import quote_in_text
-
     ids = {p.passage_id for p in passages}
     for pid in passage_id_prefixes(case.passage_id):
         if pid in ids:
@@ -196,28 +209,29 @@ def _formula_names(table: CalcTable) -> set[str]:
     return {n for case in table.cases for n in (_names(case.formula) or set())}
 
 
-def _names(expression: str) -> set[str] | None:
-    """Tên biến trong biểu thức (bỏ tên hàm); None nếu sai cú pháp. Rỗng thì không có tên nào."""
+@lru_cache(maxsize=1024)
+def _names(expression: str) -> frozenset[str] | None:
+    """Tên biến trong biểu thức (bỏ tên hàm); None nếu sai cú pháp. Rỗng thì không có tên nào.
+
+    Cache theo chuỗi biểu thức: các phép kiểm hỏi lại cùng điều kiện và công thức nhiều lần (mỗi
+    trường hợp, mỗi lượt làm lại), nên mỗi biểu thức chỉ parse AST một lần."""
     if not expression.strip():
-        return set()
+        return frozenset()
     try:
         tree = ast.parse(normalize_expression(expression), mode="eval")
     except (SyntaxError, UnsafeExpressionError):
         return None
-    return {
+    return frozenset(
         node.id
         for node in ast.walk(tree)
         if isinstance(node, ast.Name)
         and node.id not in _FUNCTIONS
         and node.id.lower()
         not in ("true", "false")  # hằng logic kiểu JSON, `evaluate_condition` hiểu
-    }
+    )
 
 
 def _check_facts(table: CalcTable, question: str) -> list[str]:
-    # Nhập muộn: verify_citations nhập generate, mà generate nhập module này
-    from lawrag.agent.nodes.verify_citations import quote_in_text
-
     problems: list[str] = []
     if not table.facts:
         problems.append("chưa có dữ kiện nào")
@@ -246,6 +260,14 @@ def _check_facts(table: CalcTable, question: str) -> list[str]:
             problems.append(
                 f"dữ kiện {fact.name}: giá trị {format_vn(fact.value)} không khớp số trong quote "
                 f"'{fact.quote}'"
+            )
+        elif fact.name in in_formula and _flag_with_number(fact.value, fact.quote):
+            # "12 triệu, không kể phụ cấp": chữ "không" cho phép 0/1, nhưng đưa 0/1 vào công thức là
+            # bỏ con số 12 triệu mà vẫn qua phép kiểm 2 và 3
+            problems.append(
+                f"dữ kiện {fact.name}: giá trị {format_vn(fact.value)} là cờ có/không nhưng quote "
+                f"'{fact.quote}' có số và dữ kiện được dùng trong công thức; dùng đúng số trong quote, "
+                "cờ có/không chỉ dùng trong điều kiện"
             )
     quoted = [n for f in table.facts if f.quote for n in numbers_in(f.quote)]
     for number in dict.fromkeys(question_numbers(question)):
@@ -278,8 +300,6 @@ def _same_result(table: CalcTable, matched: list[int]) -> bool:
 def _check_cases(table: CalcTable, passages: list[Passage]) -> tuple[list[str], list[int]]:
     """Phép kiểm 4–7; trả (lỗi, chỉ số các trường hợp khớp dữ kiện). Nhiều trường hợp khớp mà khác
     kết quả là lỗi và trả danh sách rỗng."""
-    from lawrag.agent.nodes.verify_citations import quote_in_text
-
     problems: list[str] = []
     values = {f.name: f.value for f in table.facts}
     matched: list[int] = []

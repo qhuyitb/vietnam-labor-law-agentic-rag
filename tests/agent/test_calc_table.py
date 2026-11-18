@@ -184,6 +184,29 @@ def test_du_kien_dieu_kien_dang_co_khong_va_phan_tram_va_nam_thang_hop_le() -> N
     assert [p for p in found if "khớp số trong quote" in p or "thiếu quote" in p] == []
 
 
+def test_co_co_khong_ma_quote_co_so_khong_duoc_dung_trong_cong_thuc() -> None:
+    """ "không kể phụ cấp" cho phép giá trị 0/1, nhưng đưa 1 vào công thức thay cho 10 triệu là bỏ con
+    số của câu hỏi mà vẫn qua phép kiểm 2 và 3."""
+    question = QUESTION.replace(
+        "công việc cũ là 10 triệu đồng/tháng",
+        "công việc cũ là 10 triệu đồng/tháng không kể phụ cấp",
+    )
+    t = with_fact(1, value=1, quote="10 triệu đồng/tháng không kể phụ cấp")
+    assert "dữ kiện luong_cu: giá trị 1 là cờ có/không" in problems(t, question)
+
+
+def test_co_co_khong_ma_quote_co_so_van_dung_duoc_trong_dieu_kien() -> None:
+    question = QUESTION + " Người lao động dưới 18 tuổi."
+    t = table()
+    t = t.model_copy(
+        update={"facts": [*t.facts, CalcFact(name="duoi_18", value=1, quote="dưới 18 tuổi")]}
+    )
+    cases = list(t.cases)
+    cases[2] = cases[2].model_copy(update={"when": cases[2].when + " and duoi_18 == 1"})
+    found, solution = check_table(t.model_copy(update={"cases": cases}), question, [P29_K3])
+    assert found == [] and solution is not None
+
+
 def test_so_thang_dung_rieng_khong_doi_sang_nam() -> None:
     """ "6 tháng" chỉ nhận 6, không nhận 0,5 năm. Nới ra thì lượt test 17/11 (q5-18) có bảng dùng 0,5
     chỉ ở điều kiện, bỏ bước tính theo tỷ lệ mà vẫn đạt và ra số sai; giữ chặt để bảng đó bị giữ lại."""

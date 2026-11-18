@@ -484,6 +484,8 @@ def test_dang_cho_hoi_lai_ma_bang_khong_dat_thi_di_hoi_lai() -> None:
     assert "draft_answer" not in out and len(llm.seen) == 2
     # Không xóa phép tính của agent_retrieve: vòng sau HITL rerank vẫn giữ đoạn công thức
     assert "calculations" not in out and out["calc_table"].status == "withheld"
+    # Không ghi đè `context` bằng bản đã cắt theo ngân sách: finalize và escalation đọc bản đầy đủ
+    assert "context" not in out
     assert route_after_generate({**new_state(CALC_Q), **PENDING, **out}) == "ask_user"
 
 

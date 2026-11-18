@@ -386,8 +386,9 @@ def generate(state: State, deps: AgentDeps, *, use_calc_table: bool = False) -> 
         calc_state = _calc_table(state, deps, kept)
         if _pending_clarify(state) and calc_state.status != "verified":
             # Đi hỏi lại: giữ `calculations` của agent_retrieve để vòng sau (lời gọi trùng trả từ cache,
-            # không ghi lại) rerank vẫn giữ đoạn công thức
-            return {"context": kept, "calc_table": calc_state, "warnings": warnings}
+            # không ghi lại) rerank vẫn giữ đoạn công thức. Không ghi `context` đã cắt theo ngân sách:
+            # tắt HITL thì finalize và escalation đọc `context` như nhánh hỏi lại không qua generate
+            return {"calc_table": calc_state, "warnings": warnings}
         updates["calc_table"] = calc_state
         if calc_state.status == "verified" and calc_state.calculation is not None:
             updates["calculations"] = [calc_state.calculation]
