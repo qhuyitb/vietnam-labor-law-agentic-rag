@@ -9,6 +9,8 @@ quyền chạy lệnh trên máy chủ.
     python -m lawrag.api.manage create-admin --email a@b.vn --password-stdin < matkhau.txt
     python -m lawrag.api.manage revoke-admin --email quang@example.com
     make reset-password EMAIL=thu@example.com           # đặt mật khẩu mới (hỏi), đăng xuất mọi phiên
+    make purge-old                                      # đếm dữ liệu quá hạn lưu (chưa xóa gì)
+    make purge-old ARGS=--apply                         # dọn thật
 """
 
 from __future__ import annotations
@@ -16,6 +18,8 @@ from __future__ import annotations
 import argparse
 import getpass
 import sys
+from collections.abc import Callable
+from typing import Any
 
 from pydantic import ValidationError
 from sqlalchemy import Engine, delete, select
@@ -24,6 +28,7 @@ from sqlalchemy.orm import Session
 from lawrag.api.audit import CLI, log_action
 from lawrag.api.auth import ROLE_ADMIN, ROLE_USER, RegisterRequest, normalize_email
 from lawrag.api.passwords import hash_password
+from lawrag.api.retention import purge_old
 from lawrag.config import get_settings
 from lawrag.storage.db import make_engine
 from lawrag.storage.models import AuthToken, User
@@ -114,7 +119,38 @@ def _ask_password(prompt: str = "Mật khẩu cho tài khoản admin mới: ") -
     return first
 
 
-def main(argv: list[str] | None = None, *, engine: Engine | None = None) -> int:
+def _purge(
+    args: argparse.Namespace,
+    engine: Engine,
+    default_days: int,
+    checkpointer: Callable[[], Any] | None,
+    settings: Any,
+) -> int:
+    days = args.days if args.days is not None else default_days
+    if days < 1:
+        raise ManageError("--days phải từ 1 trở lên")
+    runtime = None
+    if args.apply and checkpointer is None:
+        # Checkpointer thật chỉ dựng khi cần xóa thật (PostgreSQL phải chạy)
+        from lawrag.api.runtime import Runtime
+
+        runtime = Runtime(settings, engine=engine)
+        checkpointer = runtime.checkpointer
+    try:
+        report = purge_old(engine, checkpointer, days=days, apply=args.apply)
+    finally:
+        if runtime is not None:
+            runtime.close()
+    print("\n".join(report.lines()))
+    return 0
+
+
+def main(
+    argv: list[str] | None = None,
+    *,
+    engine: Engine | None = None,
+    checkpointer: Callable[[], Any] | None = None,
+) -> int:
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawTextHelpFormatter
     )
@@ -132,10 +168,22 @@ def main(argv: list[str] | None = None, *, engine: Engine | None = None) -> int:
     reset.add_argument(
         "--password-stdin", action="store_true", help="đọc mật khẩu từ stdin thay vì hỏi"
     )
+    purge = sub.add_parser(
+        "purge-old", help="dọn chữ câu hỏi, hàng đợi leo thang, hội thoại khách quá hạn lưu"
+    )
+    purge.add_argument(
+        "--days", type=int, default=None, help="số ngày giữ (mặc định RETENTION_DAYS trong .env)"
+    )
+    purge.add_argument(
+        "--apply", action="store_true", help="dọn thật; không có cờ này thì chỉ đếm và in ra"
+    )
     args = parser.parse_args(argv)
 
-    engine = engine or make_engine(get_settings().postgres_dsn)
+    settings = get_settings()
+    engine = engine or make_engine(settings.postgres_dsn)
     try:
+        if args.command == "purge-old":
+            return _purge(args, engine, settings.retention_days, checkpointer, settings)
         if args.command == "revoke-admin":
             user = revoke_admin(engine, args.email)
             print(f"đã hạ {user.email} về tài khoản thường, mọi phiên đã bị đăng xuất")
