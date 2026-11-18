@@ -67,8 +67,13 @@ _ARTICLE_MENTION_RE = re.compile(r"(?i:điều)\s+(\d{1,4}[a-z]?)\b")
 # Quote là phép tính: có dấu bằng, hay tên biến dạng `luong_thang`, hay số nhân/chia số
 _CALC_QUOTE_RE = re.compile(r"=|\b[a-z]+_[a-z_]+\b|\d\s*[*/×]\s*\w")
 # Ngày ("14/04/2020") và số hiệu ("95/2013/NĐ-CP") có dấu "/" giữa hai số, không phải phép chia; bỏ
-# đi trước khi tìm dấu hiệu phép tính (trace q3-18 26/10 tối: nhãn hiệu lực có ngày bị coi là phép tính)
-_NOT_CALC_RE = re.compile(r"\b\d{1,2}/\d{1,2}/\d{2,4}\b|\b\d+/\d{4}/\S+")
+# đi trước khi tìm dấu hiệu phép tính (trace q3-18 26/10 tối: nhãn hiệu lực có ngày bị coi là phép tính).
+# Phân số viết liền của điều luật ("1/2 năm", "3/4") cũng vậy, trừ khi đứng cạnh dấu phép tính
+# (q2-24 buổi đo 18/11: "tính bằng 1/2 năm làm việc" bị báo là phép tính)
+_NOT_CALC_RE = re.compile(
+    r"\b\d{1,2}/\d{1,2}/\d{2,4}\b|\b\d+/\d{4}/\S+"
+    r"|(?<![*/×=])(?<![*/×=]\s)\b\d{1,2}/\d{1,2}\b(?!\s*[*/×=])"
+)
 QUOTE_MISMATCH = "quote không khớp nguyên văn của đoạn"
 CALC_UNCITED = (
     "phép tính dựa trên đoạn này nhưng câu trả lời không trích nó; trích câu của đoạn này nêu công "
