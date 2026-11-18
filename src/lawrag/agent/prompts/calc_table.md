@@ -12,8 +12,8 @@ Trả JSON đúng schema:
 - `asked`: đại lượng cần tính; `unit`: đơn vị của kết quả (đồng, đồng/tháng, ngày...).
 - `facts`: dữ kiện lấy từ CÂU HỎI.
   * Mọi con số trong câu hỏi (mức lương, số giờ, số ngày, số năm, tỷ lệ...) đều phải thành một dữ
-    kiện. `quote` chép nguyên văn cụm chứa số đó trong câu hỏi; `value` là số đó (12 triệu đồng là
-    12000000, 75 phần trăm là 0.75, 5 năm 6 tháng là 5.5).
+    kiện. `quote` chép nguyên văn cụm chứa số đó trong câu hỏi; `value` là số đó (8,6 triệu đồng là
+    8600000, 65 phần trăm là 0.65, 2 năm 9 tháng là 2.75).
   * Điều kiện có/không mà quy tắc phân biệt (nam hay nữ, ban đêm, ngày lễ, có làm thêm giờ, dưới 15
     năm...) ghi `value` 1 nếu đúng, 0 nếu sai; `quote` chép cụm trong câu hỏi nói điều đó (`value` 0
     thì `quote` được để trống). Dữ kiện không có `quote` chỉ dùng trong `when`, không dùng trong
@@ -27,8 +27,8 @@ Trả JSON đúng schema:
   * `when`: điều kiện của trường hợp theo tên dữ kiện, dùng ==, !=, <, <=, >, >=, and, or, not. Các
     trường hợp phải loại trừ nhau để đúng một trường hợp khớp. Quy tắc chỉ có một trường hợp thì để
     trống.
-  * `formula`: công thức theo tên dữ kiện, dùng + - * / và ngoặc, tỷ lệ giữ dấu % như luật viết (150%,
-    0.5%), và min, max, floor, round.
+  * `formula`: công thức theo tên dữ kiện, dùng + - * / và ngoặc, tỷ lệ giữ dấu % như luật viết (70%,
+    1.5%), và min, max, floor, round.
   * Luật viết "tối đa", "không quá" thì dùng min(...); "ít nhất", "tối thiểu", "không thấp hơn" một
     mức tính riêng thì dùng max(...); "cứ đủ N năm (tháng) thì thêm..." thì dùng floor(...). Số trong
     các cụm đó phải có trong `formula`.

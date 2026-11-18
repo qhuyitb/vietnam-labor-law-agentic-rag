@@ -74,17 +74,17 @@ class CalculateInput(BaseModel):
     expression: str = Field(
         description=(
             "Biểu thức số học theo công thức trong điều luật, dùng tên biến tiếng Anh không dấu, "
-            "ví dụ 'don_gia * 150% * so_gio'. Cho phép + - * / **, ngoặc, %, min, max, round, floor."
+            "ví dụ 'tien_luong * ty_le%'. Cho phép + - * / **, ngoặc, %, min, max, round, floor."
         )
     )
     variables: dict[str, float] = Field(
         default_factory=dict,
-        description="Giá trị của từng tên biến trong biểu thức, ví dụ {'don_gia': 50000, 'so_gio': 2}.",
+        description="Giá trị của từng tên biến trong biểu thức, ví dụ {'tien_luong': 8600000, 'ty_le': 65}.",
     )
     passage_id: str = Field(
         description=(
-            "passage_id của đoạn điều luật chứa công thức, lấy từ kết quả search_legal hoặc "
-            "get_document, ví dụ '139264:98:1'."
+            "passage_id của đoạn điều luật chứa công thức, chép nguyên từ kết quả search_legal hoặc "
+            "get_document; không tự ghép mã."
         )
     )
 
