@@ -230,7 +230,8 @@ def test_as_of_het_hieu_luc_co_ngay_suy_ra_khong_bao_thieu_ngay() -> None:
     out = run([old], as_of=date(2015, 1, 1))
     assert ids(out) == ["1:5"]
     assert out["validity_notes"]["1"] == (
-        "quy định tại thời điểm 01/01/2015: 1/2010/NĐ-CP nay đã hết hiệu lực"
+        "quy định tại thời điểm 01/01/2015: 1/2010/NĐ-CP có hiệu lực vào ngày đó nên áp dụng"
+        " được cho câu hỏi; nay đã hết hiệu lực (từ ngày 01/01/2016)"
     )
 
 
@@ -353,3 +354,77 @@ def test_validity_hint_thanh_ghi_chu_khong_loai_doan() -> None:
     assert out["validity_notes"]["1"] == (
         "cần kiểm hiệu lực: 122/2015/NĐ-CP có thể đã được thay bởi 153/2016/NĐ-CP"
     )
+
+
+def effect(p, title="Hiệu lực thi hành"):
+    """Đoạn là Điều hiệu lực của văn bản (như `get_document_status` trả kèm)."""
+    return p.model_copy(update={"article_title": title})
+
+
+OLD_SANCTION = passage(
+    "153913",
+    "62",
+    doc_num="12/2022/NĐ-CP",
+    eff="expired_total",
+    frm=date(2022, 1, 17),
+    to=date(2026, 9, 10),
+)
+NEW_SANCTION = passage("283", "5", doc_num="283/2026/NĐ-CP", frm=date(2026, 9, 10))
+NEW_SANCTION_EFFECT = effect(passage("283", "66", doc_num="283/2026/NĐ-CP", frm=date(2026, 9, 10)))
+
+
+def test_as_of_giu_dieu_hieu_luc_cua_van_ban_chua_co_hieu_luc() -> None:
+    # Điều hiệu lực của văn bản mới là căn cứ cho "ngày đó văn bản nào còn áp dụng" (buổi đo 07/11,
+    # q3-22): trước đây bị loại vì văn bản mới chưa có hiệu lực vào ngày hỏi
+    out = run([OLD_SANCTION, NEW_SANCTION, NEW_SANCTION_EFFECT], as_of=date(2026, 9, 9))
+    assert ids(out) == ["153913:62", "283:66"]
+    note = out["validity_notes"]["283:66"]
+    assert "chưa có hiệu lực vào ngày 09/09/2026" in note
+    assert "10/09/2026" in note
+    assert out["warnings"] == []
+
+
+def test_as_of_chi_con_dieu_hieu_luc_thi_van_canh_bao_rong() -> None:
+    out = run([NEW_SANCTION, NEW_SANCTION_EFFECT], as_of=date(2026, 9, 9))
+    assert ids(out) == ["283:5", "283:66"]
+    assert any(
+        w.startswith("không có văn bản nào có hiệu lực vào ngày 09/09/2026")
+        for w in out["warnings"]
+    )
+
+
+def test_as_of_dieu_khoan_thi_hanh_co_noi_hieu_luc_cung_duoc_giu() -> None:
+    p = NEW_SANCTION_EFFECT.model_copy(
+        update={
+            "article_title": "Điều khoản thi hành",
+            "text": "Nghị định này có hiệu lực từ ngày 10 tháng 9 năm 2026.",
+        }
+    )
+    out = run([OLD_SANCTION, p], as_of=date(2026, 9, 9))
+    assert ids(out) == ["153913:62", "283:66"]
+
+
+def test_as_of_dieu_hieu_luc_cua_van_ban_da_het_truoc_ngay_hoi_van_bi_loai() -> None:
+    old = effect(
+        passage(
+            "9",
+            "30",
+            doc_num="9/2010/NĐ-CP",
+            eff="expired_total",
+            frm=date(2010, 1, 1),
+            to=date(2015, 1, 1),
+        )
+    )
+    out = run([OLD_SANCTION, old], as_of=date(2026, 9, 9))
+    assert ids(out) == ["153913:62"]
+
+
+def test_as_of_ghi_chu_noi_ro_van_ban_ap_dung_duoc_vao_ngay_hoi() -> None:
+    # "quy định tại thời điểm X: Y nay đã hết hiệu lực" bị mô hình đọc thành "Y đã hết hiệu lực vào
+    # ngày X" rồi trả no_basis (07/11: h3-01, h3-02; 01/11: q3-16, q3-24, q3-18)
+    out = run([OLD_SANCTION], as_of=date(2026, 9, 9))
+    note = out["validity_notes"]["153913"]
+    assert note.startswith(
+        "quy định tại thời điểm 09/09/2026: 12/2022/NĐ-CP có hiệu lực vào ngày đó"
+    )
+    assert "nên áp dụng được cho câu hỏi" in note and "từ ngày 10/09/2026" in note

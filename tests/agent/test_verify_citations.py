@@ -361,3 +361,19 @@ def test_quote_chep_nhan_hieu_luc_thi_ly_do_kem_cau_nguyen_van_ve_hieu_luc():
     )
     reason = explain_quote_mismatch("còn hiệu lực", plain, [plain])
     assert '"1. Vào ngày thường, ít nhất bằng 150%."' in reason
+
+
+def test_khop_lech_nho_khong_phu_thuoc_vi_tri_cau_trong_doan():
+    """q5-10: cùng quote bỏ cụm giữa câu qua trên fixture Điều 98 nhưng trượt trên đoạn thật 995 ký
+    tự, vì cửa sổ cũ trượt bước `len(quote) // 8`. Đẩy câu đi mọi độ lệch (khoảng trắng bị gộp khi chuẩn hóa nên đệm bằng chữ), kết quả phải như
+    nhau."""
+    quote = (
+        "vào ngày nghỉ lễ, tết, ít nhất bằng 300% chưa kể tiền lương ngày lễ, tết, ngày nghỉ có "
+        "hưởng lương đối với người lao động hưởng lương ngày"
+    )
+    filler = "Người sử dụng lao động bố trí làm thêm giờ phải được sự đồng ý của người lao động. "
+    results = {quote_in_text(quote, filler * 6 + "a" * shift + " " + ART_98) for shift in range(24)}
+    assert results == {True}
+    # Lệch chạm chữ số vẫn bị loại ở mọi vị trí
+    wrong = quote.replace("300%", "200%")
+    assert {quote_in_text(wrong, filler * 6 + "a" * s + " " + ART_98) for s in range(24)} == {False}

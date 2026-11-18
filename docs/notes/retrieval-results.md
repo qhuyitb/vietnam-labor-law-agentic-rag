@@ -1047,3 +1047,76 @@ reranker local trên CPU máy cá nhân (lần 25/10: 0,5–0,7 s và 13–19 s)
 ### Chi phí và thời gian
 
 Giá thuê, giờ thuê, số liệu từng bước: `docs/notes/vllm-on-gpu.md`, dòng 2026-10-26.
+
+## Hiệu lực suy từ câu chữ: soát tay 40 quan hệ và 20 cảnh báo (2026-10-28, issue #81 mục 3)
+
+**Dữ liệu duyệt:** `data/processed/text_relations.jsonl` (550 quan hệ) và `validity_hints.jsonl` (223 văn bản, 248 cảnh
+báo: loại B 75, loại C 173). Hai file tạo ngày 26/10 lúc 15:20 và 15:21, **trước #110** (27/10). Mẫu lấy ngẫu nhiên có phân tầng
+theo loại, seed 20261028, vì loại hiếm (`repeal_provisions` 25 dòng, `whole_except` 5 dòng) không xuất hiện nếu lấy
+ngẫu nhiên thuần.
+
+**Cách duyệt:** với mỗi quan hệ, đọc câu gốc (`evidence`) cùng đoạn chữ ngay trước nó lấy từ văn bản nguồn (động từ
+"bãi bỏ", "thay thế" của mục liệt kê thường nằm ở câu dẫn) và trả lời hai câu hỏi: loại đúng không, đích đúng không
+(số hiệu trong câu có đúng là văn bản được ghi hay không). Với mỗi cảnh báo, so tên, ngày ban hành và hiệu lực của hai
+văn bản rồi chọn hợp lý, không hợp lý hoặc không rõ.
+
+### 40 quan hệ từ câu chữ
+
+| Loại | Mẫu | Loại đúng | Đích đúng |
+|---|---:|---:|---:|
+| `expire` | 15 | 15 | 15 |
+| `repeal` | 11 | 11 | 10 |
+| `replace` | 8 | 8 | 7 |
+| `repeal_provisions` | 3 | 3 | 3 |
+| `whole_except` | 3 | 3 | 3 |
+| **Tổng** | **40** | **40** | **38** |
+
+Hai dòng sai đích đều do số hiệu không có năm trùng với một văn bản khác:
+
+| Mục | Nguồn | Kho chọn | Câu gốc nêu |
+|---|---|---|---|
+| 3 | TTLT 35/2005/TTLT/BLĐTBXH-BTC (Điều VII) | 06/LB-TT ban hành 04/02/1994 | 06/LB-TT ngày 28/02/1997 (hướng dẫn chế độ bồi dưỡng) |
+| 31 | NĐ 105/2003/NĐ-CP (Điều 19) | NĐ 58/CP ban hành 31/05/1997 (trả lương) | NĐ 58/CP ngày 03/10/1996 (giấy phép lao động cho người nước ngoài) |
+
+**Đã được #110 sửa:** #110 truyền ngày ban hành vào `same_document`, nên năm ghi sau số hiệu lệch năm văn bản trong
+kho thì không nhận. Chạy lại phần trích quan hệ bằng code hiện tại cho hai văn bản nguồn trên (không ghi đè dữ liệu):
+cả hai dòng không còn xuất hiện, và số quan hệ trích được giảm từ 550 xuống 544. Test của #110
+(`tests/processing/test_text_relations.py`, trường hợp NQ 102 năm 2018 và 2020) đã bao kiểu lỗi này, nên không thêm
+test. Không có kiểu lỗi nào xuất hiện từ 3 mục trở lên.
+
+### 20 cảnh báo `validity_hints`
+
+| Loại | Mẫu | Hợp lý | Không hợp lý | Không rõ |
+|---|---:|---:|---:|---:|
+| B ("có thể đã được thay bởi X") | 10 | 4 | 5 | 1 |
+| C ("hướng dẫn A, nay đã hết hiệu lực") | 10 | 6 | 3 | 1 |
+| **Tổng** | **20** | **10** | **8** | **2** |
+
+Cảnh báo không hợp lý, theo nguyên nhân:
+
+| Loại | Nguyên nhân | Ví dụ |
+|---|---|---|
+| B (5) | Tiêu đề gần trùng nhưng là văn bản theo năm, theo đợt hoặc theo phạm vi khác, không phải văn bản thay thế | 03/2015 và 35/2018/TT-BLĐTBXH (mức điều chỉnh lương theo năm); 1069/1998 và 861/2000/QĐ-BLĐTBXH (mức bình quân công bố theo năm); 127/2008 và 169/2008/QĐ-TTg (hai đợt trợ cấp); 08/2006 và 03/2011/TT-BLĐTBXH (hai công trình thủy điện khác nhau) |
+| B (1) | Cùng chủ đề nhưng văn bản sau không bãi bỏ văn bản trước | 06/2014 và 54/2016/TT-BLĐTBXH (54/2016 bãi bỏ TT 07/2014 và TT 46/2015, không bãi bỏ TT 06/2014) |
+| C (1) | Chính văn bản bị cảnh báo là văn bản mới làm văn bản tiền nhiệm hết hiệu lực | 233/2025/NĐ-CP |
+| C (1) | Văn bản được hướng dẫn thực ra còn hiệu lực | 20/2021/TT-BLĐTBXH (hướng dẫn 35/2017/TT-BLĐTBXH, còn hiệu lực) |
+| C (1) | Văn bản được hướng dẫn chỉ hết hiệu lực một phần | 23/2014/TT-BLĐTBXH (hướng dẫn NĐ 03/2014/NĐ-CP) |
+
+Hai cảnh báo không rõ: 46/2019/TT-BTC (loại B; hai thông tư cùng tên nhưng gắn với nghị định điều chỉnh lương cơ sở ở
+thời kỳ khác nhau, chỉ từ tiêu đề không kết luận được) và 33/2006/QĐ-TTg (loại C; cảnh báo ghi "hướng dẫn **Không số**",
+tức văn bản được hướng dẫn không có số hiệu để xác minh).
+
+Cảnh báo loại B chỉ hợp lý 4/10, thấp hơn loại C (6/10). Tác động bị giới hạn: `validity_hint` chỉ thành ghi chú
+"cần kiểm hiệu lực" trong `filter_validity` và trong kết quả `get_document_status`, **không loại đoạn** khỏi ngữ cảnh,
+nên cảnh báo thừa chỉ thêm một dòng nhắc chứ không làm mất thông tin.
+
+### Điều chưa chắc và đề xuất
+
+- Mẫu nhỏ: 40 trong 550 quan hệ và 20 trong 248 cảnh báo; 2 lỗi trên 40 chỉ cho biết tỷ lệ lỗi cỡ vài phần trăm, không
+  đủ để loại trừ lỗi hiếm hơn. Số quan hệ giảm 6 (550 xuống 544) khi chạy lại bằng code hiện tại; mới xác nhận 2 trong 6 là hai dòng trên, 4 quan hệ còn lại chưa kiểm.
+- Đề xuất cho @qhuyitb, chưa kiểm trên dữ liệu: loại B bỏ cảnh báo khi tiêu đề có năm, tháng, đợt hoặc tên địa điểm
+  khác nhau (văn bản theo kỳ), và khi văn bản mới ghi rõ phạm vi khác; loại C bỏ cảnh báo khi chính văn bản bị cảnh báo
+  là văn bản làm tiền nhiệm hết hiệu lực, khi văn bản được hướng dẫn còn hiệu lực hoặc chỉ hết hiệu lực một phần, và
+  khi văn bản được hướng dẫn không có số hiệu.
+- Chưa làm: chạy lại `make process` để sinh `text_relations.jsonl` mới bằng code hiện tại, làm xong mới có số quan hệ
+  chính thức (544).
