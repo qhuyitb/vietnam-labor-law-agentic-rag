@@ -187,6 +187,47 @@ def finish_pending_query_log(
     return row_id
 
 
+def fail_pending_query_log(
+    engine: Engine | None,
+    session_id: str,
+    reply: str,
+    *,
+    error: str,
+    latency_ms: int,
+    usage: UsageCounter,
+) -> bool:
+    """Lượt bổ sung (`/resume`) chạy lỗi: cập nhật dòng đang chờ của phiên (`error`, `reply`,
+    `awaiting=false`, cộng thời gian và token) thay vì ghi một "câu hỏi" mới có nội dung là câu bổ sung
+    (review #129, vòng 2). Câu hỏi gốc không còn bị tính là người dùng bỏ đi, và tổng số câu hỏi không
+    lệch. `outcome` về NULL như mọi dòng có `error` (B3), nên bảng bốn outcome tự loại câu lỗi; câu
+    từng dừng hỏi lại vẫn nhận ra nhờ `clarify_question`.
+
+    Trả False khi không có dòng đang chờ hoặc không ghi được: người gọi ghi dòng lỗi mới."""
+    if engine is None:
+        return False
+    try:
+        with Session(engine) as db:
+            row = db.scalar(
+                select(QueryLog)
+                .where(QueryLog.session_id == session_id, QueryLog.awaiting.is_(True))
+                .order_by(QueryLog.id.desc())
+                .limit(1)
+            )
+            if row is None:
+                return False
+            row.reply = f"{row.reply}\n{reply}" if row.reply else reply
+            row.error, row.awaiting, row.outcome = error, False, None
+            row.llm_calls += usage.llm_calls
+            row.prompt_tokens += usage.prompt_tokens
+            row.completion_tokens += usage.completion_tokens
+            row.latency_ms += latency_ms
+            db.commit()
+            return True
+    except Exception:
+        log.warning("không cập nhật được query_logs của lượt bổ sung lỗi", exc_info=True)
+        return False
+
+
 def _set_reply(engine: Engine, row_id: int, reply: str) -> None:
     try:
         with Session(engine) as db:

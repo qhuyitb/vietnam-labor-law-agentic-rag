@@ -157,10 +157,10 @@ def _run(name: str, probe: Probe) -> CheckOut:
     try:
         check = probe()
     except Exception as exc:
+        # Chi tiết đầy đủ chỉ ở log: `str(exc)` của driver có địa chỉ và cổng nội bộ, mà /ready không
+        # cần đăng nhập (review #129, vòng 2). Ra ngoài chỉ có tên loại lỗi.
         log.warning("probe %s lỗi", name, exc_info=True)
-        check = Check(
-            ok=False, required=name not in _OPTIONAL, detail=f"{type(exc).__name__}: {exc}"
-        )
+        check = Check(ok=False, required=name not in _OPTIONAL, detail=type(exc).__name__)
     return CheckOut(
         ok=check.ok,
         required=check.required,

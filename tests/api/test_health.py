@@ -50,7 +50,8 @@ def test_ready_thieu_llm_thi_503_kem_ly_do() -> None:
     assert r.status_code == 503 and body["status"] == "down"
     assert body["checks"]["postgres"]["ok"] is True
     llm = body["checks"]["llm"]
-    assert llm["ok"] is False and llm["required"] is True and "connection refused" in llm["detail"]
+    # Chỉ tên loại lỗi ra ngoài, không có thông điệp của driver
+    assert llm["ok"] is False and llm["required"] is True and llm["detail"] == "ConnectionError"
 
 
 def test_ready_chi_redis_loi_thi_van_tra_loi_duoc() -> None:
@@ -63,7 +64,7 @@ def test_ready_chi_redis_loi_thi_van_tra_loi_duoc() -> None:
         "ok": False,
         "required": False,
         "latency_ms": body["checks"]["redis"]["latency_ms"],
-        "detail": "ConnectionError: connection refused",
+        "detail": "ConnectionError",
     }
 
 
@@ -138,3 +139,15 @@ def test_redis_probe() -> None:
 
 def test_postgres_probe_chay_select_1() -> None:
     assert postgres_probe(memory_engine()).ok
+
+
+def test_probe_loi_khong_lo_dia_chi_noi_bo_ra_ngoai() -> None:
+    # Review #129 vòng 2: /ready không cần đăng nhập, lỗi của driver có địa chỉ và cổng nội bộ
+    def leaky() -> Check:
+        raise ConnectionError('connection to server at "127.0.0.1", port 55432 failed: refused')
+
+    client, _ = make_client([], probes={"postgres": leaky, "llm": ok})
+    r = client.get("/ready")
+    assert r.status_code == 503
+    assert "127.0.0.1" not in r.text and "55432" not in r.text
+    assert r.json()["checks"]["postgres"]["detail"] == "ConnectionError"

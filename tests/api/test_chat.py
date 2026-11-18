@@ -13,6 +13,7 @@ from tests.api.helpers import DownChat, make_client, sse_events
 
 from lawrag.agent.deps import AgentDeps
 from lawrag.agent.graph import build_agent_graph
+from lawrag.api.querylog import UsageCounter, fail_pending_query_log
 from lawrag.api.ratelimit import MemoryRateLimiter
 from lawrag.storage.models import Escalation, QueryLog
 
@@ -330,3 +331,11 @@ def test_khong_bat_cors_chi_goi_qua_proxy_cung_origin() -> None:
         assert "access-control-allow-origin" not in r.headers
         r = client.get("/health", headers={"Origin": origin})
         assert "access-control-allow-origin" not in r.headers
+
+
+def test_khong_co_dong_dang_cho_thi_khong_cap_nhat_gi() -> None:
+    # Để người gọi ghi dòng lỗi mới (ghi lúc dừng từng bị lỗi chẳng hạn)
+    _, engine = make_client(happy())
+    assert not fail_pending_query_log(
+        engine, "khong-co", "Hà Nội", error="internal", latency_ms=5, usage=UsageCounter()
+    )
