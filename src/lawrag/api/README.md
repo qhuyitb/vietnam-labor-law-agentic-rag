@@ -22,7 +22,9 @@ AD06). GĐ 5 trong `TODO.md`, issue #118.
 | `admin_feedback.py` | `/admin/feedback/*`: thống kê, danh sách đánh giá (kèm câu hỏi và câu trả lời người dùng đã thấy) và góp ý, đánh dấu đã xử lý. |
 | `audit.py` | `log_action` ghi nhật ký thao tác quản trị trong cùng phiên với thao tác; `GET /admin/actions` đọc nhật ký. |
 | `public.py` | `/public/*`: số liệu kho, tra cứu văn bản, mục lục và nguyên văn Điều cho cổng thông tin; không cần đăng nhập, ẩn văn bản đang ngừng sử dụng. |
-| `manage.py` | Lệnh trên máy cấp và thu hồi quyền admin (`make create-admin`, `revoke-admin`), đặt lại mật khẩu cho người quên mật khẩu (`make reset-password`, đăng xuất mọi phiên, không đổi vai trò, không mở khóa); không có endpoint nào nâng quyền. |
+| `manage.py` | Lệnh trên máy cấp và thu hồi quyền admin (`make create-admin`, `revoke-admin`), đặt lại mật khẩu cho người quên mật khẩu (`make reset-password`, đăng xuất mọi phiên, không đổi vai trò, không mở khóa), dọn dữ liệu quá hạn lưu (`make purge-old`); không có endpoint nào nâng quyền. |
+| `account.py` | `DELETE /auth/me`: người dùng tự xóa tài khoản (nhập lại mật khẩu), xóa hội thoại và checkpoint, tách số liệu khỏi người dùng, che email trong nhật ký quản trị; admin không tự xóa qua API (review #129). |
+| `retention.py` | `purge_old`: dọn dữ liệu quá `RETENTION_DAYS` ngày (xóa chữ `query_logs` giữ số đo, xóa `escalations`, checkpoint và hội thoại của khách, email trong góp ý của khách); mặc định chỉ đếm (review #129). |
 | `schemas.py` | Hợp đồng request/response: `AskRequest`, `ResumeRequest`, `Answer`, `CitationOut`, `ErrorOut`; `answer_from_state` dựng `Answer` từ state của graph. |
 | `events.py` | `step_payload`: tóm gọn phần state một node vừa ghi thành sự kiện `step` của `/stream`. |
 | `runtime.py` | `Runtime`: graph dựng lười, checkpointer `PostgresSaver` trên connection pool (tách riêng để xóa hội thoại không phải nạp mô hình), engine PostgreSQL, bốn rate limiter (câu hỏi mỗi tài khoản; tổng câu hỏi mỗi IP; đăng ký và đăng nhập; đánh giá và góp ý), callback Langfuse. `service_error` ánh xạ lỗi hạ tầng sang 502/503/504. |
@@ -42,6 +44,7 @@ AD06). GĐ 5 trong `TODO.md`, issue #118.
 | `POST /auth/login` | Đăng nhập, đặt cookie phiên. |
 | `POST /auth/logout` | Xóa phiên khỏi cơ sở dữ liệu và xóa cookie. Chưa đăng nhập cũng trả 204. |
 | `GET /auth/me`, `PATCH /auth/me` | Xem hồ sơ; đổi tên hiển thị. |
+| `DELETE /auth/me` | Tự xóa tài khoản. Thân `{"password": "…"}` (nhập lại mật khẩu; sai thì 400, quản trị viên thì 409). Xóa tài khoản, phiên đăng nhập, mọi hội thoại và checkpoint; số liệu vận hành giữ nhưng không gắn với người dùng. 204 và xóa cookie. Xem mục "Dữ liệu cá nhân". |
 | `POST /auth/change-password` | Đổi mật khẩu; các phiên đăng nhập khác bị đăng xuất. 204. |
 | `GET /conversations` | Hội thoại của tài khoản, mới cập nhật nhất trước. Tham số `page`, `page_size` (≤ 100). |
 | `GET /conversations/{id}` | Toàn bộ lượt hỏi và trả lời của hội thoại (mỗi lượt trả lời kèm `Answer` như API đã trả). |
@@ -312,6 +315,35 @@ Mọi lỗi (trừ 422 kiểm tra đầu vào của FastAPI) có thân `ErrorOut
 - **`final_answer` giữ sạch**, không ghép "Căn cứ:" hay disclaimer; giao diện tự render
   `citations`, `warnings`.
 
+## Dữ liệu cá nhân
+
+Người hỏi về lao động hay kể chuyện riêng (tên công ty, mức lương, vụ việc). Luật Bảo vệ dữ liệu cá
+nhân 91/2025/QH15 (hiệu lực 01/01/2026) cho người dùng quyền biết, đồng ý và rút lại. Bảng dưới là
+**nguồn câu chữ** cho giao diện (trang Giới thiệu, form đăng ký, ô hỏi): sửa hành vi ở đây thì sửa
+chữ ở đó. `RETENTION_DAYS` (mặc định 90) là thời hạn lưu chữ của câu hỏi.
+
+| Dữ liệu | Ở đâu | Giữ bao lâu | Xóa thế nào |
+|---|---|---|---|
+| Email, tên hiển thị, mật khẩu (băm), phiên đăng nhập | `users`, `auth_tokens` | Đến khi người dùng xóa tài khoản | `DELETE /auth/me` (nhập lại mật khẩu) |
+| Lịch sử hội thoại của tài khoản | `sessions`, `messages`, checkpoint | Đến khi người dùng xóa hội thoại hoặc tài khoản | `DELETE /conversations/{id}`; xóa tài khoản thì xóa hết |
+| Câu hỏi và câu trả lời, **cả của khách** | `query_logs` (chữ: câu hỏi, câu hỏi lại, câu bổ sung, câu trả lời) | `RETENTION_DAYS` ngày | `make purge-old` xóa chữ, **giữ số đo** (kết quả, lỗi, độ trễ, token, ngày) để làm số liệu vận hành |
+| Câu không trả lời được | `escalations` | `RETENTION_DAYS` ngày (tính từ lần gặp gần nhất) | `make purge-old` xóa dòng |
+| Hội thoại của khách và hội thoại dở | checkpoint, `sessions` | `RETENTION_DAYS` ngày | `make purge-old` |
+| Nhận xét về câu trả lời, góp ý chung | `answer_feedback`, `site_feedback` | Nội dung giữ làm số liệu, không gắn với người dùng sau khi xóa tài khoản | Xóa tài khoản bỏ `user_id` và email; email của khách bị xóa sau `RETENTION_DAYS` ngày |
+| Nhật ký quản trị | `admin_actions` | Giữ | Dòng nhắc tới tài khoản đã xóa bị che email và lý do |
+| Câu hỏi gửi sang Langfuse Cloud | Dịch vụ bên thứ ba, máy chủ ở nước ngoài | Theo Langfuse (gói Hobby 30 ngày) | Chỉ khi `.env` có khóa Langfuse; không có khóa thì không gửi |
+
+Hệ quả cần nói đúng với người dùng:
+
+- Khách **không** có lịch sử hội thoại trong ứng dụng, nhưng câu hỏi của khách **vẫn được lưu** ở
+  `query_logs`, `escalations` và checkpoint tới hết hạn lưu.
+- Xóa hội thoại xóa lịch sử và checkpoint của tài khoản; câu hỏi còn ở `query_logs` (không gắn với
+  tài khoản) tới hết hạn lưu.
+- Xóa tài khoản xóa mọi hội thoại, phiên đăng nhập và thông tin tài khoản; quản trị viên không tự
+  xóa qua API (thu hồi quyền bằng `python -m lawrag.api.manage revoke-admin` trước).
+- Dọn dữ liệu quá hạn là lệnh chạy tay (`make purge-old`, chưa có tác vụ tự chạy vì hệ thống không có
+  máy chủ riêng); mặc định chỉ đếm, thêm `ARGS=--apply` mới xóa.
+
 ## Cách chạy
 
 Cần `make up` (PostgreSQL, Qdrant, Redis), kho đã nạp (`make load-db`, index Qdrant) và vLLM ở
@@ -354,8 +386,8 @@ Tài khoản admin và bảng `disabled_documents` cần migration `b7d2e5f1a9c3
 
 Biến `.env` riêng của API: `REDIS_URL`,
 `RATE_LIMIT_QUESTIONS`, `RATE_LIMIT_PER_IP`, `RATE_LIMIT_WINDOW_S`, `API_TRUST_PROXY_HEADERS`, `AUTH_COOKIE_NAME`,
-`AUTH_TOKEN_TTL_DAYS`, `AUTH_COOKIE_SECURE`, `AUTH_RATE_LIMIT_ATTEMPTS`, `AUTH_RATE_LIMIT_WINDOW_S`
-(xem `.env.example`).
+`AUTH_TOKEN_TTL_DAYS`, `AUTH_COOKIE_SECURE`, `AUTH_RATE_LIMIT_ATTEMPTS`, `AUTH_RATE_LIMIT_WINDOW_S`,
+`RETENTION_DAYS` (xem `.env.example`).
 
 ## Test
 
