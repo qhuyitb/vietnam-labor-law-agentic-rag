@@ -139,6 +139,32 @@ def citation_matches(
     return _location(clause) == _location(gold.clause)
 
 
+def context_doc_nums(row: RunRow) -> tuple[dict[str, str], dict[str, str]]:
+    """Số hiệu theo passage id và theo doc id, lấy từ context của chính dòng run."""
+    by_passage = {p.passage_id: p.doc_num for p in row.context if p.doc_num}
+    by_doc_id: dict[str, str] = {}
+    for passage in row.context:
+        if passage.doc_num:
+            doc_id, _, _ = _identity_from_passage_id(passage.passage_id)
+            if doc_id:
+                by_doc_id.setdefault(doc_id, passage.doc_num)
+    return by_passage, by_doc_id
+
+
+def gold_found(row: RunRow, question: Question) -> int:
+    """Số nhãn gold của câu có ít nhất một trích dẫn của run khớp (dùng chung với `compare_runs`)."""
+    by_passage, by_doc_id = context_doc_nums(row)
+    return sum(
+        any(
+            citation_matches(
+                citation, gold, doc_num_by_passage=by_passage, doc_num_by_doc_id=by_doc_id
+            )
+            for citation in row.citations
+        )
+        for gold in question.gold
+    )
+
+
 def number_correct(answer: str, expected: float | None) -> bool | None:
     """Đúng nếu câu trả lời có một số trong dung sai tương đối 0,5%; None nếu không chấm.
 
@@ -367,15 +393,7 @@ def evaluate(
 
             stats.successful += 1
             stats.outcomes[row.outcome] += 1
-            context_doc_num_by_passage = {
-                passage.passage_id: passage.doc_num for passage in row.context if passage.doc_num
-            }
-            context_doc_num_by_doc_id: dict[str, str] = {}
-            for passage in row.context:
-                if passage.doc_num:
-                    doc_id, _, _ = _identity_from_passage_id(passage.passage_id)
-                    if doc_id:
-                        context_doc_num_by_doc_id.setdefault(doc_id, passage.doc_num)
+            context_doc_num_by_passage, context_doc_num_by_doc_id = context_doc_nums(row)
 
             row_gold_found = 0
             if question.gold:
@@ -393,18 +411,7 @@ def evaluate(
                     )
                     for citation in row.citations
                 )
-                row_gold_found = sum(
-                    any(
-                        citation_matches(
-                            citation,
-                            gold,
-                            doc_num_by_passage=context_doc_num_by_passage,
-                            doc_num_by_doc_id=context_doc_num_by_doc_id,
-                        )
-                        for citation in row.citations
-                    )
-                    for gold in question.gold
-                )
+                row_gold_found = gold_found(row, question)
                 stats.gold_found += row_gold_found
 
             if question.group == 5 and question.numeric_answer is not None:

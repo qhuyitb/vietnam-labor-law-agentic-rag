@@ -689,11 +689,28 @@ make agent-dev ARGS="--disabled-docs"
 # 3. Graph agentic đầy đủ (11 node, HITL tắt)
 make agent-dev
 make agent-dev ARGS="--limit 0"                 # cả 45 câu dev (43 retrieve + 2 refuse)
+# Cấu hình ablation (deviation #62): tắt một thành phần bằng cờ env, tên file có hậu tố no-...
+CRAG_ENABLED=false make agent-dev ARGS="--split test --limit 0"           # 5a -> agent-no-crag-test-<giờ>.jsonl
+SELF_CRITIQUE_ENABLED=false make agent-dev ARGS="--split test --limit 0"  # 5b -> agent-no-selfrag-...
+MULTIHOP_ENABLED=false make agent-dev ARGS="--split test --limit 0"       # 5c -> agent-no-multihop-...
+CALCULATE_ENABLED=false make agent-dev ARGS="--split test --limit 0 --ids <câu nhóm 5>"  # 6
+# Thinking chỉ ở agent_retrieve (dựng phép tính; deviation #60) -> agent-think-retrieve-<split>-<giờ>.jsonl
+AGENT_RETRIEVE_THINKING=true make agent-dev ARGS="--limit 0"
+# Chạy song song 4 câu (nhanh hơn; độ trễ trong jsonl không dùng để báo cáo, config.workers = 4)
+make agent-dev ARGS="--split test --limit 0 --workers 4"
 # Bộ câu hỏi lại (HITL): HITL bật, tự trả lời câu hỏi lại bằng cột tra_loi_bo_sung
 make testset-hitl                                # questions_hitl.csv -> questions_hitl.jsonl
 make agent-hitl                                  # -> docs/results/baseline/agent-hitl-all-<giờ>.jsonl
 make eval-citations ARGS="--file docs/results/baseline/agent-hitl-all-<giờ>.jsonl --questions data/testset/questions_hitl.jsonl --split all"
+# So từng câu agent (A) với bản cơ sở (B) trên cùng split: thắng/thua/hòa, McNemar, KTC bootstrap
+make eval-compare ARGS="--a docs/results/baseline/agent-test-<giờ>.jsonl --b docs/results/baseline/test-<giờ>.jsonl --split test"
+# Bản cơ sở chạy cả câu ngoài phạm vi (không có route) để so "không trả lời câu ngoài phạm vi"
+make baseline-dev ARGS="--verify --split test --limit 0 --include-refuse"
 ```
+
+`make eval-compare` ghi `docs/results/compare-<A>-vs-<B>.md` (và `.json` có danh sách câu thắng, thua của
+từng ô). Kiểm: dòng "Split: ... N câu có ở cả hai run" đúng bằng số câu chung của hai file (câu từ chối
+chỉ agent có nên nằm ở "Chỉ có ở A"); cột `Kết luận` chỉ ghi "hơn" khi p < 0,05.
 
 `make agent-dev` chạy graph agentic đầy đủ (cấu hình 4, sơ đồ trong `src/lawrag/agent/graph.py`):
 
@@ -1058,3 +1075,29 @@ Quy ước đầy đủ nằm trong `CLAUDE.md`.
 | `parser_issues.txt` đầy dòng "nhảy cóc" | văn bản dùng HTML cũ, đi đường parser dự phòng | xem cột thứ ba, nếu là `fallback` thì đối chiếu tay |
 | `pip install` báo lỗi PEP 668 | đang cài vào Python hệ thống | dùng `.venv/bin/pip`, không dùng `pip` trần |
 | `make up` không chạy | chưa có Docker | bỏ qua, phần offline vẫn làm được (mục 6) |
+
+
+## Vá công thức bị mất (`make formula-audit`, deviation #71)
+
+vbpl để nhiều công thức dạng ảnh nhúng (bước làm sạch bỏ ảnh) hoặc không có trong HTML, chunk còn lại dạng
+"…được tính như sau: Trong đó: …". Công thức gõ lại từ bản chính thức nằm trong
+`src/lawrag/processing/formula_patches.py` (mỗi dòng có nguồn, trang, người gõ, người duyệt) và được chèn lúc
+`parse_document`, raw giữ nguyên.
+
+```bash
+make formula-audit                                   # -> data/processed/formula_audit.md
+make formula-audit ARGS="--out docs/notes/formula-patches.md"   # bản danh sách việc cần vá (có commit)
+```
+
+Thêm hoặc sửa công thức xong, áp vào kho (CPU đủ, chỉ nhúng lại văn bản có công thức mới):
+
+```bash
+make process && make knowledge && make load-db       # chunk và bảng PostgreSQL có công thức
+.venv/bin/python -m lawrag.processing.indexer --doc-id 152668   # nhúng lại văn bản đã vá, xóa point cũ
+make testset                                          # nhãn vẫn khớp kho (chunk_id có thể đổi khi Điều bị tách)
+```
+
+Kiểm: `make formula-audit` in số công thức đã vá và số chỗ còn nghi mất; `indexer --doc-id` in "xóa N point cũ"
+(145/2020: Điều 57 dài quá 3.000 ký tự sau khi vá nên tách xuống Khoản, point `152668:57` bị xóa, thêm
+`152668:57:dau`, `:57:1`, `:57:2`); tìm "tiền lương làm thêm giờ vào ban đêm" bằng `make search` thấy công thức.
+Đổi index thì đẩy bản mới lên HF (`make index-push` với `INDEX_ID` mới) để người khác `make data-pull` ra đúng.
