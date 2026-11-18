@@ -1,4 +1,4 @@
-.PHONY: setup lock lint format test test-all up down gateway-check discover crawl coverage delta process generate-article-metadata metadata-pull metadata-push knowledge formula-audit corpus-stats migrate migration index index-payload load-db reindex llm-check langfuse-check data-pull data-pull-raw data-push index-pull index-ensure index-push search rerank-check testset eval-retrieval eval-tune eval-plots eval-citations eval-compare baseline-dev agent-dev testset-hitl agent-hitl api create-admin reset-password
+.PHONY: setup lock lint format test test-all up down gateway-check discover crawl coverage delta process generate-article-metadata metadata-pull metadata-push knowledge formula-audit corpus-stats migrate migration index index-payload load-db reindex llm-check langfuse-check data-pull data-pull-raw data-push index-pull index-ensure index-push search rerank-check testset eval-retrieval eval-tune eval-plots eval-citations eval-compare baseline-dev agent-dev testset-hitl agent-hitl api create-admin reset-password purge-old
 
 PY ?= .venv/bin/python
 PIP ?= .venv/bin/pip
@@ -197,6 +197,9 @@ create-admin:     ## Phase 5: grant admin to EMAIL (creates the account if missi
 
 reset-password:   ## Phase 5: set a new password for EMAIL (asks for it) and log out all its sessions: make reset-password EMAIL=user@example.com
 	$(PY) -m lawrag.api.manage reset-password --email $(EMAIL)
+
+purge-old:        ## Phase 5: count data older than RETENTION_DAYS (query text, escalations, guest threads); delete with ARGS=--apply, other age with ARGS="--days 30"
+	$(PY) -m lawrag.api.manage purge-old $(ARGS)
 
 api:              ## Phase 5: run the FastAPI backend on API_HOST:API_PORT; ARGS="--reload" while editing code
 	$(PY) -m uvicorn lawrag.api.main:app --host $(API_HOST) --port $(API_PORT) $(ARGS)

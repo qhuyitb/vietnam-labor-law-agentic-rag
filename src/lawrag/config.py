@@ -124,6 +124,9 @@ class Settings(BaseSettings):
     # Cloudflare hay trong cùng một wifi (buổi bảo vệ) cả phòng chung một IP công khai (review #132
     # B6); 0 là tắt
     rate_limit_per_ip: int = Field(default=60, ge=0)
+    # Thời hạn lưu chữ của câu hỏi và câu trả lời trong `query_logs`, `escalations`, checkpoint của
+    # khách (review #129 vòng 2). `make purge-old` dọn các dòng quá hạn; số đo vận hành thì giữ
+    retention_days: int = Field(default=90, ge=1)
     # Đăng nhập: cookie httpOnly giữ token phiên, bảng `auth_tokens` giữ bản băm của token
     auth_cookie_name: str = "lawrag_session"
     auth_token_ttl_days: int = Field(default=14, ge=1)
