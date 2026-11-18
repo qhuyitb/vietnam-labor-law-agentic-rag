@@ -108,38 +108,46 @@ Mười câu sai ở test cuối:
 
 | Câu | Kết quả | Văn bản nhãn trong ngữ cảnh | Văn bản được trích | Nhận xét |
 |---|---|---|---|---|
-| q2-11 | đúng nội dung (6 ngày) | BLLĐ, NĐ 145/2020 | 7/LĐTBXH-TT | trích thông tư cũ, ghi chú hiệu lực nói "nay đã hết hiệu lực" |
-| q2-22 | đúng nội dung (40 triệu) | không | 39/2009/TT-BLĐTBXH | không lấy được BLLĐ Điều 47, NĐ 145 Điều 8; trích thông tư có thể đã bị thay |
-| q2-24 | `no_basis` | BLLĐ Điều 46, NĐ 145 Điều 8 | | có căn cứ trong ngữ cảnh mà báo không đủ căn cứ (lượt 17/11 trả lời đúng nhưng trích NĐ 170/2025) |
+| q2-11 | đúng nội dung (6 ngày) | BLLĐ, NĐ 145/2020 | 7/LĐTBXH-TT | trích thông tư cũ, ghi chú hiệu lực nói "nay đã hết hiệu lực". Soát lại: bản sửa `level` (đúng) để lộ chunk Khoản `9604:II:2` của TT 7/LĐTBXH-TT (1995) ở lượt tìm đầu, rerank xếp đầu (0,989, BLLĐ Điều 113 0,958), bảng tính chép trường hợp từ đoạn đó và câu trả lời chỉ trích đoạn của bảng; 07/11 và 17/11 đoạn này bị `level="article"` che |
+| q2-22 | đúng nội dung (40 triệu) | không | 39/2009/TT-BLĐTBXH | BLLĐ Điều 47, NĐ 145 Điều 8 có trong kết quả lượt tìm thứ hai nhưng rerank xếp sau các thông tư 2000–2009 (chỉ 39/2009 có ghi chú hiệu lực), nên không vào ngữ cảnh |
+| q2-24 | `no_basis` | BLLĐ Điều 46, NĐ 145 Điều 8 | | soát lại: quote ghép hai đoạn nên bị loại là đúng, nhưng lý do loại nói "quote là phép tính" vì có "1/2 năm", lượt sinh lại không được gợi ý câu nguyên văn và trượt tiếp; **bug**, sửa ở `fix/eval-20261118-findings` |
 | q2-29 | trả lời | BLLĐ, NĐ 145/2020 | 7/LĐTBXH-TT | như q2-11 |
-| q2-39 | đúng nội dung (1 giờ) | TT 18/2021, BLLĐ Điều 107 | TT 18/2021 Điều 6 | đúng văn bản, sai Điều (nhãn là Điều 5) |
+| q2-39 | đúng nội dung (1 giờ) | TT 18/2021, BLLĐ Điều 107 | TT 18/2021 Điều 6 | đúng văn bản, sai Điều (nhãn là Điều 5). Soát lại: từ 17/11 lượt tìm đầu không đặt bộ lọc nào (07/11 đặt `level="article"`, vô tình loại Phụ lục II), các ví dụ Phụ lục II (`153297:pl2:1–3`) đẩy Điều 5 khỏi top 10; Điều 6 khoản 1 chỉ là giới hạn 12 giờ, không phải căn cứ, nhãn giữ nguyên; 07/11 được tính đúng vì trích Điều 5 dù trả lời sai "3 giờ" |
 | q2-46 | đúng một nửa | TT 25/2022 (phụ lục) | văn bản "Không số" | không lấy được Luật ATVSLĐ Điều 23 |
-| q3-09 | **sai** (nói Luật BHXH 2024) | không | NĐ 115/2015, NĐ 157/2025 | không lấy được Điều hiệu lực (58/2014 Điều 124, 41/2024 Điều 140) |
-| q3-28 | đúng nội dung (62 tuổi) | không | BLLĐ Điều 169 | Điều 169 khoản 2 ghi "đủ 62 tuổi đối với lao động nam vào năm 2028"; nhãn chỉ có NĐ 135/2020 Điều 4, **cần kiểm lại nhãn** |
-| q3-29 | **sai** (60 tuổi 3 tháng) | không | BLLĐ Điều 169 | không lấy được lộ trình NĐ 135/2020 Điều 4 |
-| q3-31 | `no_basis` | 58/2014 Điều 124 (thiếu 41/2024 Điều 140) | | có Điều hiệu lực của luật cũ mà vẫn báo không đủ căn cứ |
+| q3-09 | **sai** (nói Luật BHXH 2024) | không | NĐ 115/2015, NĐ 157/2025 | không lấy được Điều hiệu lực (58/2014 Điều 124, 41/2024 Điều 140). Soát lại: lượt tìm có `as_of` 30/06/2025 nên Luật 41/2024 (hiệu lực 01/07/2025) bị lọc đúng, nhưng chính Điều hiệu lực của nó là bằng chứng cần có; tìm kiếm chỉ ra thông tư, nghị định |
+| q3-28 | đúng nội dung (62 tuổi) | không | BLLĐ Điều 169 | soát lại: NĐ 135/2020 bị ẩn khỏi kho vì **bug** đọc câu chữ (NĐ 158/2025 Điều 44 chỉ cho vài khoản của NĐ 135/2020 hết hiệu lực, cạnh mã 12 sai của nguồn được tin); BLLĐ Điều 169 khoản 2 (ghi thẳng "đủ 62 tuổi đối với lao động nam vào năm 2028") cũng là căn cứ hợp lệ nhưng nhãn giữ nguyên (phát hiện từ trace test) |
+| q3-29 | **sai** (60 tuổi 3 tháng) | không | BLLĐ Điều 169 | soát lại: NĐ 135/2020 bị ẩn như q3-28; BLLĐ Điều 169 khoản 2 có trong ngữ cảnh và ghi thẳng "đủ 60 tuổi đối với lao động nữ vào năm 2035", mô hình đọc nhầm sang mức của nam năm 2021 (60 tuổi 03 tháng); nhãn giữ nguyên như q3-28 |
+| q3-31 | `no_basis` | 58/2014 Điều 124 (thiếu 41/2024 Điều 140) | | có Điều hiệu lực của luật cũ mà vẫn báo không đủ căn cứ. Soát lại: mô hình đoán số hiệu sai ("45/2014/QH14", "45/2024/QH14"), tool báo không thấy mà không gợi ý văn bản gần đúng; Luật 41/2024 bị `as_of` lọc như q3-09 |
 
-Những điểm cần xem:
+Những điểm cần xem (soát lại trace ngày 18/11, cột "Nhận xét" ở trên đã ghi nguyên nhân):
 
 1. **Trích văn bản cũ dù văn bản hiện hành có trong ngữ cảnh** (q2-11, q2-29, q2-22). `filter_validity` chỉ
-   ghi chú các văn bản này ("nay đã hết hiệu lực", "có thể đã được thay"), không loại khỏi ngữ cảnh.
+   ghi chú các văn bản này ("nay đã hết hiệu lực", "có thể đã được thay"), không loại khỏi ngữ cảnh. Soát lại:
+   61/129 câu test cuối có đoạn mang ghi chú "cần kiểm hiệu lực" trong ngữ cảnh, 10 câu trích đoạn đó, 3 câu
+   (q2-11, q2-29, q5-18) trích nó thay cho nhãn có trong ngữ cảnh; dev 0/49. Trước PR #135, BLLĐ cũng mang ghi
+   chú (mục 2), nên mô hình không có căn cứ để ưu tiên BLLĐ. Không loại hẳn được (Điều 57 khoản 2 Luật
+   64/2025/QH15: văn bản quy định chi tiết có thể vẫn còn hiệu lực). Ưu tiên đoạn không có ghi chú khi xếp ngữ
+   cảnh là thay đổi thiết kế, chờ đo PR #135 rồi người dùng quyết.
 2. **Ghi chú "dữ liệu hiệu lực của 45/2019/QH14 trên nguồn mâu thuẫn; cần người dùng kiểm lại" có ở 80/129
-   câu test cuối.** Ghi chú này đến từ cờ `validity_conflict` của nguồn (`nodes/validity.py`). Nó có thể
-   khiến mô hình né trích Bộ luật Lao động; chưa kiểm. Cần xem dữ liệu nguồn và cách đặt cờ, trên dev trước.
-3. **Câu hỏi hiệu lực theo ngày cần Điều "hiệu lực thi hành"** (q3-09) và bảng lộ trình (q3-29), mà
-   tìm kiếm chưa đưa được các đoạn đó vào ngữ cảnh.
-4. **Có căn cứ trong ngữ cảnh mà báo `no_basis`** (q2-24, q3-31).
-5. **Nhãn q3-28** có thể thiếu một căn cứ hợp lệ (BLLĐ Điều 169 khoản 2).
+   câu test cuối.** Soát lại: cờ chỉ do quy tắc "history từng ghi hết hiệu lực toàn bộ" (gateway ghi `HHL`
+   tháng 01 và 03/2026 rồi sửa tháng 05/2026); trạng thái hiện tại khớp cạnh quan hệ. Đã bỏ quy tắc này khỏi
+   cờ (PR #135, 457 → 420 văn bản gắn cờ); chưa đo.
+3. **Câu hỏi hiệu lực theo ngày.** q3-28, q3-29 là **bug** dữ liệu: NĐ 135/2020 (lộ trình tuổi nghỉ hưu) bị
+   coi là bị NĐ 158/2025 thay toàn bộ và bị ẩn; sửa ở `fix/eval-20261118-findings` (17 văn bản cùng hoàn
+   cảnh, 4 văn bản hết bị ẩn sau khi soát câu chữ). q3-09, q3-31 còn lại: `as_of` lọc đúng luật chưa có
+   hiệu lực nhưng làm mất luôn Điều hiệu lực của nó; tool không gợi ý khi mô hình đoán sai số hiệu. Cả hai
+   là thay đổi thiết kế, chưa làm.
+4. **Có căn cứ trong ngữ cảnh mà báo `no_basis`.** q2-24 là **bug** của lý do loại quote (phân số "1/2 năm"
+   bị coi là phép tính), đã sửa; q3-31 như mục 3.
+5. **Nhãn q3-28, q3-29 giữ nguyên** (người dùng chốt 18/11). BLLĐ Điều 169 khoản 2 cũng là căn cứ hợp lệ nhưng phát hiện từ trace test; thêm vào nhãn thì q3-29 trả lời sai ("60 tuổi 03 tháng") vẫn được chấm đúng, vì nhóm 1–4 chỉ chấm trích dẫn. Ghi vào hạn chế của nhãn.
+6. **q2-39** không phải bug (xem bảng); nhãn giữ nguyên.
 
 ## Hạn chế và công bố
 
 - **Có bản sửa rút từ log test.** `f3a8b29` lấy từ q2-39; `3357cec` được xác nhận trên q5-24, q5-26; quyết
   định không nới q5-18 dùng đáp án test. Điểm test của các câu đó không còn khách quan. Cần bộ câu tính toán
   held-out (mục trong `TODO.md`) để đo lại.
-- **Số ví dụ trong `prompts/calc_table.md`** ("12 triệu đồng là 12000000, 75 phần trăm là 0.75, 5 năm 6
-  tháng là 5.5") trùng số trong câu test: "12 triệu" có ở 10 câu, "75 phần trăm" ở q5-23, "5 năm 6 tháng" ở
-  q5-14. Đây chỉ là ví dụ đổi đơn vị, nhưng nên đổi sang số không có trong bộ kiểm thử rồi đo lại. Ví dụ
-  `don_gia * 150% * so_gio` trong mô tả tool `calculate` vẫn chờ quyết định.
+- **Ví dụ trong prompt trùng bộ kiểm thử** ("12 triệu đồng là 12000000, 75 phần trăm là 0.75, 5 năm 6 tháng là 5.5" trong `prompts/calc_table.md`; `don_gia * 150% * so_gio`, `139264:98:1` trong mô tả tool `calculate`): số liệu của buổi đo này chạy với các ví dụ đó. Đã đổi trong vòng sửa cuối 18/11, cùng "0,5%" của `agent_retrieve.md` và `139264:25` của mô tả `get_document`.
 - Chạy `--workers 4`, có lúc 8 luồng chung một GPU: độ trễ không dùng được; một timeout ở dev đã được chạy lại.
 - Index `fp152668` chỉ có ở máy, chưa đẩy lên HF.
 
@@ -147,5 +155,7 @@ Những điểm cần xem:
 
 - Đo biến thể câu dặn `cabd3c5` trên dev, rồi held-out, rồi test.
 - Soạn bộ câu tính toán held-out, do người chưa xem trace soạn, nhãn từ văn bản luật.
-- Kiểm cờ mâu thuẫn hiệu lực của BLLĐ 45/2019 và việc trích văn bản cũ ở nhóm 2–3 (mục "Lưu ý" ở trên).
+- Áp PR #135 và `fix/eval-20261118-findings` vào kho (`make process && make knowledge && make load-db &&
+  make index-payload`, tag index mới), rồi đo trên dev như biến thể riêng.
+- Vòng sửa cuối rồi đóng băng (người dùng chốt 18/11): soát toàn bộ trace 18/11, cả câu chấm đúng; ngoài các bug ở trên không thấy lỗi logic nào khác (trích dẫn bị loại oan 0, đoạn đã chết hay bị thay trong ngữ cảnh 0, `as_of` lệch nhãn 0, chấm số nhóm 5 khớp). Bản khóa thêm `cabd3c5` và đổi các ví dụ prompt trùng bộ kiểm thử. Mục 1 và mục 3 ở trên không sửa, ghi vào hạn chế; nhóm 1–3 chưa chấm nội dung câu trả lời (cần judge).
 - Đổi số ví dụ trong `prompts/calc_table.md`.
