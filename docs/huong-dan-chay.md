@@ -868,6 +868,19 @@ tài khoản thường: `.venv/bin/python -m lawrag.api.manage revoke-admin --em
 `đã hạ ban@example.com về tài khoản thường, mọi phiên đã bị đăng xuất`). Email không có trong cơ sở dữ
 liệu thì cả hai lệnh in `lỗi: …` và thoát với mã 1.
 
+Dọn dữ liệu quá hạn lưu (`RETENTION_DAYS`, mặc định 90 ngày; chữ câu hỏi trong `query_logs`, hàng đợi
+leo thang, hội thoại của khách; xem mục "Dữ liệu cá nhân" của `src/lawrag/api/README.md`):
+
+```bash
+make purge-old                  # chỉ đếm, chưa xóa gì
+make purge-old ARGS=--apply     # dọn thật (cần PostgreSQL chạy để xóa checkpoint)
+make purge-old ARGS="--days 30" # đổi số ngày cho một lần chạy
+```
+
+Lệnh đếm in `hạn lưu 90 ngày (dữ liệu trước <ngày> UTC), chỉ đếm, thêm --apply để dọn` rồi số dòng
+từng loại. Chạy `--apply` lần hai thì mọi số về 0 (chỉ đụng dòng còn chữ). Người dùng tự xóa tài khoản
+qua `DELETE /auth/me`; quản trị viên thu hồi quyền admin trước rồi mới xóa được.
+
 Kiểm tra đúng:
 
 ```bash
