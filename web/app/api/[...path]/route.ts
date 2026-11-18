@@ -8,6 +8,7 @@ import type { NextRequest } from "next/server";
 import {
   forwardRequestHeaders,
   forwardResponseHeaders,
+  forwardsBody,
   targetUrl,
   upstreamTimeoutMs,
 } from "@/lib/proxy.ts";
@@ -25,7 +26,7 @@ async function forward(
   const { path } = await ctx.params;
   const url = targetUrl(apiUrl, path, request.method, request.nextUrl.search);
   if (!url) return error(404, "không có endpoint này");
-  const hasBody = request.method === "POST" || request.method === "PATCH";
+  const hasBody = forwardsBody(request.method, request.headers);
   const timeoutMs = upstreamTimeoutMs(path);
   // Người dùng đóng tab thì hủy; API thường quá hạn cũng hủy
   const signal =

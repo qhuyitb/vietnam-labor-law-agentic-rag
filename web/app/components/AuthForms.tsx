@@ -6,6 +6,7 @@ import { useState, type FormEvent } from "react";
 
 import {
   changePassword,
+  deleteAccount,
   errorMessage,
   login,
   logout,
@@ -14,6 +15,7 @@ import {
 } from "@/lib/api.ts";
 import { formatDateTime } from "@/lib/format.ts";
 import { roleLabel } from "@/lib/labels.ts";
+import { CONSENT_LABEL, REGISTER_NOTICE, RETENTION_DAYS } from "@/lib/privacy.ts";
 import type { User } from "@/lib/types.ts";
 
 import { useAuth } from "./AuthProvider";
@@ -125,8 +127,8 @@ function LoginFormInner() {
         {busy ? "Đang đăng nhập…" : "Đăng nhập"}
       </button>
       <p className="muted">
-        Chưa có tài khoản? <Link href="/register">Đăng ký</Link>. Không đăng nhập vẫn hỏi được, chỉ
-        không lưu lịch sử hội thoại.
+        Chưa có tài khoản? <Link href="/register">Đăng ký</Link>. Không đăng nhập vẫn hỏi được, nhưng
+        không có lịch sử hội thoại; câu hỏi vẫn được lưu để thống kê.
       </p>
     </form>
   );
@@ -140,11 +142,13 @@ function RegisterFormInner() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
+  const [agreed, setAgreed] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
+    if (!agreed) return setError("Bạn cần đọc và đồng ý với cách hệ thống xử lý dữ liệu.");
     if (password.length < MIN_PASSWORD) return setError("Mật khẩu phải có ít nhất 8 ký tự.");
     if (password !== confirm) return setError("Hai lần nhập mật khẩu không khớp.");
     setBusy(true);
@@ -201,8 +205,19 @@ function RegisterFormInner() {
         autoComplete="new-password"
         required
       />
+      <p className="muted small consent-notice">
+        {REGISTER_NOTICE} <Link href="/gioi-thieu#du-lieu">Xem chi tiết</Link>.
+      </p>
+      <label className="checkbox consent">
+        <input
+          type="checkbox"
+          checked={agreed}
+          onChange={(e) => setAgreed(e.target.checked)}
+        />
+        {CONSENT_LABEL}
+      </label>
       {error && <p className="error">{error}</p>}
-      <button type="submit" disabled={busy || !email || !password || !confirm}>
+      <button type="submit" disabled={busy || !agreed || !email || !password || !confirm}>
         {busy ? "Đang tạo tài khoản…" : "Đăng ký"}
       </button>
       <p className="muted">
@@ -330,6 +345,76 @@ export function PasswordForm() {
   );
 }
 
+// Xóa tài khoản: nhập lại mật khẩu và tích xác nhận. Backend xóa hội thoại, phiên đăng nhập và tài
+// khoản; số liệu thống kê còn lại không gắn với bạn. Quản trị viên không tự xóa qua API nên chỉ
+// hiện hướng dẫn, không hiện form (tránh nhấn rồi mới nhận lỗi).
+export function DeleteAccountForm({ user }: { user: User }) {
+  const { setUser } = useAuth();
+  const router = useRouter();
+  const [password, setPassword] = useState("");
+  const [understood, setUnderstood] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  if (user.role === "admin") {
+    return (
+      <div className="stack">
+        <p>
+          Tài khoản quản trị không tự xóa được trên giao diện, để tránh xóa nhầm quản trị viên cuối
+          cùng. Nhờ người giữ máy chủ thu hồi quyền admin trước bằng{" "}
+          <code>python -m lawrag.api.manage revoke-admin</code>, sau đó tài khoản xóa được như bình
+          thường.
+        </p>
+      </div>
+    );
+  }
+
+  async function onSubmit(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      await deleteAccount(password);
+      setUser(null);
+      router.push("/");
+    } catch (err) {
+      setError(errorMessage(err));
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form className="stack" onSubmit={onSubmit}>
+      <p>
+        Xóa tài khoản sẽ xóa email, tên hiển thị, mọi hội thoại và phiên đăng nhập của bạn. Việc này
+        không hoàn tác được. Đánh giá và góp ý bạn đã gửi vẫn còn nhưng không gắn với bạn và không còn
+        email; bản ghi thống kê của các câu hỏi đã hỏi bị xóa chữ sau tối đa {RETENTION_DAYS} ngày.
+      </p>
+      <label htmlFor="del-password">Nhập lại mật khẩu để xác nhận</label>
+      <input
+        id="del-password"
+        type="password"
+        value={password}
+        onChange={(e) => setPassword(e.target.value)}
+        autoComplete="current-password"
+        required
+      />
+      <label className="checkbox">
+        <input
+          type="checkbox"
+          checked={understood}
+          onChange={(e) => setUnderstood(e.target.checked)}
+        />
+        Tôi hiểu tài khoản và hội thoại sẽ bị xóa vĩnh viễn
+      </label>
+      {error && <p className="error">{error}</p>}
+      <button type="submit" className="danger" disabled={busy || !password || !understood}>
+        {busy ? "Đang xóa…" : "Xóa tài khoản"}
+      </button>
+    </form>
+  );
+}
+
 export function Profile() {
   const { user, loading } = useAuth();
   if (loading) return <p className="muted">Đang tải…</p>;
@@ -349,6 +434,10 @@ export function Profile() {
       <section className="form-card">
         <h2>Đổi mật khẩu</h2>
         <PasswordForm key={userKey(user)} />
+      </section>
+      <section className="form-card">
+        <h2>Xóa tài khoản</h2>
+        <DeleteAccountForm key={userKey(user)} user={user} />
       </section>
     </div>
   );

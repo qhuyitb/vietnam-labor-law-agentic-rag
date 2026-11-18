@@ -211,6 +211,11 @@ export const logout = () => request<void>("POST", "auth/logout");
 export const updateProfile = (displayName: string) =>
   request<User>("PATCH", "auth/me", { display_name: displayName });
 
+// Tự xóa tài khoản (DELETE /auth/me): nhập lại mật khẩu; backend xóa hội thoại, phiên đăng nhập, tài
+// khoản. Quản trị viên nhận 409 (phải thu hồi quyền admin trên máy chủ trước).
+export const deleteAccount = (password: string) =>
+  request<void>("DELETE", "auth/me", { password });
+
 export const changePassword = (currentPassword: string, newPassword: string) =>
   request<void>("POST", "auth/change-password", {
     current_password: currentPassword,

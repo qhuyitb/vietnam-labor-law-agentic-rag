@@ -4,12 +4,12 @@ import { useEffect, useRef, useState } from "react";
 
 import type { User } from "@/lib/types.ts";
 
-import { PasswordForm, ProfileInfoForm } from "../AuthForms";
+import { DeleteAccountForm, PasswordForm, ProfileInfoForm } from "../AuthForms";
 import { CloseIcon } from "./icons";
 
-// US04 dạng cửa sổ nổi: tab Thông tin cơ bản và tab Đổi mật khẩu. Esc hoặc bấm nền tối để đóng.
+// US04 dạng cửa sổ nổi: tab Thông tin cơ bản, Đổi mật khẩu và Xóa tài khoản. Esc hoặc bấm nền tối để đóng.
 export function ProfileModal({ user, onClose }: { user: User; onClose: () => void }) {
-  const [tab, setTab] = useState<"info" | "password">("info");
+  const [tab, setTab] = useState<"info" | "password" | "delete">("info");
   const dialog = useRef<HTMLDivElement>(null);
   // Cha truyền `onClose` mới mỗi lần vẽ lại (đang nhận câu trả lời, vừa lưu tên...). Giữ trong ref để
   // effect dưới chỉ chạy một lần khi mở; chạy lại sẽ focus cả cửa sổ và cướp con trỏ khỏi ô đang gõ.
@@ -62,9 +62,20 @@ export function ProfileModal({ user, onClose }: { user: User; onClose: () => voi
           >
             Đổi mật khẩu
           </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === "delete"}
+            className={tab === "delete" ? "tab active" : "tab"}
+            onClick={() => setTab("delete")}
+          >
+            Xóa tài khoản
+          </button>
         </div>
         <div role="tabpanel" className="modal-body">
-          {tab === "info" ? <ProfileInfoForm user={user} /> : <PasswordForm />}
+          {tab === "info" && <ProfileInfoForm user={user} />}
+          {tab === "password" && <PasswordForm />}
+          {tab === "delete" && <DeleteAccountForm user={user} />}
         </div>
       </div>
     </div>
