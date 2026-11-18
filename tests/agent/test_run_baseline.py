@@ -32,6 +32,7 @@ from lawrag.agent.run_baseline import (
     percentile,
     record,
     select_questions,
+    submit_order,
 )
 from lawrag.agent.state import Citation, new_state
 from lawrag.eval.testset import Question
@@ -680,3 +681,12 @@ def test_record_ghi_trang_thai_bang_truong_hop() -> None:
     state["calc_table"] = CalcTableResult(status="withheld", attempts=2, problems=["lỗi"])
     row = record(q("q1-01"), state, latency_s=1.0, error=None, config={"graph": "agent"})
     assert row["calc_table"]["status"] == "withheld" and row["calc_table"]["problems"] == ["lỗi"]
+
+
+def test_submit_order_nhom_lau_truoc_giu_thu_tu_trong_nhom() -> None:
+    def in_group(qid: str) -> Question:  # model_copy bỏ qua quy tắc nhãn riêng của từng nhóm
+        return q("q1-01").model_copy(update={"id": qid, "group": int(qid[1])})
+
+    ids = ["q1-01", "q4-01", "q5-02", "q2-01", "q5-01", "q3-01"]
+    order = [x.id for x in submit_order([in_group(i) for i in ids])]
+    assert order == ["q5-02", "q5-01", "q2-01", "q3-01", "q1-01", "q4-01"]

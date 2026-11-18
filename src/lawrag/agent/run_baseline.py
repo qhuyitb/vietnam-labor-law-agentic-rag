@@ -80,6 +80,19 @@ def select_questions(
     return chosen
 
 
+# Thứ tự nộp câu khi chạy song song: nhóm chạy lâu trước, để cuối lượt không còn vài câu dài chạy lẻ
+# khi GPU đã rảnh. Lấy từ lượt test 18/11 (`--workers 4`), giây trung bình mỗi câu: nhóm 5 112,
+# nhóm 2 81, nhóm 3 67, nhóm 1 59, nhóm 4 41
+_LONG_GROUPS_FIRST = (5, 2, 3, 1, 4)
+
+
+def submit_order(questions: list[Question]) -> list[Question]:
+    """Câu hỏi theo thứ tự nộp vào pool: nhóm lâu trước, trong nhóm giữ thứ tự file. Chỉ đổi thứ tự
+    chạy, không đổi câu trả lời; bảng in cuối vẫn sắp theo thứ tự câu hỏi."""
+    rank = {group: i for i, group in enumerate(_LONG_GROUPS_FIRST)}
+    return sorted(questions, key=lambda q: rank.get(q.group, len(rank)))
+
+
 def gold_hit(question: Question, citations: list[Citation], context: list[Passage]) -> bool:
     """Có trích dẫn nào trùng số hiệu + số Điều của nhãn. `Citation.doc_num` thường đã được
     `generate` điền; tra theo `passage_id` trong `context` chỉ là đường dự phòng khi còn rỗng."""
@@ -469,7 +482,7 @@ def main(argv: list[str] | None = None, *, deps: AgentDeps | None = None) -> int
                 # Ghi theo thứ tự xong trước; bảng in cuối sắp lại theo thứ tự câu hỏi
                 unreachable: _LLMUnreachableError | None = None
                 with ThreadPoolExecutor(max_workers=args.workers) as pool:
-                    futures = [pool.submit(run_one, q) for q in questions]
+                    futures = [pool.submit(run_one, q) for q in submit_order(questions)]
                     try:
                         for future in as_completed(futures):
                             write(future.result())

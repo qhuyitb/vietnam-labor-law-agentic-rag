@@ -146,6 +146,8 @@ Ràng buộc:
 ghi lại N. Các câu tranh GPU nên độ trễ từng câu là độ trễ lúc tải: chỉ báo độ trễ p50/p95 từ lượt
 `--workers 1` (mặc định). Độ đo chất lượng (trúng nhãn, số đúng, từ chối) không phụ thuộc N, trừ nhiễu
 nhỏ do vLLM gộp lô (cùng mức nhiễu giữa hai lượt tuần tự).
+Câu được nộp theo nhóm chạy lâu trước (`submit_order`: nhóm 5, 2, 3, 1, 4, theo độ trễ lượt test
+18/11) để cuối lượt không còn vài câu dài chạy lẻ; jsonl ghi theo thứ tự xong, bảng in theo thứ tự câu hỏi.
 
 ## Cách chạy
 
