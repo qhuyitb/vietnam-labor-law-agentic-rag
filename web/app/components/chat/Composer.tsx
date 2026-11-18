@@ -1,5 +1,6 @@
 "use client";
 
+import { COMPOSER_PRIVACY } from "@/lib/privacy.ts";
 import { useLayoutEffect, useRef, type FormEvent, type KeyboardEvent } from "react";
 
 import { SendIcon, StopIcon } from "./icons";
@@ -79,7 +80,7 @@ export function Composer({
       </div>
       <p className="disclaimer" role="note">
         Hệ thống chỉ tra cứu và tóm tắt văn bản pháp luật có trong kho, có thể sai hoặc thiếu; không
-        thay thế tư vấn pháp lý của luật sư.
+        thay thế tư vấn pháp lý của luật sư. {COMPOSER_PRIVACY}
       </p>
     </form>
   );

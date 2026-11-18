@@ -3,6 +3,7 @@ import { test } from "node:test";
 
 import {
   forwardRequestHeaders,
+  forwardsBody,
   forwardResponseHeaders,
   isAllowed,
   targetUrl,
@@ -44,6 +45,7 @@ test("endpoint tài khoản, hội thoại và quản trị", () => {
     ["auth/change-password", "POST"],
     ["auth/me", "GET"],
     ["auth/me", "PATCH"],
+    ["auth/me", "DELETE"],
     ["conversations", "GET"],
     ["conversations/3f2a-9c", "GET"],
     ["conversations/3f2a-9c", "PATCH"],
@@ -74,7 +76,6 @@ test("endpoint tài khoản, hội thoại và quản trị", () => {
   ];
   for (const [path, method] of ok) assert.ok(isAllowed(path.split("/"), method), `${method} ${path}`);
   const blocked: [string, string][] = [
-    ["auth/me", "DELETE"],
     ["auth/sessions", "GET"],
     ["conversations", "DELETE"],
     ["admin/users/abc/lock", "POST"],
@@ -152,3 +153,14 @@ test("hỏi đáp không giới hạn thời gian, API khác chờ tối đa 30 
   assert.equal(upstreamTimeoutMs(["auth", "login"]), 30_000);
   assert.equal(upstreamTimeoutMs(["admin", "documents"]), 30_000);
 });
+
+test("chỉ DELETE có thân (xóa tài khoản kèm mật khẩu) mới chuyển thân lên backend", () => {
+  const json = new Headers({ "content-type": "application/json" });
+  assert.equal(forwardsBody("POST", new Headers()), true);
+  assert.equal(forwardsBody("PATCH", json), true);
+  assert.equal(forwardsBody("DELETE", json), true);
+  // Xóa hội thoại, xóa đánh giá: không có thân, không gửi thân rỗng
+  assert.equal(forwardsBody("DELETE", new Headers()), false);
+  assert.equal(forwardsBody("GET", json), false);
+});
+

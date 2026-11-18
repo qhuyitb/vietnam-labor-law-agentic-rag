@@ -13,7 +13,7 @@ const ROUTES: readonly { pattern: RegExp; methods: readonly Method[] }[] = [
   { pattern: /^resume$/, methods: ["POST"] },
   { pattern: /^resume\/stream$/, methods: ["POST"] },
   { pattern: /^auth\/(register|login|logout|change-password)$/, methods: ["POST"] },
-  { pattern: /^auth\/me$/, methods: ["GET", "PATCH"] },
+  { pattern: /^auth\/me$/, methods: ["GET", "PATCH", "DELETE"] },
   { pattern: /^conversations$/, methods: ["GET"] },
   { pattern: new RegExp(`^conversations/${ID}$`), methods: ["GET", "PATCH", "DELETE"] },
   { pattern: /^admin\/(escalations|corpus-status|users|documents|actions)$/, methods: ["GET"] },
@@ -30,6 +30,18 @@ const ROUTES: readonly { pattern: RegExp; methods: readonly Method[] }[] = [
   { pattern: /^ready$/, methods: ["GET"] },
   { pattern: new RegExp(`^public/(documents|articles)/${ID}$`), methods: ["GET"] },
 ];
+
+// Request nào có thân thì chuyển lên backend. POST và PATCH luôn có; DELETE chỉ khi trình duyệt gửi
+// thân (DELETE /auth/me kèm mật khẩu), các DELETE khác không có thân nên không gửi thân rỗng.
+export function forwardsBody(method: string, headers: Headers): boolean {
+  if (method === "POST" || method === "PATCH") return true;
+  return method === "DELETE" && headers.has("content-type");
+}
+
+// Mã (doc_id, session_id...) đúng định dạng của mẫu `ID`; "." và ".." bị loại vì đổi được đường dẫn
+export function isValidId(id: string): boolean {
+  return id !== "." && id !== ".." && new RegExp(`^${ID}$`).test(id);
+}
 
 export function isAllowed(path: readonly string[], method: string): boolean {
   // "." và ".." khớp mẫu ID nhưng sẽ đưa URL đích sang đường khác của backend

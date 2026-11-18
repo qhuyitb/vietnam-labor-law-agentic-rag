@@ -4,6 +4,7 @@ import Link from "next/link";
 
 import { getPublicStats } from "@/lib/api.ts";
 import { formatDate } from "@/lib/format.ts";
+import { RETENTION_DAYS } from "@/lib/privacy.ts";
 
 import { useLoad } from "../useLoad";
 
@@ -113,15 +114,38 @@ export function AboutPage() {
 
       <section id="du-lieu">
         <h2>Dữ liệu của bạn</h2>
+        <p>
+          Người hỏi về lao động hay kể chuyện riêng. Vì vậy đừng nhập họ tên, số giấy tờ hay tên công
+          ty vào câu hỏi.
+        </p>
         <ul>
-          <li>Khách hỏi không cần tài khoản; hội thoại không được lưu.</li>
-          <li>Có tài khoản thì lịch sử hội thoại được lưu để xem lại; bạn xóa được bất cứ lúc nào.</li>
           <li>
-            Câu hỏi được ghi vào nhật ký vận hành để thống kê và cải thiện hệ thống, kể cả sau khi
-            xóa hội thoại, nhưng không còn gắn với tài khoản.
+            Câu hỏi và câu trả lời, <strong>kể cả khi không đăng nhập</strong>, được lưu để thống kê
+            và cải thiện hệ thống. Chữ được giữ tối đa {RETENTION_DAYS} ngày rồi xóa; số liệu vận
+            hành (kết quả, thời gian xử lý) giữ lại và không chứa nội dung câu hỏi. Quản trị viên xem
+            được các câu hệ thống không trả lời được trong thời hạn này.
           </li>
           <li>
-            Đánh giá và <Link href="/gop-y">góp ý</Link> của bạn chỉ quản trị viên xem.
+            Khách không có lịch sử hội thoại trong ứng dụng, nhưng câu hỏi của khách vẫn được lưu như
+            trên.
+          </li>
+          <li>
+            Có tài khoản thì email, tên hiển thị và lịch sử hội thoại được lưu để xem lại, giữ đến khi
+            bạn xóa. Xóa một hội thoại sẽ xóa lịch sử trong tài khoản của bạn; bản ghi thống kê không
+            còn gắn với tài khoản và bị xóa chữ sau tối đa {RETENTION_DAYS} ngày.
+          </li>
+          <li>
+            Bạn xóa được tài khoản bất cứ lúc nào ở trang <Link href="/profile">Hồ sơ</Link> (cần
+            nhập lại mật khẩu): tài khoản, phiên đăng nhập và mọi hội thoại bị xóa. Đánh giá và góp ý
+            còn lại không gắn với bạn và không còn email.
+          </li>
+          <li>
+            Đánh giá và <Link href="/gop-y">góp ý</Link> chỉ quản trị viên xem. Khách để email trong
+            góp ý thì email bị xóa sau {RETENTION_DAYS} ngày.
+          </li>
+          <li>
+            Khi người vận hành bật theo dõi kỹ thuật, câu hỏi còn được gửi tới Langfuse Cloud (dịch
+            vụ có máy chủ ở nước ngoài), lưu theo thời hạn của dịch vụ đó (gói hiện dùng: 30 ngày).
           </li>
         </ul>
       </section>
