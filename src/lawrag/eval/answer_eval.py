@@ -20,6 +20,7 @@ Cách dùng:
 from __future__ import annotations
 
 import argparse
+import csv
 import json
 import sys
 import uuid
@@ -253,19 +254,39 @@ def _write_summary(
     return out
 
 
+def read_ids(path: Path) -> set[str]:
+    """Id từ CSV có cột `id` (phiếu gán nhãn, UTF-8 có BOM) hoặc file chữ mỗi dòng một id."""
+    if path.suffix.lower() == ".csv":
+        with path.open(encoding="utf-8-sig", newline="") as stream:
+            return {row["id"].strip() for row in csv.DictReader(stream) if row.get("id")}
+    with path.open(encoding="utf-8-sig") as stream:
+        return {line.strip() for line in stream if line.strip()}
+
+
 def _load_items(
     parser: argparse.ArgumentParser, args: argparse.Namespace, settings: Any
 ) -> tuple[list[JudgeItem], list[SkippedRow]]:
     for path in (args.file, args.questions, args.chunks):
         if not path.is_file():
             parser.error(f"không thấy file: {path}")
-    return build_items(
+    items, skipped = build_items(
         args.file,
         args.questions,
         args.chunks,
         split=args.split,
         context_chars=settings.judge_context_chars,
     )
+    if args.ids is not None:
+        if not args.ids.is_file():
+            parser.error(f"không thấy file: {args.ids}")
+        wanted = read_ids(args.ids)
+        missing = sorted(wanted - {i.id for i in items})
+        if missing:
+            print(
+                f"Cảnh báo: {len(missing)} id trong --ids không có trong các câu chấm được: {missing}"
+            )
+        items = [i for i in items if i.id in wanted]
+    return items, skipped
 
 
 def _score(parser: argparse.ArgumentParser, args: argparse.Namespace, settings: Any) -> int:
@@ -363,6 +384,11 @@ def main(argv: list[str] | None = None) -> int:
                 "--chunks", type=Path, default=settings.data_dir / "processed" / "chunks.jsonl"
             )
             p.add_argument("--split", choices=("dev", "test", "all"), default="all")
+            p.add_argument(
+                "--ids",
+                type=Path,
+                help="chỉ chấm các id trong file này (CSV có cột id, hoặc mỗi dòng một id)",
+            )
         p.add_argument("--lang", choices=("en", "vi"), default="en", help="ngôn ngữ lời câu hỏi")
         p.add_argument("--out-dir", type=Path, default=Path("docs/results/judge"))
 

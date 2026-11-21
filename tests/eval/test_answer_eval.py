@@ -215,3 +215,25 @@ def test_compare_uses_paired_intersection(tmp_path, monkeypatch):
     assert cell["paired_n"] == 2
     assert cell["a_mean"] == pytest.approx(1 / 3) and cell["b_mean"] == 1.0
     assert cell["paired_a"] == 0.0 and cell["paired_b"] == 1.0
+
+
+def test_score_ids_filter_keeps_only_listed_items(env, monkeypatch, tmp_path, capsys):
+    run, out_dir, calls, run_cli = env
+
+    def fake(item, settings, *, session, lang, repeats):
+        calls.append((item.id, repeats))
+        return good()
+
+    monkeypatch.setattr(answer_eval, "judge_item", fake)
+    sheet = tmp_path / "labels.csv"
+    sheet.write_text("id,group\nb,2\nzzz,1\n", encoding="utf-8-sig")
+    assert run_cli("score", "--ids", str(sheet)) == 0
+    assert [c[0] for c in calls] == ["b"]
+    assert "1 id" in capsys.readouterr().out
+    assert list(read_scored(scored_path(run, out_dir))) == ["b"]
+
+    calls.clear()
+    plain = tmp_path / "ids.txt"
+    plain.write_text("a\n\n", encoding="utf-8")
+    assert run_cli("score", "--ids", str(plain), "--out-dir", str(tmp_path / "other")) == 0
+    assert [c[0] for c in calls] == ["a"]

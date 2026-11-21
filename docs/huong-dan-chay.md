@@ -864,6 +864,17 @@ make eval-answers ARGS="compare --a <agent.jsonl> --b <baseline.jsonl>"
 
 Kiểm Jev với người và chọn lời câu hỏi en/vi (bộ 30 câu gán nhãn tay):
 
+Chấm riêng 30 câu đã gán nhãn (file điểm tách khỏi lần chấm cả run nhờ `--out-dir`; `--ids` nhận
+phiếu CSV có cột `id` hoặc file mỗi dòng một id, id không có trong run được báo một dòng cảnh báo;
+`summary` nhận cùng cờ):
+
+```bash
+make eval-answers ARGS="score --file <run.jsonl> --ids data/testset/judge_labels.csv --repeats 3 --out-dir docs/results/judge/labelled"
+make eval-answers ARGS="score --file <run.jsonl> --ids data/testset/judge_labels.csv --repeats 3 --lang vi --out-dir docs/results/judge/labelled"
+```
+
+Rồi chạy `judge-agree` với `--scores docs/results/judge/labelled/<run>.jev-en.jsonl` (và `.jev-vi.jsonl`).
+
 ```bash
 make judge-sheet ARGS="--file docs/results/baseline/agent-test-<giờ>.jsonl --out data/testset/judge_labels.csv"
 # chép thành judge_labels_2.csv cho người thứ hai; hai người gán độc lập (không ghi đè file có sẵn)
