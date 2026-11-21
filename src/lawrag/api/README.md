@@ -24,7 +24,7 @@ AD06). GĐ 5 trong `TODO.md`, issue #118.
 | `public.py` | `/public/*`: số liệu kho, tra cứu văn bản, mục lục và nguyên văn Điều cho cổng thông tin; không cần đăng nhập, ẩn văn bản đang ngừng sử dụng. |
 | `manage.py` | Lệnh trên máy cấp và thu hồi quyền admin (`make create-admin`, `revoke-admin`), đặt lại mật khẩu cho người quên mật khẩu (`make reset-password`, đăng xuất mọi phiên, không đổi vai trò, không mở khóa), dọn dữ liệu quá hạn lưu (`make purge-old`); không có endpoint nào nâng quyền. |
 | `account.py` | `DELETE /auth/me`: người dùng tự xóa tài khoản (nhập lại mật khẩu), xóa hội thoại và checkpoint, tách số liệu khỏi người dùng, che email trong nhật ký quản trị; admin không tự xóa qua API (review #129). |
-| `retention.py` | `purge_old`: dọn dữ liệu quá `RETENTION_DAYS` ngày (xóa chữ `query_logs` giữ số đo, xóa `escalations`, checkpoint và hội thoại của khách, email trong góp ý của khách); mặc định chỉ đếm (review #129). |
+| `retention.py` | `purge_old`: dọn dữ liệu quá `RETENTION_DAYS` ngày (xóa chữ `query_logs` giữ số đo, xóa `escalations`, checkpoint và hội thoại của khách, email trong góp ý của khách); mặc định chỉ đếm (review #129). `purge_in_background`: API gọi lúc khởi động, dọn thật trong thread nền, lỗi chỉ log (review #129 ngày 21/11). |
 | `schemas.py` | Hợp đồng request/response: `AskRequest`, `ResumeRequest`, `Answer`, `CitationOut`, `ErrorOut`; `answer_from_state` dựng `Answer` từ state của graph. |
 | `events.py` | `step_payload`: tóm gọn phần state một node vừa ghi thành sự kiện `step` của `/stream`. |
 | `runtime.py` | `Runtime`: graph dựng lười, checkpointer `PostgresSaver` trên connection pool (tách riêng để xóa hội thoại không phải nạp mô hình), engine PostgreSQL, bốn rate limiter (câu hỏi mỗi tài khoản; tổng câu hỏi mỗi IP; đăng ký và đăng nhập; đánh giá và góp ý), callback Langfuse. `service_error` ánh xạ lỗi hạ tầng sang 502/503/504. |
@@ -341,8 +341,9 @@ Hệ quả cần nói đúng với người dùng:
   tài khoản) tới hết hạn lưu.
 - Xóa tài khoản xóa mọi hội thoại, phiên đăng nhập và thông tin tài khoản; quản trị viên không tự
   xóa qua API (thu hồi quyền bằng `python -m lawrag.api.manage revoke-admin` trước).
-- Dọn dữ liệu quá hạn là lệnh chạy tay (`make purge-old`, chưa có tác vụ tự chạy vì hệ thống không có
-  máy chủ riêng); mặc định chỉ đếm, thêm `ARGS=--apply` mới xóa.
+- API tự dọn dữ liệu quá hạn mỗi lần khởi động (chạy nền, không chặn khởi động; PostgreSQL chưa lên
+  thì chỉ log cảnh báo). API chạy liền nhiều ngày thì dữ liệu vừa quá hạn nằm tới lần khởi động sau,
+  hoặc dọn tay bằng `make purge-old ARGS=--apply` (không có `--apply` thì chỉ đếm).
 
 ## Cách chạy
 

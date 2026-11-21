@@ -15,11 +15,17 @@ Lịch sử hội thoại của tài khoản (`messages`, checkpoint) không b�
 xem và tự xóa (hội thoại, hoặc cả tài khoản bằng `DELETE /auth/me`).
 
 Chạy lại nhiều lần vẫn an toàn: chỉ đụng dòng còn chữ. Mặc định chỉ đếm (`apply=False`).
+
+API tự dọn mỗi lần khởi động (`purge_in_background`, review #129 ngày 21/11, cách a): giao diện hứa chữ
+chỉ giữ tối đa `RETENTION_DAYS` ngày, nên không được phụ thuộc vào việc có người nhớ chạy lệnh. Chạy
+nền, không chặn khởi động; lỗi (PostgreSQL chưa lên...) chỉ log. `make purge-old` vẫn dùng để đếm hoặc
+dọn tay giữa hai lần khởi động.
 """
 
 from __future__ import annotations
 
 import logging
+import threading
 from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -153,3 +159,20 @@ def purge_old(
         db.commit()
     log.info("đã dọn dữ liệu quá %d ngày: %s", days, report)
     return report
+
+
+def purge_in_background(
+    engine: Engine, checkpointer: Callable[[], Any] | None, *, days: int
+) -> threading.Thread:
+    """Dọn thật (`apply=True`) dữ liệu quá `days` ngày trong một thread nền, gọi lúc API khởi động.
+    Nhiều bản sao cùng chạy vẫn an toàn vì `purge_old` chỉ đụng dòng còn chữ."""
+
+    def run() -> None:
+        try:
+            purge_old(engine, checkpointer, days=days, apply=True)
+        except Exception:
+            log.warning("tự dọn dữ liệu quá hạn lúc khởi động lỗi, bỏ qua", exc_info=True)
+
+    thread = threading.Thread(target=run, name="purge-old", daemon=True)
+    thread.start()
+    return thread
