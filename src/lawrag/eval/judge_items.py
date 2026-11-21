@@ -178,6 +178,16 @@ def _match_logged(chunk_text: str, logged: str) -> str | None:
     heading, _, rest = logged.partition("\n")
     if rest and chunk_text.startswith(rest):
         return f"{heading}\n{chunk_text}"
+    # Khoản của Điều không tách chunk: log (cắt ở 1.500 ký tự) nằm giữa chunk Điều. Generator thấy
+    # cả Khoản, nên lấy từ chỗ log bắt đầu tới đầu Khoản kế tiếp (hoặc hết chunk).
+    for head, body in (("", logged), (heading, rest)):
+        pos = chunk_text.find(body) if body else -1
+        if pos < 0:
+            continue
+        number = re.match(r"(\d+)\.", body)
+        end = chunk_text.find(f"\n{int(number.group(1)) + 1}.", pos) if number else -1
+        piece = chunk_text[pos : end if end >= 0 else len(chunk_text)]
+        return f"{head}\n{piece}" if head else piece
     return None
 
 
@@ -200,11 +210,11 @@ def _passages_of(
             text, meta_chunk = full, resolved[1]
             source = "chunks"
         elif logged:
+            # Dòng đầu lấy metadata của chunk cùng văn bản dù chunk không khớp text: ngày ban hành
+            # và hiệu lực là của cả văn bản, không phụ thuộc chunk nào khớp
             text, meta_chunk = logged, resolved[1] if resolved else None
             source = "log"
-            # Log nằm giữa chunk (Khoản của Điều không tách chunk): generator chỉ thấy Khoản đó,
-            # dùng log là đúng, không phải lệch chỉ mục
-            mismatch += resolved is not None and logged not in resolved[0]
+            mismatch += resolved is not None
         else:
             continue
         citation = ctx.get("citation") or (meta_chunk.citation if meta_chunk else passage_id)

@@ -145,6 +145,8 @@ def test_logged_text_not_prefix_of_chunk_uses_log_and_counts(tmp_path):
     (item,), _ = build(paths)
     assert item.passages[0].endswith("\nNội dung cũ khác hẳn.")
     assert item.context_source == "log" and item.log_mismatch == 1
+    # Dòng đầu vẫn lấy ngày ban hành và hiệu lực từ chunk cùng văn bản
+    assert "ban hành 2019-11-20 | hiệu lực 2021-01-01 → nay" in item.passages[0].split("\n")[0]
 
 
 def test_passage_header_has_citation_type_date_validity(tmp_path):
@@ -251,4 +253,17 @@ def test_logged_clause_inside_article_chunk_is_not_a_mismatch(tmp_path):
     paths = setup(tmp_path, [run_row("q1-01", 1, [ctx("d:97:2", clause)])])
     (item,), _ = build(paths)
     assert item.passages[0].endswith("\n" + clause) and item.log_mismatch == 0
-    assert item.context_source == "log"
+    assert item.context_source == "chunks"
+
+
+def test_long_clause_logged_cut_is_completed_from_article_chunk(tmp_path):
+    clause2 = "2. " + "Khoản dài. " * 200
+    article = "Điều 5. Tên\n1. Khoản một.\n" + clause2 + "\n3. Khoản ba không được lấy."
+    cut = clause2[:1500]
+    paths = setup(tmp_path, [run_row("q1-01", 1, [ctx("d:5:2", cut)])])
+    chunks = [chunk("d:5", "article", article, "5")]
+    paths[2].write_text(json.dumps(chunks[0]) + "\n", encoding="utf-8")
+    (item,), _ = build(paths)
+    assert item.passages[0].endswith("\n" + clause2.strip())
+    assert "Khoản ba" not in item.passages[0] and "Khoản một" not in item.passages[0]
+    assert item.log_mismatch == 0 and item.context_source == "chunks"
