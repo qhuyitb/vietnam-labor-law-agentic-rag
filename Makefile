@@ -1,4 +1,4 @@
-.PHONY: setup lock lint format test test-all up down gateway-check discover crawl coverage delta process generate-article-metadata metadata-pull metadata-push knowledge formula-audit corpus-stats migrate migration index index-payload load-db reindex llm-check langfuse-check data-pull data-pull-raw data-push index-pull index-ensure index-push search rerank-check testset eval-retrieval eval-tune eval-plots eval-citations eval-compare baseline-dev agent-dev testset-hitl agent-hitl api create-admin reset-password purge-old api-up api-down monitoring-up monitoring-down loadtest-api loadtest loadtest-report
+.PHONY: setup lock lint format test test-all up down gateway-check discover crawl coverage delta process generate-article-metadata metadata-pull metadata-push knowledge formula-audit corpus-stats migrate migration index index-payload load-db reindex llm-check langfuse-check data-pull data-pull-raw data-push index-pull index-ensure index-push search rerank-check testset eval-retrieval eval-tune eval-plots eval-citations eval-compare baseline-dev agent-dev testset-hitl agent-hitl api create-admin reset-password purge-old api-up api-down monitoring-up monitoring-down loadtest-api loadtest loadtest-report airflow-up airflow-down
 
 PY ?= .venv/bin/python
 PIP ?= .venv/bin/pip
@@ -60,6 +60,18 @@ up:               ## Start Qdrant, PostgreSQL, Redis; waits until PostgreSQL and
 down:             ## Stop services
 	docker compose -f docker/docker-compose.yml down
 
+# Airflow (deviation #26) chỉ bật khi chạy pipeline dữ liệu. Metadata DB là database `airflow` trong
+# PostgreSQL của `make up`, tạo ở lần bật đầu. AIRFLOW_UID là uid ghi file vào data/.
+airflow-up:       ## Start Airflow (profile airflow) on http://localhost:8080, DAG lawrag_data_pipeline
+	docker compose -f docker/docker-compose.yml up -d --wait postgres qdrant
+	@docker compose -f docker/docker-compose.yml exec -T postgres \
+		psql -U lawrag -tAc "SELECT 1 FROM pg_database WHERE datname = 'airflow'" | grep -q 1 || \
+		docker compose -f docker/docker-compose.yml exec -T postgres createdb -U lawrag airflow
+	AIRFLOW_UID=$$(id -u) docker compose -f docker/docker-compose.yml --profile airflow up -d --build airflow
+
+airflow-down:     ## Stop and remove the Airflow container; run history stays in database airflow
+	docker compose -f docker/docker-compose.yml --profile airflow rm -s -f airflow
+
 gateway-check:    ## Phase 1: verify gateway facts (needs network); writes docs/notes/gateway-check.json
 	$(PY) -m lawrag.vbpl.client check --doc-id 139264 --out docs/notes/gateway-check.json
 
@@ -101,7 +113,7 @@ corpus-stats:     ## Phase 2: corpus statistics from chunks.jsonl and data/raw -
 	$(PY) -m lawrag.processing.stats --index-tag index-$(INDEX_ID) $(ARGS)
 
 migrate:          ## Apply Alembic migrations to POSTGRES_DSN (needs the database up)
-	.venv/bin/alembic upgrade head
+	$(PY) -m alembic upgrade head
 
 migration:        ## Autogenerate a migration offline against SQLite: make migration M="add x"
 	rm -f .tmp-schema.sqlite

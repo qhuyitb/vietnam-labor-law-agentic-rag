@@ -622,6 +622,35 @@ Dùng khi đổi logic parser/chunker hoặc sau một lần `make crawl` mới.
 đang chạy. Không crawl lại, không đụng `data/raw`. Kiểm tra: số point trong Qdrant bằng số dòng
 `chunks.jsonl`, và các số của `load-db` khớp như mục 3.3.
 
+**Chạy cả pipeline bằng Airflow** (deviation #26, #80). DAG `lawrag_data_pipeline`
+(`dags/lawrag_data_pipeline.py`) gọi lại đúng các lệnh `make` trên, mỗi task một lệnh:
+`discover → crawl → process → knowledge → migrate → load-db → index-payload`. DAG dừng ở
+`index-payload`: có chunk mới hoặc chữ embedding đổi thì task này dừng báo `thiếu … point` mà không
+ghi gì, khi đó chạy `make index` trên GPU thuê như mục 3.2 (CPU mất hơn 9 giờ). Airflow chỉ bật khi
+chạy pipeline, ăn khoảng 1 GB RAM.
+
+```bash
+make metadata-pull        # một lần, trước process (tiêu đề Điều máy sinh, mục 2.0)
+make airflow-up           # build image lần đầu vài phút; tạo database `airflow` trong PostgreSQL nếu chưa có
+# mở http://localhost:8080 (không đăng nhập, chỉ nghe ở 127.0.0.1), DAG lawrag_data_pipeline,
+# Trigger, điền snapshot_date (YYYY-MM-DD) hoặc để trống để dùng SNAPSHOT_DATE trong .env
+make airflow-down         # xong thì tắt; lịch sử lần chạy vẫn nằm trong database `airflow`
+```
+
+Image `lawrag-airflow` (`docker/Dockerfile.airflow`) cài lawrag vào venv riêng, tách khỏi phụ thuộc
+của Airflow; repo được bind-mount vào `/opt/lawrag`, nên task đọc ghi đúng `data/` của máy và chạy
+code đang có trong checkout, sửa code không phải build lại (đổi phụ thuộc trong `pyproject.toml`
+thì `make airflow-up` tự build lại). Trong container, Qdrant và PostgreSQL gọi theo tên service
+(compose ghi đè `QDRANT_URL`, `POSTGRES_DSN` của `.env`). Task lỗi thì sửa nguyên nhân rồi Clear
+đúng task đó trên giao diện: mọi bước đều chạy lại được (crawl resume, các bước sau ghi đè).
+
+Kiểm DAG nạp được (khi container đang chạy):
+
+```bash
+docker compose -f docker/docker-compose.yml exec airflow airflow dags list-import-errors   # "No data found"
+docker compose -f docker/docker-compose.yml exec airflow airflow tasks test lawrag_data_pipeline migrate
+```
+
 ### 3.5. Chạy thử truy xuất (GĐ 3)
 
 ```bash

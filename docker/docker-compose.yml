@@ -152,6 +152,43 @@ services:
       - ../data/testset:/mnt/testset:ro
       - ../docs/results/loadtest:/mnt/results
 
+  # Điều phối pipeline dữ liệu (deviation #26). Chỉ bật khi chạy pipeline: `make airflow-up`.
+  # Một container `airflow standalone` (scheduler, dag-processor, api-server, triggerer) chạy
+  # LocalExecutor; metadata DB là database `airflow` trong PostgreSQL ở trên. Repo bind-mount vào
+  # /opt/lawrag nên task `make` đọc ghi đúng data/ của máy cá nhân và chạy code đang có trong repo.
+  airflow:
+    profiles: ["airflow"]
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.airflow
+    image: lawrag-airflow:3.3.2
+    command: standalone
+    # Chạy bằng uid của chủ repo (nhóm 0 theo quy ước image Airflow) để file ghi vào data/ không
+    # thuộc root hay uid 50000. Đổi bằng AIRFLOW_UID=$(id -u) nếu uid khác 1000.
+    user: "${AIRFLOW_UID:-1000}:0"
+    environment:
+      AIRFLOW__CORE__EXECUTOR: LocalExecutor
+      AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://lawrag:lawrag@postgres:5432/airflow
+      AIRFLOW__CORE__DAGS_FOLDER: /opt/lawrag/dags
+      AIRFLOW__CORE__LOAD_EXAMPLES: "False"
+      # Chỉ nghe ở 127.0.0.1 của máy cá nhân, không đăng nhập.
+      AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_ALL_ADMINS: "True"
+      AIRFLOW__API__WORKERS: "1"
+      # Ghi đè giá trị trong .env (pydantic-settings ưu tiên biến môi trường): trong mạng compose,
+      # Qdrant và PostgreSQL gọi theo tên service chứ không phải localhost.
+      QDRANT_URL: http://qdrant:6333
+      POSTGRES_DSN: postgresql+psycopg://lawrag:lawrag@postgres:5432/lawrag
+    volumes:
+      - ..:/opt/lawrag
+    working_dir: /opt/lawrag
+    ports:
+      - "127.0.0.1:8080:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      qdrant:
+        condition: service_started
+
 # Langfuse is not here either: traces go to Langfuse Cloud (LANGFUSE_HOST in .env).
 
 volumes:
