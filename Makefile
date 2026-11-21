@@ -1,4 +1,4 @@
-.PHONY: setup lock lint format test test-all up down gateway-check discover crawl coverage delta process generate-article-metadata metadata-pull metadata-push knowledge formula-audit corpus-stats migrate migration index index-payload load-db reindex llm-check langfuse-check data-pull data-pull-raw data-push index-pull index-ensure index-push search rerank-check testset eval-retrieval eval-tune eval-plots eval-citations eval-compare baseline-dev agent-dev testset-hitl agent-hitl api create-admin reset-password purge-old
+.PHONY: setup lock lint format test test-all up down gateway-check discover crawl coverage delta process generate-article-metadata metadata-pull metadata-push knowledge formula-audit corpus-stats migrate migration index index-payload load-db reindex llm-check langfuse-check data-pull data-pull-raw data-push index-pull index-ensure index-push search rerank-check testset eval-retrieval eval-tune eval-plots eval-citations eval-compare baseline-dev agent-dev testset-hitl agent-hitl api create-admin reset-password purge-old api-up api-down
 
 PY ?= .venv/bin/python
 PIP ?= .venv/bin/pip
@@ -203,6 +203,12 @@ purge-old:        ## Phase 5: count data older than RETENTION_DAYS (query text, 
 
 api:              ## Phase 5: run the FastAPI backend on API_HOST:API_PORT; ARGS="--reload" while editing code
 	$(PY) -m uvicorn lawrag.api.main:app --host $(API_HOST) --port $(API_PORT) $(ARGS)
+
+api-up:           ## Phase 5: build and run the API container (profile api) on 127.0.0.1:API_PORT; ui of web/ reaches it as http://api:8090
+	docker compose -f docker/docker-compose.yml --profile api up -d --build --wait api
+
+api-down:         ## Phase 5: stop and remove the API container
+	docker compose -f docker/docker-compose.yml --profile api rm -s -f api
 
 index-ensure:     ## Create payload indexes the running Qdrant collection is missing (after index-pull)
 	$(PY) -m lawrag.storage.qdrant
