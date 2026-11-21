@@ -116,6 +116,11 @@ class Settings(BaseSettings):
     # Redis giữ bộ đếm rate limit dùng chung giữa các bản sao API (#22); để trống thì đếm trong tiến
     # trình, chỉ đúng khi chạy một bản sao
     redis_url: str = "redis://localhost:6379/0"
+    # Cache ứng viên truy xuất và embedding câu hỏi giữa các câu hỏi (retrieval/cache.py, #22): Redis
+    # khi có REDIS_URL, không thì trong tiến trình. Mặc định tắt; bật cho API khi demo, luôn tắt khi
+    # đánh giá để số đo không phụ thuộc thứ tự câu. Không bao giờ cache câu trả lời.
+    cache_enabled: bool = False
+    cache_ttl_s: int = 3600
     # Số câu hỏi (/invoke, /stream) mỗi tài khoản trong một cửa sổ; 0 là tắt. /resume (câu bổ sung
     # khi hệ thống hỏi lại) không tính: nó chỉ chạy được khi phiên đang dừng chờ, lượt đó đã tính
     rate_limit_questions: int = Field(default=10, ge=0)
