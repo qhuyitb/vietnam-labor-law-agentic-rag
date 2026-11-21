@@ -136,7 +136,7 @@ src/lawrag/
 
   storage/           LƯU TRỮ — hình dạng dữ liệu nằm ở đâu
     raw.py           bố cục thư mục data/raw, đọc ghi json/jsonl
-    models.py        11 bảng PostgreSQL (SQLAlchemy), Base cho Alembic
+    models.py        18 bảng PostgreSQL (SQLAlchemy), Base cho Alembic
     db.py            DSN -> engine (driver psycopg 3), dùng chung cho loader và Alembic
 
   retrieval/         semantic, keyword, hybrid (RRF), lọc metadata, rerank

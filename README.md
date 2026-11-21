@@ -97,7 +97,7 @@ src/lawrag/
   schemas.py     Chunk / ChunkMetadata, hợp đồng giữa processing và retrieval
   vbpl/          NGUỒN: client gateway, bảng mã, discover, crawler, coverage, delta
   processing/    BIẾN ĐỔI: cleaner, parser, chunker, knowledge, indexer, loader, pipeline
-  storage/       LƯU TRỮ: bố cục data/raw, 11 bảng SQLAlchemy, Qdrant
+  storage/       LƯU TRỮ: bố cục data/raw, 18 bảng SQLAlchemy, Qdrant
   retrieval/     semantic, keyword, hybrid (RRF), filters, rerank
   tools/         8 tool của Agent
   agent/         state, nodes, prompts, graph
