@@ -862,6 +862,21 @@ make eval-answers ARGS="compare --a <agent.jsonl> --b <baseline.jsonl>"
 "Câu bỏ qua" khớp phân bố outcome của `make eval-citations`; "câu lỗi" bằng 0 sau khi chạy lại;
 `compare` có cột "n ghép" nhỏ hơn hoặc bằng số câu hợp lệ của mỗi run.
 
+Kiểm Jev với người và chọn lời câu hỏi en/vi (bộ 30 câu gán nhãn tay):
+
+```bash
+make judge-sheet ARGS="--file docs/results/baseline/agent-test-<giờ>.jsonl --out data/testset/judge_labels.csv"
+# chép thành judge_labels_2.csv cho người thứ hai; hai người gán độc lập (không ghi đè file có sẵn)
+make judge-agree ARGS="--labels data/testset/judge_labels.csv --labels2 data/testset/judge_labels_2.csv \
+  --scores docs/results/judge/<run>.jev-en.jsonl --scores docs/results/judge/<run>.jev-vi.jsonl"
+```
+
+Đầu ra: phiếu CSV (UTF-8 có BOM, 30 câu phân tầng nhóm 1, 2, 3, 5, cột nhãn để trống: điền
+`human_correctness` 0–4, `human_faithful` và `human_relevant` 0/1) và `docs/results/judge/agreement.md`.
+Kiểm: mỗi mục ghi `n` và số câu chưa gán nhãn / Jev lỗi; có kappa, Spearman, tỉ lệ chấp nhận sai
+(Jev nói có khi người nói không; "không có câu" nếu người không đánh dấu câu nào là 0) và mục
+Người–người khi có `--labels2`.
+
 ## 4. Cơ sở dữ liệu và dịch vụ nền
 
 Cần Docker. Bản đầy đủ gồm cài Docker, tạo khóa Langfuse Cloud, hình dạng collection Qdrant, sao lưu và sự cố hay gặp nằm ở
