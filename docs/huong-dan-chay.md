@@ -960,6 +960,32 @@ Mỗi tài khoản vượt `RATE_LIMIT_QUESTIONS` câu, hoặc một IP vượt 
 `RATE_LIMIT_WINDOW_S` giây thì nhận 429 kèm `Retry-After`. Tài liệu OpenAPI tự sinh ở
 `http://localhost:8090/docs`.
 
+**Chạy API trong container** (demo, đo tải). Image `docker/Dockerfile.api` (Python 3.12, torch bản
+CPU, extra `models`, khoảng 2,7 GB) chạy đúng app của `make api`, ở cùng cổng 8090:
+
+```bash
+make up && make migrate      # API không tự migrate lúc khởi động (nhiều bản sao sẽ tranh nhau)
+make api-up                  # build image lần đầu vài phút, chờ tới khi /health trả 200
+curl -s localhost:8090/ready # postgres, redis, qdrant phải ok; llm ok khi GPU đang bật
+make api-down
+```
+
+- Cấu hình đọc từ `.env` như `make api`; compose ghi đè `QDRANT_URL`, `POSTGRES_DSN`, `REDIS_URL`
+  sang tên service (`qdrant`, `postgres`, `redis`).
+- `localhost` trong container là chính container. LLM hay reranker mở qua SSH tunnel trên máy thì
+  đặt `LLM_BASE_URL` / `RERANKER_URL` trong `.env` thành `http://host.docker.internal:<cổng>`;
+  endpoint công khai của pod GPU thì giữ nguyên.
+- Trọng số BGE-M3 và reranker không nằm trong image: compose gắn cache Hugging Face của máy
+  (`~/.cache/huggingface`, đổi bằng `HF_CACHE_DIR`) vào `/cache/hf`. Container chạy uid 1000.
+- Giao diện Next.js (`web/`, profile `ui`) gọi API trong container bằng
+  `API_URL=http://api:8090 docker compose -f docker/docker-compose.yml --profile ui up -d --build ui`.
+
+**Image trên GHCR (CD, deviation #27).** Mỗi lần CI trên `main` xanh, workflow `.github/workflows/cd.yml`
+build và đẩy `ghcr.io/qhuyitb/lawrag-api` và `ghcr.io/qhuyitb/lawrag-web`, tag `latest` và
+`sha-<7 ký tự commit>`. Chạy tay được ở tab Actions (workflow_dispatch). Không deploy đi đâu: máy
+demo `docker pull` image về (package GHCR mặc định private, cần `docker login ghcr.io` bằng token có
+quyền `read:packages`, hoặc đổi package sang public trên GitHub).
+
 ### 3.9. Chạy giao diện Next.js (GĐ 5)
 
 App Next.js ở `web/` gọi backend của mục 3.8 qua route proxy cùng origin; chi tiết ở
