@@ -27,6 +27,7 @@ from lawrag.api import (
     health,
     public,
 )
+from lawrag.api.metrics import instrument
 from lawrag.api.retention import purge_in_background
 from lawrag.api.runtime import Runtime, ServiceError
 from lawrag.api.schemas import ErrorOut
@@ -69,6 +70,7 @@ def create_app(runtime: Runtime | None = None) -> FastAPI:
     app.include_router(admin_documents.router)
     app.include_router(admin_feedback.router)
     app.include_router(audit.router)
+    instrument(app)
     return app
 
 

@@ -101,8 +101,61 @@ services:
       timeout: 5s
       retries: 6
 
+  # Giám sát buổi đo tải (profile `monitoring`, deviation #24): chỉ bật trong buổi đo, `make
+  # monitoring-up`. Prometheus scrape API trong mạng compose và vLLM trên GPU thuê
+  # (docker/monitoring/prometheus.yml); Grafana có sẵn datasource và dashboard `lawrag: đo tải`.
+  prometheus:
+    profiles: ["monitoring"]
+    image: prom/prometheus:v3.16.0
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.retention.time=7d
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./monitoring/targets:/etc/prometheus/targets:ro
+      - prometheus_data:/prometheus
+    # vLLM qua SSH tunnel trên máy cá nhân: target `host.docker.internal:<cổng>`
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "127.0.0.1:9090:9090"
+
+  grafana:
+    profiles: ["monitoring"]
+    image: grafana/grafana:13.2.6
+    environment:
+      # Chỉ nghe 127.0.0.1 trên máy: xem không cần đăng nhập
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /etc/grafana/provisioning/dashboards/lawrag-load.json
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - grafana_data:/var/lib/grafana
+    ports:
+      - "127.0.0.1:3001:3000"
+    depends_on:
+      - prometheus
+
+  # Đo tải bằng Locust (profile `loadtest`): `make loadtest`, kết quả CSV vào docs/results/loadtest.
+  # Không cài locust vào venv của dự án; locustfile ở src/lawrag/eval/locustfile.py.
+  locust:
+    profiles: ["loadtest"]
+    image: locustio/locust:2.47.0
+    user: "${LOCUST_UID:-1000}"
+    environment:
+      LOADTEST_QUESTIONS: /mnt/testset/questions.jsonl
+      LOADTEST_SPLIT: ${LOADTEST_SPLIT:-dev}
+      LOADTEST_ENDPOINT: ${LOADTEST_ENDPOINT:-invoke}
+    volumes:
+      - ../src/lawrag/eval/locustfile.py:/mnt/locustfile.py:ro
+      - ../data/testset:/mnt/testset:ro
+      - ../docs/results/loadtest:/mnt/results
+
 # Langfuse is not here either: traces go to Langfuse Cloud (LANGFUSE_HOST in .env).
 
 volumes:
   qdrant_data:
   postgres_data:
+  prometheus_data:
+  grafana_data:
