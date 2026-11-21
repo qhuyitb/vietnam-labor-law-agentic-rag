@@ -843,6 +843,25 @@ khóa thì chạy không trace.
 
 ---
 
+### 3.8. Chấm chất lượng câu trả lời bằng Jev (GĐ 6, deviation #79)
+
+Cần `TYPESAFE_API_KEY` trong `.env`. Chỉ câu `answered` ngoài nhóm 4 được chấm.
+
+```bash
+# Thử một request, in phản hồi thô (không ghi file, không in key)
+make eval-answers ARGS="check --file docs/results/baseline/agent-test-<giờ>.jsonl"
+# Chấm (bị ngắt thì chạy lại đúng lệnh này: câu đã chấm được bỏ qua, câu lỗi hỏi lại tối đa 3 lần)
+make eval-answers ARGS="score --file docs/results/baseline/agent-test-<giờ>.jsonl"
+make eval-answers ARGS="summary --file docs/results/baseline/agent-test-<giờ>.jsonl"   # dựng lại .md, không gọi Jev
+make eval-answers ARGS="compare --a <agent.jsonl> --b <baseline.jsonl>"
+```
+
+Đầu ra: `docs/results/judge/<run>.jev-en.jsonl` (mỗi lần hỏi một dòng, không commit) và
+`docs/results/judge/<run>.jev-en.md`; `compare` ghi `<a>-vs-<b>.jev-en.md`. Kiểm: mỗi ô bảng là
+`trung bình (hợp lệ/đã hỏi)` và "đã hỏi" bằng số câu answered ngoài nhóm 4 của run; dòng
+"Câu bỏ qua" khớp phân bố outcome của `make eval-citations`; "câu lỗi" bằng 0 sau khi chạy lại;
+`compare` có cột "n ghép" nhỏ hơn hoặc bằng số câu hợp lệ của mỗi run.
+
 ## 4. Cơ sở dữ liệu và dịch vụ nền
 
 Cần Docker. Bản đầy đủ gồm cài Docker, tạo khóa Langfuse Cloud, hình dạng collection Qdrant, sao lưu và sự cố hay gặp nằm ở
