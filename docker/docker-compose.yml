@@ -3,6 +3,21 @@
 name: lawrag
 
 services:
+  ui:
+    # Giao diện Next.js (web/). Chỉ chạy khi bật profile `ui`, để `make up` của pipeline dữ liệu không
+    # phải build image Node: docker compose -f docker/docker-compose.yml --profile ui up -d --build ui
+    profiles: ["ui"]
+    # Image gốc ghim trong web/Dockerfile (node:22.20.0-alpine)
+    build: ../web
+    environment:
+      # Backend FastAPI chạy trên máy (make api); đọc lúc chạy nên đổi không cần build lại image
+      API_URL: ${API_URL:-http://host.docker.internal:8090}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    # Chỉ mở trên máy này; demo ra ngoài đi qua Cloudflare Quick Tunnel trỏ vào cổng này
+    ports:
+      - "127.0.0.1:${UI_PORT:-3000}:3000"
+
   qdrant:
     # Cùng bản phụ với qdrant-client trong constraints.txt (1.19). Nâng bản phụ thì đi từng bản một
     # và tạo index mới cho HF: snapshot của bản cũ không khôi phục thẳng được (docs/huong-dan-chay.md).
