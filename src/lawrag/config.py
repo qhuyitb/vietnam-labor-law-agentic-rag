@@ -35,7 +35,8 @@ class Settings(BaseSettings):
     agent_retrieve_thinking: bool = False
     llm_thinking_max_tokens: int = 4096
 
-    # Mô hình chấm điểm LLM-as-judge (Qwen3-32B tự host, chỉ bật khi đánh giá).
+    # Cũ: Qwen3-32B tự host làm judge. Không còn dùng từ 21/11 (deviation #79: judge là Jev,
+    # xem `typesafe_api_key` bên dưới); giữ nguyên các cài đặt này.
     judge_base_url: str = "http://localhost:8001/v1"
     judge_model: str = "Qwen/Qwen3-32B-AWQ"
     judge_api_key: str = "EMPTY"

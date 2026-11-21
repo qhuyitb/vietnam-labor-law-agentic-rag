@@ -862,24 +862,21 @@ make eval-answers ARGS="compare --a <agent.jsonl> --b <baseline.jsonl>"
 "Câu bỏ qua" khớp phân bố outcome của `make eval-citations`; "câu lỗi" bằng 0 sau khi chạy lại;
 `compare` có cột "n ghép" nhỏ hơn hoặc bằng số câu hợp lệ của mỗi run.
 
-Kiểm Jev với người và chọn lời câu hỏi en/vi (bộ 30 câu gán nhãn tay):
-
-Chấm riêng 30 câu đã gán nhãn (file điểm tách khỏi lần chấm cả run nhờ `--out-dir`; `--ids` nhận
-phiếu CSV có cột `id` hoặc file mỗi dòng một id, id không có trong run được báo một dòng cảnh báo;
-`summary` nhận cùng cờ):
+Kiểm Jev với người và chọn lời câu hỏi en/vi (bộ 30 câu gán nhãn tay), theo thứ tự:
 
 ```bash
-make eval-answers ARGS="score --file <run.jsonl> --ids data/testset/judge_labels.csv --repeats 3 --out-dir docs/results/judge/labelled"
-make eval-answers ARGS="score --file <run.jsonl> --ids data/testset/judge_labels.csv --repeats 3 --lang vi --out-dir docs/results/judge/labelled"
-```
-
-Rồi chạy `judge-agree` với `--scores docs/results/judge/labelled/<run>.jev-en.jsonl` (và `.jev-vi.jsonl`).
-
-```bash
+# 1. Lập phiếu 30 câu phân tầng (không ghi đè file có sẵn)
 make judge-sheet ARGS="--file docs/results/baseline/agent-test-<giờ>.jsonl --out data/testset/judge_labels.csv"
-# chép thành judge_labels_2.csv cho người thứ hai; hai người gán độc lập (không ghi đè file có sẵn)
+# 2. Chép thành data/testset/judge_labels_2.csv cho người thứ hai; hai người gán nhãn độc lập
+# 3. Chấm riêng 30 câu đó, một lần với --lang en và một lần với --lang vi. File điểm tách khỏi
+#    lần chấm cả run nhờ --out-dir; --ids nhận phiếu CSV có cột id hoặc file mỗi dòng một id
+#    (id không có trong run được báo một dòng cảnh báo); `summary` nhận cùng cờ
+make eval-answers ARGS="score --file docs/results/baseline/agent-test-<giờ>.jsonl --ids data/testset/judge_labels.csv --repeats 3 --out-dir docs/results/judge/labelled --lang en"
+make eval-answers ARGS="score --file docs/results/baseline/agent-test-<giờ>.jsonl --ids data/testset/judge_labels.csv --repeats 3 --out-dir docs/results/judge/labelled --lang vi"
+# 4. So Jev với người
 make judge-agree ARGS="--labels data/testset/judge_labels.csv --labels2 data/testset/judge_labels_2.csv \
-  --scores docs/results/judge/<run>.jev-en.jsonl --scores docs/results/judge/<run>.jev-vi.jsonl"
+  --scores docs/results/judge/labelled/agent-test-<giờ>.jev-en.jsonl \
+  --scores docs/results/judge/labelled/agent-test-<giờ>.jev-vi.jsonl"
 ```
 
 Đầu ra: phiếu CSV (UTF-8 có BOM, 30 câu phân tầng nhóm 1, 2, 3, 5, cột nhãn để trống: điền

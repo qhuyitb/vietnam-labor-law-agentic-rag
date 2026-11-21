@@ -38,7 +38,7 @@ là chuẩn. Xem `TODO.md` để biết việc kế tiếp.
 - **GPU thuê theo buổi, không dài hạn:** RunPod với network volume (trọng số + cache biên dịch)
   và pod template cố định; script `gpu-up` / `gpu-down` qua API; tạo pod mới mỗi lần, terminate
   khi xong, không stop/start. Danh sách card dự phòng 4090 → 3090 → A5000 → L4.
-  Judge Qwen3-32B cần card 48GB (L40S/A6000).
+  Judge không còn cần GPU 48GB: chấm bằng Jev qua API (deviation #79).
 - **Hạ tầng ứng dụng:** Qdrant, PostgreSQL, Redis, FastAPI, giao diện Next.js chạy Docker Compose
   trên máy cá nhân; **không có VPS**, demo mở ra Internet bằng Cloudflare Quick Tunnel,
   CD dừng ở build/push image lên GHCR (deviation #27). Embedding câu hỏi chạy CPU, phải kiểm vector
