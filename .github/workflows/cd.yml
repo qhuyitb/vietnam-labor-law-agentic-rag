@@ -43,16 +43,21 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+      # Tag theo commit CI đã kiểm (head_sha của workflow_run), không theo github.sha. Không dùng
+      # `context: git` của metadata-action: nó không đọc được checkout detached HEAD.
+      - id: commit
+        env:
+          SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+        run: echo "short=${SHA::7}" >> "$GITHUB_OUTPUT"
       - id: meta
         uses: docker/metadata-action@v5
         with:
-          # Lấy sha từ commit vừa checkout (commit CI đã kiểm), không lấy github.sha của workflow_run
-          context: git
           images: ghcr.io/${{ github.repository_owner }}/${{ matrix.name }}
-          # sha-<7 ký tự> để biết image ứng với commit nào; latest là bản mới nhất của main
+          # sha-<7 ký tự> để biết image ứng với commit nào; latest chỉ cho bản của main (chạy tay
+          # trên branch khác thì chỉ có tag sha)
           tags: |
-            type=sha,prefix=sha-,format=short
-            type=raw,value=latest
+            type=raw,value=sha-${{ steps.commit.outputs.short }}
+            type=raw,value=latest,enable=${{ github.event_name == 'workflow_run' || github.ref == 'refs/heads/main' }}
       - uses: docker/build-push-action@v6
         with:
           context: ${{ matrix.context }}
