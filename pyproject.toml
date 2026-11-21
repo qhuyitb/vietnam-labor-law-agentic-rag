@@ -21,6 +21,8 @@ dependencies = [
     "sse-starlette>=2.1",
     # rate limit của API dùng chung giữa các bản sao (deviation #22)
     "redis>=5.2",
+    # GET /metrics cho Prometheus (deviation #24)
+    "prometheus-fastapi-instrumentator>=8.1",
     "httpx>=0.27",
     "requests>=2.32",
     "beautifulsoup4>=4.12",
