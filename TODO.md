@@ -371,6 +371,7 @@ Phụ trách phần ứng dụng (`api/` và giao diện): **Nguyễn Văn Quang
 - [ ] Prometheus + Grafana trong profile `monitoring` (metrics vLLM, FastAPI), chỉ bật trong buổi đo (deviations #24)
   - 2026-11-21: `make monitoring-up VLLM_METRICS=<url>` / `monitoring-down`: Prometheus scrape `api:8090/metrics` và vLLM qua file_sd, Grafana có dashboard `lawrag: đo tải` (độ trễ câu hỏi p50/p95, câu theo outcome, request theo route/mã; vLLM running/waiting, TTFT, token/s, prefix cache hit rate, KV cache). API có `GET /metrics` (`api/metrics.py`). Chạy thử trên stack tạm: target `api` UP, dashboard nạp được. Còn lại: buổi đo thật có vLLM
 - [ ] Airflow DAG điều phối pipeline dữ liệu, mỗi task gọi một lệnh `make` sẵn có; dùng lại PostgreSQL làm metadata DB; chỉ bật khi chạy pipeline (deviations #26)
+  - 2026-11-21: DAG `lawrag_data_pipeline` (`dags/`), image `docker/Dockerfile.airflow` (Airflow 3.3.2, lawrag trong venv riêng), `make airflow-up` / `airflow-down`, dừng ở `index-payload` (deviation #80). Đã kiểm trên stack compose tạm: DAG nạp không lỗi, task `migrate` chạy thật qua Airflow tạo đủ 11 bảng, container ~1 GB RAM. Còn lại: chạy trọn một lượt trên dữ liệu thật
 
 ## GĐ 6. Đánh giá và báo cáo (tuần 12–15)
 
