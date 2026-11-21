@@ -23,7 +23,7 @@ from tests.agent.fakes import (
 )
 from tests.retrieval.fakes import make_chunk
 
-from lawrag.agent.deps import AgentDeps
+from lawrag.agent.deps import AgentDeps, load_disabled_doc_ids, no_disabled_docs
 from lawrag.agent.graph import build_agent_graph, resume_question, run_question
 from lawrag.agent.nodes.intake import refusal_message
 from lawrag.retrieval.abbreviations import expand_query
@@ -106,6 +106,8 @@ def build(replies, reranker=None, retriever=None, engine=None, **overrides):
         llm=llm,
         reranker=reranker,
         escalation_engine=engine,
+        # Như AgentDeps.from_settings: đọc bảng disabled_documents ở mỗi câu hỏi
+        disabled_doc_ids=(lambda: load_disabled_doc_ids(engine)) if engine else no_disabled_docs,
     )
     return build_agent_graph(deps, checkpointer=InMemorySaver()), llm, stub
 

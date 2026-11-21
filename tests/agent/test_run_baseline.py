@@ -260,6 +260,40 @@ def test_main_graph_agent_ghi_cau_hinh_va_as_of(tmp_path) -> None:
     assert isinstance(row["grade_log"], list)
 
 
+def _run_agent_config(tmp_path, extra: list[str]) -> dict:
+    llm = ScriptedChat(
+        replies=[
+            intake_json("Làm thêm giờ ngày thường trả bao nhiêu?"),
+            answer_json("Ít nhất 150%.", [("139264:98", "ít nhất bằng 150%")]),
+        ]
+    )
+    d = AgentDeps(
+        settings=settings(),
+        retriever=make_retriever([CHUNK]),
+        llm=llm,
+        disabled_doc_ids=lambda: frozenset({"139264", "183939"}),
+    )
+    out = tmp_path / "out.jsonl"
+    args = ["--graph", "agent", "--file", str(write(tmp_path, [q("q1-01")]))]
+    assert main([*args, "--out", str(out), "--no-checkpoint", *extra], deps=d) == 0
+    return json.loads(out.read_text(encoding="utf-8").splitlines()[0])
+
+
+def test_main_mac_dinh_bo_qua_van_ban_ngung_su_dung(tmp_path) -> None:
+    """Review #132 B5: thao tác "ngừng sử dụng" trên trang quản trị không được lặng lẽ đổi số đo."""
+    row = _run_agent_config(tmp_path, [])
+    assert row["config"]["disabled_docs_enabled"] is False
+    assert row["config"]["disabled_doc_ids"] == []
+    # 139264 nằm trong danh sách ngừng dùng nhưng lượt đo vẫn giữ và trích được nó
+    assert not any("ngừng sử dụng" in w for w in row.get("warnings") or [])
+
+
+def test_main_disabled_docs_ghi_danh_sach_dang_ap(tmp_path) -> None:
+    row = _run_agent_config(tmp_path, ["--disabled-docs"])
+    assert row["config"]["disabled_docs_enabled"] is True
+    assert row["config"]["disabled_doc_ids"] == ["139264", "183939"]
+
+
 def test_select_questions_graph_agent_lay_ca_cau_refuse() -> None:
     qs = [q("q1-01"), q("q4-01", route="refuse", group=4, gold=[])]
     assert [x.id for x in select_questions(qs, split="dev", limit=0, ids=None)] == ["q1-01"]

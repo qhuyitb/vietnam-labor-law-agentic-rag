@@ -209,6 +209,23 @@ def flush_langfuse() -> None:
         pass
 
 
+def run_config(
+    *,
+    thread_id: str,
+    callbacks: Sequence[Any] = (),
+    tags: Sequence[str] = (),
+    session_id: str | None = None,
+) -> dict[str, Any]:
+    """Config một lượt chạy graph; `session_id` (mặc định là `thread_id`) gom các câu vào một
+    session Langfuse."""
+    return {
+        "configurable": {"thread_id": thread_id},
+        "recursion_limit": RECURSION_LIMIT,
+        "callbacks": list(callbacks),
+        "metadata": {"langfuse_session_id": session_id or thread_id, "langfuse_tags": list(tags)},
+    }
+
+
 def run_question(
     graph: Any,
     question: str,
@@ -218,14 +235,8 @@ def run_question(
     tags: Sequence[str] = (),
     session_id: str | None = None,
 ) -> State:
-    """Chạy graph cho một câu hỏi; `session_id` (mặc định là `thread_id`) gom các câu vào một
-    session Langfuse."""
-    config = {
-        "configurable": {"thread_id": thread_id},
-        "recursion_limit": RECURSION_LIMIT,
-        "callbacks": list(callbacks),
-        "metadata": {"langfuse_session_id": session_id or thread_id, "langfuse_tags": list(tags)},
-    }
+    """Chạy graph cho một câu hỏi trên thread `thread_id`."""
+    config = run_config(thread_id=thread_id, callbacks=callbacks, tags=tags, session_id=session_id)
     return graph.invoke(new_state(question), config)
 
 
@@ -237,9 +248,5 @@ def resume_question(
     callbacks: Sequence[Any] = (),
 ) -> State:
     """Chạy tiếp graph đang dừng ở `ask_user` (HITL) với câu người dùng trả lời."""
-    config = {
-        "configurable": {"thread_id": thread_id},
-        "recursion_limit": RECURSION_LIMIT,
-        "callbacks": list(callbacks),
-    }
+    config = run_config(thread_id=thread_id, callbacks=callbacks)
     return graph.invoke(Command(resume=reply), config)
