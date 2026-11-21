@@ -31,6 +31,7 @@ AD06). GĐ 5 trong `TODO.md`, issue #118.
 | `querylog.py` | `UsageCounter` (callback đếm lượt gọi LLM và token), `write_query_log` ghi một dòng `query_logs` kèm JSON `Answer` đã trả, trả id dòng (`Answer.answer_id`); `finish_pending_query_log` cập nhật dòng đang chờ bổ sung khi `/resume` xong; `write_failed_query_log` ghi câu chạy lỗi (mã lỗi ở `error`); `fail_pending_query_log` cho lượt bổ sung (`/resume`) chạy lỗi: cập nhật dòng đang chờ (`error`, `reply`, `awaiting=false`, cộng thời gian và token, `outcome` về NULL như mọi dòng lỗi; `clarify_question` còn nên vẫn biết câu từng hỏi lại) thay vì ghi câu bổ sung thành câu hỏi mới. |
 | `ratelimit.py` | Rate limit cửa sổ cố định: Redis (dùng chung giữa các bản sao), in-memory (test, một bản sao). |
 | `health.py` | `GET /health` (liveness, không gọi gì) và `GET /ready` (gọi nhẹ PostgreSQL, Redis, Qdrant, LLM `/models`, reranker `/health` song song, mỗi cái tối đa 3 giây). Probe thay được qua `Runtime(probes=...)` cho test. |
+| `metrics.py` | `GET /metrics` cho Prometheus (deviation #24): metric HTTP của `prometheus-fastapi-instrumentator` và hai metric riêng ghi ở `chat.py` khi một lượt kết thúc: `lawrag_questions_total{kind,outcome}` (`kind` = question/resume, `outcome` thêm `error` cho lượt lỗi) và histogram `lawrag_question_seconds{kind}` (chỉ lượt chạy xong). Không có trong proxy của giao diện, chỉ Prometheus trong mạng compose đọc. |
 
 ## Endpoint
 
@@ -74,6 +75,7 @@ AD06). GĐ 5 trong `TODO.md`, issue #118.
 | `GET /public/articles/{article_id}` | Nguyên văn một Điều (`article_id` dạng `<doc_id>:<số Điều>`), kèm `validity_events`: sự kiện hiệu lực của Điều và từng Khoản từ bảng `article_status` (phần bị tác động, ngày, văn bản tác động). `eff_effect` chỉ có khi cả Điều bị tác động. |
 | `GET /health` | Liveness: `{"status": "ok"}`, không gọi dịch vụ nào. Cho healthcheck của Docker. |
 | `GET /ready` | Readiness: `{"status": "ok"/"degraded"/"down", "checks": {tên: {ok, required, latency_ms, detail}}}` cho `postgres`, `redis`, `qdrant`, `llm` (mô hình `LLM_MODEL` có trong `/models`), `reranker` (`local` thì bỏ qua, `tei`/`vllm` gọi `/health`). 200 khi `ok` hoặc `degraded` (chỉ Redis lỗi: rate limit cho qua), 503 khi thiếu dịch vụ bắt buộc. Tổng thời gian tối đa 3 giây; không cần đăng nhập, không lộ địa chỉ hay khóa: `detail` của probe lỗi chỉ có tên loại lỗi (ví dụ `ConnectionError`), thông điệp đầy đủ của driver chỉ ở log. |
+| `GET /metrics` | Metrics Prometheus (`metrics.py`); không vào OpenAPI, không qua proxy của giao diện. |
 
 Tài liệu OpenAPI tự sinh ở `/docs` khi API đang chạy.
 
