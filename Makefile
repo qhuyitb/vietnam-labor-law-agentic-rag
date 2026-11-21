@@ -218,7 +218,9 @@ USERS ?= 1
 SPAWN ?= 1
 TIME ?= 5m
 LOADTEST_ENDPOINT ?= invoke
-LABEL ?= $(shell date +%Y%m%d)-$(LOADTEST_ENDPOINT)
+# Cache truy xuất của API khi đo: true|false; `make loadtest-api CACHE=...` rồi `make loadtest CACHE=...`
+CACHE ?= false
+LABEL ?= $(shell date +%Y%m%d)-$(LOADTEST_ENDPOINT)-cache-$(CACHE)
 
 monitoring-up:    ## Phase 5: Prometheus (127.0.0.1:9090) + Grafana (127.0.0.1:3001) for a load-test session: make monitoring-up VLLM_METRICS=http://<ip>:<port>
 	@mkdir -p docker/monitoring/targets
@@ -233,8 +235,8 @@ monitoring-up:    ## Phase 5: Prometheus (127.0.0.1:9090) + Grafana (127.0.0.1:3
 monitoring-down:  ## Phase 5: stop Prometheus and Grafana (their data volumes stay)
 	docker compose -f docker/docker-compose.yml --profile monitoring rm -s -f prometheus grafana
 
-loadtest-api:     ## Phase 6: (re)start the API container for load tests: rate limit, HITL and Langfuse off
-	docker compose -f docker/docker-compose.yml -f docker/docker-compose.loadtest.yml --profile api up -d --build --wait api
+loadtest-api:     ## Phase 6: (re)start the API container for load tests: rate limit, HITL and Langfuse off; CACHE=true|false
+	LOADTEST_CACHE=$(CACHE) docker compose -f docker/docker-compose.yml -f docker/docker-compose.loadtest.yml --profile api up -d --build --wait api
 
 loadtest:         ## Phase 6: Locust headless against the API container: make loadtest USERS=4 TIME=5m [LOADTEST_ENDPOINT=stream] -> docs/results/loadtest
 	@mkdir -p docs/results/loadtest

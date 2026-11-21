@@ -1088,9 +1088,10 @@ Airflow và ứng dụng nặng khác trước khi đo; API nạp BGE-M3 và rer
 ```bash
 make up && make migrate
 make monitoring-up VLLM_METRICS=http://<ip>:<cổng>   # Prometheus 127.0.0.1:9090, Grafana 127.0.0.1:3001
-make loadtest-api                     # API trong container: rate limit, HITL, Langfuse tắt
+make loadtest-api CACHE=false         # API trong container: rate limit, HITL, Langfuse tắt; cache truy xuất tắt
 curl -s localhost:8090/ready          # llm phải ok trước khi đo
-make loadtest USERS=1 TIME=5m         # lặp với USERS=2, 4, 8...; LOADTEST_ENDPOINT=stream để đo /stream
+make loadtest USERS=1 TIME=5m CACHE=false   # lặp với USERS=2, 4, 8...; LOADTEST_ENDPOINT=stream để đo /stream
+make loadtest-api CACHE=true && make loadtest USERS=1 TIME=5m CACHE=true   # rồi đo lại với cache
 make monitoring-down && make api-down # xong buổi; `make api-up` lại nếu cần API bình thường
 ```
 
@@ -1108,7 +1109,11 @@ make monitoring-down && make api-down # xong buổi; `make api-up` lại nếu c
 - Grafana mở thẳng dashboard `lawrag: đo tải`: độ trễ một câu p50/p95 (`lawrag_question_seconds`, đo
   cả `/stream` tới câu trả lời cuối), câu theo outcome, request theo route và mã trả về; phía vLLM
   request đang chạy/chờ, TTFT p50/p95, token/s, prefix cache hit rate (deviation #21), KV cache.
-- Chưa đo được "có và không cache" vì cache kết quả truy xuất chưa cài (TODO GĐ 3).
+- Có và không cache: `CACHE` bật/tắt cache ứng viên truy xuất và embedding câu hỏi (`CACHE_ENABLED`,
+  `retrieval/cache.py`, cần branch `feature/retrieval-cache`) và đi vào nhãn file kết quả
+  (`<ngày>-<endpoint>-cache-<true|false>-u<N>`). Cache nằm ở Redis, sống `CACHE_TTL_S` giây; muốn đo
+  lại từ cache trống thì `docker compose -f docker/docker-compose.yml restart redis` (Redis không lưu đĩa).
+  Bộ dev chỉ 61 câu nên chạy vài phút là các câu lặp lại: số "có cache" là trường hợp câu hỏi lặp.
 
 ---
 
