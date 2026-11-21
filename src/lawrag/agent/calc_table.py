@@ -1,4 +1,4 @@
-"""Bảng trường hợp cho câu tính toán: mô hình chép quy tắc, code chọn trường hợp và tính (deviation #72).
+"""Bảng trường hợp cho câu tính toán: mô hình chép quy tắc, code chọn trường hợp và tính (deviation #78).
 
 Buổi đo 07/11, Qwen3-14B chỉ đúng 9/25 câu tính toán của test. Soát 16 câu sai: 9 câu đọc luật sai
 (chọn sai trường hợp hay tỷ lệ, quên mức trần, quên làm tròn "cứ đủ 05 năm", quên tính theo tỷ lệ

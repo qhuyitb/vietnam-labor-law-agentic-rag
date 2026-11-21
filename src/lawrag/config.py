@@ -104,7 +104,7 @@ class Settings(BaseSettings):
     self_critique_enabled: bool = True
     multihop_enabled: bool = True
     calculate_enabled: bool = True
-    # Bảng trường hợp cho câu tính toán (deviation #72): generate cho mô hình chép quy tắc thành bảng
+    # Bảng trường hợp cho câu tính toán (deviation #78): generate cho mô hình chép quy tắc thành bảng
     # (điều kiện, công thức, quote) và trích dữ kiện; code chọn trường hợp, tính và kiểm. Mặc định tắt,
     # đo như một biến thể riêng. Tắt `calculate_enabled` (cấu hình 6) thì bảng cũng tắt.
     calc_table_enabled: bool = False

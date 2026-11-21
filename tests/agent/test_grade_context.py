@@ -169,7 +169,7 @@ def test_khong_co_engine_thi_khong_kiem_giao_quy_dinh():
 
 
 def test_vong_cuoi_mo_ho_cau_tinh_toan_bat_co_bang_thi_sinh_thay_vi_hoi_lai() -> None:
-    """Nhánh B (deviation #72): câu tính toán đi generate để thử bảng trường hợp; bảng không đạt thì
+    """Nhánh B (deviation #78): câu tính toán đi generate để thử bảng trường hợp; bảng không đạt thì
     generate trả về ngay và `route_after_generate` vẫn đưa sang hỏi lại."""
     s = new_state("Lương 50.000 đồng/giờ, làm thêm 2 giờ ngày thường được trả bao nhiêu?")
     s.update(retrieval_eval="ambiguous", clarify_question="Bạn làm việc ở đâu?", iteration=2)

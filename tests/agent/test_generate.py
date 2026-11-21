@@ -382,7 +382,7 @@ def test_generate_cat_doan_dai_theo_cau_hinh() -> None:
     assert out["context"][0].text.endswith(CUT_MARK)
 
 
-# --- Bảng trường hợp cho câu tính toán (cờ calc_table, deviation #72) ---
+# --- Bảng trường hợp cho câu tính toán (cờ calc_table, deviation #78) ---
 
 from langchain_core.messages import AIMessage  # noqa: E402
 

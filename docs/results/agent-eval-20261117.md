@@ -1,4 +1,4 @@
-# Buổi đo 17–18/11/2026: bảng trường hợp cho câu tính toán (deviation #72), sửa lỗi logic, bộ lọc `level`
+# Buổi đo 17–18/11/2026: bảng trường hợp cho câu tính toán (deviation #78), sửa lỗi logic, bộ lọc `level`
 
 Đo bước bảng trường hợp (`CALC_TABLE_ENABLED=true`, `agent/calc_table.py`) trên dev rồi test, sửa các lỗi
 logic thấy trong log, và sửa bộ lọc `level` của tool tìm kiếm (branch riêng). So với buổi đo 07/11

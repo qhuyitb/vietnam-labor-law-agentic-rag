@@ -69,7 +69,7 @@ CALC_UNCITED = (
     "phép tính dựa trên đoạn này nhưng câu trả lời không trích nó; trích câu của đoạn này nêu công "
     "thức hoặc tỷ lệ"
 )
-# Bảng trường hợp đạt (deviation #72) mà câu trả lời không nêu con số kết quả: sinh lại kèm phản hồi
+# Bảng trường hợp đạt (deviation #78) mà câu trả lời không nêu con số kết quả: sinh lại kèm phản hồi
 CALC_NUMBER_MISSING = (
     "câu trả lời phải nêu đúng con số kết quả tính {result} (đã kiểm theo bảng trường hợp)"
 )

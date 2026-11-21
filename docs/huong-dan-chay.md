@@ -693,7 +693,7 @@ MULTIHOP_ENABLED=false make agent-dev ARGS="--split test --limit 0"       # 5c -
 CALCULATE_ENABLED=false make agent-dev ARGS="--split test --limit 0 --ids <câu nhóm 5>"  # 6
 # Thinking chỉ ở agent_retrieve (dựng phép tính; deviation #60) -> agent-think-retrieve-<split>-<giờ>.jsonl
 AGENT_RETRIEVE_THINKING=true make agent-dev ARGS="--limit 0"
-# Bảng trường hợp cho câu tính toán (deviation #72) -> agent-calc-table-<split>-<giờ>.jsonl;
+# Bảng trường hợp cho câu tính toán (deviation #78) -> agent-calc-table-<split>-<giờ>.jsonl;
 # mỗi dòng có trường calc_table (status verified/withheld/skipped, problems, bảng, phép tính)
 CALC_TABLE_ENABLED=true make agent-dev ARGS="--limit 0"
 CALC_TABLE_ENABLED=true make agent-dev ARGS="--split test --limit 0 --workers 4"

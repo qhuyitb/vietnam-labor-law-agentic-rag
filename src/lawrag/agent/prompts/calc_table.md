@@ -1,4 +1,4 @@
-# Prompt bước bảng trường hợp trong node generate (`agent/calc_table.py`, deviation #72)
+# Prompt bước bảng trường hợp trong node generate (`agent/calc_table.py`, deviation #78)
 
 ## System prompt
 Bạn chép quy tắc tính trong điều luật thành bảng để code tự tính. Bạn KHÔNG chọn trường hợp và KHÔNG

@@ -7,7 +7,7 @@ và tăng `regenerations`: phản hồi về trích dẫn bị loại (từ veri
 self_critique (khi đó tăng thêm `critique_rounds`). Phép tính của tool calculate vào prompt thành
 khối KẾT QUẢ TÍNH để mô hình chép đúng con số thay vì tự tính.
 
-Bật cờ `calc_table_enabled` (deviation #72) thì câu cần tính đi thêm một bước trước khi sinh:
+Bật cờ `calc_table_enabled` (deviation #78) thì câu cần tính đi thêm một bước trước khi sinh:
 `agent/calc_table.py` cho mô hình chép quy tắc thành bảng trường hợp, code chọn trường hợp, tính và
 kiểm. Đạt thì khối KẾT QUẢ TÍNH chỉ còn phép tính của bảng; không đạt thì khối dặn không đưa con số.
 Bảng tính một lần, lượt sinh lại dùng lại; ngữ cảnh đổi thì tính lại. Generate được gọi thay cho hỏi

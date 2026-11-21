@@ -238,7 +238,7 @@ def grade_context(state: State, deps: AgentDeps) -> dict[str, Any]:
 
 def route_after_grade(state: State, settings: Settings) -> str:
     """Đủ → generate; còn vòng → expand_or_rewrite; hết vòng: mơ hồ → ask_user, không dùng được
-    → finalize. Mơ hồ mà câu cần tính và bật cờ bảng trường hợp (nhánh B, deviation #72) thì sang
+    → finalize. Mơ hồ mà câu cần tính và bật cờ bảng trường hợp (nhánh B, deviation #78) thì sang
     generate trước; bảng không đạt thì `route_after_generate` đưa về ask_user."""
     verdict = state.get("retrieval_eval")
     if verdict == "correct":
@@ -247,7 +247,7 @@ def route_after_grade(state: State, settings: Settings) -> str:
         return "expand_or_rewrite"
     if verdict == "ambiguous":
         # Deviation #66: chỉ hỏi lại khi thiếu chi tiết của người hỏi; thiếu ở phía kho thì trả lời.
-        # Deviation #72 (nhánh B): câu tính toán đi generate thử bảng trường hợp trước; bảng không đạt
+        # Deviation #78 (nhánh B): câu tính toán đi generate thử bảng trường hợp trước; bảng không đạt
         # thì generate không sinh câu trả lời và `route_after_generate` đưa sang hỏi lại như cũ.
         if state.get("clarify_question") and not needs_calc(state, settings):
             return "ask_user"

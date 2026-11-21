@@ -269,7 +269,7 @@ def ablation_tag(settings: Settings) -> str:
     if settings.agent_retrieve_thinking:
         tags.append("think-retrieve")
     if settings.calc_table_enabled:
-        tags.append("calc-table")  # bảng trường hợp cho câu tính toán (deviation #72)
+        tags.append("calc-table")  # bảng trường hợp cho câu tính toán (deviation #78)
     return "-".join(tags)
 
 

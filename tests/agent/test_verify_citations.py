@@ -379,7 +379,7 @@ def test_khop_lech_nho_khong_phu_thuoc_vi_tri_cau_trong_doan():
     assert {quote_in_text(wrong, filler * 6 + "a" * s + " " + ART_98) for s in range(24)} == {False}
 
 
-# --- Bảng trường hợp đạt thì câu trả lời phải nêu con số kết quả (deviation #72) ---
+# --- Bảng trường hợp đạt thì câu trả lời phải nêu con số kết quả (deviation #78) ---
 
 from lawrag.agent.state import CalcTableResult  # noqa: E402
 

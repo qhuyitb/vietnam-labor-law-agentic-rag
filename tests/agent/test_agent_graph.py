@@ -492,7 +492,7 @@ def test_agent_retrieve_dung_client_thinking_khi_bat() -> None:
     assert deps.react_llm is thinking
 
 
-# --- Nhánh B: câu tính toán có bảng trường hợp đạt thì trả lời thay vì hỏi lại (deviation #72) ---
+# --- Nhánh B: câu tính toán có bảng trường hợp đạt thì trả lời thay vì hỏi lại (deviation #78) ---
 
 from lawrag.agent.state import CalcCase, CalcFact, CalcTable, new_state  # noqa: E402
 

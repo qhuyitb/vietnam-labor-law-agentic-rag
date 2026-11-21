@@ -651,7 +651,7 @@ def test_select_questions_ban_co_so_include_refuse() -> None:
 
 
 def test_tag_va_cau_hinh_cua_bang_truong_hop(tmp_path) -> None:
-    """Deviation #72: lượt bật bảng trường hợp gắn tag `calc-table` và tự ghi cờ vào `config`."""
+    """Deviation #78: lượt bật bảng trường hợp gắn tag `calc-table` và tự ghi cờ vào `config`."""
     from lawrag.agent.run_baseline import ablation_tag
 
     assert ablation_tag(settings(calc_table_enabled=True)) == "calc-table"

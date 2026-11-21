@@ -12,7 +12,7 @@ Biểu thức đi qua `ast.parse` rồi duyệt cây theo danh sách trắng:
 `floor` (làm tròn xuống) cho các quy định kiểu "cứ đủ 05 năm thì tăng thêm 01 ngày" (Điều 114 BLLĐ).
 
 Nút nào khác (gọi hàm lạ, thuộc tính, chỉ số, so sánh, chuỗi, lambda...) là lỗi. Riêng
-`evaluate_condition` (điều kiện của bảng trường hợp, `agent/calc_table.py`, deviation #72) nhận thêm
+`evaluate_condition` (điều kiện của bảng trường hợp, `agent/calc_table.py`, deviation #78) nhận thêm
 phép so sánh và `and`, `or`, `not`; tool vẫn từ chối so sánh. Ký hiệu `%` sau một
 số hay một biến nghĩa là **phần trăm** (`150%` là 1,5), không phải chia lấy dư: công thức trong luật
 viết theo phần trăm, còn chia lấy dư không có nghĩa trong tính lương, trợ cấp. Ký hiệu toán viết tay
