@@ -121,7 +121,13 @@ def test_duplicate_attempts_counted_once(tmp_path):
     path = tmp_path / "s.jsonl"
     rows = [
         {"id": "a", "group": 1, "attempt": 1, "error": "x", "scores": {"faithfulness": None}},
-        {"id": "a", "group": 1, "attempt": 2, "error": None, "scores": {"faithfulness": 0.5}},
+        {
+            "id": "a",
+            "group": 1,
+            "attempt": 2,
+            "error": None,
+            "scores": {"repeats": 1, "faithfulness": 0.5},
+        },
     ]
     path.write_text("\n".join(json.dumps(r) for r in rows) + "\n", encoding="utf-8")
     scored = read_scored(path)
@@ -142,7 +148,7 @@ def test_pending_error_free_partial_row_is_scored():
 def row_of(qid: str, group: int, value: float | None) -> dict:
     return {
         "id": qid, "group": group, "attempt": 1, "error": None,
-        "scores": {"faithfulness": value, "instability": 0.1, "input_tokens": 10},
+        "scores": {"repeats": 1, "faithfulness": value, "instability": 0.1, "input_tokens": 10},
     }  # fmt: skip
 
 
@@ -237,3 +243,120 @@ def test_score_ids_filter_keeps_only_listed_items(env, monkeypatch, tmp_path, ca
     plain.write_text("a\n\n", encoding="utf-8")
     assert run_cli("score", "--ids", str(plain), "--out-dir", str(tmp_path / "other")) == 0
     assert [c[0] for c in calls] == ["a"]
+
+
+def test_reask_adds_first_request_tokens(env, monkeypatch):
+    run, out_dir, calls, run_cli = env
+
+    def fake(item, settings, *, session, lang, repeats):
+        if repeats == 1:
+            return JevScores(faithfulness=0.4, repeats=1, uncertain_units=2, input_tokens=100)
+        return JevScores(faithfulness=0.6, repeats=3, input_tokens=300)
+
+    monkeypatch.setattr(answer_eval, "judge_item", fake)
+    run_cli("score", "--limit", "1")
+    row = read_scored(scored_path(run, out_dir))["a"]
+    assert row["scores"]["faithfulness"] == 0.6
+    assert row["scores"]["input_tokens"] == 400
+
+
+def test_append_after_unterminated_line_starts_new_line(env, monkeypatch):
+    run, out_dir, calls, run_cli = env
+    out_dir.mkdir()
+    path = scored_path(run, out_dir)
+    path.write_text(json.dumps(row_of("a", 1, 0.5)) + '\n{"id": "b", "gro', encoding="utf-8")
+    monkeypatch.setattr(answer_eval, "judge_item", lambda item, settings, **k: good())
+    run_cli("score")
+    lines = path.read_text(encoding="utf-8").split("\n")
+    assert lines[1] == '{"id": "b", "gro'
+    assert json.loads(lines[2])["id"] == "b"
+    assert read_scored(path)["b"]["scores"]["faithfulness"] == 1.0
+
+
+def test_summary_header_counts_needed_and_scored(env, capsys):
+    run, out_dir, calls, run_cli = env
+    out_dir.mkdir()
+    scored_path(run, out_dir).write_text(
+        json.dumps(row_of("a", 1, 0.5) | {"scores": {"repeats": 1, "faithfulness": 0.5}}) + "\n"
+    )
+    run_cli("summary")
+    assert "2 câu cần chấm, 1 đã chấm" in capsys.readouterr().out
+
+
+def test_unparsed_row_with_metrics_counts_as_valid_but_repeats_zero_does_not():
+    ok = row_of("a", 1, 0.5) | {"error": "unparsed: q3"}
+    ok["scores"]["repeats"] = 1
+    dead = row_of("b", 1, None) | {"error": "HTTP 400"}
+    dead["scores"]["repeats"] = 0
+    stat = summarise({"a": ok, "b": dead}, [make_item("a"), make_item("b")], [])
+    assert stat["overall"]["metrics"]["faithfulness"] == {"mean": 0.5, "valid": 1}
+    assert stat["n_scored"] == 1
+
+
+def _check_env(env, monkeypatch, response):
+    run, out_dir, calls, run_cli = env
+
+    class Session:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def post(self, url, *, json, headers, timeout):
+            return response(json)
+
+    monkeypatch.setattr(answer_eval.requests, "Session", Session)
+    return run_cli
+
+
+class Resp:
+    def __init__(self, payload, status=200):
+        self.status_code, self._p, self.text = status, payload, str(payload)
+
+    def json(self):
+        return self._p
+
+
+def _answers(body, broken=None):
+    out = {}
+    for qid, q in body["questions"].items():
+        if q["type"] == "noul":
+            out[qid] = {"noul": 0.9}
+        elif q["type"] == "choice":
+            probs = {"supported": 0.8, "contradicted": 0.1, "not_addressed": 0.1}
+            out[qid] = {"probabilities": probs}
+        else:
+            out[qid] = {"probabilities": {"0": 0, "1": 0, "2": 0.2, "3": 0.8, "4": 0}}
+    if broken is not None:
+        for qid, q in body["questions"].items():
+            if q["type"] == "choice":
+                out[qid] = {"choice": "supported"}  # thiếu probabilities
+                broken.append(qid)
+                break
+    return {"model": "jev-1.14.0", "answers": out}
+
+
+def test_check_parses_and_prints_metrics_without_writing(env, monkeypatch, capsys):
+    run, out_dir, calls, _ = env
+    run_cli = _check_env(env, monkeypatch, lambda body: Resp(_answers(body)))
+    assert run_cli("check") == 0
+    out = capsys.readouterr().out
+    assert "Id đọc không được: không" in out and "answer_relevancy" in out
+    assert "key" not in out.replace("keys", "")
+    assert not out_dir.exists()
+
+
+def test_check_exits_1_and_names_unparsed_id(env, monkeypatch, capsys):
+    run, out_dir, calls, _ = env
+    broken: list[str] = []
+    run_cli = _check_env(env, monkeypatch, lambda body: Resp(_answers(body, broken)))
+    assert run_cli("check") == 1
+    out = capsys.readouterr().out
+    assert broken and f"Id đọc không được: {broken[0]}" in out
+    assert not out_dir.exists()
+
+
+def test_check_exits_1_on_http_error(env, monkeypatch):
+    run_cli = _check_env(env, monkeypatch, lambda body: Resp({"error": "bad"}, 400))
+    assert run_cli("check") == 1

@@ -14,7 +14,7 @@ Cách dùng:
     make eval-answers ARGS="score --file docs/results/baseline/agent-test-<giờ>.jsonl"
     make eval-answers ARGS="summary --file <run.jsonl>"          # dựng lại .md, không gọi Jev
     make eval-answers ARGS="compare --a <agent.jsonl> --b <baseline.jsonl>"
-    make eval-answers ARGS="check --file <run.jsonl>"            # một request, in phản hồi thô
+    make eval-answers ARGS="check --file <run.jsonl>"            # một request, in phản hồi thô và chỉ số
 """
 
 from __future__ import annotations
@@ -31,7 +31,7 @@ from typing import Any
 import requests
 
 from lawrag.config import get_settings
-from lawrag.eval.jev_judge import build_request, judge_item
+from lawrag.eval.jev_judge import _parse_answers, build_request, judge_item, metrics_from_probs
 from lawrag.eval.judge_items import JudgeItem, SkippedRow, build_items, run_config
 
 MAX_ATTEMPTS = 3
@@ -68,6 +68,12 @@ def read_scored(path: Path) -> dict[str, dict]:
     return scored
 
 
+def _ends_with_newline(path: Path) -> bool:
+    with path.open("rb") as stream:
+        stream.seek(-1, 2)
+        return stream.read(1) == b"\n"
+
+
 def pending(
     items: list[JudgeItem], scored: dict[str, dict], *, max_attempts: int = MAX_ATTEMPTS
 ) -> list[JudgeItem]:
@@ -80,6 +86,18 @@ def pending(
     return todo
 
 
+def metric_value(row: dict | None, name: str) -> float | None:
+    """Giá trị chỉ số của một dòng đã chấm: None khi thiếu hoặc không có lần hỏi nào thành công.
+
+    Quy tắc chung cho `summarise`, `compare` và `judge_agreement`: dòng chỉ có lỗi "unparsed: ..."
+    mà chỉ số vẫn tính được thì vẫn tính; dòng `repeats == 0` (request lỗi hết) thì không.
+    """
+    scores = (row or {}).get("scores") or {}
+    if not scores.get("repeats"):
+        return None
+    return scores.get(name)
+
+
 def _mean(values: list[float]) -> float | None:
     return sum(values) / len(values) if values else None
 
@@ -87,7 +105,7 @@ def _mean(values: list[float]) -> float | None:
 def _stats(rows: list[dict]) -> dict[str, Any]:
     metrics = {}
     for name in METRICS:
-        values = [v for r in rows if (v := (r.get("scores") or {}).get(name)) is not None]
+        values = [v for r in rows if (v := metric_value(r, name)) is not None]
         metrics[name] = {"mean": _mean(values), "valid": len(values)}
     instab = [v for r in rows if (v := (r.get("scores") or {}).get("instability")) is not None]
     return {
@@ -110,6 +128,8 @@ def summarise(
         for g in sorted({r.get("group") for r in rows})
     }
     return {
+        "n_scored": sum(1 for r in rows if (r.get("scores") or {}).get("repeats")),
+        "dropped_by_generator": sum(i.dropped_by_generator for i in items),
         "overall": _stats(rows),
         "groups": groups,
         "skipped": dict(Counter(s.reason for s in skipped)),
@@ -129,7 +149,7 @@ def render_summary(result: dict[str, Any], *, name: str, lang: str, model: str |
         f"# Chấm câu trả lời bằng Jev: {name}",
         "",
         f"Mô hình: `{model or 'không rõ'}`, lời câu hỏi: `{lang}`. "
-        f"{result['n_items']} câu được chấm; mỗi ô là `trung bình (hợp lệ/đã hỏi)`, "
+        f"{result['n_items']} câu cần chấm, {result['n_scored']} đã chấm; mỗi ô là `trung bình (hợp lệ/đã hỏi)`, "
         "chỉ số None không tính vào trung bình.",
         "",
     ]
@@ -152,7 +172,8 @@ def render_summary(result: dict[str, Any], *, name: str, lang: str, model: str |
         "",
         f"Tổng input tokens: {result['overall']['input_tokens']}.",
         f"Nguồn ngữ cảnh: {result['context_source']}; bị cắt: {result['context_truncated']}; "
-        f"log khác chunk: {result['log_mismatch']}.",
+        f"log khác chunk: {result['log_mismatch']}; "
+        f"đoạn generate đã bỏ vì ngân sách token: {result['dropped_by_generator']}.",
         "Câu bỏ qua theo lý do: "
         + (", ".join(f"{k}={v}" for k, v in sorted(result["skipped"].items())) or "không")
         + ".",
@@ -169,11 +190,7 @@ def compare(scored_a: dict[str, dict], scored_b: dict[str, dict]) -> dict[str, A
 
     def cell(rows_a: dict[str, dict], rows_b: dict[str, dict], metric: str) -> dict[str, Any]:
         def valid(rows: dict[str, dict]) -> dict[str, float]:
-            return {
-                k: v
-                for k, r in rows.items()
-                if (v := (r.get("scores") or {}).get(metric)) is not None
-            }
+            return {k: v for k, r in rows.items() if (v := metric_value(r, metric)) is not None}
 
         va, vb = valid(rows_a), valid(rows_b)
         both = sorted(va.keys() & vb.keys())
@@ -304,6 +321,8 @@ def _score(parser: argparse.ArgumentParser, args: argparse.Namespace, settings: 
     config = run_config(args.file)
     print(f"{len(items)} câu, {len(todo)} câu cần hỏi Jev lần này.")
     with requests.Session() as session, path.open("a", encoding="utf-8") as out:
+        if path.stat().st_size > 0 and not _ends_with_newline(path):
+            out.write("\n")  # lần trước bị ngắt giữa dòng: không dán dòng mới vào dòng hỏng
         for n, item in enumerate(todo, 1):
             try:
                 scores = judge_item(
@@ -319,6 +338,8 @@ def _score(parser: argparse.ArgumentParser, args: argparse.Namespace, settings: 
                         repeats=settings.jev_uncertain_repeats,
                     )
                     if again.repeats > 0:
+                        # Lần hỏi đầu vẫn bị tính tiền: cộng token để tổng phản ánh đúng.
+                        again.input_tokens += scores.input_tokens
                         scores = again
             except ValueError as exc:
                 parser.error(str(exc))
@@ -334,6 +355,7 @@ def _score(parser: argparse.ArgumentParser, args: argparse.Namespace, settings: 
                 "context_source": item.context_source,
                 "context_truncated": item.context_truncated,
                 "log_mismatch": item.log_mismatch,
+                "dropped_by_generator": item.dropped_by_generator,
                 "run_file": args.file.name,
                 "run_config": config,
             }
@@ -351,7 +373,7 @@ def _check(parser: argparse.ArgumentParser, args: argparse.Namespace, settings: 
     items, _ = _load_items(parser, args, settings)
     if not items:
         parser.error("run không có câu nào để chấm")
-    body, _plan = build_request(
+    body, plan = build_request(
         items[0], model=settings.jev_model, lang=args.lang, nonce=uuid.uuid4().hex
     )
     url = f"{settings.jev_base_url.rstrip('/')}/systemone"
@@ -364,7 +386,19 @@ def _check(parser: argparse.ArgumentParser, args: argparse.Namespace, settings: 
         )
     print(f"{items[0].id}: {len(body['questions'])} câu hỏi, HTTP {resp.status_code}")
     print(resp.text)
-    return 0 if resp.status_code == 200 else 1
+    if resp.status_code != 200:
+        return 1
+    try:
+        payload = resp.json()
+        answers = payload["answers"]
+        probs, correctness, unparsed = _parse_answers(answers, body["questions"])
+    except (ValueError, KeyError, TypeError) as exc:
+        print(f"Không đọc được phản hồi: {exc!r}")
+        return 1
+    metrics = metrics_from_probs(plan, probs, correctness)
+    print(f"Id đọc không được: {', '.join(unparsed) or 'không'}")
+    print(f"Chỉ số tính được: {json.dumps(metrics, ensure_ascii=False)}")
+    return 1 if unparsed else 0
 
 
 def main(argv: list[str] | None = None) -> int:

@@ -7,8 +7,12 @@ Các ngưỡng (faithfulness == 1,0; relevancy ≥ 0,5) được cố định tr
 
 Cách dùng:
     make judge-sheet ARGS="--file <run.jsonl> --out data/testset/judge_labels.csv"
+    # hai người gán nhãn judge_labels.csv và judge_labels_2.csv, rồi chấm riêng 30 câu đó:
+    make eval-answers ARGS="score --file <run.jsonl> --ids data/testset/judge_labels.csv --repeats 3 \\
+        --out-dir docs/results/judge/labelled --lang en"      # và lại với --lang vi
     make judge-agree ARGS="--labels data/testset/judge_labels.csv --labels2 data/testset/judge_labels_2.csv \\
-        --scores docs/results/judge/<run>.jev-en.jsonl --scores docs/results/judge/<run>.jev-vi.jsonl"
+        --scores docs/results/judge/labelled/<run>.jev-en.jsonl \\
+        --scores docs/results/judge/labelled/<run>.jev-vi.jsonl"
 """
 
 from __future__ import annotations
@@ -25,7 +29,7 @@ from pathlib import Path
 import numpy as np
 
 from lawrag.config import get_settings
-from lawrag.eval.answer_eval import read_scored
+from lawrag.eval.answer_eval import metric_value, read_scored
 from lawrag.eval.judge_items import JudgeItem, build_items
 
 JUDGED_GROUPS = (1, 2, 3, 5)
@@ -246,10 +250,8 @@ def _pairs(
         if h is None:
             unlabelled += 1
             continue
-        row = scored.get(qid)
-        value = (
-            None if row is None or row.get("error") else (row.get("scores") or {}).get(score_key)
-        )
+        # Cùng quy tắc với summarise/compare: dòng chỉ lỗi "unparsed" mà chỉ số có thì vẫn dùng
+        value = metric_value(scored.get(qid), score_key)
         if value is None:
             missing += 1
             continue

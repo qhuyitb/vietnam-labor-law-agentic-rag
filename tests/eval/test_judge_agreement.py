@@ -10,6 +10,7 @@ from pathlib import Path
 import pytest
 
 from lawrag.eval.judge_agreement import (
+    _pairs,
     bootstrap_ci,
     cohen_kappa,
     false_accept_rate,
@@ -122,6 +123,7 @@ def _score_row(qid: str, level: int | None, f1, faith, rel, error=None) -> dict:
         "id": qid,
         "error": error,
         "scores": {
+            "repeats": 1,
             "correctness_level": level,
             "answer_correctness": f1,
             "faithfulness": faith,
@@ -176,3 +178,19 @@ def test_agree_skips_unlabelled_rows_and_reports_two_files(tmp_path):
     assert "Người–người" in text
     # faithful: người [1,0,1,0], Jev [1,0,1,1] -> FAR = 1/2 (n = 2 câu người đánh dấu không)
     assert "50,0% (1/2)" in text
+
+
+def test_pairs_keeps_unparsed_row_with_metric_and_drops_repeats_zero():
+    labels = {
+        "a": {"h": 1},
+        "b": {"h": 0},
+        "c": {"h": 1},
+        "d": {"h": 1},
+    }
+    scored = {
+        "a": _score_row("a", 3, 0.5, 1.0, 1.0, error="unparsed: q7"),  # còn chỉ số: giữ
+        "b": _score_row("b", 3, 0.5, None, 1.0),  # thiếu đúng chỉ số cần: bỏ
+        "c": {"id": "c", "error": "HTTP 400", "scores": {"repeats": 0, "faithfulness": None}},
+    }
+    human, jev, unlabelled, missing = _pairs(labels, scored, "h", "faithfulness")
+    assert (human, jev, unlabelled, missing) == ([1], [1.0], 0, 3)

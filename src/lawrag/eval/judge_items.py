@@ -53,6 +53,9 @@ class JudgeItem(BaseModel):
     context_source: ContextSource
     context_truncated: bool
     log_mismatch: int
+    # Số đoạn cuối generate đã bỏ vì vượt ngân sách token. Chỉ để báo cáo: generate ghi
+    # `context = kept` vào state nên `context` của dòng run đã không còn các đoạn đó.
+    dropped_by_generator: int = 0
 
 
 class SkippedRow(BaseModel):
@@ -191,6 +194,23 @@ def _match_logged(chunk_text: str, logged: str) -> str | None:
     return None
 
 
+_DROPPED_RE = re.compile(r"bỏ (\d+) đoạn cuối vì vượt ngân sách token")
+
+
+def _dropped_by_generator(row: dict[str, Any]) -> int:
+    """Số đoạn cuối generate đã bỏ (đọc từ `warnings` của dòng run), 0 nếu không có cảnh báo.
+
+    Không cắt thêm `context`: generate đã bỏ chúng khỏi `context` của state (xem `generate.py`),
+    nên judge đã thấy đúng những gì generator thấy; cắt lần nữa sẽ mất đoạn đang dùng.
+    """
+    total = 0
+    for warning in row.get("warnings") or []:
+        match = _DROPPED_RE.search(str(warning))
+        if match:
+            total += int(match.group(1))
+    return total
+
+
 def _passages_of(
     row: dict[str, Any], chunks: ChunkLookup, context_chars: int
 ) -> tuple[list[dict[str, str]], ContextSource, bool, int]:
@@ -305,6 +325,7 @@ def build_items(
                 context_source=source,
                 context_truncated=truncated,
                 log_mismatch=mismatch,
+                dropped_by_generator=_dropped_by_generator(row),
             )
         )
     return items, skipped

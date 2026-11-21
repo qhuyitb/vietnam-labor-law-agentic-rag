@@ -267,3 +267,18 @@ def test_long_clause_logged_cut_is_completed_from_article_chunk(tmp_path):
     assert item.passages[0].endswith("\n" + clause2.strip())
     assert "Khoản ba" not in item.passages[0] and "Khoản một" not in item.passages[0]
     assert item.log_mismatch == 0 and item.context_source == "chunks"
+
+
+def test_generator_dropped_passages_are_counted_but_context_is_not_cut_again(tmp_path):
+    # generate ghi context = kept vào state, nên dòng run đã không còn đoạn bị bỏ
+    row = run_row(
+        "q1-01",
+        1,
+        [ctx("d:97", ART97), ctx("d:8", CLAUSE81)],
+        warnings=["bỏ 2 đoạn cuối vì vượt ngân sách token ngữ cảnh", "cảnh báo khác"],
+    )
+    (item,), _ = build(setup(tmp_path, [row]))
+    assert item.dropped_by_generator == 2
+    assert len(item.passages) == 2
+    (clean,), _ = build(setup(tmp_path, [run_row("q1-01", 1, [ctx("d:97", ART97)])]))
+    assert clean.dropped_by_generator == 0
