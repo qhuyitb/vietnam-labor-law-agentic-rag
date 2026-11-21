@@ -63,6 +63,44 @@ services:
       timeout: 3s
       retries: 10
 
+  api:
+    # Backend FastAPI trong container (profile `api`), thay cho `make api` khi demo hoặc đo tải. Image
+    # nặng (~2,7 GB, torch CPU) nên `make up` của pipeline dữ liệu không build: `make api-up`.
+    profiles: ["api"]
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.api
+    # LLM_BASE_URL, khóa Langfuse, cấu hình agent đọc từ .env như `make api`.
+    env_file:
+      - path: ../.env
+        required: false
+    environment:
+      # Ghi đè .env: trong mạng compose, các dịch vụ nền gọi theo tên service chứ không phải localhost.
+      QDRANT_URL: http://qdrant:6333
+      POSTGRES_DSN: postgresql+psycopg://lawrag:lawrag@postgres:5432/lawrag
+      REDIS_URL: redis://redis:6379/0
+    # Cache Hugging Face của máy (đã có BGE-M3 và bge-reranker-v2-m3), khỏi tải lại vào image.
+    volumes:
+      - ${HF_CACHE_DIR:-${HOME}/.cache/huggingface}:/cache/hf
+    # LLM hay reranker qua SSH tunnel trên máy cá nhân thì trỏ .env tới host.docker.internal:<cổng>
+    # thay cho localhost (localhost trong container là chính container).
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "127.0.0.1:${API_PORT:-8090}:8090"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      qdrant:
+        condition: service_started
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8090/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+
 # Langfuse is not here either: traces go to Langfuse Cloud (LANGFUSE_HOST in .env).
 
 volumes:
