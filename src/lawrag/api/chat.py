@@ -29,6 +29,7 @@ from lawrag.api.conversations import (
 )
 from lawrag.api.deps import client_ip, runtime_of
 from lawrag.api.events import step_payload
+from lawrag.api.metrics import observe_answer, observe_failure
 from lawrag.api.querylog import (
     UsageCounter,
     fail_pending_query_log,
@@ -88,8 +89,10 @@ def _finish(
     """Dựng `Answer`, ghi `query_logs` và lịch sử hội thoại của tài khoản. `text` là câu hỏi, hoặc câu
     bổ sung khi `resumed`. Câu dừng ở hỏi lại cũng ghi ngay (`awaiting`); `/resume` xong thì cập nhật
     chính dòng đó thay vì ghi dòng mới (review #129 B2)."""
-    latency_ms = int((time.perf_counter() - start) * 1000)
+    seconds = time.perf_counter() - start
+    latency_ms = int(seconds * 1000)
     answer = answer_from_state(session_id, state, latency_ms=latency_ms)
+    observe_answer(resumed=resumed, outcome=answer.outcome, seconds=seconds)
     asked = answer.clarify_question if answer.awaiting_reply else None
     common = {
         "latency_ms": latency_ms,
@@ -121,6 +124,7 @@ def _log_failure(
 ) -> None:
     """Câu chạy lỗi: ghi một dòng `query_logs` có mã lỗi (review #129 B3). Lượt bổ sung (`resumed`)
     lỗi thì cập nhật dòng đang chờ của phiên, không ghi câu bổ sung thành một câu hỏi mới."""
+    observe_failure(resumed=resumed)
     error = error_code(exc)
     latency_ms = int((time.perf_counter() - start) * 1000)
     if resumed and fail_pending_query_log(

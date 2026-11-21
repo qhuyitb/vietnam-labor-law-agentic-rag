@@ -1080,6 +1080,41 @@ Người dùng quên mật khẩu (hệ thống chưa gửi email nên không t�
 `make reset-password EMAIL=...` trên máy chủ, nhập mật khẩu mới rồi báo cho người dùng. Lệnh đăng
 xuất mọi phiên của tài khoản đó, không đổi vai trò, không mở khóa.
 
+### 3.10. Đo tải: Prometheus, Grafana, Locust (GĐ 5–6, deviation #24)
+
+Chỉ bật trong buổi đo, cần GPU đang chạy vLLM (số đo khi GPU tắt chỉ là 503). Máy 15 GB RAM: tắt
+Airflow và ứng dụng nặng khác trước khi đo; API nạp BGE-M3 và reranker ở câu đầu (~1,2 GB).
+
+```bash
+make up && make migrate
+make monitoring-up VLLM_METRICS=http://<ip>:<cổng>   # Prometheus 127.0.0.1:9090, Grafana 127.0.0.1:3001
+make loadtest-api CACHE=false         # API trong container: rate limit, HITL, Langfuse tắt; cache truy xuất tắt
+curl -s localhost:8090/ready          # llm phải ok trước khi đo
+make loadtest USERS=1 TIME=5m CACHE=false   # lặp với USERS=2, 4, 8...; LOADTEST_ENDPOINT=stream để đo /stream
+make loadtest-api CACHE=true && make loadtest USERS=1 TIME=5m CACHE=true   # rồi đo lại với cache
+make monitoring-down && make api-down # xong buổi; `make api-up` lại nếu cần API bình thường
+```
+
+- `VLLM_METRICS`: địa chỉ vLLM mà container Prometheus tới được. Vast: IP public và cổng public của
+  cổng 8000. SSH tunnel trên máy thì tunnel phải bind `0.0.0.0` (`ssh -L 0.0.0.0:8000:localhost:8000
+  ...`) và dùng `http://host.docker.internal:8000`. Có `https://` thì scrape bằng HTTPS. Để trống thì
+  chỉ đo API. Kiểm ở `http://localhost:9090/targets`: `api` và `vllm` phải `UP`.
+- `make loadtest-api` ghép `docker/docker-compose.loadtest.yml` vào service `api`: mọi request Locust đi
+  từ một IP nên rate limit phải tắt; HITL tắt như khi đánh giá (Locust không trả lời câu hỏi lại);
+  khóa Langfuse để trống để không đẩy hàng nghìn trace lên gói Hobby.
+- Mỗi lượt `make loadtest` ghi `docs/results/loadtest/<LABEL>-u<USERS>_stats.csv` (và `_failures`,
+  `_stats_history`), `LABEL` mặc định `<ngày>-<endpoint>`, rồi gộp mọi lượt thành
+  `docs/results/loadtest/summary.md` (p50/p95 độ trễ, câu/phút, số lỗi theo số user). Câu hỏi lấy
+  ngẫu nhiên từ split dev (61 câu, đủ 5 nhóm), mỗi câu một phiên mới.
+- Grafana mở thẳng dashboard `lawrag: đo tải`: độ trễ một câu p50/p95 (`lawrag_question_seconds`, đo
+  cả `/stream` tới câu trả lời cuối), câu theo outcome, request theo route và mã trả về; phía vLLM
+  request đang chạy/chờ, TTFT p50/p95, token/s, prefix cache hit rate (deviation #21), KV cache.
+- Có và không cache: `CACHE` bật/tắt cache ứng viên truy xuất và embedding câu hỏi (`CACHE_ENABLED`,
+  `retrieval/cache.py`, cần branch `feature/retrieval-cache`) và đi vào nhãn file kết quả
+  (`<ngày>-<endpoint>-cache-<true|false>-u<N>`). Cache nằm ở Redis, sống `CACHE_TTL_S` giây; muốn đo
+  lại từ cache trống thì `docker compose -f docker/docker-compose.yml restart redis` (Redis không lưu đĩa).
+  Bộ dev chỉ 61 câu nên chạy vài phút là các câu lặp lại: số "có cache" là trường hợp câu hỏi lặp.
+
 ---
 
 ## 4. Cơ sở dữ liệu và dịch vụ nền

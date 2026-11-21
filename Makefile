@@ -1,4 +1,4 @@
-.PHONY: setup lock lint format test test-all up down gateway-check discover crawl coverage delta process generate-article-metadata metadata-pull metadata-push knowledge formula-audit corpus-stats migrate migration index index-payload load-db reindex llm-check langfuse-check data-pull data-pull-raw data-push index-pull index-ensure index-push search rerank-check testset eval-retrieval eval-tune eval-plots eval-citations eval-compare baseline-dev agent-dev testset-hitl agent-hitl api create-admin reset-password purge-old api-up api-down
+.PHONY: setup lock lint format test test-all up down gateway-check discover crawl coverage delta process generate-article-metadata metadata-pull metadata-push knowledge formula-audit corpus-stats migrate migration index index-payload load-db reindex llm-check langfuse-check data-pull data-pull-raw data-push index-pull index-ensure index-push search rerank-check testset eval-retrieval eval-tune eval-plots eval-citations eval-compare baseline-dev agent-dev testset-hitl agent-hitl api create-admin reset-password purge-old api-up api-down monitoring-up monitoring-down loadtest-api loadtest loadtest-report
 
 PY ?= .venv/bin/python
 PIP ?= .venv/bin/pip
@@ -209,6 +209,44 @@ api-up:           ## Phase 5: build and run the API container (profile api) on 1
 
 api-down:         ## Phase 5: stop and remove the API container
 	docker compose -f docker/docker-compose.yml --profile api rm -s -f api
+
+# Buổi đo tải (deviation #24): monitoring-up -> loadtest-api -> loadtest (lặp với USERS khác) -> monitoring-down.
+# VLLM_METRICS: địa chỉ /metrics của vLLM trên GPU thuê, ví dụ http://1.2.3.4:41234 (cổng public của Vast)
+# hoặc http://host.docker.internal:8000 (SSH tunnel bind 0.0.0.0 trên máy); để trống thì chỉ đo API.
+VLLM_METRICS ?=
+USERS ?= 1
+SPAWN ?= 1
+TIME ?= 5m
+LOADTEST_ENDPOINT ?= invoke
+# Cache truy xuất của API khi đo: true|false; `make loadtest-api CACHE=...` rồi `make loadtest CACHE=...`
+CACHE ?= false
+LABEL ?= $(shell date +%Y%m%d)-$(LOADTEST_ENDPOINT)-cache-$(CACHE)
+
+monitoring-up:    ## Phase 5: Prometheus (127.0.0.1:9090) + Grafana (127.0.0.1:3001) for a load-test session: make monitoring-up VLLM_METRICS=http://<ip>:<port>
+	@mkdir -p docker/monitoring/targets
+	@if [ -z "$(VLLM_METRICS)" ]; then echo '[]' > docker/monitoring/targets/vllm.json; \
+	else url="$(VLLM_METRICS)"; \
+		case "$$url" in *://*) scheme=$${url%%://*}; rest=$${url#*://};; *) scheme=http; rest=$$url;; esac; \
+		printf '[{"targets": ["%s"], "labels": {"__scheme__": "%s"}}]\n' "$${rest%%/*}" "$$scheme" \
+			> docker/monitoring/targets/vllm.json; fi
+	@echo "vLLM target: $$(cat docker/monitoring/targets/vllm.json)"
+	docker compose -f docker/docker-compose.yml --profile monitoring up -d prometheus grafana
+
+monitoring-down:  ## Phase 5: stop Prometheus and Grafana (their data volumes stay)
+	docker compose -f docker/docker-compose.yml --profile monitoring rm -s -f prometheus grafana
+
+loadtest-api:     ## Phase 6: (re)start the API container for load tests: rate limit, HITL and Langfuse off; CACHE=true|false
+	LOADTEST_CACHE=$(CACHE) docker compose -f docker/docker-compose.yml -f docker/docker-compose.loadtest.yml --profile api up -d --build --wait api
+
+loadtest:         ## Phase 6: Locust headless against the API container: make loadtest USERS=4 TIME=5m [LOADTEST_ENDPOINT=stream] -> docs/results/loadtest
+	@mkdir -p docs/results/loadtest
+	LOCUST_UID=$$(id -u) LOADTEST_ENDPOINT=$(LOADTEST_ENDPOINT) docker compose -f docker/docker-compose.yml --profile loadtest run --rm locust \
+		-f /mnt/locustfile.py --headless --host http://api:8090 -u $(USERS) -r $(SPAWN) -t $(TIME) \
+		--csv /mnt/results/$(LABEL)-u$(USERS) --only-summary --exit-code-on-error 0
+	$(PY) -m lawrag.eval.loadtest_report
+
+loadtest-report:  ## Phase 6: table of p50/p95/throughput per run from docs/results/loadtest/*_stats.csv -> summary.md
+	$(PY) -m lawrag.eval.loadtest_report
 
 index-ensure:     ## Create payload indexes the running Qdrant collection is missing (after index-pull)
 	$(PY) -m lawrag.storage.qdrant
