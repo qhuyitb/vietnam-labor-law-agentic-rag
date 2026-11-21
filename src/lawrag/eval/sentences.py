@@ -1,7 +1,7 @@
 """Tách câu trả lời (và đáp án mẫu) tiếng Việt thành đơn vị để judge chấm từng câu một.
 
-Tách tất định bằng regex, không dùng thư viện NLP. Một đơn vị kết thúc ở `.`, `!`, `?`, `;`
-hoặc xuống dòng; không cắt giữa số (`1.500.000`, `0,5`), số hiệu văn bản (`13/2023/NĐ-CP`)
+Tách tất định bằng regex, không dùng thư viện NLP. Một đơn vị kết thúc ở `.`, `!`, `?` hoặc
+xuống dòng (không phải `;`); không cắt giữa số (`1.500.000`, `0,5`), số hiệu văn bản (`13/2023/NĐ-CP`)
 vì các ký tự đó không có khoảng trắng theo sau, và không cắt sau tham chiếu
 `Điều N` / `khoản N` / `điểm x` khi từ kế tiếp bắt đầu bằng chữ số hoặc chữ thường.
 """
@@ -12,10 +12,10 @@ import re
 
 # Dòng gạch đầu dòng hoặc đánh số: "- a", "• a", "1. a", "1) a", "a) a", "đ) a".
 _BULLET = re.compile(r"^\s*(?:[-•*–]\s+|\d{1,2}[.)]\s+|[a-zđ]\)\s+)", re.IGNORECASE)
-# Dấu kết thúc câu và khoảng trắng theo sau (số và số hiệu không có khoảng trắng sau dấu chấm).
-_END = re.compile(r"[.!?;]+(?=\s)")
+# Dấu kết thúc câu (không gồm `;`, vì danh sách liệt kê "a; b; c." là một đơn vị) và khoảng trắng theo sau (số và số hiệu không có khoảng trắng sau dấu chấm).
+_END = re.compile(r"[.!?]+(?=\s)")
 # Phần cuối đoạn trước là tham chiếu điều khoản: "Điều 98", "khoản 1", "điểm a", "Điều 5a".
-_REF_TAIL = re.compile(r"(?:Điều|khoản|điểm)\s+\w{1,3}[.!?;]*$", re.IGNORECASE)
+_REF_TAIL = re.compile(r"(?:Điều|khoản|điểm)\s+(?:\d+[a-zđ]?|[a-zđ])[.!?]*$", re.IGNORECASE)
 
 
 def _is_continuation(before: str, after: str) -> bool:
@@ -53,7 +53,7 @@ def split_sentences(text: str, *, min_chars: int = 12) -> list[str]:
             units.append(line.strip())
             continue
         for part in _split_line(line):
-            if len(part) < min_chars and units:
+            if units and (len(part) < min_chars or part[0].islower()):
                 units[-1] = f"{units[-1]} {part}"
             else:
                 units.append(part)

@@ -67,11 +67,22 @@ def test_short_fragment_merges_into_previous():
     assert split_sentences("Có.") == ["Có."]
 
 
-def test_semicolon_and_line_break_end_unit():
-    assert split_sentences("Được nghỉ lễ; được trả nguyên lương\nKhông bị trừ phép năm") == [
-        "Được nghỉ lễ;",
-        "được trả nguyên lương",
-        "Không bị trừ phép năm",
+def test_semicolon_list_stays_one_unit():
+    text = "Người thân gồm: vợ hoặc chồng; con đẻ, con nuôi chết; cha mẹ. Được nghỉ 3 ngày.\nKhông bị trừ lương"
+    assert split_sentences(text) == [
+        "Người thân gồm: vợ hoặc chồng; con đẻ, con nuôi chết; cha mẹ.",
+        "Được nghỉ 3 ngày.",
+        "Không bị trừ lương",
+    ]
+
+
+def test_lowercase_continuation_merges_into_previous():
+    assert split_sentences("Có vi phạm.\nvi phạm thì tùy mức độ xử lý kỷ luật.") == [
+        "Có vi phạm. vi phạm thì tùy mức độ xử lý kỷ luật."
+    ]
+    assert split_sentences("Gồm các khoản sau:\nlương cơ bản\nphụ cấp lương\n- thưởng") == [
+        "Gồm các khoản sau: lương cơ bản phụ cấp lương",
+        "- thưởng",
     ]
 
 
