@@ -149,7 +149,8 @@ web/                 giao diện Next.js (app Node riêng, chỉ gọi api/ qua 
 tests/               gương của src: tests/vbpl, tests/processing, tests/storage
   processing/fixtures/   HTML mẫu (kiểu mới có class prov-*, kiểu cũ dùng div)
 alembic/             migration (sinh offline bằng SQLite: make migration M="...")
-docker/              docker-compose.yml
+docker/              docker-compose.yml, Dockerfile.airflow
+dags/                DAG Airflow điều phối pipeline dữ liệu, mỗi task gọi một lệnh make (deviation #26)
 docs/                đề cương, hình, notes, results
 data/                raw / processed (không commit), testset (có commit)
 ```
