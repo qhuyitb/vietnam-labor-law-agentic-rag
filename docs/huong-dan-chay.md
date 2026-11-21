@@ -869,7 +869,8 @@ tài khoản thường: `.venv/bin/python -m lawrag.api.manage revoke-admin --em
 liệu thì cả hai lệnh in `lỗi: …` và thoát với mã 1.
 
 Dọn dữ liệu quá hạn lưu (`RETENTION_DAYS`, mặc định 90 ngày; chữ câu hỏi trong `query_logs`, hàng đợi
-leo thang, hội thoại của khách; xem mục "Dữ liệu cá nhân" của `src/lawrag/api/README.md`):
+leo thang, hội thoại của khách; xem mục "Dữ liệu cá nhân" của `src/lawrag/api/README.md`). API tự dọn mỗi
+lần khởi động (log `đã dọn dữ liệu quá 90 ngày: …`); lệnh tay dùng để đếm hoặc dọn giữa hai lần khởi động:
 
 ```bash
 make purge-old                  # chỉ đếm, chưa xóa gì

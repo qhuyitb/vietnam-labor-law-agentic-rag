@@ -6,12 +6,17 @@ from __future__ import annotations
 from datetime import datetime, timedelta
 
 import pytest
+from fastapi.testclient import TestClient
 from sqlalchemy import select
 from sqlalchemy.orm import Session
+from tests.agent.fakes import settings
 from tests.api.helpers import memory_engine
 
+from lawrag.api.main import create_app
 from lawrag.api.manage import main
-from lawrag.api.retention import purge_old
+from lawrag.api.ratelimit import NoLimit
+from lawrag.api.retention import purge_in_background, purge_old
+from lawrag.api.runtime import Runtime
 from lawrag.storage.models import Escalation, Message, QueryLog, SiteFeedback, User
 from lawrag.storage.models import Session as Conversation
 
@@ -189,3 +194,46 @@ def test_lenh_purge_old_mac_dinh_chi_dem_va_apply_moi_xoa(capsys) -> None:
     assert "ĐÃ ÁP DỤNG" in capsys.readouterr().out
     assert rows(engine, QueryLog)[0].question == ""
     assert main(["purge-old", "--days", "0"], engine=engine) == 1
+
+
+class BrokenEngine:
+    """Engine như khi PostgreSQL chưa lên: mọi lần mở kết nối đều lỗi."""
+
+    def connect(self):
+        raise ConnectionError("db down")
+
+    def begin(self):
+        raise ConnectionError("db down")
+
+
+def test_api_khoi_dong_thi_tu_don_du_lieu_qua_han() -> None:
+    """Review #129 ngày 21/11 (cách a): chữ quá hạn bị xóa mà không ai phải chạy make purge-old."""
+    engine = memory_engine()
+    with Session(engine) as db:
+        old = datetime.now() - timedelta(days=200)
+        db.add(QueryLog(session_id=None, question="Công ty ABC nợ lương tôi", created_at=old))
+        db.add(QueryLog(session_id=None, question="câu hôm nay"))
+        db.commit()
+    runtime = Runtime(
+        settings(redis_url="", retention_days=90),
+        graph_factory=lambda: None,
+        engine=engine,
+        limiter=NoLimit(),
+        ip_limiter=NoLimit(),
+        auth_limiter=NoLimit(),
+        feedback_limiter=NoLimit(),
+        checkpointer=FakeSaver(),
+        probes={},
+    )
+    app = create_app(runtime)
+    with TestClient(app) as client:
+        app.state.purge_thread.join(timeout=10)
+        assert client.get("/health").status_code == 200
+    assert sorted(q.question for q in rows(engine, QueryLog)) == ["", "câu hôm nay"]
+
+
+def test_tu_don_loi_thi_chi_log_khong_chan_khoi_dong(caplog) -> None:
+    thread = purge_in_background(BrokenEngine(), None, days=90)  # type: ignore[arg-type]
+    thread.join(timeout=10)
+    assert not thread.is_alive()
+    assert "tự dọn dữ liệu quá hạn lúc khởi động lỗi" in caplog.text
