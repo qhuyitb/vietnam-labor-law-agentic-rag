@@ -1,26 +1,404 @@
 # `api` — backend FastAPI
 
-**Trạng thái: chưa cài đặt.** Thuộc GĐ 5 trong `TODO.md` (tuần 10–12).
+Trả lời câu hỏi: **hệ thống được phục vụ qua HTTP thế nào?** Package này đóng gói graph agentic
+(`agent/graph.py`, `build_agent_graph`) thành service HTTP cho giao diện Next.js (issue #119) và
+trang quản trị, kèm tài khoản người dùng, quản lý hội thoại và các nghiệp vụ quản trị (AD01–AD04,
+AD06). GĐ 5 trong `TODO.md`, issue #118.
 
-Đóng gói graph đã compile thành service HTTP.
+## Module
+
+| Module | Việc |
+|---|---|
+| `main.py` | `create_app(runtime)` dựng FastAPI app: handler lỗi chung, lifespan đóng pool khi tắt. `app` ở cuối module là app chạy thật (`uvicorn lawrag.api.main:app`). |
+| `chat.py` | `POST /invoke`, `POST /stream` (SSE), `POST /resume`, `POST /resume/stream` (SSE); nhận người đăng nhập (nếu có), kiểm quyền sở hữu hội thoại, rate limit trước khi chạy; ghi `query_logs` và lịch sử hội thoại khi câu chạy xong. |
+| `auth.py` | `/auth/*`: đăng ký, đăng nhập, đăng xuất, xem và sửa hồ sơ, đổi mật khẩu; `current_user` đọc người đăng nhập từ cookie. |
+| `conversations.py` | `/conversations`: liệt kê, đọc, đổi tên, xóa hội thoại của tài khoản; `claim_session` (quyền sở hữu), `record_turn` (ghi lịch sử). |
+| `passwords.py` | Băm và kiểm mật khẩu bằng scrypt của thư viện chuẩn (không thêm dependency). |
+| `deps.py` | `runtime_of`, `client_ip`, `utcnow` dùng chung giữa các router. |
+| `admin.py` | `GET /admin/escalations` (lọc, phân trang, CSV), `PATCH /admin/escalations/{id}` (đánh dấu đã xử lý, mở lại), `GET /admin/corpus-status` (trạng thái dữ liệu, AD06). Mọi `/admin/*` cần tài khoản có vai trò admin. |
+| `admin_users.py` | `/admin/users`: danh sách tài khoản, khóa và mở khóa (AD03). |
+| `admin_documents.py` | `/admin/documents`: danh sách, chi tiết, ngừng sử dụng và dùng lại văn bản (AD04). |
+| `feedback.py` | `/feedback/*`: đánh giá câu trả lời (👍/👎, lý do, ghi chú; khách cũng được, quyền theo `session_id`), góp ý chung. Rate limit riêng. |
+| `admin_feedback.py` | `/admin/feedback/*`: thống kê, danh sách đánh giá (kèm câu hỏi và câu trả lời người dùng đã thấy) và góp ý, đánh dấu đã xử lý. |
+| `audit.py` | `log_action` ghi nhật ký thao tác quản trị trong cùng phiên với thao tác; `GET /admin/actions` đọc nhật ký. |
+| `public.py` | `/public/*`: số liệu kho, tra cứu văn bản, mục lục và nguyên văn Điều cho cổng thông tin; không cần đăng nhập, ẩn văn bản đang ngừng sử dụng. |
+| `manage.py` | Lệnh trên máy cấp và thu hồi quyền admin (`make create-admin`, `revoke-admin`), đặt lại mật khẩu cho người quên mật khẩu (`make reset-password`, đăng xuất mọi phiên, không đổi vai trò, không mở khóa), dọn dữ liệu quá hạn lưu (`make purge-old`); không có endpoint nào nâng quyền. |
+| `account.py` | `DELETE /auth/me`: người dùng tự xóa tài khoản (nhập lại mật khẩu), xóa hội thoại và checkpoint, tách số liệu khỏi người dùng, che email trong nhật ký quản trị; admin không tự xóa qua API (review #129). |
+| `retention.py` | `purge_old`: dọn dữ liệu quá `RETENTION_DAYS` ngày (xóa chữ `query_logs` giữ số đo, xóa `escalations`, checkpoint và hội thoại của khách, email trong góp ý của khách); mặc định chỉ đếm (review #129). `purge_in_background`: API gọi lúc khởi động, dọn thật trong thread nền, lỗi chỉ log (review #129 ngày 21/11). |
+| `schemas.py` | Hợp đồng request/response: `AskRequest`, `ResumeRequest`, `Answer`, `CitationOut`, `ErrorOut`; `answer_from_state` dựng `Answer` từ state của graph. |
+| `events.py` | `step_payload`: tóm gọn phần state một node vừa ghi thành sự kiện `step` của `/stream`. |
+| `runtime.py` | `Runtime`: graph dựng lười, checkpointer `PostgresSaver` trên connection pool (tách riêng để xóa hội thoại không phải nạp mô hình), engine PostgreSQL, bốn rate limiter (câu hỏi mỗi tài khoản; tổng câu hỏi mỗi IP; đăng ký và đăng nhập; đánh giá và góp ý), callback Langfuse. `service_error` ánh xạ lỗi hạ tầng sang 502/503/504. |
+| `querylog.py` | `UsageCounter` (callback đếm lượt gọi LLM và token), `write_query_log` ghi một dòng `query_logs` kèm JSON `Answer` đã trả, trả id dòng (`Answer.answer_id`); `finish_pending_query_log` cập nhật dòng đang chờ bổ sung khi `/resume` xong; `write_failed_query_log` ghi câu chạy lỗi (mã lỗi ở `error`); `fail_pending_query_log` cho lượt bổ sung (`/resume`) chạy lỗi: cập nhật dòng đang chờ (`error`, `reply`, `awaiting=false`, cộng thời gian và token, `outcome` về NULL như mọi dòng lỗi; `clarify_question` còn nên vẫn biết câu từng hỏi lại) thay vì ghi câu bổ sung thành câu hỏi mới. |
+| `ratelimit.py` | Rate limit cửa sổ cố định: Redis (dùng chung giữa các bản sao), in-memory (test, một bản sao). |
+| `health.py` | `GET /health` (liveness, không gọi gì) và `GET /ready` (gọi nhẹ PostgreSQL, Redis, Qdrant, LLM `/models`, reranker `/health` song song, mỗi cái tối đa 3 giây). Probe thay được qua `Runtime(probes=...)` cho test. |
+
+## Endpoint
 
 | Endpoint | Việc |
 |---|---|
-| `POST /invoke` | Hỏi một câu, chờ câu trả lời đầy đủ. |
-| `POST /stream` | Trả về Server-Sent Events từng bước: đang truy xuất gì, chấm ngữ cảnh ra sao, đang sinh câu trả lời. |
-| `POST /resume` | Gửi câu trả lời của người dùng cho một lượt hỏi lại (HITL) và chạy tiếp graph. |
+| `POST /invoke` | Hỏi một câu, chờ câu trả lời đầy đủ (`Answer`). |
+| `POST /stream` | Như `/invoke` nhưng trả Server-Sent Events: `step` sau mỗi node, cuối cùng `result` (`Answer`) hoặc `error` (`ErrorOut`). |
+| `POST /resume` | Gửi câu người dùng trả lời cho câu hỏi lại của một phiên đang dừng ở `ask_user` (HITL), chạy tiếp graph, trả `Answer`. |
+| `POST /resume/stream` | Như `/resume` nhưng trả Server-Sent Events như `/stream` (review #129 B8): sau khi bổ sung, graph chạy lại cả vòng truy xuất nên giao diện hiện được từng bước, và ping 15 giây giữ kết nối qua Cloudflare Quick Tunnel (request im lặng khoảng 100 giây bị cắt, lỗi 524). Phiên không chờ bổ sung trả thẳng 409 trước khi mở luồng; không trừ hạn mức câu hỏi. Giao diện nên dùng bản này. |
+| `POST /auth/register` | Tạo tài khoản bằng email và mật khẩu, đăng nhập luôn (đặt cookie). 201 kèm `UserOut`. |
+| `POST /auth/login` | Đăng nhập, đặt cookie phiên. |
+| `POST /auth/logout` | Xóa phiên khỏi cơ sở dữ liệu và xóa cookie. Chưa đăng nhập cũng trả 204. |
+| `GET /auth/me`, `PATCH /auth/me` | Xem hồ sơ; đổi tên hiển thị. |
+| `DELETE /auth/me` | Tự xóa tài khoản. Thân `{"password": "…"}` (nhập lại mật khẩu; sai thì 400, quản trị viên thì 409). Xóa tài khoản, phiên đăng nhập, mọi hội thoại và checkpoint; số liệu vận hành giữ nhưng không gắn với người dùng. 204 và xóa cookie. Xem mục "Dữ liệu cá nhân". |
+| `POST /auth/change-password` | Đổi mật khẩu; các phiên đăng nhập khác bị đăng xuất. 204. |
+| `GET /conversations` | Hội thoại của tài khoản, mới cập nhật nhất trước. Tham số `page`, `page_size` (≤ 100). |
+| `GET /conversations/{id}` | Toàn bộ lượt hỏi và trả lời của hội thoại (mỗi lượt trả lời kèm `Answer` như API đã trả). |
+| `PATCH /conversations/{id}` | Đổi tên hội thoại, body `{"title": "..."}` (1–80 ký tự, gộp khoảng trắng). Không đổi thứ tự danh sách; hỏi tiếp không ghi đè tên đã đổi. Trả `ConversationSummary`. |
+| `DELETE /conversations/{id}` | Xóa hội thoại: các lượt hỏi đáp, checkpoint của graph và dòng hội thoại. 204. |
+| `GET /admin/escalations` | Hàng đợi leo thang, mặc định gặp gần nhất trước (`coalesce(last_seen_at, created_at)`): câu trùng vừa thất bại lại nổi lên đầu. Tham số: `reason` (`missing_document` / `retrieval_miss` / `out_of_scope`), `resolved`, `sort` (`last_seen` mặc định, `occurrences` gặp nhiều nhất trước, `created` ghi nhận mới nhất trước), `page`, `page_size` (≤ 200), `format=csv` (xuất mọi dòng khớp bộ lọc theo cùng thứ tự, tối đa 10.000). Mỗi dòng có `occurrences` (câu trùng được gộp), `last_seen_at`, thông tin xử lý. |
+| `GET /admin/corpus-status` | Trạng thái dữ liệu (AD06): ngày snapshot, số văn bản, Điều, Khoản, số chunk và trạng thái chỉ mục Qdrant (`green`, `yellow`...; `null` khi không đọc được), mã index, lần nạp gần nhất, số văn bản mâu thuẫn hiệu lực, số văn bản đang ngừng sử dụng, số câu leo thang chưa xử lý, `warnings` (việc cần làm, kèm lệnh nên chạy). |
+| `GET /admin/users` | Danh sách tài khoản, mới tạo nhất trước. Tham số `q` (tìm trong email, tên), `status` (`all`, `active`, `locked`), `role`, `page`, `page_size` (≤ 100). Mỗi dòng có vai trò, trạng thái khóa, lần đăng nhập gần nhất, số hội thoại. |
+| `POST /admin/users/{id}/lock` | Khóa tài khoản, body tùy chọn `{"reason": "…"}`: đăng xuất khỏi mọi thiết bị, đăng nhập lại nhận 403. Không tự khóa mình, không khóa admin (400). |
+| `POST /admin/users/{id}/unlock` | Mở khóa; đăng nhập lại được bằng mật khẩu cũ. |
+| `GET /admin/documents` | Văn bản trong kho, ban hành mới nhất trước. Tham số `q` (số hiệu, tên), `doc_type`, `eff_effect`, `disabled`, `conflict`, `page`, `page_size` (≤ 100). |
+| `GET /admin/documents/{doc_id}` | Chi tiết: hiệu lực (cả ngày suy ra), cờ mâu thuẫn, số Điều và Khoản, quan hệ hai chiều với văn bản khác (tối đa 100, có `relation_total`), link vbpl. |
+| `POST /admin/documents/{doc_id}/disable` | Ngừng sử dụng, body tùy chọn `{"reason": "…"}`: từ câu hỏi kế tiếp, truy xuất bỏ mọi đoạn của văn bản này. |
+| `POST /admin/documents/{doc_id}/enable` | Dùng lại văn bản đã ngừng. |
+| `PATCH /admin/escalations/{id}` | `{"resolved": true, "note": "…"}` đánh dấu đã xử lý (ghi chú tối đa 1000 ký tự), `{"resolved": false}` mở lại. Ghi nhật ký thao tác. |
+| `GET /admin/actions` | Nhật ký thao tác quản trị, mới nhất trước; lọc `target_type` (`user`, `document`, `escalation`), `target_id`. |
+| `POST /feedback/answers` | Đánh giá câu trả lời: `{"answer_id", "session_id", "rating": "up"/"down", "reasons": [...], "comment"}`. Lý do: `wrong_info`, `wrong_citation`, `outdated`, `incomplete`, `unclear`, `other` (chỉ giữ khi `down`). Gửi lại là sửa và đưa về chưa xử lý. Không có quyền với phiên thì 404. |
+| `DELETE /feedback/answers/{answer_id}?session_id=` | Bỏ đánh giá. 204. |
+| `POST /feedback/site` | Góp ý chung: `{"kind": "bug"/"feature"/"missing_document"/"other", "content" (5–2000 ký tự), "email" (tùy chọn, khách)}`. 201. |
+| `GET /admin/feedback/stats` | Số đánh giá 👍/👎, chưa xử lý, số lượt theo lý do; số góp ý theo loại. |
+| `GET /admin/feedback/answers` | Đánh giá, mới sửa nhất trước; lọc `rating`, `reason`, `status` (`all`/`new`/`resolved`). Mỗi dòng kèm câu hỏi, `outcome`, `Answer` người dùng đã thấy, email (null nếu là khách). |
+| `GET /admin/feedback/site` | Góp ý chung; lọc `kind`, `status`. |
+| `PATCH /admin/feedback/answers/{id}`, `PATCH /admin/feedback/site/{id}` | `{"status": "resolved"}` hoặc `"new"` (mở lại). |
+| `GET /public/stats` | Số văn bản (và còn hiệu lực), Điều, Khoản, ngày snapshot, lần nạp gần nhất. |
+| `GET /public/documents`, `GET /public/document-types` | Tra cứu văn bản (`q`, `doc_type`, `eff_effect`, `page`, `page_size` ≤ 50); các loại văn bản có trong kho. |
+| `GET /public/documents/{doc_id}` | Thông tin, hiệu lực, mục lục các Điều, quan hệ với văn bản khác (tối đa 100, quan hệ hướng dẫn, sửa đổi, thay thế, bãi bỏ xếp trước dẫn chiếu và căn cứ; tổng ở `relation_total`). |
+| `GET /public/articles/{article_id}` | Nguyên văn một Điều (`article_id` dạng `<doc_id>:<số Điều>`), kèm `validity_events`: sự kiện hiệu lực của Điều và từng Khoản từ bảng `article_status` (phần bị tác động, ngày, văn bản tác động). `eff_effect` chỉ có khi cả Điều bị tác động. |
+| `GET /health` | Liveness: `{"status": "ok"}`, không gọi dịch vụ nào. Cho healthcheck của Docker. |
+| `GET /ready` | Readiness: `{"status": "ok"/"degraded"/"down", "checks": {tên: {ok, required, latency_ms, detail}}}` cho `postgres`, `redis`, `qdrant`, `llm` (mô hình `LLM_MODEL` có trong `/models`), `reranker` (`local` thì bỏ qua, `tei`/`vllm` gọi `/health`). 200 khi `ok` hoặc `degraded` (chỉ Redis lỗi: rate limit cho qua), 503 khi thiếu dịch vụ bắt buộc. Tổng thời gian tối đa 3 giây; không cần đăng nhập, không lộ địa chỉ hay khóa: `detail` của probe lỗi chỉ có tên loại lỗi (ví dụ `ConnectionError`), thông điệp đầy đủ của driver chỉ ở log. |
 
-Ba điều quan trọng:
+Tài liệu OpenAPI tự sinh ở `/docs` khi API đang chạy.
 
-- Endpoint LLM cấu hình qua `.env`, service **vẫn khởi động được khi GPU tắt** và báo lỗi rõ ràng
-  khi có câu hỏi tới, thay vì chết lúc khởi động.
-- Checkpointer dùng `PostgresSaver` trên PostgreSQL sẵn có ngay từ đầu, không dùng `SqliteSaver`
-  (deviation #20): HITL `interrupt()` cần checkpoint bền giữa hai request.
-- Mọi câu hỏi ghi một dòng vào bảng `query_logs`, câu không trả lời được ghi thêm vào
-  `escalations`.
+### Request
 
-## Sẽ chạy thế nào
+```jsonc
+// POST /invoke, POST /stream
+{"question": "Làm thêm giờ ngày lễ được trả bao nhiêu?", "session_id": "a1b2c3"}  // session_id tùy chọn
+// POST /resume
+{"session_id": "a1b2c3", "reply": "Hà Nội"}
+```
+
+`question` và `reply` dài 1–2.000 ký tự. `session_id` gồm chữ, số và `_ . : -`, tối đa 64 ký tự;
+không gửi thì server tạo phiên mới và trả về trong `Answer`. Mọi câu hỏi tiếp theo của phiên gửi
+cùng `session_id` để có lịch sử hội thoại. `session_id` chính là id của hội thoại trong
+`/conversations`: **tạo hội thoại mới là gửi câu hỏi không kèm `session_id`**, **tiếp tục hội thoại
+cũ là gửi kèm id của nó**.
+
+```jsonc
+// POST /auth/register
+{"email": "quang@example.com", "password": "ít nhất 8 ký tự", "display_name": "Quang"}  // tên tùy chọn
+// POST /auth/login
+{"email": "quang@example.com", "password": "…"}
+// PATCH /auth/me
+{"display_name": "Nguyễn Văn Quang"}
+// POST /auth/change-password
+{"current_password": "…", "new_password": "ít nhất 8 ký tự"}
+```
+
+### `Answer`
+
+```jsonc
+{
+  "session_id": "a1b2c3",
+  "outcome": "answered",          // answered | clarify | refused | no_basis
+  "awaiting_reply": false,         // true: phiên đang dừng ở ask_user, gửi câu trả lời vào /resume
+  "final_answer": "…",             // giữ sạch, không ghép "Căn cứ:" hay lời miễn trừ
+  "clarify_question": null,        // có khi outcome = clarify
+  "citations": [{
+    "passage_id": "139264:98:1", "doc_id": "139264", "doc_num": "45/2019/QH14",
+    "citation": "Khoản 1 Điều 98 Bộ luật Lao động 45/2019/QH14",
+    "article_number": "98", "clause_number": "1",
+    "quote": "…", "source_url": "https://vbpl.vn/…", "verified": true,
+    "validity": "còn hiệu lực",    // nhãn hiệu lực của đoạn được trích; null khi không rõ
+    "eff_effect": "in_force",      // hiệu lực văn bản: in_force, expired_partial (Điều này vẫn
+                                   // áp dụng), expired_total, not_yet_in_force, suspended, obsolete
+    "article_eff_effect": null,    // hiệu lực riêng của Điều/Khoản: expired_total, expired_partial,
+                                   // suspended; null là theo văn bản
+    "superseded": false            // văn bản đã bị văn bản khác thay thế
+  }],
+  "warnings": ["…"],               // giao diện hiển thị riêng, không nằm trong final_answer
+  "related_docs": [{               // chỉ khi outcome = no_basis: văn bản liên quan trong kho để tự tra
+    "doc_id": "139264", "doc_num": "45/2019/QH14", "title": "Bộ luật Lao động"
+  }],                              // (câu trả lời cũ lưu dạng chuỗi đọc lại thành {"doc_num": "…"})
+  "missing_docs": [{               // chỉ khi outcome = no_basis: có trên vbpl.vn nhưng kho chưa nạp
+    "ref": "12/2022/NĐ-CP", "doc_num": "12/2022/NĐ-CP", "title": "…", "url": "https://vbpl.vn/…"
+  }],
+  "as_of": "2019-06-01",           // thời điểm áp dụng luật; null: câu hỏi không nêu ngày, áp dụng
+                                   // quy định hiện hành
+  "as_of_precision": "day",        // day | month | year: câu chỉ nêu "năm 2019" thì as_of là 01/01/2019
+                                   // và precision là year, để giao diện ghi "năm 2019"
+  "calculations": [{               // phép tính của tool calculate, để người dùng tự kiểm
+    "expression": "luong_gio * 1.5", "inputs": {"luong_gio": 30000.0}, "result": "45000",
+    "doc_id": "139264", "passage_id": "139264:98",
+    "citation": "Điều 98 Bộ luật Lao động 45/2019/QH14"  // null khi đoạn không còn trong ngữ cảnh
+  }],
+  "latency_ms": 18250
+}
+```
+
+Với `no_basis`, `final_answer` trả ra không còn hai đoạn `finalize` ghép cho người đọc chữ trơn
+(danh sách văn bản chưa nạp, danh sách văn bản liên quan), vì đã có `missing_docs` và `related_docs`
+(review #129 B1). Chỉ tầng API bỏ; state và `finalize` giữ nguyên chữ vì `run_baseline` và bước chấm
+đọc state. Làm sạch ngay trong `finalize` đang chờ thống nhất với người làm Agent.
+
+`as_of` lấy từ bước `intake`; độ chính xác tính lại ở API bằng cùng hàm regex trên câu hỏi (node
+không lưu độ chính xác). Câu trả lời đã lưu trước khi có các trường này đọc lại với giá trị mặc
+định (`as_of` null, `calculations` rỗng).
+
+Hai kiểu hỏi lại, cả hai `outcome = "clarify"` và `final_answer = clarify_question`:
+
+- `awaiting_reply = true`: hết vòng truy xuất mà ngữ cảnh vẫn mơ hồ, graph dừng ở `ask_user`. Câu
+  người dùng trả lời gửi vào `POST /resume/stream` (hoặc `POST /resume` nếu không cần từng bước).
+- `awaiting_reply = false`: intake thấy câu hỏi thiếu ý ngay từ đầu, graph đã kết thúc. Câu người
+  dùng trả lời là một câu hỏi mới gửi vào `POST /invoke` (hoặc `/stream`) cùng `session_id`.
+
+### Tài khoản và hội thoại
+
+```jsonc
+// UserOut: kết quả của /auth/register, /auth/login, /auth/me
+{"id": 7, "email": "quang@example.com", "display_name": "Quang", "created_at": "2026-11-05T03:00:00"}
+
+// GET /conversations
+{"items": [{"id": "a1b2c3", "title": "Làm thêm giờ ngày lễ được trả bao nhiêu?",
+            "created_at": "…", "updated_at": "…"}], "total": 1, "page": 1, "page_size": 20}
+
+// GET /conversations/a1b2c3
+{"id": "a1b2c3", "title": "…", "created_at": "…", "updated_at": "…",
+ "messages": [
+   {"id": 1, "role": "user", "content": "Làm thêm giờ…", "answer": null, "created_at": "…"},
+   {"id": 2, "role": "assistant", "content": "<final_answer>", "created_at": "…",
+    "answer": { /* đúng như `Answer` ở trên: trích dẫn, cảnh báo, awaiting_reply... */ }}
+ ]}
+```
+
+- Phiên đăng nhập nằm ở **cookie `lawrag_session`** (httpOnly, `SameSite=Lax`, sống `AUTH_TOKEN_TTL_DAYS`
+  ngày); không có token nào để trình duyệt tự giữ. Đăng ký và đăng nhập đều đặt cookie này.
+- Lượt trả lời cuối của hội thoại có `answer.awaiting_reply = true` thì hội thoại đang chờ người dùng
+  bổ sung: gửi câu trả lời vào `/resume` cùng `session_id`. Lượt người dùng ngay sau lượt đó là câu
+  bổ sung.
+- Hội thoại chưa có lượt nào được trả lời (ví dụ GPU tắt ngay câu đầu) không có tên nên không hiện
+  trong danh sách và `GET` trả 404.
+
+### Sự kiện của `/stream`
+
+Mỗi sự kiện có `event` và `data` (JSON). Server gửi `ping` mỗi 15 giây để tunnel không cắt kết nối.
+
+| `event` | `data` |
+|---|---|
+| `step` | `{"node": "<tên node>", ...}`, các trường theo node: `intake` (`route_label`, `standalone_question`, `sub_questions`, `as_of`), `agent_retrieve` (`tools`: tên, tham số, số đoạn, có lấy từ cache không; `tool_call_count`), `filter_validity` (`kept`), `rerank` (`top`: 5 đoạn đầu, chỉ `passage_id`, `citation`, `score`), `grade_context` (`retrieval_eval`, `grade_skipped`, `feedback`), `expand_or_rewrite` (`missing_kind`, `retrieval_tasks`), `ask_user` (`clarifications`), `generate` (`has_basis`, `citations`), `verify_citations` (`verified`, `rejected`), `self_critique` (`grounded`, `complete`), `finalize` (`outcome`). Không gửi nguyên văn đoạn luật hay cả state. |
+| `result` | `Answer`, sự kiện cuối khi chạy xong hoặc dừng hỏi lại. |
+| `error` | `ErrorOut`, sự kiện cuối khi lỗi giữa chừng (mã HTTP đã gửi là 200 nên mã lỗi nằm trong `status`). |
+
+### Lỗi
+
+Mọi lỗi (trừ 422 kiểm tra đầu vào của FastAPI) có thân `ErrorOut`:
+`{"status": 503, "detail": "…", "retry_after_s": null}`.
+
+| Mã | Khi nào |
+|---|---|
+| 400 | `/auth/change-password`: mật khẩu hiện tại sai, hoặc mật khẩu mới trùng mật khẩu cũ. |
+| 400 | Quản trị: tự khóa mình, khóa tài khoản admin. |
+| 401 | Sai email hoặc mật khẩu (cùng một thông báo cho cả hai); cần đăng nhập (`/auth/me`, `/conversations`, `/admin/*`). |
+| 403 | Đăng nhập đúng mật khẩu nhưng tài khoản đã bị khóa; tài khoản thường gọi `/admin/*` ("cần quyền quản trị"). |
+| 404 | Hội thoại không tồn tại hoặc **không thuộc người đang gọi** (không phân biệt hai trường hợp, để không lộ id nào có thật); quản trị: tài khoản hoặc văn bản không có. |
+| 409 | `/resume` cho phiên không đang chờ câu trả lời; `/auth/register` với email đã đăng ký. |
+| 422 | Request sai dạng (câu hỏi rỗng, `session_id` có ký tự lạ, `reason` lạ, email sai dạng, mật khẩu ngắn hơn 8 ký tự). |
+| 429 | Vượt rate limit (câu hỏi, hoặc đăng ký / đăng nhập); header `Retry-After` và `retry_after_s` là số giây phải chờ. |
+| 502 | LLM trả lỗi HTTP (ví dụ sai `LLM_MODEL`). |
+| 503 | Không gọi được LLM (GPU tắt), reranker, Qdrant hoặc PostgreSQL; chưa dựng được graph. |
+| 504 | LLM quá `LLM_TIMEOUT_S`. |
+
+## Quyết định phải giữ
+
+- **Không bật CORS.** Trình duyệt chỉ gọi route proxy cùng origin của app Next.js (`web/app/api`),
+  proxy chuyển cookie phiên `lawrag_session` lên API. Không origin nào được gọi thẳng API từ trình
+  duyệt, nên không cần `allow_credentials` hay danh sách method (review #129 B7). Muốn mở cho client
+  khác thì phải cấu hình CORS đầy đủ (credentials, đủ method, header `Cookie`) kèm test.
+
+- **Khởi động được khi GPU tắt.** Import `main` không mở kết nối nào; graph (mô hình embedding,
+  Qdrant, checkpointer) dựng lười ở request đầu. Lỗi lúc dựng trả 503 kèm lý do, request sau dựng
+  lại. Endpoint LLM đọc từ `.env` qua `config.py`.
+- **Checkpointer là `PostgresSaver`** trên PostgreSQL sẵn có, không dùng `SqliteSaver`
+  (deviation #20): HITL `interrupt()` cần checkpoint bền giữa hai request. Mỗi phiên một `thread_id`
+  (= `session_id`).
+- **HITL bật mặc định** (`HITL_ENABLED=true`); chạy đánh giá thì tắt (`make agent-dev` tự tắt).
+- **API stateless** (#22): tiến trình không giữ gì của phiên, chạy được nhiều bản sao. Redis chỉ
+  giữ bộ đếm rate limit; Redis lỗi thì cho qua và log cảnh báo.
+- **Rate limit có hai bộ đếm:** `RATE_LIMIT_QUESTIONS` (mặc định 10) mỗi tài khoản, và
+  `RATE_LIMIT_PER_IP` (mặc định 60) là tổng mọi câu hỏi từ một IP, của khách lẫn tài khoản, rộng hơn
+  vì cả phòng cùng wifi hay sau proxy chung một IP công khai (review #132 B6). Tài khoản phải qua cả
+  hai; khách chỉ có bộ đếm theo IP. `/resume` không trừ hạn mức: nó chỉ chạy khi phiên đang dừng chờ bổ sung, lượt hỏi gây ra lần
+  dừng đã được tính. Không đếm theo
+  `session_id`: id do người gọi tự gửi, mỗi câu một id ngẫu nhiên là mỗi câu một bộ đếm mới, không
+  bao giờ bị chặn. Sau Cloudflare Tunnel, IP kết nối là của `cloudflared`, nên đặt
+  `API_TRUST_PROXY_HEADERS=true` để đọc `CF-Connecting-IP`; chỉ bật khi API không mở cổng ra mạng
+  (`make api` nghe ở `127.0.0.1`), không thì ai cũng giả được IP. Chạy local không bật cờ này thì
+  mọi người dùng qua giao diện đều mang IP của proxy Next (`127.0.0.1`), nên mọi giới hạn theo IP
+  (câu hỏi của khách, đăng ký, đăng nhập) là giới hạn chung của cả hệ thống.
+- **Câu hỏi lỗi của tài khoản vẫn vào lịch sử.** LLM tắt hay lỗi giữa chừng thì vẫn ghi lượt hỏi
+  (không có lượt trả lời) và đặt tên hội thoại, để người dùng thấy lại câu đã hỏi và hỏi lại trong
+  cùng hội thoại; giao diện tự tạo `session_id` cho hội thoại mới nên hỏi lại được dù lượt lỗi không
+  trả id về. `/resume` bị từ chối 409 (phiên không chờ) thì không ghi. Câu hỏi hay câu bổ sung chỉ
+  gồm khoảng trắng bị 422, không chạy Agent.
+- **Khách vẫn hỏi được, chỉ có tài khoản mới có lịch sử.** Không có cookie đăng nhập thì `/invoke`,
+  `/stream`, `/resume` chạy như trước và không ghi `messages`. Người đăng nhập có hội thoại gắn với
+  tài khoản (`sessions.user_id`).
+- **Quyền sở hữu hội thoại.** Hội thoại của tài khoản chỉ chủ dùng được; người khác, kể cả khách, gửi
+  `session_id` đó đều nhận 404. Ngược lại người đăng nhập cũng không nhận phiên của khách. Vì vậy
+  **đăng nhập hay đăng xuất thì giao diện phải bắt đầu hội thoại mới** (bỏ `session_id` cũ).
+  Người đăng nhập chỉ mở hội thoại mới (`/invoke`, `/stream`) bằng id **chưa có checkpoint**: id đã
+  có checkpoint mà chưa có dòng `sessions` là phiên dở của khách (phiên khách đang chờ hỏi lại chưa
+  có dòng) hoặc thread của lượt `make agent-dev`, nhận vào thì kế thừa lịch sử hội thoại của người
+  khác. `/resume` của người đăng nhập chỉ chạy trên hội thoại đã có dòng của chính mình. Khách thì
+  không bị kiểm hai điều này: id của khách là bí mật của người cầm nó (như trước khi có tài khoản).
+- **Phiên đăng nhập là cookie httpOnly + token lưu băm trong cơ sở dữ liệu**, không dùng JWT:
+  JavaScript trên trang không đọc được token (lỗi XSS không lấy cắp được phiên) và đăng xuất hủy phiên
+  ngay vì xóa dòng `auth_tokens`. Đăng nhập lại hay đăng ký tài khoản khác trên cùng trình duyệt thì
+  token đang nằm trong cookie bị thu hồi luôn, không nằm lại trong DB tới khi hết hạn. Cookie `SameSite=Lax` và mọi endpoint đổi dữ liệu nhận JSON nên
+  trang khác không gửi được request cùng cookie (CSRF). Đặt `AUTH_COOKIE_SECURE=true` khi vào bằng
+  HTTPS (Cloudflare Tunnel). Giao diện gọi qua route proxy cùng origin, nên proxy phải chuyển `Cookie`
+  lên backend và `Set-Cookie` về trình duyệt.
+- **Mật khẩu băm bằng scrypt** (N=2^15, r=8, p=3, theo OWASP), chuẩn hóa NFKC trước khi băm; chuỗi lưu
+  mang tham số của chính nó. Đăng nhập sai email hay sai mật khẩu trả cùng thông báo và tốn thời gian
+  như nhau. Đăng ký và đăng nhập có rate limit riêng theo IP (và theo email khi đăng nhập). Đăng ký
+  trùng email trả 409, tức là lộ email đã đăng ký, đánh đổi để người dùng biết vì sao không đăng ký được.
+- **Chưa có:** xác minh email, quên mật khẩu, đổi email, xóa tài khoản.
+- **Lịch sử hội thoại lưu ở `messages`, không lấy từ checkpoint**, vì checkpoint chỉ giữ 12 lượt chữ
+  của `final_answer`, không có trích dẫn hay cảnh báo. Mỗi lượt trả lời lưu JSON `Answer` đúng như API
+  đã trả. Ghi lịch sử lỗi chỉ log cảnh báo, không làm mất câu trả lời.
+- **Xóa hội thoại** xóa `messages`, checkpoint của graph và dòng `sessions`. `query_logs` và
+  `escalations` **giữ lại** làm số liệu vận hành (mục 4.6) và dữ liệu phân tích lỗi, nhưng `query_logs`
+  bị tách khỏi hội thoại (`session_id` về NULL) nên không còn lần ngược ra tài khoản; hai bảng này vẫn
+  chứa chữ của câu hỏi.
+- **Mọi câu hỏi đều có một dòng `query_logs`** (review #129 B2, B3), để đếm được số câu phải hỏi
+  lại, số người bỏ đi giữa chừng và tỷ lệ lỗi:
+  - Câu chạy xong: `outcome` là một trong bốn loại kết quả.
+  - Câu dừng ở `ask_user` (HITL): ghi ngay khi dừng với `outcome="clarify"`, `awaiting=true` và
+    `clarify_question` là câu hệ thống hỏi. `/resume` chạy xong thì **cập nhật chính dòng đó**
+    (`outcome` cuối, `awaiting=false`, `reply` là câu người dùng bổ sung; hỏi lại lần nữa thì
+    `reply` nối thêm và dòng vẫn chờ). `latency_ms` và token cộng dồn các lượt; `iterations` và
+    `tool_calls` đọc từ state nên đã tính cả các lượt. Người dùng bỏ đi, gửi câu khác vào cùng phiên
+    thì dòng cũ còn `awaiting=true`, đếm được là câu bỏ dở.
+  - Câu chạy lỗi (LLM tắt, quá thời gian, Qdrant hay PostgreSQL tắt, lỗi code): `outcome` để trống,
+    không thêm loại kết quả thứ năm; `error` là `llm_down`, `llm_timeout`, `llm_error`, `qdrant_down`,
+    `db_down`, `dependency_down` hoặc `internal`, kèm `latency_ms` và token đã tốn. Áp cho `/invoke`,
+    `/stream` và `/resume`. Mã lỗi dò cả lỗi gốc bọc trong `ServiceError`.
+  - `trace_id` chưa điền. Câu không trả lời được thì node `record_escalation` ghi `escalations`.
+  - Dòng khách không có `user_id` được tạo cùng lúc ghi nhật ký (kể cả câu dừng hỏi lại), nên tài khoản
+    đăng nhập sau không giành được phiên của khách đó.
+- **Quản trị viên là tài khoản có vai trò `admin`** (AD01, AD02), không còn mật khẩu chung
+  `ADMIN_PASSWORD`: đăng nhập và đăng xuất bằng chính `/auth/login`, `/auth/logout` (cookie phiên),
+  `/auth/me` trả `role` để giao diện hiện lối vào trang quản trị. Quyền admin **chỉ cấp bằng lệnh trên
+  máy** (`make create-admin EMAIL=…`, thu hồi bằng `python -m lawrag.api.manage revoke-admin`), không
+  có endpoint nào nâng quyền, nên ai có link demo cũng không tự thành admin được. Biết được admin nào
+  khóa tài khoản nào (`users.locked_by`), ngừng văn bản nào (`disabled_documents.disabled_by`).
+- **Khóa tài khoản** (AD03) xóa ngay mọi phiên của nó; đăng nhập lại nhận 403 **sau khi** kiểm mật
+  khẩu (không có mật khẩu thì không dò được tài khoản nào đang bị khóa). Không khóa được chính mình
+  hay admin khác, để không ai khóa được hết quản trị viên qua giao diện.
+- **Văn bản chỉ lấy từ vbpl.vn qua pipeline** (AD04): không có chỗ sửa chữ của luật, vì mọi bảng kho
+  tri thức được dựng lại từ `data/raw` ở mỗi lần `make load-db`. "Ngừng sử dụng" ghi vào bảng vận hành
+  `disabled_documents` (pipeline không đụng, không khóa ngoại tới `documents` để lần nạp lại không
+  làm mất quyết định); node `filter_validity` của graph đọc bảng này ở mỗi câu hỏi và bỏ mọi đoạn của
+  văn bản đó, kèm cảnh báo "bỏ qua văn bản đang ngừng sử dụng", nên có tác dụng ngay mà không cần
+  đánh chỉ mục lại. Lượt `make agent-dev` cũng chịu ảnh hưởng này. **"Thêm" và "cập nhật" văn bản**
+  (lấy lại từ vbpl.vn rồi nạp) thuộc AD05, **chưa làm**: phần đánh chỉ mục chưa thay được từng văn
+  bản, cần thống nhất với người làm pipeline trước.
+- CSV xuất ra vô hiệu hóa ô bắt đầu bằng `= + - @` vì câu hỏi do người dùng gõ.
+- **`final_answer` giữ sạch**, không ghép "Căn cứ:" hay disclaimer; giao diện tự render
+  `citations`, `warnings`.
+
+## Dữ liệu cá nhân
+
+Người hỏi về lao động hay kể chuyện riêng (tên công ty, mức lương, vụ việc). Luật Bảo vệ dữ liệu cá
+nhân 91/2025/QH15 (hiệu lực 01/01/2026) cho người dùng quyền biết, đồng ý và rút lại. Bảng dưới là
+**nguồn câu chữ** cho giao diện (trang Giới thiệu, form đăng ký, ô hỏi): sửa hành vi ở đây thì sửa
+chữ ở đó. `RETENTION_DAYS` (mặc định 90) là thời hạn lưu chữ của câu hỏi.
+
+| Dữ liệu | Ở đâu | Giữ bao lâu | Xóa thế nào |
+|---|---|---|---|
+| Email, tên hiển thị, mật khẩu (băm), phiên đăng nhập | `users`, `auth_tokens` | Đến khi người dùng xóa tài khoản | `DELETE /auth/me` (nhập lại mật khẩu) |
+| Lịch sử hội thoại của tài khoản | `sessions`, `messages`, checkpoint | Đến khi người dùng xóa hội thoại hoặc tài khoản | `DELETE /conversations/{id}`; xóa tài khoản thì xóa hết |
+| Câu hỏi và câu trả lời, **cả của khách** | `query_logs` (chữ: câu hỏi, câu hỏi lại, câu bổ sung, câu trả lời) | `RETENTION_DAYS` ngày | `make purge-old` xóa chữ, **giữ số đo** (kết quả, lỗi, độ trễ, token, ngày) để làm số liệu vận hành |
+| Câu không trả lời được | `escalations` | `RETENTION_DAYS` ngày (tính từ lần gặp gần nhất) | `make purge-old` xóa dòng |
+| Hội thoại của khách và hội thoại dở | checkpoint, `sessions` | `RETENTION_DAYS` ngày | `make purge-old` |
+| Nhận xét về câu trả lời, góp ý chung | `answer_feedback`, `site_feedback` | Nội dung giữ làm số liệu, không gắn với người dùng sau khi xóa tài khoản | Xóa tài khoản bỏ `user_id` và email; email của khách bị xóa sau `RETENTION_DAYS` ngày |
+| Nhật ký quản trị | `admin_actions` | Giữ | Dòng nhắc tới tài khoản đã xóa bị che email và lý do |
+| Câu hỏi gửi sang Langfuse Cloud | Dịch vụ bên thứ ba, máy chủ ở nước ngoài | Theo Langfuse (gói Hobby 30 ngày) | Chỉ khi `.env` có khóa Langfuse; không có khóa thì không gửi |
+
+Hệ quả cần nói đúng với người dùng:
+
+- Khách **không** có lịch sử hội thoại trong ứng dụng, nhưng câu hỏi của khách **vẫn được lưu** ở
+  `query_logs`, `escalations` và checkpoint tới hết hạn lưu.
+- Xóa hội thoại xóa lịch sử và checkpoint của tài khoản; câu hỏi còn ở `query_logs` (không gắn với
+  tài khoản) tới hết hạn lưu.
+- Xóa tài khoản xóa mọi hội thoại, phiên đăng nhập và thông tin tài khoản; quản trị viên không tự
+  xóa qua API (thu hồi quyền bằng `python -m lawrag.api.manage revoke-admin` trước).
+- API tự dọn dữ liệu quá hạn mỗi lần khởi động (chạy nền, không chặn khởi động; PostgreSQL chưa lên
+  thì chỉ log cảnh báo). API chạy liền nhiều ngày thì dữ liệu vừa quá hạn nằm tới lần khởi động sau,
+  hoặc dọn tay bằng `make purge-old ARGS=--apply` (không có `--apply` thì chỉ đếm).
+
+## Cách chạy
+
+Cần `make up` (PostgreSQL, Qdrant, Redis), kho đã nạp (`make load-db`, index Qdrant) và vLLM ở
+`LLM_BASE_URL` khi muốn hỏi thật. Thiếu các dịch vụ này API vẫn lên, request trả 503.
 
 ```bash
-.venv/bin/uvicorn lawrag.api.main:app --reload --port 8080
+make api                         # uvicorn ở 127.0.0.1:8090
+make api ARGS="--reload"         # tự nạp lại khi sửa code
+make api API_PORT=8095
+# dạng đầy đủ
+.venv/bin/python -m uvicorn lawrag.api.main:app --host 127.0.0.1 --port 8090
+```
+
+Request đầu tiên chậm (nạp BGE-M3 và reranker trên CPU, dựng checkpointer). Thử nhanh:
+
+```bash
+curl -s localhost:8090/invoke -H 'Content-Type: application/json' \
+  -d '{"question": "Làm thêm giờ vào ngày lễ được trả lương thế nào?"}'
+curl -N localhost:8090/stream -H 'Content-Type: application/json' \
+  -d '{"question": "Làm thêm giờ vào ngày lễ được trả lương thế nào?"}'
+make create-admin EMAIL=quang@example.com     # một lần: cấp quyền admin (hỏi mật khẩu nếu tạo mới)
+make reset-password EMAIL=thu@example.com    # người dùng quên mật khẩu: đặt mật khẩu mới (hỏi)
+curl -s -c admin.txt localhost:8090/auth/login -H 'Content-Type: application/json' \
+  -d '{"email": "quang@example.com", "password": "…"}'
+curl -s -b admin.txt localhost:8090/admin/corpus-status
+```
+
+Tài khoản và hội thoại cần bảng mới: chạy `make migrate` (migration `a3f1c6d92b47`) trước khi dùng.
+Đăng ký rồi gọi tiếp bằng cùng một cookie (`curl -c cookies.txt` lưu, `-b cookies.txt` gửi lại):
+
+```bash
+curl -s -c cookies.txt localhost:8090/auth/register -H 'Content-Type: application/json' \
+  -d '{"email": "quang@example.com", "password": "mat-khau-dai-123"}'
+curl -s -b cookies.txt -c cookies.txt localhost:8090/invoke -H 'Content-Type: application/json' \
+  -d '{"question": "Làm thêm giờ vào ngày lễ được trả lương thế nào?"}'
+curl -s -b cookies.txt localhost:8090/conversations
+```
+
+Tài khoản admin và bảng `disabled_documents` cần migration `b7d2e5f1a9c3`: chạy `make migrate`.
+
+Biến `.env` riêng của API: `REDIS_URL`,
+`RATE_LIMIT_QUESTIONS`, `RATE_LIMIT_PER_IP`, `RATE_LIMIT_WINDOW_S`, `API_TRUST_PROXY_HEADERS`, `AUTH_COOKIE_NAME`,
+`AUTH_TOKEN_TTL_DAYS`, `AUTH_COOKIE_SECURE`, `AUTH_RATE_LIMIT_ATTEMPTS`, `AUTH_RATE_LIMIT_WINDOW_S`,
+`RETENTION_DAYS` (xem `.env.example`).
+
+## Test
+
+Test offline trong `tests/api/`: `TestClient`, graph agentic thật với LLM viết sẵn và retriever giả
+của `tests/agent/`, SQLite trong bộ nhớ, rate limiter in-memory. Không cần GPU, Docker hay Redis.
+Test tài khoản và hội thoại (`test_auth.py`, `test_conversations.py`) dùng một client cho mỗi "trình
+duyệt" (`another_client`) để thử quyền sở hữu giữa hai người dùng và khách; scrypt được hạ tham số
+trong test (`tests/api/conftest.py`), tham số thật có test riêng.
+
+```bash
+make test
+.venv/bin/pytest tests/api
 ```
