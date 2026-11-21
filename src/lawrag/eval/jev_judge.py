@@ -29,6 +29,7 @@ Cách dùng (Task 4 gọi từ CLI):
 
 from __future__ import annotations
 
+import math
 import time
 import uuid
 from collections.abc import Callable
@@ -47,6 +48,7 @@ Lang = Literal["en", "vi"]
 THRESHOLD = 0.5
 UNCERTAIN_LOW, UNCERTAIN_HIGH = 0.3, 0.7
 MAX_RETRIES = 3
+MAX_RETRY_AFTER_S = 60.0
 FAITH_OPTIONS = ("supported", "contradicted", "not_addressed")
 LEVELS = 5
 
@@ -311,24 +313,70 @@ def count_uncertain(probs: dict[str, float]) -> int:
     )
 
 
+def _prob(value: Any) -> float | None:
+    """Xác suất hợp lệ: số thực hữu hạn trong [0, 1]; khác đi là None."""
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        return None
+    value = float(value)
+    return value if math.isfinite(value) and 0.0 <= value <= 1.0 else None
+
+
+def _parse_answer(q_type: str, ans: Any) -> dict[str, float] | None:
+    """Đọc một câu trả lời theo kiểu câu hỏi; sai hình dạng thì None."""
+    if not isinstance(ans, dict):
+        return None
+    if q_type == "noul":
+        p = _prob(ans.get("noul"))
+        return None if p is None else {"": p}
+    raw = ans.get("probabilities")
+    if not isinstance(raw, dict) or not raw:
+        return None
+    if q_type == "choice":
+        pairs = [(opt, raw.get(opt)) for opt in FAITH_OPTIONS]
+    elif all(str(k).isdecimal() and int(k) < LEVELS for k in raw):
+        pairs = [(str(int(k)), v) for k, v in raw.items()]
+    else:
+        return None
+    out = {k: p for k, v in pairs if (p := _prob(v)) is not None}
+    return out if len(out) == len(pairs) else None
+
+
 def _parse_answers(
     answers: dict[str, Any], questions: dict[str, Any]
-) -> tuple[dict[str, float], dict[str, float] | None]:
-    """Tách phản hồi thành xác suất từng khóa và phân phối mức của Score; id thiếu thì bỏ qua."""
+) -> tuple[dict[str, float], dict[str, float] | None, list[str]]:
+    """Tách phản hồi thành xác suất từng khóa, phân phối mức của Score và các id đọc không được.
+
+    Id vắng mặt là thiếu đơn vị (bỏ qua); id có mặt mà sai hình dạng thì vào danh sách
+    `unparsed` để báo lỗi, không lặng lẽ bỏ.
+    """
     probs: dict[str, float] = {}
     correctness: dict[str, float] | None = None
+    unparsed: list[str] = []
     for qid, q in questions.items():
-        ans = answers.get(qid)
-        if not isinstance(ans, dict):
+        if qid not in answers:
             continue
-        if q["type"] == "noul" and "noul" in ans:
-            probs[qid] = float(ans["noul"])
-        elif q["type"] == "choice" and isinstance(ans.get("probabilities"), dict):
-            for opt, v in ans["probabilities"].items():
-                probs[f"{qid}:{opt}"] = float(v)
-        elif q["type"] == "score" and isinstance(ans.get("probabilities"), dict):
-            correctness = {str(k): float(v) for k, v in ans["probabilities"].items()}
-    return probs, correctness
+        parsed = _parse_answer(q["type"], answers[qid])
+        if parsed is None:
+            unparsed.append(qid)
+        elif q["type"] == "noul":
+            probs[qid] = parsed[""]
+        elif q["type"] == "choice":
+            probs.update({f"{qid}:{opt}": v for opt, v in parsed.items()})
+        else:
+            correctness = parsed
+    return probs, correctness, unparsed
+
+
+def _retry_after(header: Any, default: float) -> float:
+    """Số giây chờ theo `Retry-After`, kẹp trong [0, 60]; không phải số (kể cả ngày HTTP) thì
+    dùng backoff mặc định."""
+    try:
+        wait = float(header)
+    except (TypeError, ValueError):
+        return default
+    if math.isnan(wait):
+        return default
+    return min(max(wait, 0.0), MAX_RETRY_AFTER_S)
 
 
 def _post(
@@ -338,15 +386,15 @@ def _post(
     settings: Settings,
     sleep: Callable[[float], None],
 ) -> tuple[dict[str, Any] | None, str | None]:
-    """Gửi một request; retry 429/529/5xx và lỗi mạng tối đa 3 lần. Trả (payload, lỗi)."""
+    """Gửi một request; retry 429/5xx và mọi lỗi `requests` tối đa 3 lần. Trả (payload, lỗi)."""
     headers = {"Authorization": f"Bearer {settings.typesafe_api_key}"}
     error = ""
     for attempt in range(MAX_RETRIES + 1):
         wait = float(2**attempt)
         try:
             resp = session.post(url, json=body, headers=headers, timeout=settings.jev_timeout_s)
-        except (requests.ConnectionError, requests.Timeout) as exc:
-            error = f"lỗi mạng: {exc}"
+        except requests.RequestException as exc:
+            error = f"lỗi mạng: {type(exc).__name__}: {exc}"
         else:
             if resp.status_code == 200:
                 try:
@@ -359,10 +407,7 @@ def _post(
             error = f"HTTP {resp.status_code}: {resp.text[:200]}"
             if resp.status_code != 429 and resp.status_code < 500:
                 return None, error
-            try:
-                wait = float(resp.headers.get("Retry-After", wait))
-            except ValueError:
-                pass
+            wait = _retry_after(resp.headers.get("Retry-After"), wait)
         if attempt < MAX_RETRIES:
             sleep(wait)
     return None, error
@@ -391,8 +436,11 @@ def judge_item(
     """Hỏi Jev `repeats` lần (mỗi lần một `nonce` mới), lấy trung bình xác suất rồi tính chỉ số.
 
     Lần hỏi lỗi bị bỏ, chỉ số tính từ các lần thành công; không lần nào thành công thì mọi chỉ
-    số là None và `error` ghi lỗi cuối cùng.
+    số là None và `error` ghi lỗi cuối cùng. Câu trả lời có mặt mà sai hình dạng được ghi vào
+    `error` dạng "unparsed: <id>, ...", chỉ số vẫn tính từ các đơn vị đọc được.
     """
+    if repeats < 1:
+        raise ValueError("repeats phải ≥ 1")
     if not settings.typesafe_api_key:
         raise ValueError("thiếu TYPESAFE_API_KEY")
     url = f"{settings.jev_base_url.rstrip('/')}/systemone"
@@ -402,6 +450,7 @@ def judge_item(
     model: str | None = None
     input_tokens = 0
     error: str | None = None
+    unparsed: dict[str, None] = {}
     for _ in range(repeats):
         body, plan = build_request(
             item, model=settings.jev_model, lang=lang, nonce=uuid.uuid4().hex
@@ -410,12 +459,17 @@ def judge_item(
         if payload is None:
             error = err
             continue
-        probs, correctness = _parse_answers(payload["answers"], body["questions"])
+        probs, correctness, bad = _parse_answers(payload["answers"], body["questions"])
+        unparsed.update(dict.fromkeys(bad))
         runs.append(probs)
         if correctness:
             level_runs.append(correctness)
-        model = payload.get("model", model)
-        input_tokens += int((payload.get("usage") or {}).get("input_tokens", 0))
+        if isinstance(payload.get("model"), str):
+            model = payload["model"]
+        usage = payload.get("usage")
+        tokens = usage.get("input_tokens") if isinstance(usage, dict) else None
+        if isinstance(tokens, int) and not isinstance(tokens, bool):
+            input_tokens += tokens
 
     if not runs:
         return JevScores(error=error, model=model, repeats=0)
@@ -429,4 +483,5 @@ def judge_item(
         repeats=len(runs),
         model=model,
         input_tokens=input_tokens,
+        error=f"unparsed: {', '.join(unparsed)}" if unparsed else None,
     )

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import pytest
+import requests
 
 from lawrag.config import Settings
 from lawrag.eval.jev_judge import (
@@ -388,4 +389,116 @@ def test_missing_key_raises_before_request(settings):
         judge_item(
             make_item(), settings.model_copy(update={"typesafe_api_key": ""}), session=session
         )
+    assert session.calls == []
+
+
+def test_malformed_answers_are_reported_and_other_units_kept(jev_settings):
+    def malformed(body):
+        resp = answer_all()(body)
+        answers = resp._payload["answers"]
+        answers["faith_00"] = {"choice": "supported", "confidence": 0.8}  # thiếu probabilities
+        answers["relevancy"] = {"noul": "cao"}
+        answers["ac_conclusion"] = {"noul": 1.5}
+        answers["correctness_level"] = {"probabilities": {"²": 0.5, "x": "y"}}
+        answers["ac_rec_00"] = "không phải dict"
+        return resp
+
+    scores = judge_item(make_item(), jev_settings, session=FakeSession([malformed]))
+    assert scores.error == (
+        "unparsed: faith_00, ac_rec_00, ac_conclusion, correctness_level, relevancy"
+    )
+    assert scores.answer_relevancy is None
+    assert scores.ac_conclusion is None
+    assert scores.correctness_level is None
+    assert "faith_00:supported" not in scores.unit_probs
+    assert scores.faithfulness == 1.0  # từ faith_01 còn lại
+    assert scores.repeats == 1
+
+
+def test_garbled_usage_and_model_do_not_raise(jev_settings):
+    def garbled(body):
+        resp = answer_all()(body)
+        resp._payload["usage"] = "nhiều"
+        resp._payload["model"] = 123
+        return resp
+
+    def bad_tokens(body):
+        resp = answer_all()(body)
+        resp._payload["usage"] = {"input_tokens": "x"}
+        return resp
+
+    scores = judge_item(
+        make_item(), jev_settings, session=FakeSession([garbled, bad_tokens]), repeats=2
+    )
+    assert scores.error is None
+    assert scores.repeats == 2
+    assert scores.input_tokens == 0
+    assert scores.model == "jev-1.14.0"  # model 123 của lần đầu bị bỏ, lấy của lần sau
+
+
+@pytest.mark.parametrize("payload", [[1, 2], {"answers": [1]}, {"model": "jev-1.14.0"}])
+def test_garbled_body_is_a_failed_repeat(jev_settings, payload):
+    scores = judge_item(
+        make_item(), jev_settings, session=FakeSession([FakeResponse(200, payload)])
+    )
+    assert scores.error
+    assert scores.repeats == 0
+    assert scores.faithfulness is None
+
+
+@pytest.mark.parametrize(
+    ("header", "expected"),
+    [("-5", [0.0] * 3), ("inf", [60.0] * 3), ("1e9", [60.0] * 3), ("30", [30.0] * 3)],
+)
+def test_retry_after_is_clamped(jev_settings, header, expected):
+    sleeps: list[float] = []
+    session = FakeSession([FakeResponse(429, None, {"Retry-After": header}) for _ in range(4)])
+    scores = judge_item(make_item(), jev_settings, session=session, sleep=sleeps.append)
+    assert sleeps == expected
+    assert scores.error
+
+
+@pytest.mark.parametrize("header", ["Wed, 21 Nov 2026 07:28:00 GMT", "nan", ""])
+def test_non_numeric_retry_after_falls_back_to_backoff(jev_settings, header):
+    sleeps: list[float] = []
+    session = FakeSession([FakeResponse(503, None, {"Retry-After": header}) for _ in range(4)])
+    judge_item(make_item(), jev_settings, session=session, sleep=sleeps.append)
+    assert sleeps == [1.0, 2.0, 4.0]
+
+
+class RaisingSession(FakeSession):
+    """Phần tử là exception thì ném ra thay vì trả phản hồi."""
+
+    def post(self, url, *, json, headers, timeout):
+        self.calls.append({"url": url, "json": json})
+        nxt = self.responses.pop(0)
+        if isinstance(nxt, Exception):
+            raise nxt
+        return nxt(json) if callable(nxt) else nxt
+
+
+def test_connection_error_and_timeout_are_retried(jev_settings):
+    sleeps: list[float] = []
+    session = RaisingSession(
+        [requests.ConnectionError("mất kết nối"), requests.Timeout("quá giờ"), answer_all()]
+    )
+    scores = judge_item(make_item(), jev_settings, session=session, sleep=sleeps.append)
+    assert len(session.calls) == 3
+    assert sleeps == [1.0, 2.0]
+    assert scores.error is None
+    assert scores.faithfulness == 1.0
+
+
+def test_any_request_exception_ends_as_error_not_crash(jev_settings):
+    session = RaisingSession([requests.exceptions.ChunkedEncodingError("đứt") for _ in range(4)])
+    scores = judge_item(make_item(), jev_settings, session=session, sleep=lambda _: None)
+    assert len(session.calls) == 4
+    assert scores.error and "ChunkedEncodingError" in scores.error
+    assert scores.repeats == 0
+
+
+def test_repeats_below_one_raise(jev_settings):
+    session = FakeSession([])
+    with pytest.raises(ValueError):
+        judge_item(make_item(), jev_settings, session=session, repeats=0)
     assert session.calls == []
