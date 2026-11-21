@@ -32,8 +32,9 @@ là chuẩn. Xem `TODO.md` để biết việc kế tiếp.
   - **Không dùng API thương mại (Gemini/GPT/Claude) ở bất kỳ khâu nào.** Provider host Qwen3-14B
     (OpenRouter/DeepInfra hoặc tương đương) **chỉ** là **dự phòng khẩn cấp ngày demo** khi pod GPU
     lỗi (`make demo-fallback`, #23), không dùng lúc dev, test hay eval.
-  - LLM-as-judge: Qwen3-32B AWQ tự host bằng vLLM trên card 48GB thuê vài giờ. Độ đo tất định
-    (Recall@k, trích dẫn, kết quả số) là bằng chứng chính, judge chỉ bổ trợ.
+  - LLM-as-judge: TypeSafe Jev qua API (ngoại lệ duy nhất của quy tắc không dùng API thương mại,
+    chỉ để chấm điểm; người dùng chốt 21/11, deviation #79). Độ đo tất định (Recall@k, trích dẫn,
+    kết quả số) là bằng chứng chính, judge chỉ bổ trợ.
 - **GPU thuê theo buổi, không dài hạn:** RunPod với network volume (trọng số + cache biên dịch)
   và pod template cố định; script `gpu-up` / `gpu-down` qua API; tạo pod mới mỗi lần, terminate
   khi xong, không stop/start. Danh sách card dự phòng 4090 → 3090 → A5000 → L4.
@@ -86,8 +87,8 @@ là chuẩn. Xem `TODO.md` để biết việc kế tiếp.
 - **Dữ liệu:** vbpl.vn, văn bản trung ương về lao động, ưu tiên văn bản hợp nhất, snapshot
   có ghi ngày. Chunk = 1 Điều, tách xuống Khoản nếu quá dài, gắn chuỗi ngữ cảnh
   (Tên văn bản > Chương > Mục > tên Điều). Trạng thái hiệu lực ở cả cấp văn bản và cấp Điều.
-- **Đánh giá:** bộ kiểm thử 150–200 câu, 5 nhóm, chia dev/test. LLM-as-judge là Qwen3-32B
-  tự host, không dùng API thương mại. Baseline "LLM không RAG" dùng đúng Qwen3-14B AWQ.
+- **Đánh giá:** bộ kiểm thử 150–200 câu, 5 nhóm, chia dev/test. LLM-as-judge là TypeSafe Jev
+  qua API (ngoại lệ chỉ cho judge, deviation #79). Baseline "LLM không RAG" dùng đúng Qwen3-14B AWQ.
 
 ## Nguồn dữ liệu (kết quả khảo sát, chi tiết ở docs/notes/vbpl-survey.md)
 

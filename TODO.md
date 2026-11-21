@@ -337,7 +337,7 @@ Phụ trách phần ứng dụng (`api/` và giao diện): **Nguyễn Văn Quang
 - [ ] Đo thời gian từ lúc bật đến lúc endpoint trả lời, ghi vào `docs/notes/vllm-on-gpu.md` (hướng dẫn host vLLM đã có đủ các bước; còn điền thời gian bật vLLM và số liệu `baseline-dev`)
 - [x] GitHub Actions CI: ruff + pytest khi push (file đã có, xác nhận chạy xanh ở lần push đầu)
 - [x] CI: marker `models` / `integration` / `llm` cho test cần mô hình, dịch vụ thật hoặc LLM (CI và `make test` bỏ qua, `make test-all` chạy hết), `--strict-markers`, `timeout-minutes`, hủy run cũ, báo coverage; Python tối thiểu nâng lên 3.12 cho khớp máy dev và CI
-- [ ] Bật branch protection cho `main` trên GitHub: bắt buộc check `lint-and-test` xanh trước khi merge
+- [x] Bật branch protection cho `main` trên GitHub: bắt buộc check `lint-and-test` xanh trước khi merge → bật 21/11, bắt buộc `lint-and-test`
 - [ ] GitHub Actions CD: build/push image lên GHCR khi merge main (không có VPS, deviations #27)
 - [ ] Demo trên máy cá nhân, mở ra ngoài bằng Cloudflare Quick Tunnel; trang quản trị có mật khẩu; chạy thử end-to-end từ trình duyệt máy khác (deviations #27)
 - [ ] Prometheus + Grafana trong profile `monitoring` (metrics vLLM, FastAPI), chỉ bật trong buổi đo (deviations #24)
@@ -346,10 +346,10 @@ Phụ trách phần ứng dụng (`api/` và giao diện): **Nguyễn Văn Quang
 ## GĐ 6. Đánh giá và báo cáo (tuần 12–15)
 
 ### Đánh giá
-- [ ] (GPU 48GB) Thuê L40S/A6000, chạy vLLM Qwen3-32B-AWQ làm judge; template và volume riêng cho judge
-- [ ] `eval/answer_eval.py`: RAGAS (Faithfulness, Answer Relevancy, Context Precision/Recall) với judge là Qwen3-32B self-host qua endpoint OpenAI-compatible
-- [ ] Kiểm tra judge trên 20 câu có nhãn tay để chắc judge chấm hợp lý trước khi chạy full
-- [ ] Answer Correctness bằng LLM-as-judge so với đáp án mẫu
+- [x] ~~(GPU 48GB) Thuê L40S/A6000, chạy vLLM Qwen3-32B-AWQ làm judge~~ bỏ 21/11: judge duy nhất là TypeSafe Jev qua API (deviation #79), không thuê GPU 48GB
+- [ ] `eval/answer_eval.py`: Faithfulness, Answer Relevancy, Context Precision/Recall theo công thức RAGAS với phép phán xét do TypeSafe Jev làm qua API (deviation #79); đầu vào dựng ở `eval/judge_items.py`
+- [ ] Kiểm tra Jev trên câu chấm tay (kappa, Spearman; thử cả tiếng Việt) để chắc judge chấm hợp lý trước khi chạy full (deviation #79)
+- [ ] Answer Correctness: F1 kiểu RAGAS giữa các câu của câu trả lời và đáp án mẫu (Jev xét từng câu), kèm thang 5 mức làm số phụ (deviation #79)
 - [x] `eval/citation_eval.py`: precision/recall trích dẫn; phân bố 4 loại kết quả theo nhóm; `no_basis` đúng trên câu `has_basis=false`; độ chính xác số nhóm 5; p50/p95 độ trễ (`make eval-citations`, thêm cột citation trong context)
 - [ ] Cấu hình so sánh trên test (deviation #62, người dùng chốt 26/10, bổ sung 05/11: bỏ lần lượt cả ba kỹ thuật CRAG, Self-RAG, multi-hop, giữ (6) của đề cương): (1) Qwen3-14B không RAG; (2) chỉ semantic; (3) bản cơ sở hybrid + rerank; (4) agent đầy đủ; (5a) agent **bỏ CRAG** (bỏ `grade_context` và `expand_or_rewrite`: một vòng truy xuất rồi sinh); (5b) agent **bỏ Self-RAG** (bỏ `self_critique`: kiểm trích dẫn đạt thì kết thúc); (5c) agent **bỏ multi-hop** (gỡ `get_related_documents` khỏi tool và không tách câu con); (6) agent bỏ `calculate` trên nhóm 5. Mỗi cấu hình chạy đúng một lần sau khi đóng băng
   - [x] Cờ trong config cho 5a, 5b, 5c, 6 (`CRAG_ENABLED`, `SELF_CRITIQUE_ENABLED`, `MULTIHOP_ENABLED`, `CALCULATE_ENABLED`, mặc định bật): 5a, 5b bỏ node khỏi graph; 5c, 6 gỡ tool khỏi schema và bỏ mục mô tả, ví dụ của tool đó khỏi prompt `agent_retrieve` (`toolbox.strip_disabled_tools`, cấu hình đầy đủ giữ nguyên prompt), mô hình vẫn gọi thì nhận `LỖI`; `run_baseline` ghi cờ vào `config` và gắn `no-crag`, `no-selfrag`... vào tên file (2026-11-05, `feature/hitl-eval`)

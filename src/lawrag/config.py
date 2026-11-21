@@ -39,6 +39,16 @@ class Settings(BaseSettings):
     judge_base_url: str = "http://localhost:8001/v1"
     judge_model: str = "Qwen/Qwen3-32B-AWQ"
     judge_api_key: str = "EMPTY"
+    # Judge duy nhất từ 21/11 là TypeSafe Jev qua API (deviation #79), chỉ để chấm điểm.
+    # `typesafe_api_key` rỗng thì lệnh chấm báo lỗi rõ; ghim phiên bản vì alias `jev-latest` đổi.
+    typesafe_api_key: str = ""
+    jev_base_url: str = "https://api.typesafe.ai/v1"
+    jev_model: str = "jev-1.14.0"
+    jev_timeout_s: float = 60.0
+    # Câu có xác suất lưng chừng (0,3-0,7) được hỏi lại ngần này lần rồi lấy trung bình
+    jev_uncertain_repeats: int = 3
+    # Ngân sách ký tự của các đoạn ngữ cảnh trong một state gửi judge (giới hạn 64k token/request)
+    judge_context_chars: int = 40000
 
     # Embedding và reranker (mặc định chạy CPU)
     embedding_model: str = "BAAI/bge-m3"
