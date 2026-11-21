@@ -17,7 +17,7 @@ Ký hiệu: `(GPU)` = cần bật GPU thuê; `(tùy chọn)` = bỏ được n�
 - [x] Sửa đề cương theo kế hoạch hạ tầng đã duyệt (deviations #12, #20–#22, #24, #26, #27): bảng 4.3 thêm Cache (Redis) và Điều phối pipeline (Airflow), sửa 4.4–4.7; Hình 1 thêm Airflow, Hình 2 thêm cache Redis và checkpoint PostgresSaver, xuất lại PNG và thay trong docx (2026-09-30)
 - [x] Sơ đồ kiến trúc hệ thống cho README theo style template của nhóm (các tầng UI, Database, Monitoring, Vector DB, Embedding, Application, Agentic RAG pipeline, CI/CD, Model serving, Data pipeline; dây đánh số theo luồng một câu hỏi, có hiệu ứng chạy) → `docs/img/architecture.drawio.svg`; viết lại README.md tiếng Việt (2026-09-30)
 - [x] Hình 3 kiến trúc triển khai cho mục 4.5 (máy cá nhân với Docker Compose, nơi giữ state, profile bật khi cần, GPU pod, tunnel, Langfuse Cloud) → `docs/Hinh3_trien_khai_v2.drawio`, nhúng vào docx (2026-09-30)
-- [ ] Sửa docx theo quyết định review PR #89, #90 (2026-10-24), làm sau khi hai PR merge: mục 3.2 thêm bước mở rộng viết tắt trước khi truy xuất, kèm số đo trên 12 biến thể dev (MRR 0,875 có mở rộng so với 0,750 không mở rộng; deviation #37, chốt giữ); mục 2.3 ghi quy mô kho đủ hai con số: 2.156 văn bản trong phạm vi, 2.103 có toàn văn tra cứu được, 53 văn bản nguồn chỉ có file đính kèm (deviation mới do PR #90 thêm, nối với #18). Sửa xong thì đổi trạng thái hai dòng deviation
+- [x] Sửa docx theo quyết định review PR #89, #90 (2026-10-24), làm sau khi hai PR merge: mục 3.2 thêm bước mở rộng viết tắt trước khi truy xuất, kèm số đo trên 12 biến thể dev (MRR 0,875 có mở rộng so với 0,750 không mở rộng; deviation #37, chốt giữ); mục 2.3 ghi quy mô kho đủ hai con số: 2.156 văn bản trong phạm vi, 2.103 có toàn văn tra cứu được, 53 văn bản nguồn chỉ có file đính kèm (deviation mới do PR #90 thêm, nối với #18). Sửa xong thì đổi trạng thái hai dòng deviation
 
 ## GĐ 1. Nghiên cứu và khởi tạo (tuần 1–2)
 
@@ -69,7 +69,7 @@ Dev và test cũng chạy trên vLLM tự host như eval/demo, không dùng API 
 - [x] Discover mở rộng theo vai trò (tài liệu review nhóm): chỉ seed, seed-old và văn bản có tiêu đề lao động mở rộng; văn bản hướng dẫn chỉ thêm
 - [x] Chạy lại `make discover && make process && make knowledge` theo quy tắc mở rộng mới, cập nhật số liệu vào `docs/thu-thap-du-lieu-review.md` (gom 2.318, kho 2.156 văn bản, 32.694 chunk)
 - [x] Sửa docx mục 3.1 (nguồn, thu thập, làm sạch, phân tích cấu trúc, chunking), 4.3 dòng thu thập, 4.4 rủi ro hiệu lực theo deviation #1, #2, #3, #5, #6, #15, #16, #17, #18; đã xuất PDF kiểm tra (12 trang)
-- [ ] Xuất lại PDF đề cương nộp/gửi giảng viên từ bản docx mới
+- [x] Xuất lại PDF đề cương nộp/gửi giảng viên từ bản docx mới → `docs/De_cuong_so_bo_v2.pdf` (21/11, 15 trang, sau khi sửa docx theo các deviation còn chờ: #4, #13, #14, #28, #31, #37, #54, #55, #57, #58, #60, #61, #62, #65, #66, #71–#76, và #78 đang ở PR #134 chưa merge)
 - [x] (tùy chọn) Bổ sung seed từ 12 shard sitemap trung ương theo từ khóa slug và từ `POST /doc/all` keyword để đo recall → thay bằng `make coverage` lật toàn bộ danh mục nguồn (deviation #18)
 - [ ] Lấy thêm 6 trường metadata nguồn đang có mà mình chưa lưu: người ký, chức danh, ngành, lĩnh vực, phạm vi áp dụng, ngày đăng công báo (không tốn request, xem `docs/notes/related-work-data.md` mục 4)
 - [ ] Đối chiếu tay 5 văn bản mẫu với congbao.chinhphu.vn để xác nhận toàn văn khớp, ghi kết quả vào báo cáo

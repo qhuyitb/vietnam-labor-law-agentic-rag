@@ -27,7 +27,7 @@ là chuẩn. Xem `TODO.md` để biết việc kế tiếp.
     buổi, 1 card 24GB (máy cá nhân yếu nên không chạy LLM trên máy). Không dùng API host sẵn
     khi dev hay test (deviation #38).
     Bật tool calling (parser hermes), structured output theo JSON schema, tắt thinking mode
-    ở node phân loại, context 16k. **Mọi số liệu đánh giá đo trên bản self-host.**
+    ở mọi node (deviation #60), context 16k. **Mọi số liệu đánh giá đo trên bản self-host.**
   - Code không đổi giữa hai chế độ. Chỉ đổi `LLM_BASE_URL`, `LLM_MODEL`, `LLM_API_KEY` trong `.env`.
   - **Không dùng API thương mại (Gemini/GPT/Claude) ở bất kỳ khâu nào.** Provider host Qwen3-14B
     (OpenRouter/DeepInfra hoặc tương đương) **chỉ** là **dự phòng khẩn cấp ngày demo** khi pod GPU
