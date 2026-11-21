@@ -1,4 +1,4 @@
-.PHONY: setup lock lint format test test-all up down gateway-check discover crawl coverage delta process generate-article-metadata metadata-pull metadata-push knowledge formula-audit corpus-stats migrate migration index index-payload load-db reindex llm-check langfuse-check data-pull data-pull-raw data-push index-pull index-ensure index-push search rerank-check testset eval-retrieval eval-tune eval-plots eval-citations eval-compare baseline-dev agent-dev testset-hitl agent-hitl
+.PHONY: setup lock lint format test test-all up down gateway-check discover crawl coverage delta process generate-article-metadata metadata-pull metadata-push knowledge formula-audit corpus-stats migrate migration index index-payload load-db reindex llm-check langfuse-check data-pull data-pull-raw data-push index-pull index-ensure index-push search rerank-check testset eval-retrieval eval-tune eval-plots eval-citations eval-compare baseline-dev agent-dev testset-hitl agent-hitl api create-admin reset-password purge-old
 
 PY ?= .venv/bin/python
 PIP ?= .venv/bin/pip
@@ -28,6 +28,9 @@ INDEX_DIR ?= data/index
 INDEX_NAME ?= labor_law
 INDEX_ID ?= $(SNAPSHOT)-v10
 INDEX_FILE = $(INDEX_NAME)-$(INDEX_ID).snapshot
+# Backend FastAPI (make api); 127.0.0.1 vì demo ra ngoài đi qua Cloudflare Tunnel, không mở cổng LAN
+API_HOST ?= 127.0.0.1
+API_PORT ?= 8090
 
 setup:            ## Create venv and install the package with dev extras
 	python3 -m venv .venv
@@ -51,7 +54,7 @@ test:             ## Run offline tests, same selection as CI
 test-all:         ## Run every test, including ones marked models / integration / llm
 	.venv/bin/pytest
 
-up:               ## Start Qdrant, PostgreSQL; waits until PostgreSQL is healthy
+up:               ## Start Qdrant, PostgreSQL, Redis; waits until PostgreSQL and Redis are healthy
 	docker compose -f docker/docker-compose.yml up -d --wait
 
 down:             ## Stop services
@@ -188,6 +191,18 @@ index-pull:       ## Download the Qdrant index $(INDEX_ID) from HF and restore i
 	@curl -sf "$(QDRANT_URL)/collections/$(COLLECTION)" | $(PY) -c \
 		"import sys,json; r=json.load(sys.stdin)['result']; print('index:', r['points_count'], 'point,', r['status'])"
 	$(MAKE) index-ensure
+
+create-admin:     ## Phase 5: grant admin to EMAIL (creates the account if missing, asks for its password): make create-admin EMAIL=you@example.com
+	$(PY) -m lawrag.api.manage create-admin --email $(EMAIL)
+
+reset-password:   ## Phase 5: set a new password for EMAIL (asks for it) and log out all its sessions: make reset-password EMAIL=user@example.com
+	$(PY) -m lawrag.api.manage reset-password --email $(EMAIL)
+
+purge-old:        ## Phase 5: count data older than RETENTION_DAYS (query text, escalations, guest threads); delete with ARGS=--apply, other age with ARGS="--days 30"
+	$(PY) -m lawrag.api.manage purge-old $(ARGS)
+
+api:              ## Phase 5: run the FastAPI backend on API_HOST:API_PORT; ARGS="--reload" while editing code
+	$(PY) -m uvicorn lawrag.api.main:app --host $(API_HOST) --port $(API_PORT) $(ARGS)
 
 index-ensure:     ## Create payload indexes the running Qdrant collection is missing (after index-pull)
 	$(PY) -m lawrag.storage.qdrant

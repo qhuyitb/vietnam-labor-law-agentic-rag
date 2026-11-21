@@ -1,6 +1,6 @@
 # Dựng hạ tầng: Docker, PostgreSQL, Qdrant, Langfuse Cloud
 
-Hai dịch vụ nền chạy bằng Docker Compose trên máy cá nhân (không có VPS, deviation #27; Redis sẽ thêm khi làm deviation #22). GPU **không** nằm trong nhóm
+Ba dịch vụ nền chạy bằng Docker Compose trên máy cá nhân (không có VPS, deviation #27). GPU **không** nằm trong nhóm
 này: mô hình ngôn ngữ là một endpoint cấu hình qua `.env`, xem `docs/huong-dan-chay.md` mục 5.
 Langfuse cũng không nằm ở đây: trace gửi lên Langfuse Cloud, xem mục 5.
 
@@ -8,6 +8,7 @@ Langfuse cũng không nằm ở đây: trace gửi lên Langfuse Cloud, xem mụ
 |---|---|---|---|
 | Qdrant | `qdrant/qdrant:v1.19.2` | 6333 (HTTP), 6334 (gRPC) | vector dense + sparse, hybrid search |
 | PostgreSQL | `postgres:16.15-alpine` | 5432 | metadata, quan hệ văn bản, phiên, log, hàng đợi leo thang |
+| Redis | `redis:7.4.2-alpine` | 6379 (chỉ `127.0.0.1`) | bộ đếm rate limit dùng chung giữa các bản sao API (deviation #22); không lưu đĩa |
 
 Tài nguyên tối thiểu: 4 GB RAM và 10 GB đĩa cho hai dịch vụ với kho cỡ vài trăm văn bản. Embedding
 và reranker chạy CPU cần thêm khoảng 6 GB RAM khi nạp mô hình.
@@ -80,7 +81,8 @@ Compose dựng sẵn database `lawrag`, chỉ cần tạo bảng:
 make migrate                      # alembic upgrade head
 ```
 
-Kiểm tra 10 bảng đã có:
+Kiểm tra 18 bảng đã có (11 bảng kho tri thức và vận hành, thêm `users`, `auth_tokens`, `messages`,
+`disabled_documents`, `answer_feedback`, `site_feedback`, `admin_actions`):
 
 ```bash
 docker compose -f docker/docker-compose.yml exec postgres \
@@ -240,7 +242,7 @@ mất vài giây. Chấp nhận được cho đồ án. Có GPU thì đặt `EMB
 ```bash
 make setup                                  # môi trường Python
 make up                                     # Qdrant, PostgreSQL
-make migrate                                # 10 bảng
+make migrate                                # 18 bảng
 # tạo project trên cloud.langfuse.com, chép khóa vào .env (mục 5)
 .venv/bin/pip install -e ".[models]"        # mô hình embedding và reranker
 make gateway-check && make discover && make crawl

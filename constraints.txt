@@ -142,6 +142,7 @@ python-dotenv==1.2.3
 python-multipart==0.0.32
 PyYAML==6.0.3
 qdrant-client==1.19.1
+redis==8.1.0
 referencing==0.37.0
 regex==2026.9.29
 requests==2.34.2

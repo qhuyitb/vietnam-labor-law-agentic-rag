@@ -19,6 +19,8 @@ dependencies = [
     "fastapi>=0.115",
     "uvicorn[standard]>=0.30",
     "sse-starlette>=2.1",
+    # rate limit của API dùng chung giữa các bản sao (deviation #22)
+    "redis>=5.2",
     "httpx>=0.27",
     "requests>=2.32",
     "beautifulsoup4>=4.12",
