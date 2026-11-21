@@ -1,0 +1,9 @@
+# Image API chỉ cần mã nguồn, migration và danh sách phiên bản; dữ liệu, venv, web/ không vào image.
+*
+!pyproject.toml
+!constraints.txt
+!README.md
+!src/
+!alembic.ini
+!alembic/
+**/__pycache__
