@@ -46,6 +46,11 @@ METRICS = (
     "correctness_expected",
     "answer_relevancy",
 )
+# Nhóm 5 (tính toán): đáp án là con số tự tính kèm phép tính, không có nguyên văn trong điều luật,
+# nên context_recall gần như luôn 0 và answer_correctness trừ điểm câu đúng số mà không chép phép
+# tính (buổi chấm 22/11, deviation #82). Nhóm 5 đọc correctness_level/correctness_expected cùng
+# `number_correct` tất định.
+NOT_APPLICABLE = {5: frozenset({"context_recall", "answer_correctness"})}
 
 
 def scored_path(run_path: Path, out_dir: Path, lang: str) -> Path:
@@ -93,7 +98,7 @@ def metric_value(row: dict | None, name: str) -> float | None:
     mà chỉ số vẫn tính được thì vẫn tính; dòng `repeats == 0` (request lỗi hết) thì không.
     """
     scores = (row or {}).get("scores") or {}
-    if not scores.get("repeats"):
+    if not scores.get("repeats") or name in NOT_APPLICABLE.get((row or {}).get("group"), ()):
         return None
     return scores.get(name)
 
@@ -153,23 +158,29 @@ def render_summary(result: dict[str, Any], *, name: str, lang: str, model: str |
         "chỉ số None không tính vào trung bình.",
         "",
     ]
-    columns = [("tổng", result["overall"])] + [
-        (f"nhóm {g}", s) for g, s in result["groups"].items()
+    columns = [("tổng", None, result["overall"])] + [
+        (f"nhóm {g}", g, s) for g, s in result["groups"].items()
     ]
-    lines.append("| Chỉ số | " + " | ".join(c for c, _ in columns) + " |")
+    lines.append("| Chỉ số | " + " | ".join(c for c, _, _ in columns) + " |")
     lines.append("|---|" + "---|" * len(columns))
     for metric in METRICS:
         cells = []
-        for _, stat in columns:
+        for _, group, stat in columns:
             m = stat["metrics"][metric]
-            cells.append(f"{_fmt(m['mean'])} ({m['valid']}/{stat['attempted']})")
+            if metric in NOT_APPLICABLE.get(group, ()):
+                cells.append("không áp dụng")
+            else:
+                cells.append(f"{_fmt(m['mean'])} ({m['valid']}/{stat['attempted']})")
         lines.append(f"| {metric} | " + " | ".join(cells) + " |")
     lines.append(
-        "| instability (TB) | " + " | ".join(_fmt(s["instability"]) for _, s in columns) + " |"
+        "| instability (TB) | " + " | ".join(_fmt(s["instability"]) for _, _, s in columns) + " |"
     )
-    lines.append("| câu lỗi | " + " | ".join(str(s["errors"]) for _, s in columns) + " |")
+    lines.append("| câu lỗi | " + " | ".join(str(s["errors"]) for _, _, s in columns) + " |")
     lines += [
         "",
+        "Nhóm 5: context_recall và answer_correctness không áp dụng (đáp án là con số tự tính, "
+        "không có nguyên văn trong điều luật); cột tổng của hai chỉ số này không gồm nhóm 5. "
+        "Nhóm 5 đọc correctness_level, correctness_expected và `number_correct` của `eval-citations`.",
         f"Tổng input tokens: {result['overall']['input_tokens']}.",
         f"Nguồn ngữ cảnh: {result['context_source']}; bị cắt: {result['context_truncated']}; "
         f"log khác chunk: {result['log_mismatch']}; "
