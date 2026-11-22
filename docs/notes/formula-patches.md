@@ -6,10 +6,10 @@ Sinh bằng `make formula-audit` (`processing/formula_patches.py`). Mỗi dòng 
 
 | Văn bản | Điều.Khoản | Nguồn | Trang | Người gõ | Người duyệt |
 |---|---|---|---|---|---|
-| 145/2020/NĐ-CP | 56.1 | https://datafiles.chinhphu.vn/cpp/files/vbpq/2020/12/145.signed.pdf | 42 | Claude (Claude Code), 2026-11-07 | **chưa duyệt** |
-| 145/2020/NĐ-CP | 56.2 | https://datafiles.chinhphu.vn/cpp/files/vbpq/2020/12/145.signed.pdf | 42 | Claude (Claude Code), 2026-11-07 | **chưa duyệt** |
-| 145/2020/NĐ-CP | 57.1 | https://datafiles.chinhphu.vn/cpp/files/vbpq/2020/12/145.signed.pdf | 42 | Claude (Claude Code), 2026-11-07 | **chưa duyệt** |
-| 145/2020/NĐ-CP | 57.2 | https://datafiles.chinhphu.vn/cpp/files/vbpq/2020/12/145.signed.pdf | 43 | Claude (Claude Code), 2026-11-07 | **chưa duyệt** |
+| 145/2020/NĐ-CP | 56.1 | https://datafiles.chinhphu.vn/cpp/files/vbpq/2020/12/145.signed.pdf | 42 | Claude (Claude Code), 2026-11-07 | Tô Quang Huy, 2026-11-22 |
+| 145/2020/NĐ-CP | 56.2 | https://datafiles.chinhphu.vn/cpp/files/vbpq/2020/12/145.signed.pdf | 42 | Claude (Claude Code), 2026-11-07 | Tô Quang Huy, 2026-11-22 |
+| 145/2020/NĐ-CP | 57.1 | https://datafiles.chinhphu.vn/cpp/files/vbpq/2020/12/145.signed.pdf | 42 | Claude (Claude Code), 2026-11-07 | Tô Quang Huy, 2026-11-22 |
+| 145/2020/NĐ-CP | 57.2 | https://datafiles.chinhphu.vn/cpp/files/vbpq/2020/12/145.signed.pdf | 43 | Claude (Claude Code), 2026-11-07 | Tô Quang Huy, 2026-11-22 |
 
 ## Còn nghi mất công thức (370 chỗ, 290 chỗ thuộc văn bản còn hiệu lực toàn bộ hoặc một phần)
 
