@@ -195,6 +195,90 @@ def external_names(session: Session, doc_ids: list[str]) -> dict[str, ExternalDo
     return {e.doc_id: e for e in session.scalars(stmt)}
 
 
+# Cạnh "Căn cứ ban hành" (mã 3) chiều vào: nguồn ghi văn bản lấy văn bản này làm căn cứ. Nguồn thiếu
+# cạnh mã 9 cho nhiều văn bản hướng dẫn: 145/2020/NĐ-CP, nghị định hướng dẫn chính của Bộ luật Lao động,
+# chỉ có mã 3 tới BLLĐ (buổi đo 01/11), nên tra văn bản hướng dẫn chỉ bằng mã 9 bỏ sót nó.
+BASIS_CODE = 3
+_GUIDANCE_TITLE_RE = re.compile(r"quy định chi tiết|hướng dẫn")
+INFERRED_GUIDANCE_LABEL = (
+    "Văn bản quy định chi tiết, hướng dẫn thi hành (suy ra từ căn cứ ban hành và tên văn bản)"
+)
+
+
+def _norm_title(text: str | None) -> str:
+    return " ".join(unicodedata.normalize("NFC", text or "").casefold().split())
+
+
+def _short_name(doc: Document) -> str | None:
+    """Tên ngắn của Luật/Bộ luật để nhận ra trong tên văn bản khác ("bộ luật lao động"); None nếu
+    không phải luật (tên nghị định, thông tư quá chung, nhận bằng số hiệu)."""
+    name = _norm_title(doc.title).split(" số ")[0].strip()
+    return name if name.startswith(("luật ", "bộ luật ")) and len(name) > len("luật ") else None
+
+
+def _names_target(source: Document, target: Document) -> bool:
+    title = _norm_title(source.title)
+    if not _GUIDANCE_TITLE_RE.search(title):
+        return False
+    if target.doc_num and _norm_title(target.doc_num) in title:
+        return True
+    name = _short_name(target)
+    return bool(name and name in title)
+
+
+def inferred_guidance_edges(session: Session, doc_id: str) -> list[DocRelation]:
+    """Cạnh mã 3 chiều vào mà văn bản nguồn (có trong kho) là văn bản hướng dẫn chính văn bản này.
+
+    Điều kiện: tên văn bản nguồn có "quy định chi tiết" hoặc "hướng dẫn", và nêu văn bản đích theo số
+    hiệu hoặc tên luật. Văn bản chỉ lấy văn bản này làm căn cứ mà hướng dẫn văn bản khác (tên nêu
+    văn bản khác) không tính. Văn bản đã có cạnh mã 9 thì không lặp lại.
+    """
+    target = session.get(Document, doc_id)
+    if target is None:
+        return []
+    guided = set(
+        session.scalars(
+            select(DocRelation.source_doc_id).where(
+                DocRelation.target_doc_id == doc_id, DocRelation.reference_type == GUIDANCE_CODE
+            )
+        )
+    )
+    edges = list(
+        session.scalars(
+            select(DocRelation)
+            .where(DocRelation.target_doc_id == doc_id, DocRelation.reference_type == BASIS_CODE)
+            .order_by(DocRelation.id)
+        )
+    )
+    sources = {
+        d.doc_id: d
+        for d in session.scalars(
+            select(Document).where(Document.doc_id.in_([e.source_doc_id for e in edges]))
+        )
+    }
+    return [
+        e
+        for e in edges
+        if e.source_doc_id not in guided
+        and e.source_doc_id in sources
+        and _names_target(sources[e.source_doc_id], target)
+    ]
+
+
+def guidance_doc_ids(session: Session, doc_id: str) -> list[str]:
+    """Văn bản trong kho hướng dẫn văn bản này: cạnh mã 9, rồi cạnh suy từ mã 3."""
+    coded = list(
+        session.scalars(
+            select(DocRelation.source_doc_id)
+            .join(Document, Document.doc_id == DocRelation.source_doc_id)
+            .where(DocRelation.target_doc_id == doc_id, DocRelation.reference_type == GUIDANCE_CODE)
+            .order_by(DocRelation.id)
+        )
+    )
+    inferred = [e.source_doc_id for e in inferred_guidance_edges(session, doc_id)]
+    return list(dict.fromkeys([*coded, *inferred]))
+
+
 def related_docs(
     session: Session,
     doc_id: str,
@@ -214,6 +298,11 @@ def related_docs(
         if codes:
             stmt = stmt.where(DocRelation.reference_type.in_(codes))
         edges = list(session.scalars(stmt.order_by(DocRelation.id)))
+        inferred_ids: set[int] = set()
+        if codes and GUIDANCE_CODE in codes and current_direction == "in":
+            extra = inferred_guidance_edges(session, doc_id)
+            inferred_ids = {e.id for e in extra}
+            edges += extra
         other_ids = [
             edge.source_doc_id if current_direction == "in" else edge.target_doc_id
             for edge in edges
@@ -230,7 +319,7 @@ def related_docs(
                 RelatedDoc(
                     doc_id=other_id,
                     reference_type=edge.reference_type,
-                    label=edge.label_vi,
+                    label=INFERRED_GUIDANCE_LABEL if edge.id in inferred_ids else edge.label_vi,
                     in_corpus=doc is not None,
                     doc_num=doc.doc_num if doc else (external.doc_num if external else None),
                     title=doc.title if doc else (external.name if external else None),
@@ -248,7 +337,7 @@ def related_docs(
     priority_codes = set(VALIDITY_CODES) | {GUIDANCE_CODE}
     out.sort(
         key=lambda item: (
-            item.reference_type not in priority_codes,
+            item.reference_type not in priority_codes and item.label != INFERRED_GUIDANCE_LABEL,
             item.direction != "in",
         )
     )

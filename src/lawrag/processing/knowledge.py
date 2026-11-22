@@ -16,7 +16,9 @@ bộ lọc với `pipeline.py`; `relations.jsonl` thì giữ cả đồ thị v�
 
 Về `validity_conflicts.txt`: nguồn là cơ quan nhà nước nên bước này **không tự sửa dữ liệu**, chỉ
 đánh dấu và liệt kê. Đã gặp thật hai ca: Luật Bảo hiểm xã hội 41/2024 bị ghi hết hiệu lực toàn bộ
-sau sáu tháng, và Bộ luật Lao động 2019 từng bị ghi hết hiệu lực rồi sửa lại.
+sau sáu tháng, và Bộ luật Lao động 2019 từng bị ghi hết hiệu lực rồi sửa lại. Ca thứ hai là lần nhập
+sai đã được sửa, trạng thái hiện tại không mâu thuẫn, nên chỉ có dòng trong file (đuôi "chỉ để
+duyệt") chứ không gắn cờ `validity_conflict` lên chunk.
 
 Cách chạy:
     python -m lawrag.processing.knowledge
@@ -97,7 +99,7 @@ def main(argv: list[str] | None = None) -> int:
     status_rows: list[dict] = []
     definition_rows: list[dict] = []
     conflict_lines: list[str] = []
-    docs_with_conflict = 0
+    docs_with_conflict = docs_with_review_note = 0
 
     for path in paths:
         doc = store.read_json(path) or {}
@@ -112,6 +114,12 @@ def main(argv: list[str] | None = None) -> int:
                 conflict_lines.append(
                     f"{doc_id}\t{report.doc_num or ''}\t{report.eff_status_code or ''}\t{conflict}"
                 )
+        docs_with_review_note += bool(report.review_notes)
+        for note in report.review_notes:
+            conflict_lines.append(
+                f"{doc_id}\t{report.doc_num or ''}\t{report.eff_status_code or ''}\t{note}"
+                " (chỉ để duyệt, không gắn cờ)"
+            )
 
         definition_rows.extend(d.as_row() for d in extract_definitions(parse_document(doc)))
 
@@ -127,6 +135,7 @@ def main(argv: list[str] | None = None) -> int:
     print(f"sự kiện hiệu lực cấp Điều: {len(status_rows)} -> article_status.jsonl")
     print(f"thuật ngữ: {len(definition_rows)} -> definitions.jsonl")
     print(f"văn bản có mâu thuẫn hiệu lực: {docs_with_conflict} -> validity_conflicts.txt")
+    print(f"văn bản có ghi chú để duyệt (không gắn cờ): {docs_with_review_note}")
     return 0
 
 

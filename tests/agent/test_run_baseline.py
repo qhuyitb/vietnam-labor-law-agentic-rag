@@ -4,9 +4,12 @@ from __future__ import annotations
 
 import contextlib
 import json
+import threading
+import time
 
 import httpx
 import psycopg
+import pytest
 from openai import APIConnectionError, APITimeoutError
 from tests.agent.fakes import (
     DONE,
@@ -29,6 +32,7 @@ from lawrag.agent.run_baseline import (
     percentile,
     record,
     select_questions,
+    submit_order,
 )
 from lawrag.agent.state import Citation, new_state
 from lawrag.eval.testset import Question
@@ -256,6 +260,40 @@ def test_main_graph_agent_ghi_cau_hinh_va_as_of(tmp_path) -> None:
     assert isinstance(row["grade_log"], list)
 
 
+def _run_agent_config(tmp_path, extra: list[str]) -> dict:
+    llm = ScriptedChat(
+        replies=[
+            intake_json("Làm thêm giờ ngày thường trả bao nhiêu?"),
+            answer_json("Ít nhất 150%.", [("139264:98", "ít nhất bằng 150%")]),
+        ]
+    )
+    d = AgentDeps(
+        settings=settings(),
+        retriever=make_retriever([CHUNK]),
+        llm=llm,
+        disabled_doc_ids=lambda: frozenset({"139264", "183939"}),
+    )
+    out = tmp_path / "out.jsonl"
+    args = ["--graph", "agent", "--file", str(write(tmp_path, [q("q1-01")]))]
+    assert main([*args, "--out", str(out), "--no-checkpoint", *extra], deps=d) == 0
+    return json.loads(out.read_text(encoding="utf-8").splitlines()[0])
+
+
+def test_main_mac_dinh_bo_qua_van_ban_ngung_su_dung(tmp_path) -> None:
+    """Review #132 B5: thao tác "ngừng sử dụng" trên trang quản trị không được lặng lẽ đổi số đo."""
+    row = _run_agent_config(tmp_path, [])
+    assert row["config"]["disabled_docs_enabled"] is False
+    assert row["config"]["disabled_doc_ids"] == []
+    # 139264 nằm trong danh sách ngừng dùng nhưng lượt đo vẫn giữ và trích được nó
+    assert not any("ngừng sử dụng" in w for w in row.get("warnings") or [])
+
+
+def test_main_disabled_docs_ghi_danh_sach_dang_ap(tmp_path) -> None:
+    row = _run_agent_config(tmp_path, ["--disabled-docs"])
+    assert row["config"]["disabled_docs_enabled"] is True
+    assert row["config"]["disabled_doc_ids"] == ["139264", "183939"]
+
+
 def test_select_questions_graph_agent_lay_ca_cau_refuse() -> None:
     qs = [q("q1-01"), q("q4-01", route="refuse", group=4, gold=[])]
     assert [x.id for x in select_questions(qs, split="dev", limit=0, ids=None)] == ["q1-01"]
@@ -340,13 +378,14 @@ def test_main_graph_agent_ghi_route_va_in_do_do(tmp_path, capsys) -> None:
     assert "nhóm 2 có ≥ 2 câu con: 1/1" in printed
     assert "tổng 2 câu: answered 1, gold_hit 1" in printed
     assert "refused 1/1" in printed
-    assert [c["query_index"] for c in rows[0]["context"]] == [1]
+    # Đoạn được lượt tìm câu độc lập lấy về trước các câu con (query_index 0)
+    assert [c["query_index"] for c in rows[0]["context"]] == [0]
     assert rows[1]["context"] == []
-    assert "đoạn từ câu con trong ngữ cảnh: 1/1" in printed
-    assert rows[0]["tool_call_count"] == 2 and rows[0]["retrieval_eval"] == "correct"
-    assert [t["name"] for t in rows[0]["tool_trace"]] == ["search_legal", "search_legal"]
+    assert "đoạn từ câu con trong ngữ cảnh: 0/1" in printed
+    assert rows[0]["tool_call_count"] == 3 and rows[0]["retrieval_eval"] == "correct"
+    assert [t["name"] for t in rows[0]["tool_trace"]] == ["search_legal"] * 3
     assert rows[0]["config"]["hitl_enabled"] is False
-    assert "lượt tool/câu: trung bình 2.0, p95 2, tối đa 2" in printed
+    assert "lượt tool/câu: trung bình 3.0, p95 3, tối đa 3" in printed
     assert "grade_context lần cuối: correct 1; bỏ qua LLM 0/1" in printed
 
 
@@ -380,6 +419,32 @@ def test_bang_dem_doan_tu_cau_con(capsys) -> None:
 
     _print_table([row("q1-01", [0, 1, None]), row("q1-02", [2, 0])])
     assert "đoạn từ câu con trong ngữ cảnh: 2/5" in capsys.readouterr().out
+
+
+def test_bang_tinh_ca_cau_ky_vong_hoi_lai(capsys) -> None:
+    # Bộ `--hitl` chỉ có câu `expected_route = clarify`; trước đây bảng ra "answered 0, gold_hit 0"
+    rows = [
+        {
+            "id": rid,
+            "group": 1,
+            "outcome": outcome,
+            "citations": [],
+            "rejected_citations": [],
+            "gold_hit": hit,
+            "latency_s": 1.0,
+            "expected_route": route,
+            "route_label": "retrieve",
+            "sub_questions": [],
+            "context": [],
+        }
+        for rid, outcome, hit, route in [
+            ("h1-01", "answered", True, "clarify"),
+            ("h1-02", "no_basis", False, "clarify"),
+            ("q4-01", "refused", False, "refuse"),
+        ]
+    ]
+    _print_table(rows)
+    assert "tổng 3 câu: answered 1, gold_hit 1" in capsys.readouterr().out
 
 
 def test_record_ban_co_so_khong_co_truong_route() -> None:
@@ -417,3 +482,245 @@ def test_select_questions_never_picks_abbreviation_variants_from_the_testset_fil
     chosen = select_questions(read_questions(path), split="dev", limit=0, ids=None)
 
     assert [q.id for q in chosen] == ["q1-16"]
+
+
+def test_index_cu_khong_co_eff_to_inferred_thi_khong_do() -> None:
+    from lawrag.agent.run_baseline import index_problem
+
+    assert index_problem(32729, 0) is not None and "eff_to_inferred" in index_problem(32729, 0)
+    assert index_problem(0, 0) is not None
+    assert index_problem(32729, 1500) is None
+
+
+class _ScriptedGraph:
+    """Graph giả: trả lần lượt các state đã định, ghi lại đầu vào của mỗi lần invoke."""
+
+    def __init__(self, outputs):
+        self.outputs = list(outputs)
+        self.inputs = []
+
+    def invoke(self, value, config):
+        self.inputs.append(value)
+        return self.outputs.pop(0)
+
+
+def _hitl_question():
+    from datetime import date
+
+    from lawrag.eval.testset import GoldRef, Question
+
+    return Question(
+        id="h1-01",
+        group=1,
+        question="Mức lương tối thiểu vùng tôi được hưởng là bao nhiêu?",
+        gold=[GoldRef(doc_num="293/2025/NĐ-CP", article="3")],
+        expected_route="clarify",
+        missing_detail=["vùng"],
+        clarify_reply="Tôi làm ở Hà Nội",
+        split="test",
+        snapshot_date=date(2026, 1, 1),
+        drafted_by="test",
+    )
+
+
+def test_hitl_tra_loi_khi_graph_dung_o_ask_user():
+    from types import SimpleNamespace
+
+    from langgraph.types import Command
+
+    from lawrag.agent.run_baseline import run_with_reply
+
+    paused = {
+        "__interrupt__": [SimpleNamespace(value={"type": "clarify", "question": "Vùng nào?"})]
+    }
+    graph = _ScriptedGraph([paused, {"outcome": "answered", "final_answer": "4.960.000 đồng"}])
+    state, info = run_with_reply(
+        graph, _hitl_question(), thread_id="t", callbacks=[], tags=[], session_id="s"
+    )
+    assert info == {
+        "asked": True,
+        "stage": "grade",
+        "question": "Vùng nào?",
+        "reply": "Tôi làm ở Hà Nội",
+    }
+    assert isinstance(graph.inputs[1], Command) and graph.inputs[1].resume == "Tôi làm ở Hà Nội"
+    assert state["outcome"] == "answered"
+
+
+def test_hitl_tra_loi_khi_intake_hoi_lai_va_khi_khong_hoi_lai():
+    from lawrag.agent.run_baseline import run_with_reply
+
+    graph = _ScriptedGraph(
+        [
+            {"outcome": "clarify", "final_answer": "Bạn làm ở tỉnh nào?"},
+            {"outcome": "answered", "final_answer": "..."},
+        ]
+    )
+    state, info = run_with_reply(
+        graph, _hitl_question(), thread_id="t", callbacks=[], tags=[], session_id="s"
+    )
+    assert info["stage"] == "intake" and info["question"] == "Bạn làm ở tỉnh nào?"
+    assert graph.inputs[1]["question"] == "Tôi làm ở Hà Nội"  # lượt mới trên cùng thread
+    graph = _ScriptedGraph([{"outcome": "answered", "final_answer": "..."}])
+    _, info = run_with_reply(
+        graph, _hitl_question(), thread_id="t", callbacks=[], tags=[], session_id="s"
+    )
+    assert info["asked"] is False and len(graph.inputs) == 1
+
+
+class SameReplyChat(ScriptedChat):
+    """Luôn trả cùng một câu viết sẵn, an toàn khi nhiều luồng gọi (thứ tự không quan trọng)."""
+
+    def _next(self, messages):  # noqa: ANN001
+        return self.replies[0]
+
+
+def test_main_workers_chay_song_song_ghi_du_cau_va_cau_hinh(tmp_path, capsys) -> None:
+    llm = SameReplyChat(
+        replies=[answer_json("Ít nhất 150%.", [("139264:98", "ít nhất bằng 150%")])]
+    )
+    d = AgentDeps(settings=settings(), retriever=make_retriever([CHUNK]), llm=llm)
+    out = tmp_path / "out.jsonl"
+    ids = [f"q1-0{i}" for i in range(1, 6)]
+    code = main(
+        [
+            "--file",
+            str(write(tmp_path, [q(i) for i in ids])),
+            "--out",
+            str(out),
+            "--no-checkpoint",
+            "--workers",
+            "3",
+        ],
+        deps=d,
+    )
+    rows = [json.loads(line) for line in out.read_text(encoding="utf-8").splitlines()]
+    assert code == 0 and sorted(r["id"] for r in rows) == ids
+    assert all(r["outcome"] == "answered" and r["config"]["workers"] == 3 for r in rows)
+    # Bảng in theo thứ tự câu hỏi dù jsonl ghi theo thứ tự xong trước
+    printed = [
+        line.split()[0] for line in capsys.readouterr().out.splitlines() if line[:3] == "q1-"
+    ]
+    assert printed == ids
+
+
+def test_main_workers_llm_tat_thi_dung(tmp_path) -> None:
+    d = AgentDeps(settings=settings(), retriever=make_retriever([CHUNK]), llm=DownChat())
+    out = tmp_path / "out.jsonl"
+    code = main(
+        [
+            "--file",
+            str(write(tmp_path, [q("q1-01"), q("q1-02"), q("q1-03")])),
+            "--out",
+            str(out),
+            "--no-checkpoint",
+            "--workers",
+            "2",
+        ],
+        deps=d,
+    )
+    assert code == 2
+
+
+_FAILED = threading.Event()
+
+
+class DownForOneChat(SameReplyChat):
+    """Mất kết nối LLM chỉ ở câu hỏi có `marker`. Các câu khác chờ câu đó lỗi rồi mới trả lời, để
+    vòng `as_completed` gặp lỗi trước khi chúng xong (đúng tình huống dễ mất kết quả)."""
+
+    marker: str = "MẤT KẾT NỐI"
+
+    def _next(self, messages):  # noqa: ANN001
+        if any(self.marker in str(m.content) for m in messages):
+            _FAILED.set()
+            raise APIConnectionError(request=httpx.Request("POST", "http://x"))
+        _FAILED.wait(timeout=5)
+        time.sleep(0.3)
+        return super()._next(messages)
+
+
+def test_main_workers_llm_tat_giua_chung_van_ghi_cau_da_xong(tmp_path) -> None:
+    """Mất kết nối ở một câu: các câu đã chạy xong (hay đang chạy) vẫn được ghi vào jsonl."""
+    llm = DownForOneChat(
+        replies=[answer_json("Ít nhất 150%.", [("139264:98", "ít nhất bằng 150%")])]
+    )
+    _FAILED.clear()
+    d = AgentDeps(settings=settings(), retriever=make_retriever([CHUNK]), llm=llm)
+    out = tmp_path / "out.jsonl"
+    down = q("q1-03").model_copy(update={"question": "MẤT KẾT NỐI: làm thêm giờ trả bao nhiêu?"})
+    code = main(
+        [
+            "--file",
+            str(write(tmp_path, [q("q1-01"), q("q1-02"), down])),
+            "--out",
+            str(out),
+            "--no-checkpoint",
+            "--workers",
+            "3",
+        ],
+        deps=d,
+    )
+    rows = [json.loads(line) for line in out.read_text(encoding="utf-8").splitlines()]
+    assert code == 2 and sorted(r["id"] for r in rows) == ["q1-01", "q1-02"]
+
+
+def test_main_workers_mac_dinh_1_va_tu_choi_0(tmp_path) -> None:
+    llm = ScriptedChat(replies=[answer_json("Ít nhất 150%.", [("139264:98", "ít nhất bằng 150%")])])
+    d = AgentDeps(settings=settings(), retriever=make_retriever([CHUNK]), llm=llm)
+    out = tmp_path / "out.jsonl"
+    path = str(write(tmp_path, [q("q1-01")]))
+    assert main(["--file", path, "--out", str(out), "--no-checkpoint"], deps=d) == 0
+    assert json.loads(out.read_text().splitlines()[0])["config"]["workers"] == 1
+    with pytest.raises(SystemExit):
+        main(["--file", path, "--out", str(out), "--no-checkpoint", "--workers", "0"], deps=d)
+
+
+def test_select_questions_ban_co_so_include_refuse() -> None:
+    qs = [q("q1-01"), q("q4-01", route="refuse", group=4, gold=[])]
+    assert [x.id for x in select_questions(qs, split="dev", limit=10, ids=None)] == ["q1-01"]
+    assert [
+        x.id for x in select_questions(qs, split="dev", limit=10, ids=None, include_refuse=True)
+    ] == ["q1-01", "q4-01"]
+
+
+def test_tag_va_cau_hinh_cua_bang_truong_hop(tmp_path) -> None:
+    """Deviation #78: lượt bật bảng trường hợp gắn tag `calc-table` và tự ghi cờ vào `config`."""
+    from lawrag.agent.run_baseline import ablation_tag
+
+    assert ablation_tag(settings(calc_table_enabled=True)) == "calc-table"
+    assert ablation_tag(settings(calc_table_enabled=True, crag_enabled=False)) == (
+        "no-crag-calc-table"
+    )
+    llm = ScriptedChat(
+        replies=[
+            intake_json("Làm thêm giờ ngày thường trả bao nhiêu?"),
+            answer_json("Ít nhất 150%.", [("139264:98", "ít nhất bằng 150%")]),
+        ]
+    )
+    d = AgentDeps(settings=settings(), retriever=make_retriever([CHUNK]), llm=llm)
+    out = tmp_path / "out.jsonl"
+    args = ["--graph", "agent", "--file", str(write(tmp_path, [q("q1-01")]))]
+    assert main([*args, "--out", str(out), "--no-checkpoint"], deps=d) == 0
+    row = json.loads(out.read_text(encoding="utf-8").splitlines()[0])
+    assert row["config"]["calc_table_enabled"] is False
+    assert row["config"]["generate_passage_max_tokens"] == d.settings.generate_passage_max_tokens
+    assert row["calc_table"] is None
+
+
+def test_record_ghi_trang_thai_bang_truong_hop() -> None:
+    from lawrag.agent.state import CalcTableResult
+
+    state = new_state("q")
+    state["calc_table"] = CalcTableResult(status="withheld", attempts=2, problems=["lỗi"])
+    row = record(q("q1-01"), state, latency_s=1.0, error=None, config={"graph": "agent"})
+    assert row["calc_table"]["status"] == "withheld" and row["calc_table"]["problems"] == ["lỗi"]
+
+
+def test_submit_order_nhom_lau_truoc_giu_thu_tu_trong_nhom() -> None:
+    def in_group(qid: str) -> Question:  # model_copy bỏ qua quy tắc nhãn riêng của từng nhóm
+        return q("q1-01").model_copy(update={"id": qid, "group": int(qid[1])})
+
+    ids = ["q1-01", "q4-01", "q5-02", "q2-01", "q5-01", "q3-01"]
+    order = [x.id for x in submit_order([in_group(i) for i in ids])]
+    assert order == ["q5-02", "q5-01", "q2-01", "q3-01", "q1-01", "q4-01"]

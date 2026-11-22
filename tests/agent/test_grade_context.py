@@ -77,6 +77,106 @@ def test_route_sau_grade() -> None:
     assert route_after_grade({**s, "retrieval_eval": "correct"}, cfg) == "generate"
     assert route_after_grade({**s, "retrieval_eval": "ambiguous"}, cfg) == "expand_or_rewrite"
     last = {**s, "iteration": 2}
-    assert route_after_grade({**last, "retrieval_eval": "ambiguous"}, cfg) == "ask_user"
+    asked = {**last, "retrieval_eval": "ambiguous", "clarify_question": "Bạn ở vùng nào?"}
+    assert route_after_grade(asked, cfg) == "ask_user"
+    # Deviation #66: mơ hồ mà không thiếu chi tiết nào của người hỏi thì trả lời theo ngữ cảnh đang có
+    assert route_after_grade({**last, "retrieval_eval": "ambiguous"}, cfg) == "generate"
     assert route_after_grade({**last, "retrieval_eval": "incorrect"}, cfg) == "finalize"
     assert not can_loop({**s, "tool_call_count": 12}, cfg)
+
+
+def test_doan_kem_nhan_hieu_luc_theo_thoi_diem_ap_dung() -> None:
+    from datetime import date
+
+    old = P.model_copy(
+        update={
+            "eff_effect": "in_force",
+            "superseded_by_doc_id": "183939",
+            "eff_from": date(2020, 1, 1),
+            "eff_to_inferred": date(2022, 7, 1),
+        }
+    )
+    llm = ScriptedChat(replies=[grade_json("correct")])
+    deps = AgentDeps(
+        settings=settings(), retriever=make_retriever([]), llm=llm, reranker=Reranker()
+    )
+    s = new_state("Ngày 30/06/2022 lương tối thiểu vùng I?")
+    s.update({"context": [old.model_copy(update={"score": 0.5})], "as_of": date(2022, 6, 30)})
+    grade_context(s, deps)
+    assert "(văn bản có hiệu lực vào ngày 30/06/2022, nay văn bản đã bị thay thế)" in (
+        llm.seen[0][-1].content
+    )
+
+
+def test_cau_hoi_lai_cua_vong_truoc_bi_xoa_khi_vong_nay_khong_hoi_lai() -> None:
+    out, _ = grade(
+        [grade_json("ambiguous", "thiếu tỷ lệ")],
+        score=0.5,
+        clarify_question="câu hỏi lại của vòng trước",
+    )
+    assert out["clarify_question"] is None
+
+
+# --- L3: Điều luật giao quy định chi tiết mà ngữ cảnh chưa có văn bản hướng dẫn (buổi đo 01/11) ---
+
+
+def _deleg_deps(replies):
+    from tests.tools.fakes import make_context
+
+    llm = ScriptedChat(replies=replies)
+    tools = make_context()  # kho mẫu: 145/2020/NĐ-CP (152668) hướng dẫn BLLĐ (139264), mã 9
+    deps = AgentDeps(
+        settings=settings(), retriever=make_retriever([]), llm=llm, reranker=Reranker(), tools=tools
+    )
+    return deps, llm
+
+
+DELEG = Passage.from_chunk(
+    make_chunk(
+        "139264",
+        "46",
+        "1. Trợ cấp thôi việc mỗi năm làm việc một nửa tháng tiền lương. 3. Chính phủ quy định chi tiết Điều này.",
+        doc_num="45/2019/QH14",
+    )
+)
+
+
+def test_dieu_luat_giao_quy_dinh_chi_tiet_ma_thieu_van_ban_huong_dan_thi_mo_ho():
+    deps, llm = _deleg_deps([])
+    s = new_state("Trợ cấp thôi việc tính thế nào?")
+    s.update({"context": [DELEG.model_copy(update={"score": 0.99})]})
+    out = grade_context(s, deps)
+    assert out["retrieval_eval"] == "ambiguous" and out["clarify_question"] is None
+    assert "145/2020/NĐ-CP" in out["grade_feedback"] and llm.seen == []  # tất định, không gọi LLM
+    assert route_after_grade({**s, **out}, deps.settings) == "expand_or_rewrite"
+
+
+def test_da_co_doan_van_ban_huong_dan_hoac_da_qua_vong_dau_thi_cham_nhu_cu():
+    guide = Passage.from_chunk(
+        make_chunk("152668", "8", "Trợ cấp thôi việc ...", doc_num="145/2020/NĐ-CP")
+    )
+    deps, _ = _deleg_deps([])
+    s = new_state("Trợ cấp thôi việc tính thế nào?")
+    s.update({"context": [DELEG.model_copy(update={"score": 0.99}), guide]})
+    assert grade_context(s, deps)["retrieval_eval"] == "correct"  # bỏ qua LLM vì điểm cao
+    s.update({"context": [DELEG.model_copy(update={"score": 0.99})], "iteration": 1})
+    assert grade_context(s, deps)["retrieval_eval"] == "correct"  # chỉ ép một lần, ở vòng đầu
+
+
+def test_khong_co_engine_thi_khong_kiem_giao_quy_dinh():
+    out, _ = grade([], score=0.99, context=[DELEG.model_copy(update={"score": 0.99})])
+    assert out["retrieval_eval"] == "correct"
+
+
+def test_vong_cuoi_mo_ho_cau_tinh_toan_bat_co_bang_thi_sinh_thay_vi_hoi_lai() -> None:
+    """Nhánh B (deviation #78): câu tính toán đi generate để thử bảng trường hợp; bảng không đạt thì
+    generate trả về ngay và `route_after_generate` vẫn đưa sang hỏi lại."""
+    s = new_state("Lương 50.000 đồng/giờ, làm thêm 2 giờ ngày thường được trả bao nhiêu?")
+    s.update(retrieval_eval="ambiguous", clarify_question="Bạn làm việc ở đâu?", iteration=2)
+    assert route_after_grade(s, settings(calc_table_enabled=True, max_iterations=3)) == "generate"
+    assert route_after_grade(s, settings(max_iterations=3)) == "ask_user"
+    other = new_state("Mức lương tối thiểu vùng I là bao nhiêu?")
+    other.update(retrieval_eval="ambiguous", clarify_question="Bạn làm việc ở đâu?", iteration=2)
+    assert (
+        route_after_grade(other, settings(calc_table_enabled=True, max_iterations=3)) == "ask_user"
+    )

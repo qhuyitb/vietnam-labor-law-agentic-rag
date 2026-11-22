@@ -166,15 +166,20 @@ def test_a_law_that_dies_within_months_is_flagged_as_suspicious():
     assert any("nghi nhập sai loại quan hệ" in c for c in conflicts)
 
 
-def test_history_saying_dead_while_status_says_otherwise_is_flagged():
-    """Đúng ca Bộ luật Lao động 2019: từng bị ghi hết hiệu lực toàn bộ rồi sửa lại."""
-    conflicts = check_conflicts(
+def test_history_saying_dead_while_status_says_otherwise_is_review_note_not_conflict():
+    """Đúng ca Bộ luật Lao động 2019: từng bị ghi hết hiệu lực toàn bộ rồi sửa lại.
+
+    Trạng thái hiện tại khớp cạnh quan hệ nên không gắn cờ mâu thuẫn (cờ này hiện thành ghi chú
+    "cần kiểm lại" trên văn bản trung tâm ở khoảng 60% câu hỏi), chỉ ghi để người duyệt xem."""
+    args = (
         doc(effStatus={"code": "HHL1P"}),
         history(row("HHL", created_by="Admin", provisions="Toàn bộ văn bản")),
         edges(("99", "1", 10)),
-        today=TODAY,
     )
-    assert any("từng ghi hết hiệu lực toàn bộ" in c for c in conflicts)
+    assert check_conflicts(*args, today=TODAY) == []
+    report = build_validity(*args, today=TODAY)
+    assert not report.has_conflict
+    assert any("từng ghi hết hiệu lực toàn bộ" in n for n in report.review_notes)
 
 
 def test_build_validity_adds_edge_based_rows_with_their_own_source():

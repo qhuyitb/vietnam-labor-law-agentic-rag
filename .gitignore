@@ -38,3 +38,9 @@ docker/volumes/
 .idea/
 .DS_Store
 *~
+
+# Kết quả đo thô và số chấm sinh ra (từ 07/11/2026): chỉ giữ ở máy chạy, không commit, kể cả các file
+# của buổi đo trước (đã gỡ khỏi git). Trong git chỉ giữ báo cáo Markdown và hình; `make eval-citations`,
+# `make eval-compare`, `make eval-retrieval` tạo lại JSON.
+docs/results/**/*.json
+docs/results/**/*.jsonl

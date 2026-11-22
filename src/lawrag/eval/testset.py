@@ -19,6 +19,12 @@ Năm nhóm và nhãn route kỳ vọng (đề cương mục 3.5):
        không có căn cứ trong kho                retrieve, has_basis = false, không nhãn
     5  tính toán                                retrieve, có numeric_answer
 
+Bộ câu hỏi lại (HITL) nằm ở file riêng (`questions_hitl.csv` -> `questions_hitl.jsonl`, `make
+testset-hitl`): id `h<nhóm>-NN`, route kỳ vọng "hỏi lại", cột `chi_tiet_thieu` (từ khóa của chi tiết
+người hỏi chưa nêu, phân cách bằng `;`) và `tra_loi_bo_sung` (câu người hỏi trả lời khi được hỏi lại);
+nhãn, đáp án mẫu, giá trị số là của câu trả lời **sau khi** đã bổ sung chi tiết. Tách khỏi bộ chính để
+không đổi mẫu số của các bảng đo với HITL tắt.
+
 Cách chạy:
     make testset
     python -m lawrag.eval.testset --csv data/testset/questions_draft1.csv
@@ -96,7 +102,7 @@ class NumericAnswer(BaseModel):
 class Question(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    id: str = Field(pattern=r"^q[1-5]-\d+v?$")
+    id: str = Field(pattern=r"^(q[1-5]-\d+v?|h[1-5]-\d+)$")
     group: int = Field(ge=1, le=5)
     question: str = Field(min_length=10)
     gold: list[GoldRef] = Field(default_factory=list)
@@ -111,11 +117,23 @@ class Question(BaseModel):
     reviewed_by: list[str] = Field(default_factory=list)
     notes: str | None = None
     variant_of: str | None = Field(default=None, pattern=r"^q[1-5]-\d+$")
+    # Câu hỏi lại (HITL): từ khóa của chi tiết còn thiếu và câu người hỏi trả lời khi được hỏi lại
+    missing_detail: list[str] = Field(default_factory=list)
+    clarify_reply: str | None = None
 
     @model_validator(mode="after")
     def _group_rules(self) -> Question:
-        if not self.id.startswith(f"q{self.group}-"):
+        if not self.id.startswith((f"q{self.group}-", f"h{self.group}-")):
             raise ValueError(f"id {self.id} không khớp nhóm {self.group}")
+        if self.id.startswith("h") and self.expected_route != "clarify":
+            raise ValueError(
+                'câu id "h<nhóm>-NN" thuộc bộ câu hỏi lại, route kỳ vọng phải là "hỏi lại"'
+            )
+        if self.expected_route == "clarify":
+            if not self.missing_detail or not (self.clarify_reply or "").strip():
+                raise ValueError("câu hỏi lại cần chi_tiet_thieu và tra_loi_bo_sung")
+            if not self.gold:
+                raise ValueError("câu hỏi lại cần điều khoản đúng cho câu trả lời sau khi bổ sung")
         if self.id.endswith(VARIANT_SUFFIX) != (self.variant_of is not None):
             raise ValueError(f'id {self.id}: đuôi "v" và cột bien_the_cua phải đi cùng nhau')
         if self.variant_of is not None and self.id != f"{self.variant_of}{VARIANT_SUFFIX}":
@@ -199,6 +217,10 @@ def from_csv_row(row: dict[str, str], snapshot_date: date) -> Question:
             reviewed_by=[reviewer] if reviewer else [],
             notes=(row.get("ghi_chu") or "").strip() or None,
             variant_of=variant_of,
+            missing_detail=[
+                x.strip() for x in (row.get("chi_tiet_thieu") or "").split(";") if x.strip()
+            ],
+            clarify_reply=(row.get("tra_loi_bo_sung") or "").strip() or None,
         )
     except (KeyError, ValueError) as exc:
         raise ValueError(f"{qid or '?'}: {exc}") from exc

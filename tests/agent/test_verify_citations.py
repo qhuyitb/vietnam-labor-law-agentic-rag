@@ -334,3 +334,91 @@ def test_ngay_thang_va_so_hieu_trong_quote_khong_bi_coi_la_phep_tinh():
     # phép tính thật vẫn nhận ra
     for quote in ("60.000 * 2 * 300% = 360.000", "luong_gio * 300%", "60000 / 8 giờ"):
         assert "phép tính" in explain_quote_mismatch(quote, CONTEXT[0], CONTEXT)
+
+
+def test_quote_chep_nhan_hieu_luc_thi_ly_do_kem_cau_nguyen_van_ve_hieu_luc():
+    """L8, buổi đo 01/11 (q3-16, q3-24): đã có đúng Điều hiệu lực nhưng quote chép nhãn hiệu lực, lượt
+    sinh lại chép y hệt vì lý do loại không chỉ câu nào để chép."""
+    from datetime import date
+
+    from lawrag.agent.nodes.verify_citations import explain_quote_mismatch
+
+    effect = passage(
+        "27615:240",
+        "Điều 240. Hiệu lực của Bộ luật lao động\n1. Bộ luật này có hiệu lực thi hành từ ngày 01 tháng "
+        "05 năm 2013. Bộ luật Lao động ngày 23 tháng 6 năm 1994 hết hiệu lực.\n2. Kể từ ngày ...",
+        eff_effect="expired_total",
+        eff_from=date(2013, 5, 1),
+    )
+    reason = explain_quote_mismatch("văn bản đã hết hiệu lực", effect, [effect], date(2020, 12, 31))
+    assert "dòng tiêu đề hoặc nhãn" in reason
+    assert '"1. Bộ luật này có hiệu lực thi hành từ ngày 01 tháng 05 năm 2013.' in reason
+    # Không có câu nói về hiệu lực thì gợi ý câu nguyên văn đầu tiên sau tên Điều
+    plain = passage(
+        "139264:98",
+        "Điều 98. Tiền lương làm thêm giờ\n1. Vào ngày thường, ít nhất bằng 150%.",
+        eff_effect="in_force",
+    )
+    reason = explain_quote_mismatch("còn hiệu lực", plain, [plain])
+    assert '"1. Vào ngày thường, ít nhất bằng 150%."' in reason
+
+
+def test_khop_lech_nho_khong_phu_thuoc_vi_tri_cau_trong_doan():
+    """q5-10: cùng quote bỏ cụm giữa câu qua trên fixture Điều 98 nhưng trượt trên đoạn thật 995 ký
+    tự, vì cửa sổ cũ trượt bước `len(quote) // 8`. Đẩy câu đi mọi độ lệch (khoảng trắng bị gộp khi chuẩn hóa nên đệm bằng chữ), kết quả phải như
+    nhau."""
+    quote = (
+        "vào ngày nghỉ lễ, tết, ít nhất bằng 300% chưa kể tiền lương ngày lễ, tết, ngày nghỉ có "
+        "hưởng lương đối với người lao động hưởng lương ngày"
+    )
+    filler = "Người sử dụng lao động bố trí làm thêm giờ phải được sự đồng ý của người lao động. "
+    results = {quote_in_text(quote, filler * 6 + "a" * shift + " " + ART_98) for shift in range(24)}
+    assert results == {True}
+    # Lệch chạm chữ số vẫn bị loại ở mọi vị trí
+    wrong = quote.replace("300%", "200%")
+    assert {quote_in_text(wrong, filler * 6 + "a" * s + " " + ART_98) for s in range(24)} == {False}
+
+
+# --- Bảng trường hợp đạt thì câu trả lời phải nêu con số kết quả (deviation #78) ---
+
+from lawrag.agent.state import CalcTableResult  # noqa: E402
+
+TABLE_CALC = Calculation(
+    expression="luong_gio * 150% * so_gio",
+    variables={"luong_gio": 50000, "so_gio": 2},
+    passage_id="139264:98",
+    doc_id="139264",
+    result_text="150000",
+)
+
+
+def run_with_table(answer: str):
+    state = new_state("câu hỏi")
+    state.update(
+        context=CONTEXT,
+        citations=[cite("139264:98", "Vào ngày thường, ít nhất bằng 150%")],
+        draft_answer=answer,
+        regenerations=0,
+        calculations=[TABLE_CALC],
+        calc_table=CalcTableResult(
+            status="verified", attempts=1, calculation=TABLE_CALC, unit="đồng"
+        ),
+    )
+    out = verify_citations(state)
+    state.update(out)
+    return out, route_after_verify(state)
+
+
+def test_bang_dat_ma_cau_tra_loi_khong_neu_con_so_thi_sinh_lai():
+    out, route = run_with_table("Tiền làm thêm được tính theo Điều 98.")
+    reasons = [c.reject_reason or "" for c in out["rejected_citations"]]
+    assert any(
+        r.startswith("câu trả lời phải nêu đúng con số kết quả tính 150000") for r in reasons
+    )
+    assert route == NEXT_AFTER_REGENERATE
+
+
+def test_bang_dat_va_cau_tra_loi_co_con_so_thi_khong_bat_sinh_lai():
+    out, _ = run_with_table("Ít nhất 150.000 đồng theo Điều 98.")
+    reasons = [c.reject_reason or "" for c in out["rejected_citations"]]
+    assert not any(r.startswith("câu trả lời phải nêu") for r in reasons)
