@@ -41,8 +41,8 @@ là chuẩn. Xem `TODO.md` để biết việc kế tiếp.
   Judge không còn cần GPU 48GB: chấm bằng Jev qua API (deviation #79).
 - **Hạ tầng ứng dụng:** Qdrant, PostgreSQL, Redis, FastAPI, giao diện Next.js chạy Docker Compose
   trên máy cá nhân; **không có VPS**, demo mở ra Internet bằng Cloudflare Quick Tunnel,
-  CD dừng ở build/push image lên GHCR (deviation #27). Embedding câu hỏi chạy CPU, phải kiểm vector
-  khớp bản đã index (#25). **Reranker: dev chạy CPU trong tiến trình, eval và demo chạy trên GPU box
+  CD dừng ở build/push image lên GHCR (deviation #27). Embedding câu hỏi chạy CPU trong tiến trình API,
+  không tách service (#81), phải kiểm vector khớp bản đã index (#25). **Reranker: dev chạy CPU trong tiến trình, eval và demo chạy trên GPU box
   cạnh vLLM** (TEI bản GPU, `RERANKER_BACKEND=tei`, kiểm `make rerank-check` trước khi bật; TEI bản
   CPU hết RAM với bge-reranker-v2-m3, deviation #30). GPU box chạy vLLM (bật prefix caching, #21)
   và reranker.
