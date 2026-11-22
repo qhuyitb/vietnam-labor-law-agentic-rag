@@ -456,6 +456,10 @@ def test_canh_ma_12_ma_cau_chu_cung_van_ban_noi_mot_phan_thi_khong_thay_ca_van_b
         superseded_by(doc(), rel, effects, text_relations=[text_rel("2", "1", "whole_except")])
         is None
     )
+    # chỉ sửa cụm từ, bãi bỏ một Điểm hay Phụ lục (TT 18/2023/TT-BCT với TT 12/2020/TT-BCT)
+    assert (
+        superseded_by(doc(), rel, effects, text_relations=[text_rel("2", "1", "partial")]) is None
+    )
     # câu chữ cũng nói thay cả văn bản, hay không nhắc gì: tin cạnh như trước
     assert superseded_by(doc(), rel, effects, text_relations=[*partial, text_rel("2", "1")]) == "2"
     assert superseded_by(doc(), rel, effects) == "2"

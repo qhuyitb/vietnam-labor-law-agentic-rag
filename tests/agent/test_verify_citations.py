@@ -329,10 +329,19 @@ def test_ngay_thang_va_so_hieu_trong_quote_khong_bi_coi_la_phep_tinh():
     for quote in (
         "Nghị định này có hiệu lực thi hành kể từ ngày 15/04/2020",
         "thay thế Nghị định số 95/2013/NĐ-CP về xử phạt",
+        # phân số của điều luật (q2-24 buổi đo 18/11: quote ghép hai đoạn bị báo "phép tính", lượt
+        # sinh lại không được gợi ý câu nguyên văn gần nhất nên trượt tiếp, thành no_basis)
+        "tháng lẻ ít hơn hoặc bằng 06 tháng được tính bằng 1/2 năm làm việc",
     ):
         assert "phép tính" not in explain_quote_mismatch(quote, CONTEXT[0], CONTEXT)
     # phép tính thật vẫn nhận ra
-    for quote in ("60.000 * 2 * 300% = 360.000", "luong_gio * 300%", "60000 / 8 giờ"):
+    for quote in (
+        "60.000 * 2 * 300% = 360.000",
+        "luong_gio * 300%",
+        "60000 / 8 giờ",
+        "luong * 1/2",
+        "1/2 * luong",
+    ):
         assert "phép tính" in explain_quote_mismatch(quote, CONTEXT[0], CONTEXT)
 
 
