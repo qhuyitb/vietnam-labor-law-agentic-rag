@@ -331,3 +331,183 @@ def test_validity_label_van_ban_chua_co_hieu_luc_vao_ngay_hoi() -> None:
         "văn bản chưa có hiệu lực vào ngày 09/09/2026, có hiệu lực từ ngày 10/09/2026"
     )
     assert validity_label(new, date(2026, 9, 10)) == validity_label(new)
+
+
+# --- Ngân sách ngữ cảnh: một đoạn rất dài không được chiếm hết chỗ (buổi đo 07/11, q2-22) ---
+
+CUT_MARK = "…(đoạn dài, đã cắt bớt)"
+
+
+def test_fit_context_cat_doan_dai_va_giu_doan_sau() -> None:
+    big = P98.model_copy(update={"passage_id": "139264:98:9", "text": "x" * 120_000})
+    p114 = P113.model_copy(update={"passage_id": "139264:114"})
+
+    def count(s: str) -> int:
+        return len(s) // 10
+
+    kept, dropped = fit_context([big, P113, p114], count, budget=10_000, max_passage_tokens=4000)
+    assert [p.passage_id for p in kept] == ["139264:98:9", "139264:113", "139264:114"]
+    assert dropped == 0
+    assert kept[0].text.endswith(CUT_MARK)
+    assert count(format_passage(kept[0])) <= 4000
+    # generate chạy lại trên `context` đã cắt (sinh lại) thì không cắt thêm lần nữa
+    again, _ = fit_context(kept, count, budget=10_000, max_passage_tokens=4000)
+    assert again[0].text == kept[0].text
+
+
+def test_fit_context_doan_khong_vua_thi_xet_doan_sau() -> None:
+    costs = {"139264:98:1": 6000, "139264:113": 5000, "139264:114": 3000}
+    p114 = P113.model_copy(update={"passage_id": "139264:114"})
+
+    def count(s: str) -> int:
+        return next(c for pid, c in costs.items() if f"[passage_id={pid}]" in s)
+
+    kept, dropped = fit_context([P98, P113, p114], count, budget=10_000)
+    assert [p.passage_id for p in kept] == ["139264:98:1", "139264:114"] and dropped == 1
+
+
+def test_generate_cat_doan_dai_theo_cau_hinh() -> None:
+    big = P98.model_copy(update={"text": "x" * 120_000})
+    llm = ScriptedChat(replies=[answer_json("x", [("139264:98:1", "x")])])
+    deps = AgentDeps(
+        settings=settings(generate_passage_max_tokens=2000),
+        retriever=make_retriever([]),
+        llm=llm,
+        count_tokens=lambda s: len(s) // 10,
+    )
+    state = new_state("q")
+    state["context"] = [big, P113]
+    out = generate(state, deps)
+    assert [p.passage_id for p in out["context"]] == ["139264:98:1", "139264:113"]
+    assert out["context"][0].text.endswith(CUT_MARK)
+
+
+# --- Bảng trường hợp cho câu tính toán (cờ calc_table, deviation #78) ---
+
+from langchain_core.messages import AIMessage  # noqa: E402
+
+from lawrag.agent.nodes.generate import route_after_generate  # noqa: E402
+from lawrag.agent.state import CalcCase, CalcFact, CalcTable  # noqa: E402
+
+CALC_Q = "Lương 50.000 đồng/giờ, làm thêm 2 giờ vào ngày thường thì được trả ít nhất bao nhiêu?"
+CALC_ANSWER = answer_json("Ít nhất 150.000 đồng.", [("139264:98:1", "ít nhất bằng 150%")])
+PENDING = {"retrieval_eval": "ambiguous", "clarify_question": "Bạn làm việc ở đâu?"}
+
+
+def overtime_table(formula: str = "luong_gio * 150% * so_gio") -> AIMessage:
+    table = CalcTable(
+        needs_calculation=True,
+        asked="tiền làm thêm giờ",
+        unit="đồng",
+        facts=[
+            CalcFact(name="luong_gio", value=50_000, quote="50.000 đồng/giờ"),
+            CalcFact(name="so_gio", value=2, quote="2 giờ"),
+        ],
+        cases=[
+            CalcCase(
+                passage_id="139264:98:1",
+                quotes=["Vào ngày thường, ít nhất bằng 150%"],
+                formula=formula,
+            )
+        ],
+    )
+    return AIMessage(content=table.model_dump_json())
+
+
+BAD_TABLE = overtime_table("luong_gio * 100% * so_gio")
+
+
+def run_calc(replies, context=None, flag=True, **state_kw):
+    llm = ScriptedChat(replies=replies)
+    deps = AgentDeps(
+        settings=settings(calc_table_enabled=flag), retriever=make_retriever([]), llm=llm
+    )
+    state = new_state(CALC_Q)
+    state["context"] = context or [P98]
+    state.update(state_kw)
+    return generate(state, deps, use_calc_table=True), llm
+
+
+def test_bang_dat_thi_dung_ket_qua_cua_bang() -> None:
+    out, llm = run_calc([overtime_table(), CALC_ANSWER])
+    assert out["calc_table"].status == "verified"
+    assert [c.result_text for c in out["calculations"]] == ["150000"]
+    prompt = llm.seen[1][-1].content
+    assert "đã kiểm theo bảng trường hợp" in prompt and "150000" in prompt
+
+
+def test_bang_khong_dat_thi_khong_dua_con_so() -> None:
+    out, llm = run_calc([BAD_TABLE, BAD_TABLE, CALC_ANSWER])
+    assert out["calc_table"].status == "withheld" and out["calculations"] == []
+    prompt = llm.seen[2][-1].content
+    assert "CHƯA TÍNH ĐƯỢC CHẮC CHẮN" in prompt and "vẫn được nêu các mức, tỷ lệ" in prompt
+    # Chưa tính được không có nghĩa là thiếu căn cứ (lượt dev 17/11: mô hình đặt has_basis false)
+    assert "không phải ngữ cảnh thiếu căn cứ" in prompt
+
+
+def test_co_tat_thi_khong_goi_bang() -> None:
+    out, llm = run_calc([CALC_ANSWER], flag=False)
+    assert len(llm.seen) == 1 and "calc_table" not in out
+    assert "bảng trường hợp" not in llm.seen[0][-1].content
+
+
+def test_ban_co_so_khong_goi_bang_du_bat_co() -> None:
+    """Không truyền `use_calc_table` (bản cơ sở) thì cờ bật cũng không chạy bước bảng."""
+    llm = ScriptedChat(replies=[CALC_ANSWER])
+    deps = AgentDeps(
+        settings=settings(calc_table_enabled=True), retriever=make_retriever([]), llm=llm
+    )
+    state = new_state(CALC_Q)
+    state["context"] = [P98]
+    out = generate(state, deps)
+    assert len(llm.seen) == 1 and "calc_table" not in out
+
+
+def test_sinh_lai_cung_ngu_canh_khong_tinh_lai_bang() -> None:
+    first, _ = run_calc([overtime_table(), CALC_ANSWER])
+    again, llm = run_calc(
+        [CALC_ANSWER], calc_table=first["calc_table"], draft_answer="x", rejected_citations=[]
+    )
+    assert len(llm.seen) == 1 and again["calculations"][0].result_text == "150000"
+
+
+def test_ngu_canh_doi_thi_tinh_lai_bang() -> None:
+    first, _ = run_calc([overtime_table(), CALC_ANSWER])
+    _, llm = run_calc(
+        [overtime_table(), CALC_ANSWER], context=[P98, P113], calc_table=first["calc_table"]
+    )
+    assert len(llm.seen) == 2
+
+
+def test_dang_cho_hoi_lai_ma_bang_khong_dat_thi_di_hoi_lai() -> None:
+    out, llm = run_calc([BAD_TABLE, BAD_TABLE], **PENDING)
+    assert "draft_answer" not in out and len(llm.seen) == 2
+    # Không xóa phép tính của agent_retrieve: vòng sau HITL rerank vẫn giữ đoạn công thức
+    assert "calculations" not in out and out["calc_table"].status == "withheld"
+    # Không ghi đè `context` bằng bản đã cắt theo ngân sách: finalize và escalation đọc bản đầy đủ
+    assert "context" not in out
+    assert route_after_generate({**new_state(CALC_Q), **PENDING, **out}) == "ask_user"
+
+
+def test_dang_cho_hoi_lai_ma_bang_dat_thi_tra_loi() -> None:
+    out, _ = run_calc([overtime_table(), CALC_ANSWER], **PENDING)
+    assert out["draft_answer"] == "Ít nhất 150.000 đồng."
+    assert route_after_generate({**new_state(CALC_Q), **PENDING, **out}) == "verify_citations"
+
+
+def test_buoc_bang_van_thay_doan_cong_thuc_khi_dung_sau_doan_dai() -> None:
+    """Ngân sách của bước bảng nhỏ hơn generate: đoạn có tỷ lệ đứng sau một đoạn dài không có công
+    thức vẫn phải vào prompt của bước bảng."""
+    big = P113.model_copy(update={"passage_id": "1:5", "text": "x" * 30_000})
+    llm = ScriptedChat(replies=[overtime_table(), CALC_ANSWER])
+    deps = AgentDeps(
+        settings=settings(calc_table_enabled=True, calc_table_context_budget_tokens=1000),
+        retriever=make_retriever([]),
+        llm=llm,
+        count_tokens=lambda s: len(s) // 10,
+    )
+    state = new_state(CALC_Q)
+    state["context"] = [big, P98]
+    out = generate(state, deps, use_calc_table=True)
+    assert "[passage_id=139264:98:1]" in llm.seen[0][-1].content
+    assert out["calc_table"].status == "verified"

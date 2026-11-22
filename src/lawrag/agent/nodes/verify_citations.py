@@ -6,11 +6,9 @@ Một trích dẫn (`Citation`) chỉ được giữ khi qua đủ bốn phép k
 2. `doc_id` khớp văn bản của đoạn đó.
 3. Số Điều, số Khoản (nếu trích dẫn ghi) khớp đoạn đó. Đoạn cấp Điều không tách Khoản thì Khoản phải
    thật sự có trong nguyên văn (dòng bắt đầu bằng "2." hay "2)").
-4. `quote` không rỗng và nằm trong nguyên văn đoạn đó. So sau khi chuẩn hóa NFC, chữ thường, gộp
-   khoảng trắng, thống nhất dấu nháy và gạch ngang; `...` hay `…` trong quote là chỗ lược, các phần
-   phải xuất hiện đúng thứ tự. Phần dài từ `MIN_FUZZY_CHARS` ký tự được phép lệch nhỏ (khớp ≥
-   `FUZZY_RATIO` với một cửa sổ cùng độ dài, trượt từng ký tự) vì mô hình 14B hay chép sai vài chữ, nhưng **không chỗ lệch nào
-   được chạm chữ số**: lệch một con số ("150%" thành "200%") là sai nghĩa, không phải chép lệch.
+4. `quote` không rỗng và nằm trong nguyên văn đoạn đó (`quote_match.quote_in_text`: chuẩn hóa NFC,
+   chữ thường, khoảng trắng, dấu nháy; `...` là chỗ lược; quote dài được lệch nhỏ nhưng không chỗ lệch
+   nào được chạm chữ số).
 
 Trích dẫn qua kiểm được ghi lại các trường hiển thị (số hiệu, chuỗi trích dẫn, link) lấy từ đoạn
 trong ngữ cảnh, không tin chuỗi LLM tự viết. Trích dẫn trượt vào `rejected_citations` kèm lý do.
@@ -39,18 +37,17 @@ biết phải sửa gì. Hết lượt thì đi tiếp với phần đã kiểm 
 from __future__ import annotations
 
 import re
-import unicodedata
 from datetime import date
 from difflib import SequenceMatcher
 from typing import Any
 
 from lawrag.agent.nodes.generate import format_passage
+from lawrag.agent.quote_match import normalize_text, quote_in_text
 from lawrag.agent.state import Citation, State, passage_id_prefixes
+from lawrag.numbers import numbers_in
 from lawrag.tools.base import Passage
 
 MAX_REGENERATIONS = 1
-MIN_FUZZY_CHARS = 40
-FUZZY_RATIO = 0.9
 # Câu gần nhất chỉ gợi ý khi đủ giống quote; dài quá thì cắt
 CLOSEST_LINE_RATIO = 0.6
 # Quote ngắn trích từ câu dài: đủ số từ và phần lớn từ có mặt đúng thứ tự trong câu
@@ -58,10 +55,8 @@ CLOSEST_MIN_WORDS = 5
 CLOSEST_WORD_COVERAGE = 0.85
 CLOSEST_LINE_CHARS = 300
 
-_WS_RE = re.compile(r"\s+")
 # Ranh giới câu trong nguyên văn: xuống dòng, hoặc sau dấu chấm, chấm phẩy, hai chấm
 _LINE_SPLIT_RE = re.compile(r"\n+|(?<=[.;:])\s+")
-_ELLIPSIS_RE = re.compile(r"\s*(?:\.{3,}|…)\s*")
 # "Điều 98", "điều 35a"; số La Mã của văn bản cũ không xét vì dễ bắt nhầm chữ thường
 _ARTICLE_MENTION_RE = re.compile(r"(?i:điều)\s+(\d{1,4}[a-z]?)\b")
 # Quote là phép tính: có dấu bằng, hay tên biến dạng `luong_thang`, hay số nhân/chia số
@@ -74,70 +69,15 @@ CALC_UNCITED = (
     "phép tính dựa trên đoạn này nhưng câu trả lời không trích nó; trích câu của đoạn này nêu công "
     "thức hoặc tỷ lệ"
 )
-_PUNCT = str.maketrans({"“": '"', "”": '"', "‘": "'", "’": "'", "–": "-", "—": "-", " ": " "})
+# Bảng trường hợp đạt (deviation #78) mà câu trả lời không nêu con số kết quả: sinh lại kèm phản hồi
+CALC_NUMBER_MISSING = (
+    "câu trả lời phải nêu đúng con số kết quả tính {result} (đã kiểm theo bảng trường hợp)"
+)
+_CALC_NUMBER_PREFIX = CALC_NUMBER_MISSING.split("{")[0]
+NUMBER_TOLERANCE = 0.005  # cùng dung sai với độ đo số đúng của citation_eval
 
 NEXT_AFTER_REGENERATE = "generate"
 NEXT_AFTER_PASS = "self_critique"
-
-
-def normalize_text(text: str) -> str:
-    """Dạng so sánh: NFC, chữ thường, dấu nháy và gạch thống nhất, khoảng trắng gộp."""
-    text = unicodedata.normalize("NFC", text).translate(_PUNCT).casefold()
-    return _WS_RE.sub(" ", text).strip()
-
-
-def _close_match(part: str, chunk: str) -> bool:
-    """`part` gần giống `chunk` (tỉ lệ ≥ `FUZZY_RATIO`) và mọi chỗ lệch đều không chạm chữ số.
-
-    Chép lệch chữ ("đươc", "nữa") thì cho qua; lệch một chữ số ("Khoản 2" thành "Khoản 3", "150%"
-    thành "250%") là sai nghĩa nên loại, kể cả khi con số mới tình cờ có ở chỗ khác của đoạn.
-    """
-    matcher = SequenceMatcher(None, part, chunk, autojunk=False)
-    if matcher.ratio() < FUZZY_RATIO:
-        return False
-    for tag, i1, i2, j1, j2 in matcher.get_opcodes():
-        if tag != "equal" and any(ch.isdigit() for ch in part[i1:i2] + chunk[j1:j2]):
-            return False
-    return True
-
-
-def _fuzzy_in(part: str, text: str) -> bool:
-    """`part` gần khớp một đoạn liên tục của `text`, theo cửa sổ trượt cùng độ dài.
-
-    Cửa sổ trượt từng ký tự, nên kết quả chỉ phụ thuộc nội dung chứ không phụ thuộc vị trí câu trong
-    đoạn: bản cũ trượt bước `len(part) // 8`, cùng một quote (q5-10, bỏ cụm "ngày nghỉ có hưởng
-    lương" giữa câu Điều 98) qua trên fixture 533 ký tự mà trượt trên đoạn thật 995 ký tự. Cửa sổ nào
-    có cận trên `quick_ratio` dưới `FUZZY_RATIO` thì bỏ qua, không chạy `SequenceMatcher` đầy đủ.
-    """
-    window = len(part)
-    if window >= len(text):
-        return _close_match(part, text)
-    bound = SequenceMatcher(None, autojunk=False)
-    bound.set_seq2(part)
-    for start in range(len(text) - window + 1):
-        chunk = text[start : start + window]
-        bound.set_seq1(chunk)
-        if bound.quick_ratio() >= FUZZY_RATIO and _close_match(part, chunk):
-            return True
-    return False
-
-
-def quote_in_text(quote: str, text: str) -> bool:
-    """Quote có nằm trong nguyên văn không; phần lược bằng `...` phải xuất hiện đúng thứ tự."""
-    norm_text = normalize_text(text)
-    parts = [p for p in _ELLIPSIS_RE.split(normalize_text(quote)) if p.strip(" .,;:")]
-    if not parts:
-        return False
-    pos = 0
-    for part in parts:
-        part = part.strip(" .,;:")
-        found = norm_text.find(part, pos)
-        if found >= 0:
-            pos = found + len(part)
-            continue
-        if len(part) < MIN_FUZZY_CHARS or not _fuzzy_in(part, norm_text[pos:]):
-            return False
-    return True
 
 
 def clause_in_passage(passage: Passage, clause: str) -> bool:
@@ -318,9 +258,10 @@ def verify_citations(state: State) -> dict[str, Any]:
                 citation.model_copy(update={"verified": False, "reject_reason": reason})
             )
 
-    rejected += _uncited_calculations(state, by_id, verified)
-    warnings: list[str] = []
     answer = state.get("draft_answer") or ""
+    rejected += _uncited_calculations(state, by_id, verified)
+    rejected += _missing_calc_number(state, answer)
+    warnings: list[str] = []
     stray = stray_articles(answer, context)
     if stray:
         warnings.append(
@@ -328,15 +269,16 @@ def verify_citations(state: State) -> dict[str, Any]:
         )
     if not needs_regeneration(answer, verified, rejected, state.get("regenerations", 0)):
         uncited = [c for c in rejected if c.reject_reason == CALC_UNCITED]
-        if len(rejected) > len(uncited):
-            warnings.append(
-                f"đã loại {len(rejected) - len(uncited)} trích dẫn không kiểm chứng được"
-            )
+        no_number = [c for c in rejected if (c.reject_reason or "").startswith(_CALC_NUMBER_PREFIX)]
+        dropped = len(rejected) - len(uncited) - len(no_number)
+        if dropped:
+            warnings.append(f"đã loại {dropped} trích dẫn không kiểm chứng được")
         if uncited:
             warnings.append(
                 "câu trả lời không trích đoạn chứa công thức của phép tính: "
                 + ", ".join(c.passage_id for c in uncited)
             )
+        warnings += [f"câu trả lời chưa đạt: {c.reject_reason}" for c in no_number]
         if answer and not verified:
             warnings.append("câu trả lời không còn trích dẫn nào kiểm chứng được")
     return {"citations": verified, "rejected_citations": rejected, "warnings": warnings}
@@ -366,6 +308,30 @@ def _uncited_calculations(
             )
         )
     return missing
+
+
+def _missing_calc_number(state: State, answer: str) -> list[Citation]:
+    """Bảng trường hợp đạt mà bản nháp không có số nào khớp kết quả (dung sai `NUMBER_TOLERANCE`)."""
+    calc_state = state.get("calc_table")
+    if not answer.strip() or calc_state is None or calc_state.status != "verified":
+        return []
+    calc = calc_state.calculation
+    if calc is None:
+        return []
+    expected = float(calc.result_text)
+    tolerance = NUMBER_TOLERANCE * max(abs(expected), 1.0)
+    if any(abs(n - expected) <= tolerance for n in numbers_in(answer)):
+        return []
+    result = f"{calc.result_text} {calc_state.unit}".rstrip()
+    return [
+        Citation(
+            passage_id=calc.passage_id,
+            doc_id=calc.doc_id,
+            quote="",
+            verified=False,
+            reject_reason=CALC_NUMBER_MISSING.format(result=result),
+        )
+    ]
 
 
 def needs_regeneration(

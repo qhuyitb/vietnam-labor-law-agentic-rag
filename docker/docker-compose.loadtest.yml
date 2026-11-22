@@ -1,0 +1,13 @@
+# Ghép thêm vào docker-compose.yml trong buổi đo tải (`make loadtest-api`), không dùng lúc demo.
+# Mọi request Locust đến từ một IP nên rate limit phải tắt; HITL tắt như khi đánh giá (Locust không
+# trả lời câu hỏi lại); bỏ khóa Langfuse để không đẩy hàng nghìn trace lên gói Hobby. Cache truy xuất
+# (retrieval/cache.py) bật/tắt theo `make loadtest-api CACHE=true|false` để đo có và không cache.
+services:
+  api:
+    environment:
+      RATE_LIMIT_QUESTIONS: "0"
+      RATE_LIMIT_PER_IP: "0"
+      HITL_ENABLED: "false"
+      LANGFUSE_PUBLIC_KEY: ""
+      LANGFUSE_SECRET_KEY: ""
+      CACHE_ENABLED: ${LOADTEST_CACHE:-false}

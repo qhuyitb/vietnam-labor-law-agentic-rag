@@ -27,21 +27,22 @@ là chuẩn. Xem `TODO.md` để biết việc kế tiếp.
     buổi, 1 card 24GB (máy cá nhân yếu nên không chạy LLM trên máy). Không dùng API host sẵn
     khi dev hay test (deviation #38).
     Bật tool calling (parser hermes), structured output theo JSON schema, tắt thinking mode
-    ở node phân loại, context 16k. **Mọi số liệu đánh giá đo trên bản self-host.**
+    ở mọi node (deviation #60), context 16k. **Mọi số liệu đánh giá đo trên bản self-host.**
   - Code không đổi giữa hai chế độ. Chỉ đổi `LLM_BASE_URL`, `LLM_MODEL`, `LLM_API_KEY` trong `.env`.
   - **Không dùng API thương mại (Gemini/GPT/Claude) ở bất kỳ khâu nào.** Provider host Qwen3-14B
     (OpenRouter/DeepInfra hoặc tương đương) **chỉ** là **dự phòng khẩn cấp ngày demo** khi pod GPU
     lỗi (`make demo-fallback`, #23), không dùng lúc dev, test hay eval.
-  - LLM-as-judge: Qwen3-32B AWQ tự host bằng vLLM trên card 48GB thuê vài giờ. Độ đo tất định
-    (Recall@k, trích dẫn, kết quả số) là bằng chứng chính, judge chỉ bổ trợ.
+  - LLM-as-judge: TypeSafe Jev qua API (ngoại lệ duy nhất của quy tắc không dùng API thương mại,
+    chỉ để chấm điểm; người dùng chốt 21/11, deviation #79). Độ đo tất định (Recall@k, trích dẫn,
+    kết quả số) là bằng chứng chính, judge chỉ bổ trợ.
 - **GPU thuê theo buổi, không dài hạn:** RunPod với network volume (trọng số + cache biên dịch)
   và pod template cố định; script `gpu-up` / `gpu-down` qua API; tạo pod mới mỗi lần, terminate
   khi xong, không stop/start. Danh sách card dự phòng 4090 → 3090 → A5000 → L4.
-  Judge Qwen3-32B cần card 48GB (L40S/A6000).
+  Judge không còn cần GPU 48GB: chấm bằng Jev qua API (deviation #79).
 - **Hạ tầng ứng dụng:** Qdrant, PostgreSQL, Redis, FastAPI, giao diện Next.js chạy Docker Compose
   trên máy cá nhân; **không có VPS**, demo mở ra Internet bằng Cloudflare Quick Tunnel,
-  CD dừng ở build/push image lên GHCR (deviation #27). Embedding câu hỏi chạy CPU, phải kiểm vector
-  khớp bản đã index (#25). **Reranker: dev chạy CPU trong tiến trình, eval và demo chạy trên GPU box
+  CD dừng ở build/push image lên GHCR (deviation #27). Embedding câu hỏi chạy CPU trong tiến trình API,
+  không tách service (#81), phải kiểm vector khớp bản đã index (#25). **Reranker: dev chạy CPU trong tiến trình, eval và demo chạy trên GPU box
   cạnh vLLM** (TEI bản GPU, `RERANKER_BACKEND=tei`, kiểm `make rerank-check` trước khi bật; TEI bản
   CPU hết RAM với bge-reranker-v2-m3, deviation #30). GPU box chạy vLLM (bật prefix caching, #21)
   và reranker.
@@ -86,8 +87,8 @@ là chuẩn. Xem `TODO.md` để biết việc kế tiếp.
 - **Dữ liệu:** vbpl.vn, văn bản trung ương về lao động, ưu tiên văn bản hợp nhất, snapshot
   có ghi ngày. Chunk = 1 Điều, tách xuống Khoản nếu quá dài, gắn chuỗi ngữ cảnh
   (Tên văn bản > Chương > Mục > tên Điều). Trạng thái hiệu lực ở cả cấp văn bản và cấp Điều.
-- **Đánh giá:** bộ kiểm thử 150–200 câu, 5 nhóm, chia dev/test. LLM-as-judge là Qwen3-32B
-  tự host, không dùng API thương mại. Baseline "LLM không RAG" dùng đúng Qwen3-14B AWQ.
+- **Đánh giá:** bộ kiểm thử 150–200 câu, 5 nhóm, chia dev/test. LLM-as-judge là TypeSafe Jev
+  qua API (ngoại lệ chỉ cho judge, deviation #79). Baseline "LLM không RAG" dùng đúng Qwen3-14B AWQ.
 
 ## Nguồn dữ liệu (kết quả khảo sát, chi tiết ở docs/notes/vbpl-survey.md)
 
@@ -136,7 +137,7 @@ src/lawrag/
 
   storage/           LƯU TRỮ — hình dạng dữ liệu nằm ở đâu
     raw.py           bố cục thư mục data/raw, đọc ghi json/jsonl
-    models.py        11 bảng PostgreSQL (SQLAlchemy), Base cho Alembic
+    models.py        18 bảng PostgreSQL (SQLAlchemy), Base cho Alembic
     db.py            DSN -> engine (driver psycopg 3), dùng chung cho loader và Alembic
 
   retrieval/         semantic, keyword, hybrid (RRF), lọc metadata, rerank
@@ -144,12 +145,13 @@ src/lawrag/
   agent/             state, nodes/, prompts/, graph
   eval/              bộ kiểm thử và script đo
   api/               FastAPI
-  ui/                giao diện Next.js (chưa cài đặt; vị trí thư mục do người phụ trách GĐ 5 chọn)
 
+web/                 giao diện Next.js (app Node riêng, chỉ gọi api/ qua HTTP; xem web/README.md)
 tests/               gương của src: tests/vbpl, tests/processing, tests/storage
   processing/fixtures/   HTML mẫu (kiểu mới có class prov-*, kiểu cũ dùng div)
 alembic/             migration (sinh offline bằng SQLite: make migration M="...")
-docker/              docker-compose.yml
+docker/              docker-compose.yml, Dockerfile.airflow
+dags/                DAG Airflow điều phối pipeline dữ liệu, mỗi task gọi một lệnh make (deviation #26)
 docs/                đề cương, hình, notes, results
 data/                raw / processed (không commit), testset (có commit)
 ```
