@@ -715,6 +715,12 @@ make baseline-dev ARGS="--limit 0 --ids q1-01,q1-02"
 # muốn áp thì thêm --disabled-docs, config ghi kèm disabled_doc_ids
 make agent-dev ARGS="--disabled-docs"
 
+# Cấu hình so sánh 1 và 2 (đề cương mục 5), chạy như bản cơ sở, verify tắt:
+make baseline-dev ARGS="--graph semantic --split test --limit 0"   # (2) chỉ dense, không rerank -> semantic-test-<giờ>.jsonl
+make baseline-dev ARGS="--graph no-rag --split test --limit 0"     # (1) Qwen3-14B không ngữ cảnh, tự nêu căn cứ -> no-rag-test-<giờ>.jsonl
+# Kiểm: dòng jsonl có config.graph đúng tên, config.reranker_backend = null; no-rag có context = []
+# và citations có doc_num/article_number nhưng passage_id rỗng
+
 # 3. Graph agentic đầy đủ (11 node, HITL tắt)
 make agent-dev
 make agent-dev ARGS="--limit 0"                 # cả 45 câu dev (43 retrieve + 2 refuse)
@@ -731,6 +737,9 @@ CALC_TABLE_ENABLED=true make agent-dev ARGS="--limit 0"
 CALC_TABLE_ENABLED=true make agent-dev ARGS="--split test --limit 0 --workers 4"
 # Chạy song song 4 câu (nhanh hơn; độ trễ trong jsonl không dùng để báo cáo, config.workers = 4)
 make agent-dev ARGS="--split test --limit 0 --workers 4"
+# Bộ 150 câu batch 3 (đo chính thức sau đóng băng, deviation #83): kiểm nhãn với kho; các lệnh đo
+# thêm --file/--questions data/testset/questions_batch3.jsonl --split all
+make testset-batch3                              # questions_batch3.csv -> questions_batch3.jsonl (150 câu, 111 test + 39 dev)
 # Bộ câu hỏi lại (HITL): HITL bật, tự trả lời câu hỏi lại bằng cột tra_loi_bo_sung
 make testset-hitl                                # questions_hitl.csv -> questions_hitl.jsonl
 make agent-hitl                                  # -> docs/results/baseline/agent-hitl-all-<giờ>.jsonl

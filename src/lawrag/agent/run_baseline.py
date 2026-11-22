@@ -15,6 +15,10 @@ bằng `tra_loi_bo_sung` của câu đó, ở cả hai chỗ hỏi lại của g
 trả lời đi vào như lượt mới trên cùng thread) và `ask_user` sau `grade_context` (graph dừng bằng
 `interrupt()`, chạy tiếp bằng `resume_question`). Dòng jsonl có thêm `hitl` (có hỏi lại không, ở
 bước nào, câu hỏi lại, câu đã trả lời); các trường còn lại là của câu trả lời cuối.
+
+`--graph semantic` (cấu hình 2: chỉ dense, không rerank) và `--graph no-rag` (cấu hình 1: Qwen3-14B
+trả lời không ngữ cảnh, tự nêu căn cứ; không kiểm index) chạy như bản cơ sở, file kết quả có tiền tố
+`semantic-`, `no-rag-`.
 """
 
 from __future__ import annotations
@@ -38,6 +42,7 @@ from lawrag.agent.deps import AgentDeps
 from lawrag.agent.graph import (
     build_agent_graph,
     build_baseline_graph,
+    build_no_rag_graph,
     flush_langfuse,
     langfuse_callbacks,
     postgres_checkpointer,
@@ -290,13 +295,13 @@ def main(argv: list[str] | None = None, *, deps: AgentDeps | None = None) -> int
     parser.add_argument(
         "--graph",
         default="baseline",
-        choices=["baseline", "agent"],
-        help="baseline = cấu hình 3; agent = graph agentic đang dựng",
+        choices=["baseline", "semantic", "no-rag", "agent"],
+        help="no-rag = cấu hình 1; semantic = cấu hình 2; baseline = cấu hình 3; agent = cấu hình 4",
     )
     parser.add_argument(
         "--verify",
         action="store_true",
-        help="bật verify_citations + sinh lại (với --graph agent thì verify luôn bật)",
+        help="bật verify_citations + sinh lại (--graph agent luôn bật, --graph no-rag không có)",
     )
     parser.add_argument("--out", type=Path, default=None)
     parser.add_argument("--no-checkpoint", action="store_true", help="không dùng PostgreSQL")
@@ -338,12 +343,13 @@ def main(argv: list[str] | None = None, *, deps: AgentDeps | None = None) -> int
     index: dict[str, int] = {}
     if deps is None:
         settings = get_settings()
-        total, inferred = index_stats(settings)
-        problem = index_problem(total, inferred)
-        if problem:
-            print(problem, file=sys.stderr)
-            return 2
-        index = {"index_points": total, "index_points_eff_to_inferred": inferred}
+        if args.graph != "no-rag":  # cấu hình 1 không truy xuất nên không phụ thuộc index
+            total, inferred = index_stats(settings)
+            problem = index_problem(total, inferred)
+            if problem:
+                print(problem, file=sys.stderr)
+                return 2
+            index = {"index_points": total, "index_points_eff_to_inferred": inferred}
         if not settings.index_id:
             print(
                 "cảnh báo: INDEX_ID rỗng, chạy qua make để ghi index vào kết quả", file=sys.stderr
@@ -373,12 +379,12 @@ def main(argv: list[str] | None = None, *, deps: AgentDeps | None = None) -> int
         print("không có câu nào khớp --split/--ids", file=sys.stderr)
         return 1
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
-    prefix = "agent-hitl-" if args.hitl else ("agent-" if args.graph == "agent" else "")
+    prefix = "agent-hitl-" if args.hitl else ("" if args.graph == "baseline" else f"{args.graph}-")
     if args.graph == "agent" and (tag := ablation_tag(settings)):
         prefix += f"{tag}-"
     out = args.out or Path("docs/results/baseline") / f"{prefix}{args.split}-{stamp}.jsonl"
     out.parent.mkdir(parents=True, exist_ok=True)
-    verify = True if args.graph == "agent" else args.verify
+    verify = {"agent": True, "no-rag": False}.get(args.graph, args.verify)
     config = {
         "graph": args.graph,
         "model": settings.llm_model,
@@ -395,7 +401,12 @@ def main(argv: list[str] | None = None, *, deps: AgentDeps | None = None) -> int
         "rerank_keep": settings.rerank_keep,
         "context_budget_tokens": settings.generate_context_budget_tokens,
         "generate_passage_max_tokens": settings.generate_passage_max_tokens,
-        "reranker_backend": settings.reranker_backend if deps.reranker else None,
+        # Cấu hình 1, 2 không rerank dù reranker đã nạp
+        "reranker_backend": (
+            settings.reranker_backend
+            if deps.reranker and args.graph in ("baseline", "agent")
+            else None
+        ),
         # Văn bản ngừng sử dụng chỉ áp khi chạy với --disabled-docs; khi đó ghi đúng danh sách đã áp
         "disabled_docs_enabled": settings.disabled_docs_enabled,
         "disabled_doc_ids": (
@@ -439,11 +450,17 @@ def main(argv: list[str] | None = None, *, deps: AgentDeps | None = None) -> int
             )
             return 2
         stream = stack.enter_context(out.open("w", encoding="utf-8"))
-        graph = (
-            build_agent_graph(deps, checkpointer=saver)
-            if args.graph == "agent"
-            else build_baseline_graph(deps, verify=args.verify, checkpointer=saver)
-        )
+        if args.graph == "agent":
+            graph = build_agent_graph(deps, checkpointer=saver)
+        elif args.graph == "no-rag":
+            graph = build_no_rag_graph(deps, checkpointer=saver)
+        else:
+            graph = build_baseline_graph(
+                deps,
+                verify=verify,
+                checkpointer=saver,
+                retrieval="semantic" if args.graph == "semantic" else "hybrid",
+            )
 
         def run_one(question: Question) -> dict[str, Any]:
             """Chạy một câu, trả dòng jsonl; mất kết nối LLM thì ném `_LLMUnreachableError`."""

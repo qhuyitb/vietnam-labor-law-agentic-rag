@@ -169,6 +169,9 @@ judge-agree:     ## Phase 6: Jev vs hand labels, kappa/Spearman/false-accept -> 
 testset-hitl:     ## Phase 6: clarify (HITL) sheet -> data/testset/questions_hitl.jsonl, labels checked against the corpus
 	SNAPSHOT_DATE=$${SNAPSHOT_DATE:-2026-01-01} $(PY) -m lawrag.eval.testset --csv data/testset/questions_hitl.csv --out data/testset/questions_hitl.jsonl $(ARGS)
 
+testset-batch3:   ## Phase 6: batch 3 sheet (150 questions, official test after the freeze) -> data/testset/questions_batch3.jsonl
+	SNAPSHOT_DATE=$${SNAPSHOT_DATE:-2026-01-01} $(PY) -m lawrag.eval.testset --csv data/testset/questions_batch3.csv --out data/testset/questions_batch3.jsonl $(ARGS)
+
 agent-hitl:       ## Phase 6: run the agent with HITL on, answering clarify questions from the sheet (needs vLLM, PostgreSQL)
 	INDEX_ID=$(INDEX_ID) $(PY) -m lawrag.agent.run_baseline --hitl --split all --limit 0 $(ARGS)
 
