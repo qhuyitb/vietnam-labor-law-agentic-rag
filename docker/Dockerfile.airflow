@@ -1,0 +1,27 @@
+# Airflow điều phối pipeline dữ liệu (deviation #26): mỗi task gọi một lệnh `make` của repo.
+# Build context là gốc repo (xem docker/docker-compose.yml, profile `airflow`); file bỏ qua ở
+# docker/Dockerfile.airflow.dockerignore.
+FROM apache/airflow:slim-3.3.2-python3.12
+
+USER root
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends make \
+    && rm -rf /var/lib/apt/lists/* \
+    && mkdir -p /opt/lawrag /opt/lawrag-venv && chown airflow:0 /opt/lawrag /opt/lawrag-venv
+USER airflow
+
+# Driver PostgreSQL (đồng bộ và async) cho metadata DB của Airflow, bản slim không có. Ghim theo
+# constraints của Airflow.
+RUN pip install --no-cache-dir "apache-airflow[postgres]==3.3.2" \
+    --constraint "https://raw.githubusercontent.com/apache/airflow/constraints-3.3.2/constraints-3.12.txt"
+
+# lawrag cài vào venv riêng để phụ thuộc của dự án không đụng phụ thuộc của Airflow. Cài editable:
+# lúc chạy repo được bind-mount đè lên /opt/lawrag, nên sửa code không phải build lại image, chỉ đổi
+# phụ thuộc mới phải build lại. Không cài extra `models` (torch): DAG không embedding lại.
+COPY --chown=airflow:0 pyproject.toml constraints.txt README.md /opt/lawrag/
+COPY --chown=airflow:0 src /opt/lawrag/src
+RUN python -m venv /opt/lawrag-venv \
+    && /opt/lawrag-venv/bin/pip install --no-cache-dir -c /opt/lawrag/constraints.txt -e /opt/lawrag
+
+# Makefile đọc PY từ biến môi trường (`PY ?=`), nên `make <target>` trong container chạy venv này.
+ENV PY=/opt/lawrag-venv/bin/python

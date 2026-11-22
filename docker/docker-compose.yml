@@ -3,6 +3,21 @@
 name: lawrag
 
 services:
+  ui:
+    # Giao diện Next.js (web/). Chỉ chạy khi bật profile `ui`, để `make up` của pipeline dữ liệu không
+    # phải build image Node: docker compose -f docker/docker-compose.yml --profile ui up -d --build ui
+    profiles: ["ui"]
+    # Image gốc ghim trong web/Dockerfile (node:22.20.0-alpine)
+    build: ../web
+    environment:
+      # Backend FastAPI chạy trên máy (make api); đọc lúc chạy nên đổi không cần build lại image
+      API_URL: ${API_URL:-http://host.docker.internal:8090}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    # Chỉ mở trên máy này; demo ra ngoài đi qua Cloudflare Quick Tunnel trỏ vào cổng này
+    ports:
+      - "127.0.0.1:${UI_PORT:-3000}:3000"
+
   qdrant:
     # Cùng bản phụ với qdrant-client trong constraints.txt (1.19). Nâng bản phụ thì đi từng bản một
     # và tạo index mới cho HF: snapshot của bản cũ không khôi phục thẳng được (docs/huong-dan-chay.md).
@@ -35,8 +50,149 @@ services:
       timeout: 5s
       retries: 10
 
+  redis:
+    # Chỉ giữ state nóng dùng chung giữa các bản sao API (bộ đếm rate limit, deviation #22), mất cũng
+    # không sao nên tắt lưu đĩa. Không có mật khẩu nên chỉ mở cổng trên máy này.
+    image: redis:7.4.2-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    ports:
+      - "127.0.0.1:6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  api:
+    # Backend FastAPI trong container (profile `api`), thay cho `make api` khi demo hoặc đo tải. Image
+    # nặng (~2,7 GB, torch CPU) nên `make up` của pipeline dữ liệu không build: `make api-up`.
+    profiles: ["api"]
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.api
+    # LLM_BASE_URL, khóa Langfuse, cấu hình agent đọc từ .env như `make api`.
+    env_file:
+      - path: ../.env
+        required: false
+    environment:
+      # Ghi đè .env: trong mạng compose, các dịch vụ nền gọi theo tên service chứ không phải localhost.
+      QDRANT_URL: http://qdrant:6333
+      POSTGRES_DSN: postgresql+psycopg://lawrag:lawrag@postgres:5432/lawrag
+      REDIS_URL: redis://redis:6379/0
+    # Cache Hugging Face của máy (đã có BGE-M3 và bge-reranker-v2-m3), khỏi tải lại vào image.
+    volumes:
+      - ${HF_CACHE_DIR:-${HOME}/.cache/huggingface}:/cache/hf
+    # LLM hay reranker qua SSH tunnel trên máy cá nhân thì trỏ .env tới host.docker.internal:<cổng>
+    # thay cho localhost (localhost trong container là chính container).
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "127.0.0.1:${API_PORT:-8090}:8090"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      qdrant:
+        condition: service_started
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8090/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+
+  # Giám sát buổi đo tải (profile `monitoring`, deviation #24): chỉ bật trong buổi đo, `make
+  # monitoring-up`. Prometheus scrape API trong mạng compose và vLLM trên GPU thuê
+  # (docker/monitoring/prometheus.yml); Grafana có sẵn datasource và dashboard `lawrag: đo tải`.
+  prometheus:
+    profiles: ["monitoring"]
+    image: prom/prometheus:v3.16.0
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.retention.time=7d
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./monitoring/targets:/etc/prometheus/targets:ro
+      - prometheus_data:/prometheus
+    # vLLM qua SSH tunnel trên máy cá nhân: target `host.docker.internal:<cổng>`
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "127.0.0.1:9090:9090"
+
+  grafana:
+    profiles: ["monitoring"]
+    image: grafana/grafana:13.2.6
+    environment:
+      # Chỉ nghe 127.0.0.1 trên máy: xem không cần đăng nhập
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /etc/grafana/provisioning/dashboards/lawrag-load.json
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - grafana_data:/var/lib/grafana
+    ports:
+      - "127.0.0.1:3001:3000"
+    depends_on:
+      - prometheus
+
+  # Đo tải bằng Locust (profile `loadtest`): `make loadtest`, kết quả CSV vào docs/results/loadtest.
+  # Không cài locust vào venv của dự án; locustfile ở src/lawrag/eval/locustfile.py.
+  locust:
+    profiles: ["loadtest"]
+    image: locustio/locust:2.47.0
+    user: "${LOCUST_UID:-1000}"
+    environment:
+      LOADTEST_QUESTIONS: /mnt/testset/questions.jsonl
+      LOADTEST_SPLIT: ${LOADTEST_SPLIT:-dev}
+      LOADTEST_ENDPOINT: ${LOADTEST_ENDPOINT:-invoke}
+    volumes:
+      - ../src/lawrag/eval/locustfile.py:/mnt/locustfile.py:ro
+      - ../data/testset:/mnt/testset:ro
+      - ../docs/results/loadtest:/mnt/results
+
+  # Điều phối pipeline dữ liệu (deviation #26). Chỉ bật khi chạy pipeline: `make airflow-up`.
+  # Một container `airflow standalone` (scheduler, dag-processor, api-server, triggerer) chạy
+  # LocalExecutor; metadata DB là database `airflow` trong PostgreSQL ở trên. Repo bind-mount vào
+  # /opt/lawrag nên task `make` đọc ghi đúng data/ của máy cá nhân và chạy code đang có trong repo.
+  airflow:
+    profiles: ["airflow"]
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.airflow
+    image: lawrag-airflow:3.3.2
+    command: standalone
+    # Chạy bằng uid của chủ repo (nhóm 0 theo quy ước image Airflow) để file ghi vào data/ không
+    # thuộc root hay uid 50000. Đổi bằng AIRFLOW_UID=$(id -u) nếu uid khác 1000.
+    user: "${AIRFLOW_UID:-1000}:0"
+    environment:
+      AIRFLOW__CORE__EXECUTOR: LocalExecutor
+      AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://lawrag:lawrag@postgres:5432/airflow
+      AIRFLOW__CORE__DAGS_FOLDER: /opt/lawrag/dags
+      AIRFLOW__CORE__LOAD_EXAMPLES: "False"
+      # Chỉ nghe ở 127.0.0.1 của máy cá nhân, không đăng nhập.
+      AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_ALL_ADMINS: "True"
+      AIRFLOW__API__WORKERS: "1"
+      # Ghi đè giá trị trong .env (pydantic-settings ưu tiên biến môi trường): trong mạng compose,
+      # Qdrant và PostgreSQL gọi theo tên service chứ không phải localhost.
+      QDRANT_URL: http://qdrant:6333
+      POSTGRES_DSN: postgresql+psycopg://lawrag:lawrag@postgres:5432/lawrag
+    volumes:
+      - ..:/opt/lawrag
+    working_dir: /opt/lawrag
+    ports:
+      - "127.0.0.1:8080:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      qdrant:
+        condition: service_started
+
 # Langfuse is not here either: traces go to Langfuse Cloud (LANGFUSE_HOST in .env).
 
 volumes:
   qdrant_data:
   postgres_data:
+  prometheus_data:
+  grafana_data:
