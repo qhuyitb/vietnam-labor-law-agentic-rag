@@ -166,3 +166,17 @@ def test_da_co_doan_van_ban_huong_dan_hoac_da_qua_vong_dau_thi_cham_nhu_cu():
 def test_khong_co_engine_thi_khong_kiem_giao_quy_dinh():
     out, _ = grade([], score=0.99, context=[DELEG.model_copy(update={"score": 0.99})])
     assert out["retrieval_eval"] == "correct"
+
+
+def test_vong_cuoi_mo_ho_cau_tinh_toan_bat_co_bang_thi_sinh_thay_vi_hoi_lai() -> None:
+    """Nhánh B (deviation #78): câu tính toán đi generate để thử bảng trường hợp; bảng không đạt thì
+    generate trả về ngay và `route_after_generate` vẫn đưa sang hỏi lại."""
+    s = new_state("Lương 50.000 đồng/giờ, làm thêm 2 giờ ngày thường được trả bao nhiêu?")
+    s.update(retrieval_eval="ambiguous", clarify_question="Bạn làm việc ở đâu?", iteration=2)
+    assert route_after_grade(s, settings(calc_table_enabled=True, max_iterations=3)) == "generate"
+    assert route_after_grade(s, settings(max_iterations=3)) == "ask_user"
+    other = new_state("Mức lương tối thiểu vùng I là bao nhiêu?")
+    other.update(retrieval_eval="ambiguous", clarify_question="Bạn làm việc ở đâu?", iteration=2)
+    assert (
+        route_after_grade(other, settings(calc_table_enabled=True, max_iterations=3)) == "ask_user"
+    )

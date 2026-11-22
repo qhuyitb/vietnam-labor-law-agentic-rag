@@ -94,6 +94,10 @@ REPLY_SNIPPET_CHARS = 300  # đầu câu trả lời ghi vào cảnh báo khi m�
 MAX_CALLED = 10  # số lời gọi đã chạy liệt kê cho mô hình ở lần chạy sau
 # Tool không có nhiệm vụ đem đoạn về: không tính vào luật dừng sớm
 NO_PASSAGE_TOOLS = frozenset({"calculate", "check_source"})
+CALC_PASSAGE_UNKNOWN = (
+    "LỖI: passage_id {pid} không có trong các đoạn đã truy xuất ở câu hỏi này; chép passage_id của "
+    "đoạn chứa công thức từ kết quả tìm kiếm rồi gọi lại calculate"
+)
 # Tool trả thông tin hiệu lực, quan hệ: không tính vào luật dừng sớm, nhưng giới hạn số lượt mỗi lần chạy
 METADATA_TOOLS = frozenset({"get_document_status", "get_related_documents"})
 _TEXT_TOOL_CALL_RE = re.compile(r"<tool_call>\s*(\{.*?\})\s*</tool_call>", re.DOTALL)
@@ -252,6 +256,17 @@ def build_messages(
     ]
 
 
+def _retrieved(run: _Run, passage_id: str) -> bool:
+    """Đoạn đã truy xuất ở câu hỏi này: chính nó, Điều chứa nó (id cấp Khoản của Điều đã có), hoặc
+    Điều mà các Khoản con đã được truy xuất (id cấp Điều khi chỉ có đoạn cấp Khoản). Mã văn bản trơn
+    không phải một đoạn."""
+    if ":" not in passage_id:
+        return False
+    if any(pid in run.seen for pid in passage_id_prefixes(passage_id)):
+        return True
+    return any(seen.startswith(passage_id + ":") for seen in run.seen)
+
+
 def _prepare(run: _Run, name: str, args: dict[str, Any]) -> tuple[Any, str | None]:
     """Kiểm tham số và luật riêng của graph; trả (params, lỗi)."""
     if name in run.disabled:
@@ -270,6 +285,10 @@ def _prepare(run: _Run, name: str, args: dict[str, Any]) -> tuple[Any, str | Non
         if as_of is not None:
             update["validity"] = "all"
         params = params.model_copy(update={"filters": params.filters.model_copy(update=update)})
+    if name == "calculate" and not _retrieved(run, params.passage_id):
+        # Buổi đo 07/11: 14B chép mã đoạn của ví dụ trong prompt (q2-22, q5-05, q5-20, q5-23); trước
+        # đây chỉ cảnh báo nên phép tính trỏ một đoạn không có trong ngữ cảnh vẫn vào câu trả lời.
+        return None, CALC_PASSAGE_UNKNOWN.format(pid=params.passage_id)
     if name == "check_source" and _norm_ref(params.ref) not in run.not_found_refs:
         return None, (
             "LỖI: check_source chỉ được gọi sau khi get_document với cùng ref báo không thấy văn "
@@ -301,11 +320,7 @@ def _record_effects(run: _Run, name: str, params: Any, outcome: ToolOutcome) -> 
                     )
                 )
     if isinstance(result, CalculateResult) and result.error is None and result.result_text:
-        # Id cấp Khoản (`139264:98:1`) của Điều đã truy xuất ở cấp Điều (`139264:98`) vẫn là đoạn đã có
-        if not any(pid in run.seen for pid in passage_id_prefixes(result.passage_id)):
-            run.warnings.append(
-                f"calculate dùng passage_id {result.passage_id} không có trong kết quả truy xuất"
-            )
+        # `_prepare` đã chặn passage_id chưa truy xuất (id cấp Khoản của Điều đã có vẫn hợp lệ)
         run.calculations.append(
             Calculation(
                 expression=result.expression,
