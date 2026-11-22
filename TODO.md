@@ -69,7 +69,7 @@ Dev và test cũng chạy trên vLLM tự host như eval/demo, không dùng API 
 - [x] Discover mở rộng theo vai trò (tài liệu review nhóm): chỉ seed, seed-old và văn bản có tiêu đề lao động mở rộng; văn bản hướng dẫn chỉ thêm
 - [x] Chạy lại `make discover && make process && make knowledge` theo quy tắc mở rộng mới, cập nhật số liệu vào `docs/thu-thap-du-lieu-review.md` (gom 2.318, kho 2.156 văn bản, 32.694 chunk)
 - [x] Sửa docx mục 3.1 (nguồn, thu thập, làm sạch, phân tích cấu trúc, chunking), 4.3 dòng thu thập, 4.4 rủi ro hiệu lực theo deviation #1, #2, #3, #5, #6, #15, #16, #17, #18; đã xuất PDF kiểm tra (12 trang)
-- [x] Xuất lại PDF đề cương nộp/gửi giảng viên từ bản docx mới → `docs/De_cuong_so_bo_v2.pdf` (21/11, 15 trang, sau khi sửa docx theo các deviation còn chờ: #4, #13, #14, #28, #31, #37, #54, #55, #57, #58, #60, #61, #62, #65, #66, #71–#76, và #78 đang ở PR #134 chưa merge)
+- [x] Xuất lại PDF đề cương nộp/gửi giảng viên từ bản docx mới → `docs/De_cuong_so_bo_v2.pdf` (21/11, 15 trang, sau khi sửa docx theo các deviation còn chờ: #4, #13, #14, #28, #31, #37, #54, #55, #57, #58, #60, #61, #62, #65, #66, #71–#76, #78 đang ở PR #134 chưa merge; 22/11 thêm #79 judge Jev, đang ở PR #139 chưa merge)
 - [x] (tùy chọn) Bổ sung seed từ 12 shard sitemap trung ương theo từ khóa slug và từ `POST /doc/all` keyword để đo recall → thay bằng `make coverage` lật toàn bộ danh mục nguồn (deviation #18)
 - [ ] Lấy thêm 6 trường metadata nguồn đang có mà mình chưa lưu: người ký, chức danh, ngành, lĩnh vực, phạm vi áp dụng, ngày đăng công báo (không tốn request, xem `docs/notes/related-work-data.md` mục 4)
 - [ ] Đối chiếu tay 5 văn bản mẫu với congbao.chinhphu.vn để xác nhận toàn văn khớp, ghi kết quả vào báo cáo
