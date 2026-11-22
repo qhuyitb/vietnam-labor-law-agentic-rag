@@ -21,12 +21,14 @@ SNAPSHOT ?= 2026-10-01
 # 32.729 chunk (v8 có 32.731), tiêu đề máy sinh của 15 Điều sinh lại. v8 vẫn còn trên HF.
 # `2026-10-01-v10` cùng vector với v9, payload thêm `eff_to_inferred`, `eff_to_inferred_by` (deviation #63, PR #110)
 # cho bộ lọc `as_of` trong truy vấn (#111) và bỏ ký tự điều khiển C0 khỏi `text` (#115), 2026-10-27.
+# `2026-10-01-v11` = v10 + vá công thức NĐ 145/2020 (văn bản 152668 embedding lại trên CPU 17/11, 32.731 chunk)
+# + payload hiệu lực sau #135 (bỏ cờ mâu thuẫn khi history đã sửa) và #137 (bãi bỏ một phần), 2026-11-22.
 # COLLECTION là collection nhận index khi restore (đổi được để thử vào collection tạm).
 QDRANT_URL ?= http://localhost:6333
 COLLECTION ?= labor_law
 INDEX_DIR ?= data/index
 INDEX_NAME ?= labor_law
-INDEX_ID ?= $(SNAPSHOT)-v10
+INDEX_ID ?= $(SNAPSHOT)-v11
 INDEX_FILE = $(INDEX_NAME)-$(INDEX_ID).snapshot
 # Backend FastAPI (make api); 127.0.0.1 vì demo ra ngoài đi qua Cloudflare Tunnel, không mở cổng LAN
 API_HOST ?= 127.0.0.1
