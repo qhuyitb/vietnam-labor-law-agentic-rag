@@ -659,6 +659,191 @@ def test_ket_qua_am() -> None:
     assert "kết quả âm hoặc không hữu hạn" in problems(t)
 
 
+# --- Phép kiểm 11–15: điều kiện, đại lượng hỏi và nguồn của bảng phải có căn cứ ---
+
+
+def test_hang_so_trong_dieu_kien_phai_co_trong_luat() -> None:
+    """Ngưỡng 40 chỉ có trong câu hỏi, không có trong quote hay đoạn luật nào: ngưỡng tự đặt."""
+    t = table()
+    cases = list(t.cases)
+    cases[1] = cases[1].model_copy(update={"when": "luong_moi < luong_cu and so_ngay <= 40"})
+    cases[2] = cases[2].model_copy(update={"when": "luong_moi < luong_cu and so_ngay > 40"})
+    assert "trường hợp 2: điều kiện dùng số 40 không có trong quote luật nào của bảng" in problems(
+        t.model_copy(update={"cases": cases})
+    )
+
+
+def test_hang_so_0_1_nguong_cua_truong_hop_anh_em_va_cua_doan_hop_le() -> None:
+    """0/1 là cờ có/không; ngưỡng 30 nằm trong quote của trường hợp 2 mà trường hợp 3 ("ngược lại")
+    dùng được; ngưỡng 85 có trong đoạn của trường hợp dù không có trong quote của nó."""
+    t = table()
+    t = t.model_copy(update={"facts": [*t.facts, CalcFact(name="la_nam", value=0, quote="")]})
+    cases = list(t.cases)
+    cases[0] = cases[0].model_copy(update={"when": "luong_moi >= luong_cu and 85 > 0"})
+    cases[2] = cases[2].model_copy(update={"when": cases[2].when + " and la_nam != 1"})
+    found, solution = check_table(t.model_copy(update={"cases": cases}), QUESTION, [P29_K3])
+    assert found == [] and solution is not None
+
+
+def test_dieu_kien_cau_hoi_neu_ro_phai_duoc_dung() -> None:
+    """Câu hỏi nêu "không làm thêm giờ" mà không trường hợp nào dùng: bảng không phân biệt theo điều
+    kiện câu hỏi nêu (lượt test 18/11). Dùng trong điều kiện hay trong công thức đều được."""
+    question = QUESTION + " Người lao động không làm thêm giờ."
+    flag = CalcFact(name="lam_them", value=0, quote="không làm thêm giờ")
+    t = table()
+    t = t.model_copy(update={"facts": [*t.facts, flag]})
+    assert (
+        "dữ kiện lam_them là điều kiện câu hỏi nêu rõ ('không làm thêm giờ') nhưng không trường hợp "
+        "nào dùng" in problems(t, question)
+    )
+    for field, expression in (
+        ("when", "luong_moi < luong_cu and so_ngay > 30 and lam_them == 0"),
+        ("formula", "max(luong_moi, 85% * luong_cu, luong_toi_thieu) * (1 - lam_them)"),
+    ):
+        cases = list(t.cases)
+        cases[2] = cases[2].model_copy(update={field: expression})
+        found, solution = check_table(t.model_copy(update={"cases": cases}), question, [P29_K3])
+        assert found == [] and solution is not None
+
+
+def test_co_khong_quote_khong_bi_doi_dung() -> None:
+    t = table()
+    t = t.model_copy(update={"facts": [*t.facts, CalcFact(name="ngay_le", value=0, quote="")]})
+    found, solution = check_table(t, QUESTION, [P29_K3])
+    assert found == [] and solution is not None
+
+
+P_EXTRA = Passage.from_chunk(
+    make_chunk(
+        "1",
+        "11",
+        "Người lao động làm công việc độc hại được trả lương ít nhất bằng 130% tiền lương của công "
+        "việc bình thường, tức được trả thêm ít nhất bằng 30% tiền lương.",
+    )
+)
+TOTAL_QUOTE = "được trả lương ít nhất bằng 130% tiền lương của công việc bình thường"
+EXTRA_QUOTE = "được trả thêm ít nhất bằng 30% tiền lương"
+Q_EXTRA = (
+    "Lương 60.000 đồng/giờ, làm 4 giờ công việc độc hại. Phần tiền lương trả thêm là bao nhiêu?"
+)
+
+
+def extra_table(formula: str, quote: str) -> CalcTable:
+    return CalcTable(
+        needs_calculation=True,
+        facts=[
+            CalcFact(name="luong_gio", value=60_000, quote="60.000 đồng/giờ"),
+            CalcFact(name="so_gio", value=4, quote="4 giờ"),
+        ],
+        cases=[CalcCase(passage_id="1:11", quotes=[quote], formula=formula)],
+    )
+
+
+def test_hoi_phan_tang_them_thi_cong_thuc_khong_duoc_la_tong() -> None:
+    for formula, quote in (
+        ("(luong_gio + luong_gio * 30%) * so_gio", EXTRA_QUOTE),
+        ("luong_gio * 130% * so_gio", TOTAL_QUOTE),
+    ):
+        assert "câu hỏi hỏi phần tăng thêm nhưng công thức của trường hợp 1 tính tổng" in problems(
+            extra_table(formula, quote), Q_EXTRA, [P_EXTRA]
+        )
+    for formula, quote in (
+        ("luong_gio * 30% * so_gio", EXTRA_QUOTE),
+        ("luong_gio * 130% * so_gio - luong_gio * so_gio", TOTAL_QUOTE),
+        # Không có tỷ lệ % thì không đọc được phần nào là lương gốc: không bắt
+        ("luong_gio * 0.3 * so_gio", EXTRA_QUOTE),
+    ):
+        found, solution = check_table(extra_table(formula, quote), Q_EXTRA, [P_EXTRA])
+        assert found == [] and solution is not None
+        assert solution.calculation.result_text == "72000"
+
+
+def test_tang_them_o_phan_du_kien_khong_bi_bat() -> None:
+    question = (
+        "Lương 60.000 đồng/giờ, phần trả thêm áp dụng khi làm 4 giờ công việc độc hại. Tổng tiền "
+        "lương là bao nhiêu?"
+    )
+    t = extra_table("(luong_gio + luong_gio * 30%) * so_gio", EXTRA_QUOTE)
+    found, solution = check_table(t, question, [P_EXTRA])
+    assert found == [] and solution is not None
+
+
+P_FORMULA_DAY = Passage.from_chunk(
+    make_chunk(
+        "7",
+        "20",
+        "Tiền lương làm việc ca ngày = Tiền lương giờ x 100% x Số giờ làm việc ca ngày.",
+        clause="1",
+    )
+)
+# Công thức dạng bảng (cột ngăn bằng `|`), vế trái dài hơn và chứa vế trái của đoạn kia
+P_FORMULA_LONG = Passage.from_chunk(
+    make_chunk(
+        "7",
+        "21",
+        "Trường hợp kéo dài ca thì tính như sau:\n"
+        "| Tiền lương làm việc ca ngày kéo dài | = | Tiền lương giờ x 120% x Số giờ kéo dài |",
+        clause="1",
+    )
+)
+Q_SHIFT = "Lương 60.000 đồng/giờ, làm 4 giờ. Tiền lương là bao nhiêu?"
+DAY_QUOTE = "Tiền lương làm việc ca ngày = Tiền lương giờ x 100% x Số giờ làm việc ca ngày"
+LONG_QUOTE = "| Tiền lương làm việc ca ngày kéo dài | = | Tiền lương giờ x 120%"
+DAY_CASE = CalcCase(
+    passage_id="7:20:1", quotes=[DAY_QUOTE], when="keo_dai == 0", formula="luong_gio*100%*so_gio"
+)
+LONG_CASE = CalcCase(
+    passage_id="7:21:1", quotes=[LONG_QUOTE], when="keo_dai == 1", formula="luong_gio*120%*so_gio"
+)
+
+
+def shift_table(*cases: CalcCase) -> CalcTable:
+    return CalcTable(
+        needs_calculation=True,
+        facts=[
+            CalcFact(name="luong_gio", value=60_000, quote="60.000 đồng/giờ"),
+            CalcFact(name="so_gio", value=4, quote="4 giờ"),
+            CalcFact(name="keo_dai", value=0, quote=""),
+        ],
+        cases=list(cases),
+    )
+
+
+def test_bang_mot_truong_hop_ma_ngu_canh_con_cong_thuc_khac_cung_van_ban() -> None:
+    passages = [P_FORMULA_DAY, P_FORMULA_LONG]
+    one = shift_table(DAY_CASE.model_copy(update={"when": ""}))
+    assert (
+        "ngữ cảnh còn công thức 'Tiền lương làm việc ca ngày kéo dài = …' ở đoạn 7:21:1"
+        in problems(one, Q_SHIFT, passages)
+    )
+    # Vế trái của đoạn kia nằm trong quote như một chuỗi con vẫn chưa phải đã chép (so khớp đúng)
+    long_only = shift_table(LONG_CASE.model_copy(update={"when": ""}))
+    assert "ngữ cảnh còn công thức 'Tiền lương làm việc ca ngày = …' ở đoạn 7:20:1" in problems(
+        long_only, Q_SHIFT, passages
+    )
+    found, solution = check_table(shift_table(DAY_CASE, LONG_CASE), Q_SHIFT, passages)
+    assert found == [] and solution is not None and solution.calculation.result_text == "240000"
+
+
+def test_cong_thuc_o_van_ban_khac_khong_bi_doi() -> None:
+    other_doc = P_FORMULA_LONG.model_copy(update={"doc_id": "8", "passage_id": "8:21:1"})
+    found, solution = check_table(
+        shift_table(DAY_CASE.model_copy(update={"when": ""})), Q_SHIFT, [P_FORMULA_DAY, other_doc]
+    )
+    assert found == [] and solution is not None
+
+
+def test_khong_tinh_tu_doan_co_canh_bao_hieu_luc() -> None:
+    hinted = P29_K3.model_copy(update={"validity_hint": "hướng dẫn văn bản nay đã hết hiệu lực"})
+    assert "trường hợp 3 lấy từ 139264:29:3 có ghi chú cần kiểm hiệu lực" in problems(
+        table(), QUESTION, [hinted]
+    )
+    # Mâu thuẫn nguồn (`validity_conflict`) có cả ở văn bản đang hiệu lực: không xét
+    conflict = P29_K3.model_copy(update={"validity_conflict": True})
+    found, solution = check_table(table(), QUESTION, [conflict])
+    assert found == [] and solution is not None
+
+
 # --- run_calc_table: gọi LLM, làm lại kèm lỗi, ba trạng thái; prompt và ví dụ ---
 
 import re  # noqa: E402

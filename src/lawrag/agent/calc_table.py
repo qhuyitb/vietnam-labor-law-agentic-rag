@@ -37,7 +37,20 @@ Phép kiểm, theo thứ tự (`check_table`):
    kiểu Việt Nam: 5.000.000, 20 triệu, 75%) trong quote của trường hợp được chọn có số đó trong công thức
    hay trong điều kiện của trường hợp (75% viết `75%` hay `0.75` đều được); "cứ đủ N" thì công thức có
    `floor` và N;
-10. kết quả hữu hạn, không âm.
+10. kết quả hữu hạn, không âm;
+11. hằng số trong điều kiện (trừ 0 và 1) có trong quote luật của một trường hợp nào đó trong bảng
+    hay trong đoạn của chính trường hợp đó: ngưỡng lấy từ điều luật, không tự đặt;
+12. dữ kiện là điều kiện câu hỏi nêu rõ (có quote, quote không có số, giá trị 0/1) được dùng trong
+    điều kiện hay công thức của ít nhất một trường hợp;
+13. câu đang hỏi (câu cuối có "bao nhiêu"/"mấy") hỏi phần "tăng thêm", "chênh lệch", "trả thêm",
+    "nhiều hơn" mà công thức của trường hợp được chọn có tỷ lệ % thì công thức đó không được là tổng:
+    phải có dấu `-`, hoặc mọi tỷ lệ dưới 100% và thay mọi tỷ lệ bằng 0% thì ra 0;
+14. bảng chỉ có một trường hợp thì ngữ cảnh không còn dòng công thức (`vế trái = vế phải`) nào của
+    cùng văn bản mà vế trái chưa có trong quote của bảng ("chép ĐỦ mọi trường hợp");
+15. đoạn của trường hợp được chọn không có ghi chú cần kiểm hiệu lực (`validity_hint`).
+
+Phép kiểm 11–15 thêm sau buổi đo test 18/11 (deviation #83): bảng kiểm phủ dữ kiện, công thức và
+quote nhưng điều kiện chỉ kiểm cú pháp, đại lượng được hỏi và nguồn của trường hợp không kiểm gì.
 """
 
 from __future__ import annotations
@@ -61,7 +74,7 @@ from lawrag.agent.calc_check import (
 from lawrag.agent.deps import AgentDeps
 from lawrag.agent.llm import StructuredOutputError, invoke_structured, load_prompt
 from lawrag.agent.nodes.retrieve import query_of
-from lawrag.agent.quote_match import quote_in_text
+from lawrag.agent.quote_match import normalize_text, quote_in_text
 from lawrag.agent.state import (
     CalcCase,
     CalcTable,
@@ -97,6 +110,14 @@ _BOUND_RE = re.compile(
 )
 _STEP_RE = re.compile(r"cứ\s+(?:đủ|mỗi)\s+(\d+)", re.IGNORECASE)
 _FUNCTIONS = frozenset({"min", "max", "round", "floor"})
+# Câu hỏi hỏi phần tăng thêm chứ không hỏi tổng (phép kiểm 13)
+_EXTRA_RE = re.compile(r"tăng thêm|chênh lệch|trả thêm|nhiều hơn", re.IGNORECASE)
+_SENTENCE_RE = re.compile(r"(?<=[.?!])\s+")
+# Tỷ lệ phần trăm viết trong biểu thức, cùng ranh giới với `expression_literals`
+_RATE_RE = re.compile(r"(?<![\w.])(\d+(?:\.\d+)?)\s*%")
+# Dòng công thức của văn bản: "<vế trái> = <vế phải>", vế phải có phép nhân hay tỷ lệ (phép kiểm 14)
+_ENUM_RE = re.compile(r"^(?:\d+\.|[a-zđ]\)|-|\+)\s*")
+_TIMES_RE = re.compile(r"\sx\s|×|\*|%")
 # Dấu hiệu đoạn có tỷ lệ hay công thức, để xếp lên trước khi dựng ngữ cảnh cho bước bảng
 _FORMULA_HINT_RE = re.compile(
     r"\d+(?:[.,]\d+)?\s*%|tháng tiền lương|lần mức|tính như sau|công thức", re.IGNORECASE
@@ -209,6 +230,73 @@ def _formula_names(table: CalcTable) -> set[str]:
     return {n for case in table.cases for n in (_names(case.formula) or set())}
 
 
+def _formula_lhs(line: str, need_rhs: bool = True) -> str | None:
+    """Vế trái của một dòng công thức (`Tiền lương làm thêm giờ = ... x 150% x ...`), hoặc None.
+
+    Dòng dạng bảng (`| vế trái | = | vế phải |`) bỏ dấu cột trước; bỏ số thứ tự đầu dòng ("1.", "a)").
+    Vế trái bắt đầu bằng chữ hoa, 2–15 từ; vế phải có phép nhân hay tỷ lệ (`need_rhs=False` cho quote
+    của bảng, hay chép công thức đến giữa vế phải)."""
+    line = _ENUM_RE.sub("", " ".join(line.replace("|", " ").split()))
+    if "=" not in line:
+        return None
+    lhs, rhs = (part.strip() for part in line.split("=", 1))
+    if not lhs or not lhs[0].isupper() or not 2 <= len(lhs.split()) <= 15:
+        return None
+    return lhs if not need_rhs or _TIMES_RE.search(f" {rhs} ") else None
+
+
+def _norm(text: str) -> str:
+    return normalize_text(text).rstrip(" .;:")
+
+
+def _uncopied_formulas(table: CalcTable, passages: list[Passage]) -> list[tuple[str, str]]:
+    """Phép kiểm 14: bảng một trường hợp, các dòng công thức (vế trái, passage_id) của đoạn cùng văn
+    bản mà vế trái chưa là vế trái của một quote trong bảng (so khớp đúng, không theo chuỗi con:
+    "Tiền lương làm thêm giờ" nằm trong "Tiền lương làm thêm giờ vào ban đêm" mà là công thức khác)."""
+    if len(table.cases) != 1:
+        return []
+    doc_id = table.cases[0].passage_id.split(":", 1)[0]
+    copied = {
+        _norm(lhs)
+        for case in table.cases
+        for quote in case.quotes
+        if (lhs := _formula_lhs(quote, need_rhs=False)) is not None
+    }
+    found: dict[str, tuple[str, str]] = {}
+    for passage in passages:
+        if passage.doc_id != doc_id:
+            continue
+        for line in passage.text.splitlines():
+            lhs = _formula_lhs(line)
+            if lhs is not None and _norm(lhs) not in copied:
+                found.setdefault(_norm(lhs), (lhs, passage.passage_id))
+    return list(found.values())
+
+
+def _asking_sentence(question: str) -> str:
+    """Câu đang hỏi: câu cuối có "bao nhiêu"/"mấy" (tách câu ở dấu . ? ! theo sau là khoảng trắng,
+    nên "60.000" không bị tách); không có thì rỗng."""
+    asking = [s for s in _SENTENCE_RE.split(question) if _ASK_RE.search(s)]
+    return asking[-1] if asking else ""
+
+
+def _computes_total(params: CalculateInput) -> bool:
+    """Phép kiểm 13: công thức có tỷ lệ % mà tính tổng (lương gốc cộng phần tăng thêm).
+
+    Có dấu `-` thì coi là đã trừ phần lương gốc. Không có tỷ lệ % thì không đọc được phần nào là lương
+    gốc nên không bắt (`floor(so_nam / 5)` hỏi số ngày tăng thêm là đúng). Còn lại là tổng khi có tỷ lệ
+    từ 100% trở lên, hoặc thay mọi tỷ lệ bằng 0% mà kết quả vẫn khác 0 (có số hạng lương gốc)."""
+    rates = [float(r) for r in _RATE_RE.findall(params.expression)]
+    if not rates or "-" in params.expression:
+        return False
+    if any(r >= 100 for r in rates):
+        return True
+    zeroed = params.model_copy(update={"expression": _RATE_RE.sub("0%", params.expression)})
+    result = calculate(None, zeroed).result
+    # Công thức lỗi đã có phép kiểm 10 báo
+    return result is not None and not _close(result, 0.0)
+
+
 @lru_cache(maxsize=1024)
 def _names(expression: str) -> frozenset[str] | None:
     """Tên biến trong biểu thức (bỏ tên hàm); None nếu sai cú pháp. Rỗng thì không có tên nào.
@@ -269,6 +357,17 @@ def _check_facts(table: CalcTable, question: str) -> list[str]:
                 f"'{fact.quote}' có số và dữ kiện được dùng trong công thức; dùng đúng số trong quote, "
                 "cờ có/không chỉ dùng trong điều kiện"
             )
+    # Phép kiểm 12: điều kiện có/không câu hỏi nêu rõ ("không làm thêm giờ") mà bảng không phân biệt
+    used = in_formula | {n for case in table.cases for n in (_names(case.when) or set())}
+    problems += [
+        f"dữ kiện {fact.name} là điều kiện câu hỏi nêu rõ ('{fact.quote}') nhưng không trường hợp "
+        "nào dùng; ghi điều kiện áp dụng của từng công thức theo dữ kiện này"
+        for fact in table.facts
+        if fact.quote.strip()
+        and not numbers_in(fact.quote)
+        and fact.value in (0, 1)
+        and fact.name not in used
+    ]
     quoted = [n for f in table.facts if f.quote for n in numbers_in(f.quote)]
     for number in dict.fromkeys(question_numbers(question)):
         if not any(_close(number, q) for q in quoted):
@@ -304,9 +403,19 @@ def _check_cases(table: CalcTable, passages: list[Passage]) -> tuple[list[str], 
     values = {f.name: f.value for f in table.facts}
     matched: list[int] = []
     all_evaluated = True  # mọi điều kiện xét được: khi đó mới kết luận "không trường hợp nào khớp"
+    # Phép kiểm 11: ngưỡng trong điều kiện lấy từ quote của mọi trường hợp (trường hợp "ngược lại" dùng
+    # ngưỡng nêu ở trường hợp anh em) hay từ đoạn của chính trường hợp đó
+    table_numbers = [v for case in table.cases for q in case.quotes for v in _numeric_values(q)]
     for i, case in enumerate(table.cases):
         label = f"trường hợp {i + 1}"
         own = _passage_text(case.passage_id, passages)
+        grounded = table_numbers + (_numeric_values(own) if own is not None else [])
+        problems += [
+            f"{label}: điều kiện dùng số {format_vn(value)} không có trong quote luật nào của bảng; "
+            "ngưỡng phải lấy từ điều luật, số liệu của câu hỏi đã nằm trong dữ kiện"
+            for value in dict.fromkeys(v for v, _ in expression_literals(case.when))
+            if value not in (0, 1) and not any(_close(value, n) for n in grounded)
+        ]
         if own is None:
             problems.append(f"{label}: passage_id {case.passage_id} không có trong ngữ cảnh")
         if not case.quotes:
@@ -339,6 +448,11 @@ def _check_cases(table: CalcTable, passages: list[Passage]) -> tuple[list[str], 
         except UnsafeExpressionError as exc:
             all_evaluated = False
             problems.append(f"{label}: điều kiện lỗi: {exc}")
+    problems += [
+        f"ngữ cảnh còn công thức '{lhs} = …' ở đoạn {pid} mà bảng chỉ chép một trường hợp; chép thêm "
+        "mỗi công thức thành một trường hợp với điều kiện áp dụng của nó"
+        for lhs, pid in _uncopied_formulas(table, passages)
+    ]
     if table.cases and not matched and all_evaluated:
         problems.append("không trường hợp nào khớp dữ kiện; sửa điều kiện hoặc dữ kiện")
     if len(matched) > 1 and not _same_result(table, matched):
@@ -349,9 +463,9 @@ def _check_cases(table: CalcTable, passages: list[Passage]) -> tuple[list[str], 
 
 
 def _check_chosen(
-    table: CalcTable, chosen: int, passages: list[Passage]
+    table: CalcTable, chosen: int, question: str, passages: list[Passage]
 ) -> tuple[list[str], Calculation | None]:
-    """Phép kiểm 8–10 trên trường hợp được chọn; đạt thì tính."""
+    """Phép kiểm 8–10, 13, 15 trên trường hợp được chọn; đạt thì tính."""
     case = table.cases[chosen]
     label = f"trường hợp {chosen + 1}"
     quotes = " ".join(case.quotes)
@@ -399,6 +513,17 @@ def _check_chosen(
                 f"{label}: quote có '{match.group(0)}' mà công thức không có số {format_vn(bound)}; áp "
                 "giới hạn bằng min/max, hoặc tách quote nếu cụm này thuộc trường hợp khác"
             )
+    if _EXTRA_RE.search(_asking_sentence(question)) and _computes_total(params):
+        problems.append(
+            f"câu hỏi hỏi phần tăng thêm nhưng công thức của {label} tính tổng; lấy phần trả thêm theo "
+            "tỷ lệ luật ghi, hoặc lấy tổng trừ phần lương gốc"
+        )
+    hint = next((p.validity_hint for p in passages if p.passage_id == cited), None)
+    if hint:
+        problems.append(
+            f"{label} lấy từ {cited} có ghi chú cần kiểm hiệu lực ({hint}); dùng quy tắc của văn bản "
+            "còn hiệu lực trong ngữ cảnh"
+        )
     compact = case.formula.replace(" ", "")
     for match in _STEP_RE.finditer(quotes):
         step = float(match.group(1))
@@ -437,7 +562,7 @@ def check_table(
     # Nhiều trường hợp khớp cùng kết quả: trường hợp đầu qua phép kiểm 8–10 là căn cứ của con số
     first_problems: list[str] = []
     for chosen in matched:
-        chosen_problems, calculation = _check_chosen(table, chosen, passages)
+        chosen_problems, calculation = _check_chosen(table, chosen, question, passages)
         if calculation is not None:
             break
         first_problems = first_problems or chosen_problems
