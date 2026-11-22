@@ -725,6 +725,10 @@ MULTIHOP_ENABLED=false make agent-dev ARGS="--split test --limit 0"       # 5c -
 CALCULATE_ENABLED=false make agent-dev ARGS="--split test --limit 0 --ids <câu nhóm 5>"  # 6
 # Thinking chỉ ở agent_retrieve (dựng phép tính; deviation #60) -> agent-think-retrieve-<split>-<giờ>.jsonl
 AGENT_RETRIEVE_THINKING=true make agent-dev ARGS="--limit 0"
+# Bảng trường hợp cho câu tính toán (deviation #78) -> agent-calc-table-<split>-<giờ>.jsonl;
+# mỗi dòng có trường calc_table (status verified/withheld/skipped, problems, bảng, phép tính)
+CALC_TABLE_ENABLED=true make agent-dev ARGS="--limit 0"
+CALC_TABLE_ENABLED=true make agent-dev ARGS="--split test --limit 0 --workers 4"
 # Chạy song song 4 câu (nhanh hơn; độ trễ trong jsonl không dùng để báo cáo, config.workers = 4)
 make agent-dev ARGS="--split test --limit 0 --workers 4"
 # Bộ câu hỏi lại (HITL): HITL bật, tự trả lời câu hỏi lại bằng cột tra_loi_bo_sung
@@ -1145,6 +1149,48 @@ make monitoring-down && make api-down # xong buổi; `make api-up` lại nếu c
   Bộ dev chỉ 61 câu nên chạy vài phút là các câu lặp lại: số "có cache" là trường hợp câu hỏi lặp.
 
 ---
+
+### 3.8. Chấm chất lượng câu trả lời bằng Jev (GĐ 6, deviation #79)
+
+Cần `TYPESAFE_API_KEY` trong `.env`. Chỉ câu `answered` ngoài nhóm 4 được chấm.
+
+```bash
+# Thử một request, in phản hồi thô (không ghi file, không in key)
+make eval-answers ARGS="check --file docs/results/baseline/agent-test-<giờ>.jsonl"
+# Chấm (bị ngắt thì chạy lại đúng lệnh này: câu đã chấm được bỏ qua, câu lỗi hỏi lại tối đa 3 lần)
+make eval-answers ARGS="score --file docs/results/baseline/agent-test-<giờ>.jsonl"
+make eval-answers ARGS="summary --file docs/results/baseline/agent-test-<giờ>.jsonl"   # dựng lại .md, không gọi Jev
+make eval-answers ARGS="compare --a <agent.jsonl> --b <baseline.jsonl>"
+```
+
+Đầu ra: `docs/results/judge/<run>.jev-en.jsonl` (mỗi lần hỏi một dòng, không commit) và
+`docs/results/judge/<run>.jev-en.md`; `compare` ghi `<a>-vs-<b>.jev-en.md`. Kiểm: mỗi ô bảng là
+`trung bình (hợp lệ/đã hỏi)` và "đã hỏi" bằng số câu answered ngoài nhóm 4 của run; dòng
+"Câu bỏ qua" khớp phân bố outcome của `make eval-citations`; "câu lỗi" bằng 0 sau khi chạy lại;
+`compare` có cột "n ghép" nhỏ hơn hoặc bằng số câu hợp lệ của mỗi run.
+
+Kiểm Jev với người và chọn lời câu hỏi en/vi (bộ 30 câu gán nhãn tay), theo thứ tự:
+
+```bash
+# 1. Lập phiếu 30 câu phân tầng (không ghi đè file có sẵn)
+make judge-sheet ARGS="--file docs/results/baseline/agent-test-<giờ>.jsonl --out data/testset/judge_labels.csv"
+# 2. Chép thành data/testset/judge_labels_2.csv cho người thứ hai; hai người gán nhãn độc lập
+# 3. Chấm riêng 30 câu đó, một lần với --lang en và một lần với --lang vi. File điểm tách khỏi
+#    lần chấm cả run nhờ --out-dir; --ids nhận phiếu CSV có cột id hoặc file mỗi dòng một id
+#    (id không có trong run được báo một dòng cảnh báo); `summary` nhận cùng cờ
+make eval-answers ARGS="score --file docs/results/baseline/agent-test-<giờ>.jsonl --ids data/testset/judge_labels.csv --repeats 3 --out-dir docs/results/judge/labelled --lang en"
+make eval-answers ARGS="score --file docs/results/baseline/agent-test-<giờ>.jsonl --ids data/testset/judge_labels.csv --repeats 3 --out-dir docs/results/judge/labelled --lang vi"
+# 4. So Jev với người
+make judge-agree ARGS="--labels data/testset/judge_labels.csv --labels2 data/testset/judge_labels_2.csv \
+  --scores docs/results/judge/labelled/agent-test-<giờ>.jev-en.jsonl \
+  --scores docs/results/judge/labelled/agent-test-<giờ>.jev-vi.jsonl"
+```
+
+Đầu ra: phiếu CSV (UTF-8 có BOM, 30 câu phân tầng nhóm 1, 2, 3, 5, cột nhãn để trống: điền
+`human_correctness` 0–4, `human_faithful` và `human_relevant` 0/1) và `docs/results/judge/agreement.md`.
+Kiểm: mỗi mục ghi `n` và số câu chưa gán nhãn / Jev lỗi; có kappa, Spearman, tỉ lệ chấp nhận sai
+(Jev nói có khi người nói không; "không có câu" nếu người không đánh dấu câu nào là 0) và mục
+Người–người khi có `--labels2`.
 
 ## 4. Cơ sở dữ liệu và dịch vụ nền
 
