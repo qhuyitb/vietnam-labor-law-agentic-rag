@@ -44,6 +44,7 @@ from langchain_core.messages import HumanMessage, SystemMessage
 from pydantic import BaseModel, ConfigDict, ValidationError
 from sqlalchemy.orm import Session
 
+from lawrag.agent.calc_table import needs_calc
 from lawrag.agent.deps import AgentDeps
 from lawrag.agent.llm import StructuredOutputError, invoke_structured, load_prompt
 from lawrag.agent.nodes.generate import validity_label
@@ -237,13 +238,18 @@ def grade_context(state: State, deps: AgentDeps) -> dict[str, Any]:
 
 def route_after_grade(state: State, settings: Settings) -> str:
     """Đủ → generate; còn vòng → expand_or_rewrite; hết vòng: mơ hồ → ask_user, không dùng được
-    → finalize."""
+    → finalize. Mơ hồ mà câu cần tính và bật cờ bảng trường hợp (nhánh B, deviation #78) thì sang
+    generate trước; bảng không đạt thì `route_after_generate` đưa về ask_user."""
     verdict = state.get("retrieval_eval")
     if verdict == "correct":
         return "generate"
     if can_loop(state, settings):
         return "expand_or_rewrite"
     if verdict == "ambiguous":
-        # Deviation #66: chỉ hỏi lại khi thiếu chi tiết của người hỏi; thiếu ở phía kho thì trả lời
-        return "ask_user" if state.get("clarify_question") else "generate"
+        # Deviation #66: chỉ hỏi lại khi thiếu chi tiết của người hỏi; thiếu ở phía kho thì trả lời.
+        # Deviation #78 (nhánh B): câu tính toán đi generate thử bảng trường hợp trước; bảng không đạt
+        # thì generate không sinh câu trả lời và `route_after_generate` đưa sang hỏi lại như cũ.
+        if state.get("clarify_question") and not needs_calc(state, settings):
+            return "ask_user"
+        return "generate"
     return "finalize"

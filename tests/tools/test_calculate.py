@@ -134,3 +134,42 @@ def test_variable_names_must_be_plain_identifiers():
         CalculateInput(expression="1", variables={"đơn giá": 1}, passage_id="139264:98"),
     )
     assert r.error and "tên biến" in r.error
+
+
+# --- Điều kiện và biểu thức cho bảng trường hợp (agent/calc_table.py) ---
+
+from lawrag.tools.calculate import UnsafeExpressionError, evaluate_condition  # noqa: E402
+
+
+def test_dieu_kien_so_sanh_va_logic():
+    assert evaluate_condition("so_nam >= 20 and la_nam == 1", {"so_nam": 25, "la_nam": 1}) is True
+    assert evaluate_condition("15 <= so_nam < 20", {"so_nam": 18}) is True
+    assert evaluate_condition("15 <= so_nam < 20", {"so_nam": 20}) is False
+    assert evaluate_condition("not (ngay_le == 1)", {"ngay_le": 0}) is True
+    assert evaluate_condition("ngay_le == 1 or ngay_tuan == 1", {"ngay_le": 0, "ngay_tuan": 1})
+
+
+def test_dieu_kien_rong_la_luon_dung():
+    assert evaluate_condition("", {}) is True
+    assert evaluate_condition("   ", {}) is True
+
+
+def test_dieu_kien_co_phan_tram():
+    variables = {"luong_moi": 7e6, "luong_cu": 1e7}
+    assert evaluate_condition("luong_moi < 85% * luong_cu", variables) is True
+
+
+@pytest.mark.parametrize(
+    "expression", ["__import__('os')", "a.b > 1", "so_nam", "bien_la > 1", "so_nam > 'x'"]
+)
+def test_dieu_kien_ngoai_danh_sach_trang_bi_tu_choi(expression):
+    with pytest.raises(UnsafeExpressionError):
+        evaluate_condition(expression, {"so_nam": 1, "a": 1})
+
+
+def test_dieu_kien_co_phan_tram_truoc_so_sanh_va_and_or_not():
+    """`%` đứng trước and/or/not hay phép so sánh vẫn là phần trăm (ngưỡng suy giảm 5–30%...)."""
+    assert evaluate_condition("ty_le >= 5% and ty_le <= 30%", {"ty_le": 0.2}) is True
+    assert evaluate_condition("50% <= ty_le", {"ty_le": 0.4}) is False
+    assert evaluate_condition("ty_le > 30% or ty_le < 5%", {"ty_le": 0.31}) is True
+    assert evaluate_condition("not ty_le >= 81%", {"ty_le": 0.5}) is True

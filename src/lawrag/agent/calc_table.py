@@ -1,0 +1,512 @@
+"""Bảng trường hợp cho câu tính toán: mô hình chép quy tắc, code chọn trường hợp và tính (deviation #78).
+
+Buổi đo 07/11, Qwen3-14B chỉ đúng 9/25 câu tính toán của test. Soát 16 câu sai: 9 câu đọc luật sai
+(chọn sai trường hợp hay tỷ lệ, quên mức trần, quên làm tròn "cứ đủ 05 năm", quên tính theo tỷ lệ
+tháng), 5 câu do luồng xử lý (phép tính đúng mà vẫn hỏi lại, `calc_check` chỉ nhắc nên mô hình bỏ
+qua, lời văn đúng quy tắc mà con số chép từ phép tính sai). Cùng code, Qwen3-32B đúng 16/25, Claude
+Haiku 5.5 đúng 23/25: phần chọn trường hợp là chỗ mô hình nhỏ yếu nhất.
+
+Cách làm, theo hướng "dịch luật thành biểu diễn hình thức rồi để bộ giải chạy" (Faithful CoT, Jurayj
+và cộng sự): mô hình không chọn và không tính, chỉ (1) chép mọi trường hợp của quy tắc trong đoạn
+luật thành bảng (điều kiện, công thức, quote nguyên văn) và (2) trích dữ kiện từ câu hỏi (kèm quote).
+Code kiểm bảng bằng các phép tất định dưới đây, chọn một trường hợp khớp dữ kiện, rồi tính bằng
+bộ đánh giá AST của tool `calculate` (không dùng `eval`). Lỗi nào cũng thành câu tiếng Việt để mô hình
+sửa ở lượt làm lại; vẫn lỗi thì không đưa con số. Khác `calc_check` (chỉ nhắc trong Observation của
+vòng ReAct), các phép kiểm ở đây là bắt buộc.
+
+Phép kiểm, theo thứ tự (`check_table`):
+
+1. cấu trúc: có dữ kiện, có trường hợp, tên dữ kiện hợp lệ và không trùng;
+2. quote dữ kiện nằm trong câu hỏi, giá trị khớp số trong quote (chia 100 với phần trăm, N + M/12 hay
+   N×12 + M với "N năm M tháng", 0/1 với điều kiện có/không); dữ kiện không có quote (điều kiện có/không
+   câu hỏi không nêu, giá trị 0) chỉ được dùng trong điều kiện, không được dùng trong công thức; dữ
+   kiện 0/1 mà quote có số khác ("12 triệu, không kể phụ cấp") cũng không được dùng trong công thức;
+3. mọi số trong câu hỏi nằm trong quote của một dữ kiện;
+4. mỗi trường hợp có ít nhất một quote; quote nằm nguyên văn trong một đoạn của ngữ cảnh (công thức hay
+   gộp phần "Trong đó" của nghị định với khoản luật gốc, như `calc_check`), và ít nhất một quote nằm
+   trong đoạn `passage_id` (so cả cấp Điều và Khoản; mã văn bản trơn không phải một đoạn);
+5. mọi tên dùng trong điều kiện và công thức là dữ kiện;
+6. điều kiện và công thức đúng cú pháp;
+7. đúng một trường hợp khớp dữ kiện; nhiều trường hợp cùng khớp mà công thức cho cùng một kết quả
+   (luật và văn bản hướng dẫn nhắc lại một mức) thì chọn trường hợp đầu qua được phép kiểm 8–10,
+   khác kết quả mới là lỗi;
+8. tỷ lệ trong công thức của trường hợp được chọn có trong quote của nó (hệ số thập phân viết thẳng
+   trong quote như "0,4 tháng" không tính là tỷ lệ); dữ kiện có số được dùng trong công thức của nó hay
+   trong điều kiện chọn trường hợp;
+9. cụm giới hạn ("tối đa", "không quá", "ít nhất", "tối thiểu", "không thấp hơn" kèm một số, đọc theo
+   kiểu Việt Nam: 5.000.000, 20 triệu, 75%) trong quote của trường hợp được chọn có số đó trong công thức
+   hay trong điều kiện của trường hợp (75% viết `75%` hay `0.75` đều được); "cứ đủ N" thì công thức có
+   `floor` và N;
+10. kết quả hữu hạn, không âm.
+"""
+
+from __future__ import annotations
+
+import ast
+import logging
+import math
+import re
+from dataclasses import dataclass
+from functools import lru_cache
+
+from langchain_core.messages import HumanMessage, SystemMessage
+from pydantic import ValidationError
+
+from lawrag.agent.calc_check import (
+    expression_literals,
+    format_vn,
+    question_numbers,
+    rates_not_in_passage,
+)
+from lawrag.agent.deps import AgentDeps
+from lawrag.agent.llm import StructuredOutputError, invoke_structured, load_prompt
+from lawrag.agent.nodes.retrieve import query_of
+from lawrag.agent.quote_match import quote_in_text
+from lawrag.agent.state import (
+    CalcCase,
+    CalcTable,
+    CalcTableResult,
+    Calculation,
+    State,
+    passage_id_prefixes,
+)
+from lawrag.config import Settings
+from lawrag.numbers import numbers_in
+from lawrag.tools.base import Passage
+from lawrag.tools.calculate import (
+    CalculateInput,
+    UnsafeExpressionError,
+    calculate,
+    evaluate_condition,
+    normalize_expression,
+)
+
+log = logging.getLogger(__name__)
+
+_NAME_RE = re.compile(r"^[a-z_][a-z0-9_]*$")
+_ASK_RE = re.compile(r"\bbao nhiêu\b|\bmấy\b", re.IGNORECASE)
+# Từ cho thấy quote là một điều kiện có/không ("dưới 15 năm", "đủ 12 tháng"): giá trị 0/1 hợp lệ
+_CONDITION_WORDS = ("dưới", "trên", "từ đủ", "đủ", "chưa", "không", "hơn", "quá")
+_YEAR_MONTH_RE = re.compile(r"(\d+)\s*năm\s*(\d+)\s*tháng", re.IGNORECASE)
+# Cụm giới hạn kèm số; phần số (nhóm 2) đọc bằng `numbers_in` để hiểu 5.000.000, 20 triệu, 75%
+_BOUND_RE = re.compile(
+    r"(tối đa|không (?:được )?(?:vượt )?quá|ít nhất|tối thiểu|không (?:được )?thấp hơn)"
+    r"((?:\s+(?:phải|là|bằng|đến|tới))*\s+\d[\d.,]*"
+    r"(?:\s*(?:%|phần trăm|nghìn|ngàn|triệu|tỷ|tỉ)(?!\w))?)",
+    re.IGNORECASE,
+)
+_STEP_RE = re.compile(r"cứ\s+(?:đủ|mỗi)\s+(\d+)", re.IGNORECASE)
+_FUNCTIONS = frozenset({"min", "max", "round", "floor"})
+# Dấu hiệu đoạn có tỷ lệ hay công thức, để xếp lên trước khi dựng ngữ cảnh cho bước bảng
+_FORMULA_HINT_RE = re.compile(
+    r"\d+(?:[.,]\d+)?\s*%|tháng tiền lương|lần mức|tính như sau|công thức", re.IGNORECASE
+)
+
+
+@dataclass(frozen=True)
+class CalcSolution:
+    """Lời giải của một bảng đạt mọi phép kiểm."""
+
+    chosen: int  # chỉ số (từ 0) trường hợp được chọn
+    calculation: Calculation
+
+
+def needs_calc(state: State, settings: Settings) -> bool:
+    """Câu hỏi đi bước bảng trường hợp: cờ bật (cả `calculate`), và Agent đã gọi `calculate` hoặc câu
+    hỏi có số liệu kèm "bao nhiêu"/"mấy". Mô hình vẫn có thể báo không cần tính."""
+    if not (settings.calc_table_enabled and settings.calculate_enabled):
+        return False
+    if state.get("calculations"):
+        return True
+    question = query_of(state)
+    return bool(question_numbers(question)) and bool(_ASK_RE.search(question))
+
+
+def _related(a: str, b: str) -> bool:
+    """Hai passage_id cùng chỉ một đoạn hoặc đoạn này chứa đoạn kia (Điều và Khoản của nó)."""
+    return a in passage_id_prefixes(b) or b in passage_id_prefixes(a)
+
+
+def calc_passages(passages: list[Passage], calculations: list[Calculation]) -> list[Passage]:
+    """Xếp đoạn cho bước bảng: đoạn chứa công thức của phép tính Agent đã gọi, rồi đoạn có tỷ lệ hay
+    công thức, rồi phần còn lại; trong từng nhóm giữ thứ tự rerank.
+
+    Ngân sách của bước bảng (`calc_table_context_budget_tokens`) nhỏ hơn của generate, nên nếu giữ
+    nguyên thứ tự thì đoạn công thức đứng cuối ngữ cảnh có thể bị cắt mất.
+    """
+    cited = [c.passage_id for c in calculations]
+
+    def tier(passage: Passage) -> int:
+        if any(_related(passage.passage_id, pid) for pid in cited):
+            return 0
+        return 1 if _FORMULA_HINT_RE.search(passage.text) else 2
+
+    return sorted(passages, key=tier)
+
+
+def _close(a: float, b: float) -> bool:
+    return math.isclose(a, b, rel_tol=1e-6, abs_tol=1e-9)
+
+
+def _numeric_values(quote: str) -> list[float]:
+    """Giá trị số đọc được từ quote: số trong quote, phần trăm chia 100, "N năm M tháng"."""
+    numbers = numbers_in(quote)
+    values = list(numbers)
+    if "%" in quote or "phần trăm" in quote.casefold():
+        values += [n / 100 for n in numbers]
+    for years, months in _YEAR_MONTH_RE.findall(quote):
+        values += [int(years) + int(months) / 12, int(years) * 12 + int(months)]
+    return values
+
+
+def _allowed_values(quote: str) -> list[float]:
+    """Giá trị hợp lệ của một dữ kiện theo quote của nó: giá trị số, thêm 0/1 khi quote là điều kiện
+    có/không."""
+    allowed = _numeric_values(quote)
+    lowered = quote.casefold()
+    if not numbers_in(quote) or any(word in lowered for word in _CONDITION_WORDS):
+        allowed += [0.0, 1.0]
+    return allowed
+
+
+def _flag_with_number(value: float, quote: str) -> bool:
+    """Giá trị 0/1 chỉ hợp lệ nhờ từ điều kiện, trong khi quote có số mà giá trị không khớp số đó."""
+    return bool(numbers_in(quote)) and not any(_close(value, a) for a in _numeric_values(quote))
+
+
+def _passage_text(passage_id: str, passages: list[Passage]) -> str | None:
+    """Nguyên văn đoạn `passage_id`: chính nó hay Điều chứa nó; không có thì ghép các Khoản con.
+
+    Mã văn bản trơn (`139264`) không phải một đoạn (như `passage_id_prefixes`): trả None, không ghép
+    mọi đoạn của văn bản."""
+    if ":" not in passage_id:
+        return None
+    by_id = {p.passage_id: p for p in passages}
+    for pid in passage_id_prefixes(passage_id):
+        if pid in by_id:
+            return by_id[pid].text
+    children = [p.text for p in passages if p.passage_id.startswith(passage_id + ":")]
+    return "\n".join(children) if children else None
+
+
+def _cited_id(case: CalcCase, passages: list[Passage]) -> str:
+    """Id đoạn trong ngữ cảnh mà câu trả lời trích được cho phép tính: chính `passage_id`, Điều chứa
+    nó, hoặc Khoản con đầu tiên chứa một quote của trường hợp (bảng ghi id cấp Điều khi ngữ cảnh chỉ
+    có các Khoản; verify_citations tra trích dẫn theo đúng id)."""
+    ids = {p.passage_id for p in passages}
+    for pid in passage_id_prefixes(case.passage_id):
+        if pid in ids:
+            return pid
+    children = [p for p in passages if p.passage_id.startswith(case.passage_id + ":")]
+    for passage in children:
+        if any(quote_in_text(q, passage.text) for q in case.quotes):
+            return passage.passage_id
+    return children[0].passage_id if children else case.passage_id
+
+
+def _formula_names(table: CalcTable) -> set[str]:
+    """Tên dữ kiện dùng trong công thức của mọi trường hợp."""
+    return {n for case in table.cases for n in (_names(case.formula) or set())}
+
+
+@lru_cache(maxsize=1024)
+def _names(expression: str) -> frozenset[str] | None:
+    """Tên biến trong biểu thức (bỏ tên hàm); None nếu sai cú pháp. Rỗng thì không có tên nào.
+
+    Cache theo chuỗi biểu thức: các phép kiểm hỏi lại cùng điều kiện và công thức nhiều lần (mỗi
+    trường hợp, mỗi lượt làm lại), nên mỗi biểu thức chỉ parse AST một lần."""
+    if not expression.strip():
+        return frozenset()
+    try:
+        tree = ast.parse(normalize_expression(expression), mode="eval")
+    except (SyntaxError, UnsafeExpressionError):
+        return None
+    return frozenset(
+        node.id
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Name)
+        and node.id not in _FUNCTIONS
+        and node.id.lower()
+        not in ("true", "false")  # hằng logic kiểu JSON, `evaluate_condition` hiểu
+    )
+
+
+def _check_facts(table: CalcTable, question: str) -> list[str]:
+    problems: list[str] = []
+    if not table.facts:
+        problems.append("chưa có dữ kiện nào")
+    if not table.cases:
+        problems.append("chưa có trường hợp nào")
+    names = [f.name for f in table.facts]
+    problems += [f"tên dữ kiện không hợp lệ: {n}" for n in names if not _NAME_RE.match(n)]
+    problems += [
+        f"tên dữ kiện bị trùng: {n}" for n in sorted({n for n in names if names.count(n) > 1})
+    ]
+    in_formula = _formula_names(table)
+    for fact in table.facts:
+        if not fact.quote.strip():
+            if fact.value != 0:
+                problems.append(f"dữ kiện {fact.name} khác 0 nhưng thiếu quote")
+            elif fact.name in in_formula:
+                # Câu hỏi không nêu một số mà công thức cần: đặt bằng 0 là ra con số sai mà vẫn "đạt"
+                problems.append(
+                    f"dữ kiện {fact.name} dùng trong công thức nhưng không có quote trong câu hỏi; "
+                    "câu hỏi không nêu số này thì không tự đặt bằng 0"
+                )
+            continue
+        if not quote_in_text(fact.quote, question):
+            problems.append(f"dữ kiện {fact.name}: quote không có trong câu hỏi")
+        elif not any(_close(fact.value, a) for a in _allowed_values(fact.quote)):
+            problems.append(
+                f"dữ kiện {fact.name}: giá trị {format_vn(fact.value)} không khớp số trong quote "
+                f"'{fact.quote}'"
+            )
+        elif fact.name in in_formula and _flag_with_number(fact.value, fact.quote):
+            # "12 triệu, không kể phụ cấp": chữ "không" cho phép 0/1, nhưng đưa 0/1 vào công thức là
+            # bỏ con số 12 triệu mà vẫn qua phép kiểm 2 và 3
+            problems.append(
+                f"dữ kiện {fact.name}: giá trị {format_vn(fact.value)} là cờ có/không nhưng quote "
+                f"'{fact.quote}' có số và dữ kiện được dùng trong công thức; dùng đúng số trong quote, "
+                "cờ có/không chỉ dùng trong điều kiện"
+            )
+    quoted = [n for f in table.facts if f.quote for n in numbers_in(f.quote)]
+    for number in dict.fromkeys(question_numbers(question)):
+        if not any(_close(number, q) for q in quoted):
+            problems.append(
+                f"câu hỏi có số {format_vn(number)} nhưng không dữ kiện nào chứa số này trong quote"
+            )
+    return problems
+
+
+def _same_result(table: CalcTable, matched: list[int]) -> bool:
+    """Mọi trường hợp khớp cho cùng một kết quả: chọn trường hợp nào cũng ra một con số.
+
+    Gặp khi luật và văn bản hướng dẫn nhắc lại cùng một mức (lượt dev 17/11: Điều 98 BLLĐ và Điều 55
+    Nghị định 145/2020 cùng "ít nhất bằng 300%"); khác kết quả hay có công thức lỗi thì vẫn mơ hồ.
+    """
+    values = {f.name: f.value for f in table.facts}
+    results: list[float] = []
+    for i in matched:
+        case = table.cases[i]
+        used = {n: values[n] for n in sorted(_names(case.formula) or set()) if n in values}
+        params = CalculateInput(expression=case.formula, variables=used, passage_id=case.passage_id)
+        result = calculate(None, params)
+        if result.error is not None or result.result is None:
+            return False
+        results.append(result.result)
+    return all(_close(results[0], r) for r in results[1:])
+
+
+def _check_cases(table: CalcTable, passages: list[Passage]) -> tuple[list[str], list[int]]:
+    """Phép kiểm 4–7; trả (lỗi, chỉ số các trường hợp khớp dữ kiện). Nhiều trường hợp khớp mà khác
+    kết quả là lỗi và trả danh sách rỗng."""
+    problems: list[str] = []
+    values = {f.name: f.value for f in table.facts}
+    matched: list[int] = []
+    all_evaluated = True  # mọi điều kiện xét được: khi đó mới kết luận "không trường hợp nào khớp"
+    for i, case in enumerate(table.cases):
+        label = f"trường hợp {i + 1}"
+        own = _passage_text(case.passage_id, passages)
+        if own is None:
+            problems.append(f"{label}: passage_id {case.passage_id} không có trong ngữ cảnh")
+        if not case.quotes:
+            problems.append(f"{label}: thiếu quote nguyên văn câu luật nêu trường hợp này")
+        missing = [q for q in case.quotes if not any(quote_in_text(q, p.text) for p in passages)]
+        problems += [
+            f"{label}: quote '{q}' không khớp nguyên văn đoạn nào trong ngữ cảnh" for q in missing
+        ]
+        if own is not None and case.quotes and not missing:
+            if not any(quote_in_text(q, own) for q in case.quotes):
+                problems.append(
+                    f"{label}: không quote nào nằm trong đoạn {case.passage_id}; passage_id là mã "
+                    "đoạn chứa quy tắc của trường hợp này"
+                )
+        when_names, formula_names = _names(case.when), _names(case.formula)
+        if formula_names is None:
+            problems.append(f"{label}: công thức lỗi: sai cú pháp")
+        unknown = sorted(
+            n for n in (when_names or set()) | (formula_names or set()) if n not in values
+        )
+        problems += [f"{label}: biến {n} chưa có trong dữ kiện" for n in unknown]
+        if when_names is None:
+            problems.append(f"{label}: điều kiện lỗi: sai cú pháp")
+        if when_names is None or unknown:
+            all_evaluated = False
+            continue
+        try:
+            if evaluate_condition(case.when, values):
+                matched.append(i)
+        except UnsafeExpressionError as exc:
+            all_evaluated = False
+            problems.append(f"{label}: điều kiện lỗi: {exc}")
+    if table.cases and not matched and all_evaluated:
+        problems.append("không trường hợp nào khớp dữ kiện; sửa điều kiện hoặc dữ kiện")
+    if len(matched) > 1 and not _same_result(table, matched):
+        listed = ", ".join(str(i + 1) for i in matched)
+        problems.append(f"nhiều trường hợp cùng khớp ({listed}); sửa điều kiện cho loại trừ nhau")
+        matched = []
+    return problems, matched
+
+
+def _check_chosen(
+    table: CalcTable, chosen: int, passages: list[Passage]
+) -> tuple[list[str], Calculation | None]:
+    """Phép kiểm 8–10 trên trường hợp được chọn; đạt thì tính."""
+    case = table.cases[chosen]
+    label = f"trường hợp {chosen + 1}"
+    quotes = " ".join(case.quotes)
+    values = {f.name: f.value for f in table.facts}
+    used = {n: values[n] for n in sorted(_names(case.formula) or set()) if n in values}
+    cited = _cited_id(case, passages)
+    params = CalculateInput(expression=case.formula, variables=used, passage_id=cited)
+    quote_numbers = numbers_in(quotes)
+    problems = [
+        f"{label}: tỷ lệ {format_vn(rate)}% không có trong quote của trường hợp"
+        for value, rate in rates_not_in_passage(params, quotes)
+        # Hệ số thập phân viết thẳng trong quote ("cộng thêm 0,4 tháng tiền lương") không phải tỷ lệ
+        if not (value != rate and any(_close(value, n) for n in quote_numbers))
+    ]
+    # Spec: mọi số liệu của câu hỏi phải được dùng, ở công thức của trường hợp này hay ở điều kiện
+    # chọn trường hợp (lượt dev 17/11: công thức bỏ quên số giờ mà bảng vẫn đạt)
+    in_use = (_names(case.formula) or set()) | {
+        n for c in table.cases for n in (_names(c.when) or set())
+    }
+    problems += [
+        f"dữ kiện {fact.name} có số trong câu hỏi nhưng {label} không dùng; đưa vào công thức nếu đó "
+        "là số liệu của phép tính"
+        for fact in table.facts
+        if fact.quote.strip() and question_numbers(fact.quote) and fact.name not in in_use
+    ]
+    literals = [value for value, _ in expression_literals(case.formula)]
+    # Giới hạn áp bằng điều kiện của trường hợp ("không quá 12 giờ" thành `... <= 12` trong `when`)
+    # cũng là đã dùng, như khi áp bằng min/max (lượt test 17/11, q2-39)
+    applied = literals + [value for value, _ in expression_literals(case.when)]
+    for match in _BOUND_RE.finditer(quotes):
+        found = numbers_in(match.group(2))
+        if not found:
+            continue
+        bound = found[0]
+        percent = "%" in match.group(2) or "phần trăm" in match.group(2).casefold()
+        targets = [bound, bound / 100] if percent else [bound]  # 75% viết 75% hay 0.75
+        phrase = match.group(1).casefold()
+        present = list(applied)
+        if phrase in ("ít nhất", "tối thiểu") or "thấp hơn" in phrase:
+            # Mức tối thiểu ("ít nhất bằng 02 tháng tiền lương") có thể vào công thức qua dữ kiện câu
+            # hỏi cũng nêu số đó (lượt dev 17/11); mức trần thì vẫn phải viết thẳng trong min(...)
+            present += list(used.values())
+        if not any(_close(target, lit) for target in targets for lit in present):
+            problems.append(
+                f"{label}: quote có '{match.group(0)}' mà công thức không có số {format_vn(bound)}; áp "
+                "giới hạn bằng min/max, hoặc tách quote nếu cụm này thuộc trường hợp khác"
+            )
+    compact = case.formula.replace(" ", "")
+    for match in _STEP_RE.finditer(quotes):
+        step = float(match.group(1))
+        if "floor(" not in compact or not any(_close(step, lit) for lit in literals):
+            problems.append(
+                f"{label}: quote có '{match.group(0)}' nên công thức phải dùng floor(...) với số "
+                f"{format_vn(step)}"
+            )
+    result = calculate(None, params)
+    if result.error is not None:
+        problems.append(f"{label}: công thức lỗi: {result.error}")
+    elif result.result is None or not math.isfinite(result.result) or result.result < 0:
+        problems.append("kết quả âm hoặc không hữu hạn")
+    if problems or result.result_text is None:
+        return problems, None
+    head = f'Trường hợp {chosen + 1}: {case.when or "luôn áp dụng"} — "{" … ".join(case.quotes)}"'
+    return [], Calculation(
+        expression=case.formula,
+        variables=used,
+        passage_id=cited,
+        doc_id=result.doc_id,
+        result_text=result.result_text,
+        steps=[head, *result.steps],
+    )
+
+
+def check_table(
+    table: CalcTable, question: str, passages: list[Passage]
+) -> tuple[list[str], CalcSolution | None]:
+    """Chạy mọi phép kiểm; có lỗi thì trả (lỗi, None), đạt thì trả ([], lời giải)."""
+    problems = _check_facts(table, question)
+    case_problems, matched = _check_cases(table, passages)
+    problems += case_problems
+    if not matched:
+        return problems, None
+    # Nhiều trường hợp khớp cùng kết quả: trường hợp đầu qua phép kiểm 8–10 là căn cứ của con số
+    first_problems: list[str] = []
+    for chosen in matched:
+        chosen_problems, calculation = _check_chosen(table, chosen, passages)
+        if calculation is not None:
+            break
+        first_problems = first_problems or chosen_problems
+    else:
+        return problems + first_problems, None
+    if problems:
+        return problems, None
+    return [], CalcSolution(chosen=chosen, calculation=calculation)
+
+
+def _feedback(table: CalcTable, problems: list[str]) -> str:
+    return (
+        "BẢNG LƯỢT TRƯỚC:\n"
+        + table.model_dump_json()
+        + "\nLỖI CẦN SỬA:\n"
+        + "\n".join(f"- {p}" for p in problems)
+    )
+
+
+def run_calc_table(
+    question: str, passages: list[Passage], context_text: str, deps: AgentDeps
+) -> CalcTableResult:
+    """Gọi LLM chép bảng, kiểm, làm lại tối đa `calc_table_retries` lượt kèm danh sách lỗi.
+
+    `verified`: đạt mọi phép kiểm, có con số. `withheld`: còn lỗi sau lượt cuối, không đưa con số.
+    `skipped`: mô hình báo câu không cần tính, hoặc structured output hỏng ngay lượt đầu (giữ cách cũ);
+    sau một bảng không đạt thì hai trường hợp này là `withheld`.
+    `context_ids` để trống; generate ghi vào.
+    """
+    system, user_template = load_prompt("calc_table")
+    failed: CalcTable | None = None  # bảng lượt trước, không qua phép kiểm
+    problems: list[str] = []
+    attempts = 0
+    for _ in range(deps.settings.calc_table_retries + 1):
+        attempts += 1
+        feedback = _feedback(failed, problems) if failed is not None else ""
+        user = user_template.format(context=context_text, question=question, feedback=feedback)
+        try:
+            table = invoke_structured(
+                deps.llm, CalcTable, [SystemMessage(content=system), HumanMessage(content=user)]
+            )
+        except (StructuredOutputError, ValidationError) as exc:
+            log.warning("bảng trường hợp: structured output hỏng", exc_info=True)
+            broken = f"structured output hỏng: {type(exc).__name__}"
+            if failed is None:
+                return CalcTableResult(status="skipped", attempts=attempts, problems=[broken])
+            return CalcTableResult(
+                status="withheld", attempts=attempts, problems=[*problems, broken], table=failed
+            )
+        if not table.needs_calculation:
+            if failed is None:
+                return CalcTableResult(status="skipped", attempts=attempts, table=table)
+            # Bảng lượt trước đã không đạt: báo "không cần tính" ở lượt làm lại không được đưa phép
+            # tính chưa kiểm của agent_retrieve trở lại prompt
+            return CalcTableResult(
+                status="withheld",
+                attempts=attempts,
+                problems=[*problems, "lượt làm lại báo không cần tính sau khi bảng không đạt"],
+                table=failed,
+            )
+        problems, solution = check_table(table, question, passages)
+        if solution is not None:
+            return CalcTableResult(
+                status="verified",
+                attempts=attempts,
+                table=table,
+                chosen=solution.chosen,
+                calculation=solution.calculation,
+                unit=table.unit,
+            )
+        failed = table
+    return CalcTableResult(status="withheld", attempts=attempts, problems=problems, table=failed)

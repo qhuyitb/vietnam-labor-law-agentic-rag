@@ -32,3 +32,31 @@ jobs:
       # ở đây, xem tests/README.md. Coverage chỉ báo, chưa chặn theo ngưỡng.
       - name: Test (offline)
         run: pytest -m "not models and not integration and not llm" --cov=lawrag --cov-report=term-missing
+
+  # Giao diện Next.js (web/): chỉ cần Node, không gọi backend
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: web
+    env:
+      NEXT_TELEMETRY_DISABLED: 1
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          # Cùng bản với image Docker (web/Dockerfile); node --test chạy thẳng .ts từ 22.18
+          node-version: "22.20.0"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Install
+        run: npm ci
+      - name: Lint
+        run: npm run lint
+      - name: Typecheck
+        run: npm run typecheck
+      - name: Test
+        run: npm test
+      - name: Build
+        run: npm run build

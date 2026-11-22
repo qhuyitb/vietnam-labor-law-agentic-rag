@@ -137,7 +137,7 @@ src/lawrag/
 
   storage/           LƯU TRỮ — hình dạng dữ liệu nằm ở đâu
     raw.py           bố cục thư mục data/raw, đọc ghi json/jsonl
-    models.py        11 bảng PostgreSQL (SQLAlchemy), Base cho Alembic
+    models.py        18 bảng PostgreSQL (SQLAlchemy), Base cho Alembic
     db.py            DSN -> engine (driver psycopg 3), dùng chung cho loader và Alembic
 
   retrieval/         semantic, keyword, hybrid (RRF), lọc metadata, rerank
@@ -145,12 +145,13 @@ src/lawrag/
   agent/             state, nodes/, prompts/, graph
   eval/              bộ kiểm thử và script đo
   api/               FastAPI
-  ui/                giao diện Next.js (chưa cài đặt; vị trí thư mục do người phụ trách GĐ 5 chọn)
 
+web/                 giao diện Next.js (app Node riêng, chỉ gọi api/ qua HTTP; xem web/README.md)
 tests/               gương của src: tests/vbpl, tests/processing, tests/storage
   processing/fixtures/   HTML mẫu (kiểu mới có class prov-*, kiểu cũ dùng div)
 alembic/             migration (sinh offline bằng SQLite: make migration M="...")
-docker/              docker-compose.yml
+docker/              docker-compose.yml, Dockerfile.airflow
+dags/                DAG Airflow điều phối pipeline dữ liệu, mỗi task gọi một lệnh make (deviation #26)
 docs/                đề cương, hình, notes, results
 data/                raw / processed (không commit), testset (có commit)
 ```

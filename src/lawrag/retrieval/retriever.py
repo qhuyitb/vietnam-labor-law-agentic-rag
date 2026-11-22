@@ -13,6 +13,17 @@ from qdrant_client import QdrantClient
 
 from lawrag.config import Settings
 from lawrag.retrieval.abbreviations import expand_query
+from lawrag.retrieval.cache import (
+    Cache,
+    CachedEmbedder,
+    cache_namespace,
+    dump_hybrid,
+    load_hybrid,
+    make_cache,
+    make_key,
+    normalize_query,
+)
+from lawrag.retrieval.embedder import Embedder
 from lawrag.retrieval.filters import RetrievalFilters
 from lawrag.retrieval.hit import Hit
 from lawrag.retrieval.hybrid import rrf
@@ -32,6 +43,9 @@ class Retriever:
         rrf_k: int = 60,
         keep: int = 8,
         expand_abbreviations: bool = True,
+        cache: Cache | None = None,
+        cache_namespace: str = "",
+        cache_ttl_s: int = 3600,
     ):
         self._dense = dense
         self._sparse = sparse
@@ -44,6 +58,10 @@ class Retriever:
         # Thời gian (giây) từng chặng của lần `search` gần nhất: dense, sparse, rerank. Mỗi nhánh
         # dense/sparse tính cả thời gian embedding câu hỏi của nó.
         self.last_timings: dict[str, float] = {}
+        # Cache ứng viên hybrid giữa các câu hỏi (retrieval/cache.py); None khi CACHE_ENABLED tắt.
+        self._cache = cache
+        self._cache_namespace = cache_namespace
+        self._cache_ttl_s = cache_ttl_s
 
     @property
     def reranker(self) -> Reranker | None:
@@ -57,6 +75,21 @@ class Retriever:
         """Ứng viên sau RRF kèm số hiệu bị lọc hiệu lực phát hiện trong nhánh sparse."""
         filters = filters or RetrievalFilters()
         expanded = self._expand(query)
+        key = None
+        if self._cache is not None:
+            key = make_key(
+                "candidates",
+                self._cache_namespace,
+                self.top_k,
+                self.rrf_k,
+                normalize_query(expanded),
+                filters.model_dump(mode="json"),
+            )
+            start = perf_counter()
+            raw = self._cache.get(key)
+            if raw is not None:
+                self.last_timings = {"cache": perf_counter() - start}
+                return load_hybrid(raw)
         timings: dict[str, float] = {}
         start = perf_counter()
         dense_hits = self._dense.search(expanded, filters=filters, top_k=self.top_k)
@@ -65,11 +98,14 @@ class Retriever:
         sparse_result = keyword_lookup(self._sparse, expanded, filters=filters, top_k=self.top_k)
         timings["sparse"] = perf_counter() - start
         self.last_timings = timings
-        return HybridResult(
+        result = HybridResult(
             hits=rrf([dense_hits, sparse_result.hits], k=self.rrf_k),
             expanded_query=expanded,
             hidden_doc_nums=sparse_result.hidden_doc_nums,
         )
+        if self._cache is not None and key is not None:
+            self._cache.set(key, dump_hybrid(result), self._cache_ttl_s)
+        return result
 
     def hybrid_candidates(
         self,
@@ -144,11 +180,17 @@ class Retriever:
         from lawrag.storage.qdrant import make_client
 
         client = client or make_client(settings.qdrant_url, settings.qdrant_timeout_s)
-        embedder = BGEM3Embedder(
+        embedder: Embedder = BGEM3Embedder(
             settings.embedding_model,
             settings.embedding_device,
             max_length=settings.embedding_max_length,
         )
+        cache = make_cache(settings)
+        namespace = cache_namespace(settings)
+        if cache is not None:
+            embedder = CachedEmbedder(
+                embedder, cache, namespace=namespace, ttl_s=settings.cache_ttl_s
+            )
         return cls(
             SemanticSearch(client, settings.qdrant_collection, embedder),
             SparseSearch(client, settings.qdrant_collection, embedder),
@@ -162,4 +204,7 @@ class Retriever:
             rrf_k=settings.rrf_k,
             keep=settings.rerank_keep,
             expand_abbreviations=expand_abbreviations,
+            cache=cache,
+            cache_namespace=namespace,
+            cache_ttl_s=settings.cache_ttl_s,
         )
