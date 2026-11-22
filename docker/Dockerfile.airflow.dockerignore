@@ -1,0 +1,7 @@
+# Image Airflow chỉ cần mã nguồn để cài lawrag; dữ liệu và venv của máy cá nhân không vào image.
+*
+!pyproject.toml
+!constraints.txt
+!README.md
+!src/
+**/__pycache__

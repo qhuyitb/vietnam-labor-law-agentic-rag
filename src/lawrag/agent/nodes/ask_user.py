@@ -44,6 +44,7 @@ def ask_user(state: State, deps: AgentDeps) -> dict[str, Any]:
         "iteration": 0,
         "tool_call_count": 0,
         "retrieval_eval": None,
+        "calc_table": None,  # câu hỏi đổi nên bảng trường hợp cũ không còn đúng
         "warnings": [f"người hỏi bổ sung: {detail}"],
     }
 

@@ -36,7 +36,7 @@ class GetDocumentInput(BaseModel):
     ref: str = Field(
         description=(
             "Văn bản cần lấy: số hiệu ('45/2019/QH14'), tên ('Bộ luật Lao động'), hoặc id nội bộ "
-            "lấy từ kết quả tool khác ('139264:25'). Có thể kèm 'Điều 25 khoản 2'."
+            "lấy từ kết quả tool khác ('139264:22'). Có thể kèm 'Điều 22 khoản 2'."
         )
     )
     article_number: str | None = Field(default=None, description="số Điều, ví dụ '98' hoặc '35a'")

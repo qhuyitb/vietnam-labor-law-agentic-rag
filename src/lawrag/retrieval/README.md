@@ -21,6 +21,7 @@ thật bằng `make search`; rerank trên CPU hiện mất khoảng 40 s mỗi c
 | `rerank_check.py` | `make rerank-check`: chấm cùng ứng viên thật bằng reranker trong tiến trình và reranker từ xa (`tei` hoặc `vllm`, theo `RERANKER_BACKEND` hoặc `--backend`), so chênh điểm, thứ tự và thang điểm 0–1; phải in KHỚP trước khi bật `tei` hoặc `vllm` (TEI dùng xấp xỉ GeLU khác sentence-transformers). |
 | `abbreviations.py` | Bảng khai triển từ viết tắt lao động (BHXH, NLĐ, BLLĐ...): `expand_query` nối dạng đầy đủ vào cuối câu hỏi, giữ nguyên phần người dùng gõ. `Retriever` gọi ở mọi đường truy xuất (tool, `make search`, `eval-retrieval`). Bộ kiểm thử hiện chưa có câu viết tắt nên bước này chưa có số đo (deviation #37). |
 | `retriever.py` | Facade `Retriever`: mở rộng viết tắt chung ở tầng truy xuất, dense + sparse → RRF (`candidates()`) → rerank khi gọi `search()`. `candidates()`/`hybrid_candidates()` trả `HybridResult` (hits, truy vấn sau mở rộng, `hidden_doc_nums`); tool `search_legal` chỉ lấy ứng viên để node rerank xử lý. `keyword_only()` trả `KeywordResult` cho `keyword_search`. `semantic_only()` là cấu hình so sánh số 2; `use_rerank=False` bỏ rerank; `last_timings` giữ thời gian từng chặng của lần tìm gần nhất. |
+| `cache.py` | Protocol `Cache` (get/set có TTL), `InMemoryCache` (test, một tiến trình), `RedisCache` (compose, dùng chung giữa bản sao API; Redis lỗi thì bỏ qua cache), `make_cache` theo `CACHE_ENABLED`/`REDIS_URL`, `CachedEmbedder` (embedding câu hỏi). `Retriever.candidates` cache ứng viên hybrid trước rerank, khóa gồm truy vấn chuẩn hóa, mọi bộ lọc (kể cả `as_of`), `top_k`, `rrf_k` và namespace (collection, ngày snapshot, mô hình). Không cache câu trả lời (deviation #22). |
 | `search.py` | Lệnh `make search`: chạy truy xuất thật với mô hình thật trên Qdrant, in chunk tìm được (số hiệu, Điều/Khoản, hiệu lực, độ dài, đoạn đầu hoặc toàn văn với `--full`) và thời gian từng chặng. |
 
 Hình dạng collection (hai named vector `dense` và `sparse`, payload là Chunk làm phẳng) nằm ở
@@ -60,6 +61,8 @@ chặt không làm rỗng danh sách đã lấy về.
 | `RETRIEVAL_TOP_K` | 20 | mỗi nhánh dense/sparse lấy bao nhiêu trước khi gộp |
 | `RRF_K` | 60 | hằng số làm phẳng của RRF |
 | `RERANK_KEEP` | 8 | giữ lại bao nhiêu chunk sau rerank |
+| `CACHE_ENABLED` | false | cache ứng viên truy xuất và embedding câu hỏi; bật khi demo, tắt khi đánh giá |
+| `CACHE_TTL_S` | 3600 | thời gian sống của một mục cache (giây) |
 
 ## Cách chạy
 

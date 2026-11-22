@@ -1,0 +1,35 @@
+# Image backend FastAPI (`lawrag.api.main:app`). LLM không ở đây: endpoint OpenAI-compatible đọc
+# từ .env (vLLM trên GPU thuê). Embedding câu hỏi (BGE-M3) và reranker mặc định chạy CPU trong tiến
+# trình, nên cài extra `models` với torch bản CPU. Trọng số mô hình không nướng vào image: compose
+# gắn cache Hugging Face của máy vào HF_HOME. Build context là gốc repo, file bỏ qua ở
+# docker/Dockerfile.api.dockerignore.
+FROM python:3.12.16-slim
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1 \
+    PIP_DISABLE_PIP_VERSION_CHECK=1 \
+    HF_HOME=/cache/hf
+
+# uid 1000 trùng chủ cache Hugging Face trên máy cá nhân, để đọc ghi được thư mục gắn vào.
+RUN useradd --create-home --uid 1000 app
+WORKDIR /app
+
+# torch bản CPU trước: bản mặc định trên PyPI kéo theo vài GB thư viện CUDA không dùng tới. Cùng số
+# phiên bản với constraints.txt (2.14.1+cpu thỏa ràng buộc torch==2.14.1).
+COPY constraints.txt ./
+RUN pip install --index-url https://download.pytorch.org/whl/cpu \
+    "torch==$(grep -E '^torch==' constraints.txt | cut -d= -f3)"
+
+COPY pyproject.toml README.md ./
+COPY src ./src
+RUN pip install -c constraints.txt ".[models]"
+
+# alembic để chạy `make migrate` từ container khi cần (docs/huong-dan-chay.md); API không tự migrate
+# lúc khởi động vì nhiều bản sao cùng migrate sẽ tranh nhau.
+COPY alembic.ini ./
+COPY alembic ./alembic
+
+USER app
+EXPOSE 8090
+CMD ["uvicorn", "lawrag.api.main:app", "--host", "0.0.0.0", "--port", "8090"]

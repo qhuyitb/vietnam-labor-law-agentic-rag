@@ -23,7 +23,7 @@ from tests.agent.fakes import (
 )
 from tests.retrieval.fakes import make_chunk
 
-from lawrag.agent.deps import AgentDeps
+from lawrag.agent.deps import AgentDeps, load_disabled_doc_ids, no_disabled_docs
 from lawrag.agent.graph import build_agent_graph, resume_question, run_question
 from lawrag.agent.nodes.intake import refusal_message
 from lawrag.retrieval.abbreviations import expand_query
@@ -106,6 +106,8 @@ def build(replies, reranker=None, retriever=None, engine=None, **overrides):
         llm=llm,
         reranker=reranker,
         escalation_engine=engine,
+        # Như AgentDeps.from_settings: đọc bảng disabled_documents ở mỗi câu hỏi
+        disabled_doc_ids=(lambda: load_disabled_doc_ids(engine)) if engine else no_disabled_docs,
     )
     return build_agent_graph(deps, checkpointer=InMemorySaver()), llm, stub
 
@@ -490,3 +492,76 @@ def test_agent_retrieve_dung_client_thinking_khi_bat() -> None:
     assert deps.react_llm is plain
     deps = AgentDeps(settings=settings(), retriever=None, llm=plain, retrieve_llm=thinking)
     assert deps.react_llm is thinking
+
+
+# --- Nhánh B: câu tính toán có bảng trường hợp đạt thì trả lời thay vì hỏi lại (deviation #78) ---
+
+from lawrag.agent.state import CalcCase, CalcFact, CalcTable, new_state  # noqa: E402
+
+CALC_Q = "Lương 50.000 đồng/giờ, làm thêm 2 giờ vào ngày thường thì được trả ít nhất bao nhiêu?"
+ASKED = "Bạn làm việc ở tỉnh, thành phố nào?"
+
+
+def calc_reply(formula: str = "luong_gio * 150% * so_gio") -> AIMessage:
+    table = CalcTable(
+        needs_calculation=True,
+        unit="đồng",
+        facts=[
+            CalcFact(name="luong_gio", value=50_000, quote="50.000 đồng/giờ"),
+            CalcFact(name="so_gio", value=2, quote="2 giờ"),
+        ],
+        cases=[
+            CalcCase(
+                passage_id="139264:98",
+                quotes=["Vào ngày thường, ít nhất bằng 150%"],
+                formula=formula,
+            )
+        ],
+    )
+    return AIMessage(content=table.model_dump_json())
+
+
+def calc_graph(table_replies, thread_id):
+    graph, _, _ = build(
+        [
+            intake_json(CALC_Q),
+            search(CALC_Q),
+            DONE,
+            grade_json("ambiguous", "thiếu nơi làm việc", ASKED),
+            *table_replies,
+            answer_json("Ít nhất 150.000 đồng.", [("139264:98", "ít nhất bằng 150%")]),
+            critique_json(),
+        ],
+        retriever=StubRetriever(by_query={CALC_Q: [OVERTIME]}),
+        max_iterations=1,
+        hitl_enabled=False,
+        calc_table_enabled=True,
+    )
+    return run_question(graph, CALC_Q, thread_id=thread_id)
+
+
+def test_b_bang_dat_thi_tra_loi_thay_vi_hoi_lai() -> None:
+    state = calc_graph([calc_reply()], "t-calc-ok")
+    assert state["outcome"] == "answered"
+    assert state["calc_table"].status == "verified"
+    assert state["calculations"][0].result_text == "150000"
+
+
+def test_b_bang_khong_dat_thi_van_hoi_lai() -> None:
+    bad = calc_reply("luong_gio * 100% * so_gio")
+    state = calc_graph([bad, bad], "t-calc-bad")
+    assert state["outcome"] == "clarify" and state["final_answer"] == ASKED
+    assert state["calc_table"].status == "withheld"
+
+
+def test_ask_user_resume_dat_lai_bang(monkeypatch) -> None:
+    from lawrag.agent.nodes import ask_user as module
+
+    monkeypatch.setattr(module, "interrupt", lambda payload: "Hà Nội")
+    deps = AgentDeps(
+        settings=settings(hitl_enabled=True), retriever=StubRetriever(), llm=ScriptedChat()
+    )
+    state = new_state(CALC_Q)
+    state["clarify_question"] = ASKED
+    out = module.ask_user(state, deps)
+    assert "calc_table" in out and out["calc_table"] is None
