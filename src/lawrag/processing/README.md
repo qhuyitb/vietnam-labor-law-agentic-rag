@@ -248,7 +248,7 @@ bốn trường sau có sẵn trong payload Qdrant, không phải tra bảng lú
 | `superseded_by_doc_id` | văn bản cuối chuỗi đã thay thế cả văn bản này (quy tắc ở trên); có thì bộ lọc mặc định loại |
 | `eff_to_inferred`, `eff_to_inferred_by` | ngày hết hiệu lực suy ra khi nguồn để trống `eff_to`, và văn bản thay trực tiếp cho ra ngày đó; `filter_validity` lọc theo thời điểm bằng `eff_to or eff_to_inferred` (`Passage.eff_end`) |
 | `validity_hint` | cảnh báo B, C ở trên; không ảnh hưởng bộ lọc |
-| `validity_conflict` | cờ cấp văn bản, bật cho mọi chunk của văn bản có dữ liệu hiệu lực mâu thuẫn |
+| `validity_conflict` | cờ cấp văn bản, bật cho mọi chunk của văn bản có dữ liệu hiệu lực mâu thuẫn ở hiện tại (`check_conflicts`); lần nhập sai đã được sửa trong history (`check_review_notes`) chỉ ghi vào `validity_conflicts.txt`, không bật cờ |
 
 Bốn quy tắc gán đã cài trong `chunker.py` và có test ở `tests/processing/test_chunk_validity.py`:
 
@@ -262,7 +262,9 @@ Bốn quy tắc gán đã cài trong `chunker.py` và có test ở `tests/proces
    vào `expired_clauses`. Điều dài đã tách xuống Khoản thì chunk của Khoản chết tự mang hiệu lực riêng.
 Hai phép trong đó sinh ra từ lỗi thật đã gặp: một Luật hết hiệu lực toàn bộ sau chưa đầy 400 ngày
 (ca Luật Bảo hiểm xã hội 41/2024), và history từng ghi hết hiệu lực toàn bộ rồi sửa lại (ca Bộ
-luật Lao động 2019).
+luật Lao động 2019). Phép thứ hai chỉ là ghi chú để duyệt, không bật cờ `validity_conflict`: trạng thái
+hiện tại đã khớp cạnh quan hệ, mà cờ trên Bộ luật Lao động thành ghi chú "cần kiểm lại" ở khoảng 60%
+câu hỏi (buổi đo 18/11).
 
 ## Cách chạy
 
