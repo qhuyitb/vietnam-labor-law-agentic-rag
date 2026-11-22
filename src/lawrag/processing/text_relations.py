@@ -17,13 +17,20 @@ hay ";"), không nhận số hiệu nằm trong phần mô tả của văn bản
 - trống (hoặc chỉ "cho", "toàn bộ", "các") → cả văn bản (`replace` / `repeal` / `expire`);
 - chỉ gồm Điều, Khoản → một phần, ghi đúng Điều/Khoản (`repeal_provisions`); Điểm, Phụ lục, Mẫu,
   cụm từ thì bỏ qua (chết một Điểm không làm chết cả Khoản);
-- còn chữ khác ("cụm từ", "Phụ lục", "mức lương tối thiểu chung quy định tại") → không nhận.
+- chỉ gồm phần của văn bản mà không ra Điều/Khoản nào chết (Điểm, Phụ lục, Mục, Bảng, cụm từ,
+  "một số điều") → `partial`: văn bản không chết, không Điều nào chết, chỉ để không tin cạnh mã 12
+  "thay cả văn bản" của nguồn giữa hai văn bản (`validity.partial_in_text`);
+- còn chữ khác ("mức lương tối thiểu chung quy định tại") → không nhận.
+
+Mục liệt kê dưới dòng dẫn ("... các điều khoản sau đây hết hiệu lực thi hành:") có thể mở đầu bằng
+phần của văn bản thay vì số hiệu ("c) Khoản 2 Điều 3; các khoản 1, 3 Điều 7 ... của Nghị định số
+135/2020/NĐ-CP", NĐ 158/2025): đọc như trên, không bỏ qua mục đó.
 
 "Hết hiệu lực ..., trừ ..." hay "thay thế ... trừ Phụ lục IV" là chết gần hết nhưng không trọn, ghi
 `whole_except` để báo cáo chứ không dùng để loại văn bản. Số hiệu đứng sau "và" chỉ được nhận là vế
 mới khi phần mô tả của văn bản đứng trước không nhắc văn bản nào khác ("Thông tư số A hướng dẫn Luật
-X và Nghị định số B": B thuộc phần mô tả của A, không nhận). Câu "thay thế" kèm Điều/Khoản là thay nội dung điều khoản (sửa đổi), không
-nhận.
+X và Nghị định số B": B thuộc phần mô tả của A, không nhận). Câu "thay thế" kèm Điều/Khoản là thay
+nội dung điều khoản (sửa đổi), chỉ ghi `partial`.
 
 Số hiệu không có năm có thể trùng giữa nhiều văn bản ("Nghị quyết số 102/NQ-CP" năm 2018 và năm
 2020, "Nghị định số 58/CP" năm 1996 và 1997). Câu thường ghi ngày ngay sau số hiệu ("số X ngày
@@ -40,7 +47,9 @@ from dataclasses import dataclass, field
 from datetime import date
 from typing import Literal
 
-TextRelationKind = Literal["replace", "repeal", "expire", "repeal_provisions", "whole_except"]
+TextRelationKind = Literal[
+    "replace", "repeal", "expire", "repeal_provisions", "whole_except", "partial"
+]
 WHOLE_KINDS = frozenset({"replace", "repeal", "expire"})
 
 _TYPES = (
@@ -73,6 +82,27 @@ _PROVISION_FILLER_RE = re.compile(
     r"(?i)\b(?:các|quy\s+định|tại|của|và|điều|khoản|kèm\s+theo|ban\s+hành|nội\s+dung|toàn\s+bộ|"
     r"đã\s+được\s+sửa\s+đổi,?\s*bổ\s+sung)\b|[\d,;:.()\s]|[a-z]\b"
 )
+# Phần của một văn bản (`_partial_head`): Điều, Khoản, Điểm, Phụ lục, cụm từ, "một số điều"...
+_PART_RE = re.compile(
+    r"(?i)\b(?:điều|khoản|điểm|phụ\s+lục|mục|chương|phần|tiết|bảng|biểu|mẫu|cụm\s+từ|từ\s+ngữ|"
+    r"một\s+số\s+(?:điều|khoản|điểm|quy\s+định|nội\s+dung)|một\s+phần)\b"
+)
+# Chữ nối được phép quanh phần đó; số La Mã (Phụ lục XII, Mục V) và chữ cái của Điểm
+_PART_FILLER_RE = re.compile(
+    r"(?i)\b(?:các|quy\s+định|tại|của|và|kèm\s+theo|ban\s+hành|nội\s+dung|toàn\s+bộ|"
+    r"đã\s+được\s+sửa\s+đổi,?\s*bổ\s+sung|[ivxlc]+|[a-zđ])\b|[\d,;:.()\-\s]"
+)
+# Cụm từ bị thay hay bãi bỏ nằm trong ngoặc kép: nội dung tự do, không xét
+_QUOTED_RE = re.compile(r"“[^”]*”|\"[^\"]*\"")
+# Phần có tên riêng đứng đầu: "Bảng 3 tỷ lệ tổn thương ... tại", "Phụ lục II Danh mục ... kèm theo"
+_PART_NAMED_RE = re.compile(
+    r"(?i)^\s*(?:các\s+)?(?:điểm|phụ\s+lục|mục|chương|phần|tiết|bảng|biểu|mẫu)\b"
+)
+_PART_LINK_END_RE = re.compile(r"(?i)\b(?:tại|của|kèm\s+theo|thuộc)\s*$")
+# Một phần của văn bản đính kèm: "... trong Tiêu chuẩn Vệ sinh lao động ban hành kèm theo"
+_PART_OF_ATTACHED_RE = re.compile(r"(?i)\btrong\b.*\bkèm\s+theo\s*$")
+# Vế nói văn bản vẫn còn hiệu lực: không dùng chung "hết hiệu lực" của vế sau (`_shared_expire`)
+_STILL_VALID_RE = re.compile(r"(?i)hiệu\s+lực|tiếp\s+tục|giữ\s+nguyên|\bvẫn\b")
 
 # Ngày ghi ngay sau số hiệu: "ngày 03 tháng 7 năm 2020", "ngày 03/7/2020"; nguồn có chỗ gõ "nãm"
 _STATED_DATE_RE = re.compile(
@@ -123,18 +153,42 @@ def parse_provisions(text: str) -> tuple[tuple[str, str | None], ...] | None:
     items = [re.sub(r"^\s*(\d+[a-z]?)\s+(?=điều\b)", r"khoản \1 ", x, flags=re.I) for x in items]
     out: list[tuple[str, str | None]] = []
     pending: list[str] = []
+    # Điểm chưa nói thuộc khoản nào ("điểm d, khoản 2 Điều 4", "các điểm a, b khoản 1 Điều 8"): các mục
+    # sau tới khi gặp Khoản/Điều vẫn là Điểm đó, không phải Khoản riêng
+    point_open = False
+    # mục trước chỉ nêu Điều ("Điều 9, 10, 11") hay Điều kèm Khoản đứng sau ("Điều 5 khoản 1, 2"): số
+    # đứng trơ phía sau nối tiếp danh sách Điều hay danh sách Khoản đó
+    last_article: str | None = None
+    continues: Literal["article", "clause"] | None = None
     for item in items:
+        if point_open:
+            if _CLAUSE_RE.search(item) or _ARTICLE_RE.search(item):
+                point_open = False
+                continue
+            if re.match(r"(?i)\s*[a-zđ]\b", item):
+                continue
+            point_open = False
         if _POINT_WORDS.search(item):
-            pending = []
+            pending, continues = [], None
+            point_open = bool(re.search(r"(?i)\bđiểm\b", item)) and not (
+                _CLAUSE_RE.search(item) or _ARTICLE_RE.search(item)
+            )
             continue
         if _PROVISION_FILLER_RE.sub("", item).strip():
             return None
         clauses = _CLAUSE_RE.findall(item)
         article = _ARTICLE_RE.search(item)
-        bare = re.fullmatch(r"\s*(\d+[a-z]?)\s*", item)
+        bare = re.fullmatch(r"(?i)\s*(\d+[a-z]?)\s*(?:của|tại)?\s*", item)
         if bare and pending:
             # "các khoản 4, 5, 6 và 24 Điều 1": số đứng trơ nối tiếp danh sách Khoản
             pending.append(bare.group(1))
+            continue
+        if bare and continues == "article":
+            last_article = bare.group(1)
+            out.append((last_article, None))
+            continue
+        if bare and continues == "clause" and last_article:
+            out.append((last_article, bare.group(1)))
             continue
         if article is None:
             pending.extend(clauses)
@@ -146,22 +200,58 @@ def parse_provisions(text: str) -> tuple[tuple[str, str | None], ...] | None:
             out.extend((number, c) for c in targets)
         else:
             out.append((number, None))
+        last_article = number
+        after_article = any(m.start() > article.start() for m in _CLAUSE_RE.finditer(item))
+        continues = "article" if not clauses else ("clause" if after_article else None)
     return tuple(dict.fromkeys(out)) or None
+
+
+def _shared_expire(pieces: list[str]) -> set[int]:
+    """Vế liệt kê nối bằng ";" dùng chung "hết hiệu lực" của vế cuối dòng: "Các văn bản: Thông tư A;
+    Thông tư B; Mục V Thông tư C, hết hiệu lực kể từ ..." (TT 15/2016/TT-BYT). Vế có động từ riêng,
+    hay nói còn hiệu lực ("Thông tư A tiếp tục có hiệu lực;"), thì không dùng chung."""
+    shared: set[int] = set()
+    for j, piece in enumerate(pieces):
+        expire = re.search(r"(?i)hết\s+hiệu\s+lực", piece)
+        if not expire or not mentions(piece[: expire.start()]):
+            continue
+        if _VERB_RE.search(piece[: expire.start()]):
+            continue
+        k = j - 1
+        while (
+            k >= 0
+            and pieces[k].rstrip().endswith(";")
+            and mentions(pieces[k])
+            and not _VERB_RE.search(pieces[k])
+            and not _STILL_VALID_RE.search(pieces[k])
+        ):
+            shared.add(k)
+            k -= 1
+    return shared
 
 
 def _sentences(article_text: str) -> Iterable[tuple[str, str | None]]:
     """Câu kèm động từ của dòng dẫn liệt kê ("Bãi bỏ ... sau đây:") nếu câu là một mục liệt kê."""
+    lines = [line.strip() for line in article_text.split("\n") if line.strip()]
     lead_verb: str | None = None
-    for line in article_text.split("\n"):
-        line = line.strip()
-        if not line:
-            continue
+    for i, line in enumerate(lines):
         is_item = bool(_ITEM_RE.match(line))
-        if not is_item:
+        # Dòng không đánh mục chen giữa hai mục, kết thúc bằng ";": nguồn tách một mục làm hai dòng
+        # (NĐ 158/2025 Điều 44), vẫn thuộc danh sách, không làm các mục sau mất dòng dẫn
+        continued = (
+            not is_item
+            and lead_verb is not None
+            and line.endswith(";")
+            and i + 1 < len(lines)
+            and bool(_ITEM_RE.match(lines[i + 1]))
+        )
+        if not is_item and not continued:
             lead_verb = None
-        inherited = lead_verb if is_item else None
-        for sentence in _SENTENCE_SPLIT_RE.split(line):
-            yield sentence, inherited
+        inherited = lead_verb if (is_item or continued) else None
+        pieces = _SENTENCE_SPLIT_RE.split(line)
+        shared = set() if inherited else _shared_expire(pieces)
+        for k, sentence in enumerate(pieces):
+            yield sentence, inherited or ("hết hiệu lực" if k in shared else None)
         if line.endswith(":"):
             verbs = _VERB_RE.findall(line)
             last = verbs[-1].lower() if verbs else None
@@ -212,6 +302,22 @@ def _whole_object(gap: str) -> bool:
     return bool(first) and bool(_WHOLE_GAP_RE.match(gap[: first[0][0]])) and _starts_clause(gap)
 
 
+def _partial_head(head: str) -> bool:
+    """Phần đứng trước số hiệu chỉ là phần của văn bản đó ("điểm b khoản 5 Điều 1 của", "cụm từ
+    “...” tại khoản 1 Điều 2", "Phụ lục XII ban hành kèm theo", "một số điều của"), hoặc là một phần có
+    tên riêng ("Bảng 3 tỷ lệ tổn thương ... tại"), hoặc là một phần của văn bản đính kèm ("các yếu tố
+    A, B ... trong Tiêu chuẩn ... ban hành kèm theo"). Có số hiệu văn bản khác thì không nhận: số hiệu
+    đang xét khi đó nằm trong phần mô tả của văn bản kia."""
+    head = _QUOTED_RE.sub(" ", head)
+    if mentions(head):
+        return False
+    if _PART_RE.search(head) and not _PART_FILLER_RE.sub("", _PART_RE.sub(" ", head)).strip():
+        return True
+    if _PART_NAMED_RE.match(head) and _PART_LINK_END_RE.search(head):
+        return True
+    return bool(_PART_OF_ATTACHED_RE.search(head))
+
+
 def _excepted(after: str) -> bool:
     """Phần sau số hiệu có "trừ ...": văn bản không chết trọn."""
     return bool(re.search(r"(?i)(?:,|\s)trừ\b", after))
@@ -234,7 +340,7 @@ def _classify(sentence: str, start: int, end: int, inherited: str | None):
                 provisions = parse_provisions(gap)
                 if provisions:
                     return "repeal_provisions", provisions
-            return None
+            return ("partial", ()) if _partial_head(gap) else None
     # 2. Số hiệu là chủ thể, động từ "hết hiệu lực" đứng sau: "Nghị định số X ... hết hiệu lực"
     expire = re.search(r"(?i)hết\s+hiệu\s+lực", after)
     if expire and not _VERB_RE.search(after[: expire.start()]):
@@ -244,15 +350,24 @@ def _classify(sentence: str, start: int, end: int, inherited: str | None):
             head = re.split(r"(?:^|[;:]|\.\s)", before)[-1]
             provisions = parse_provisions(head)
             if provisions is None:
-                return None
+                return ("partial", ()) if _partial_head(head) else None
         if provisions:
             return "repeal_provisions", provisions
         if _excepted(after[expire.end() :]):
             return "whole_except", ()
         return "expire", ()
-    # 3. Mục liệt kê dưới dòng dẫn "Bãi bỏ toàn bộ ... sau đây:", số hiệu mở đầu mục
-    if inherited and _starts_clause(before):
-        return ("whole_except", ()) if _excepted(after) else (_kind_for_verb(inherited), ())
+    # 3. Mục liệt kê dưới dòng dẫn "Bãi bỏ toàn bộ ... sau đây:"
+    if inherited:
+        # số hiệu mở đầu mục: cả văn bản
+        if _starts_clause(before):
+            return ("whole_except", ()) if _excepted(after) else (_kind_for_verb(inherited), ())
+        # mục mở đầu bằng phần của văn bản: "c) Khoản 2 Điều 3; ... của Nghị định số X"
+        head = _ITEM_RE.sub("", before, count=1)
+        provisions = parse_provisions(head)
+        if provisions and _kind_for_verb(inherited) != "replace":
+            return "repeal_provisions", provisions
+        if provisions or _partial_head(head):
+            return "partial", ()
     return None
 
 
