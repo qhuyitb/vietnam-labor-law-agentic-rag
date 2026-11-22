@@ -737,6 +737,9 @@ CALC_TABLE_ENABLED=true make agent-dev ARGS="--limit 0"
 CALC_TABLE_ENABLED=true make agent-dev ARGS="--split test --limit 0 --workers 4"
 # Chạy song song 4 câu (nhanh hơn; độ trễ trong jsonl không dùng để báo cáo, config.workers = 4)
 make agent-dev ARGS="--split test --limit 0 --workers 4"
+# Bộ 150 câu batch 3 (đo chính thức sau đóng băng, deviation #83): kiểm nhãn với kho; các lệnh đo
+# thêm --file/--questions data/testset/questions_batch3.jsonl --split all
+make testset-batch3                              # questions_batch3.csv -> questions_batch3.jsonl (150 câu, 111 test + 39 dev)
 # Bộ câu hỏi lại (HITL): HITL bật, tự trả lời câu hỏi lại bằng cột tra_loi_bo_sung
 make testset-hitl                                # questions_hitl.csv -> questions_hitl.jsonl
 make agent-hitl                                  # -> docs/results/baseline/agent-hitl-all-<giờ>.jsonl
