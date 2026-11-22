@@ -7,6 +7,10 @@ Với `verify=True`, nhánh "đạt" của `route_after_verify` (tên `self_crit
 được ánh xạ sang `finalize`, vì bản cơ sở không có self_critique. Mô hình báo `has_basis=False`
 thì đi thẳng tới `finalize`, không sinh lại.
 
+Cấu hình 2 (RAG chỉ semantic, `retrieval="semantic"`): `retrieve_semantic_once → generate → finalize`,
+dense một lần, không sparse, không rerank. Cấu hình 1 (`build_no_rag_graph`, Qwen3-14B không RAG):
+`answer_no_rag` gọi LLM một lần không ngữ cảnh rồi kết thúc.
+
 Graph agentic (`build_agent_graph`, cấu hình 4, đủ 11 node của đề cương 3.3):
 
     intake ─┬ refuse / clarify ─────────────────────────────────────→ finalize → record_escalation
@@ -38,7 +42,7 @@ import sys
 from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from functools import partial
-from typing import Any
+from typing import Any, Literal
 
 from langgraph.graph import END, START, StateGraph
 from langgraph.graph.state import CompiledStateGraph
@@ -46,6 +50,7 @@ from langgraph.types import Command
 
 from lawrag.agent.deps import AgentDeps
 from lawrag.agent.nodes.agent_retrieve import agent_retrieve
+from lawrag.agent.nodes.answer_no_rag import answer_no_rag
 from lawrag.agent.nodes.ask_user import ask_user, route_after_ask_user
 from lawrag.agent.nodes.escalation import record_escalation
 from lawrag.agent.nodes.expand_or_rewrite import expand_or_rewrite
@@ -54,7 +59,7 @@ from lawrag.agent.nodes.generate import generate, route_after_generate
 from lawrag.agent.nodes.grade_context import grade_context, route_after_grade
 from lawrag.agent.nodes.intake import intake, route_after_intake
 from lawrag.agent.nodes.rerank import rerank
-from lawrag.agent.nodes.retrieve import retrieve_once
+from lawrag.agent.nodes.retrieve import retrieve_once, retrieve_semantic_once
 from lawrag.agent.nodes.self_critique import route_after_critique, self_critique
 from lawrag.agent.nodes.validity import filter_validity
 from lawrag.agent.nodes.verify_citations import (
@@ -80,17 +85,26 @@ def route_after_verify_baseline(state: State) -> str:
 
 
 def build_baseline_graph(
-    deps: AgentDeps, *, verify: bool = False, checkpointer: Any = None
+    deps: AgentDeps,
+    *,
+    verify: bool = False,
+    checkpointer: Any = None,
+    retrieval: Literal["hybrid", "semantic"] = "hybrid",
 ) -> CompiledStateGraph:
-    """Dựng graph bản cơ sở; `verify=True` thêm verify_citations và vòng sinh lại. Trả graph đã compile."""
+    """Dựng graph bản cơ sở; `verify=True` thêm verify_citations và vòng sinh lại;
+    `retrieval="semantic"` là cấu hình 2 (chỉ dense, bỏ rerank). Trả graph đã compile."""
     graph = StateGraph(State)
-    graph.add_node("retrieve_once", partial(retrieve_once, deps=deps))
-    graph.add_node("rerank", partial(rerank, deps=deps))
     graph.add_node("generate", partial(generate, deps=deps))
     graph.add_node("finalize", partial(finalize, verify=verify))
+    if retrieval == "semantic":
+        graph.add_node("retrieve_once", partial(retrieve_semantic_once, deps=deps))
+        graph.add_edge("retrieve_once", "generate")
+    else:
+        graph.add_node("retrieve_once", partial(retrieve_once, deps=deps))
+        graph.add_node("rerank", partial(rerank, deps=deps))
+        graph.add_edge("retrieve_once", "rerank")
+        graph.add_edge("rerank", "generate")
     graph.add_edge(START, "retrieve_once")
-    graph.add_edge("retrieve_once", "rerank")
-    graph.add_edge("rerank", "generate")
     if verify:
         graph.add_node("verify_citations", verify_citations)
         graph.add_edge("generate", "verify_citations")
@@ -102,6 +116,15 @@ def build_baseline_graph(
     else:
         graph.add_edge("generate", "finalize")
     graph.add_edge("finalize", END)
+    return graph.compile(checkpointer=checkpointer)
+
+
+def build_no_rag_graph(deps: AgentDeps, *, checkpointer: Any = None) -> CompiledStateGraph:
+    """Graph cấu hình 1 (Qwen3-14B không RAG): một node `answer_no_rag`. Trả graph đã compile."""
+    graph = StateGraph(State)
+    graph.add_node("answer_no_rag", partial(answer_no_rag, deps=deps))
+    graph.add_edge(START, "answer_no_rag")
+    graph.add_edge("answer_no_rag", END)
     return graph.compile(checkpointer=checkpointer)
 
 
