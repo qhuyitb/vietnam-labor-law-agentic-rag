@@ -107,6 +107,9 @@ class ValidityReport:
     eff_status_code: str | None
     statuses: list[ArticleStatusRow] = field(default_factory=list)
     conflicts: list[str] = field(default_factory=list)
+    # Dấu hiệu nguồn từng nhập sai nhưng trạng thái hiện tại không mâu thuẫn: chỉ ghi vào danh sách
+    # cho người duyệt, không gắn cờ `validity_conflict` (`check_review_notes`)
+    review_notes: list[str] = field(default_factory=list)
     # Văn bản đã thay thế văn bản này, khi đủ điều kiện ở `superseded_by` (cạnh mã 12 hoặc câu chữ
     # "thay thế / bãi bỏ / hết hiệu lực" của văn bản mới, kiểm được)
     superseded_by_doc_id: str | None = None
@@ -287,18 +290,30 @@ def check_conflicts(
             f"({eff_from} đến {eff_to}), nghi nhập sai loại quan hệ"
         )
 
-    # Nguồn từng ghi hết hiệu lực toàn bộ rồi sửa lại: dấu hiệu dữ liệu đã bị nhập sai một lần.
+    return conflicts
+
+
+def check_review_notes(doc: JsonDict, history: JsonDict) -> list[str]:
+    """Dấu hiệu dữ liệu nguồn từng bị nhập sai, cho người duyệt; không phải mâu thuẫn hiện tại.
+
+    Nguồn từng ghi hết hiệu lực toàn bộ rồi sửa lại (ca Bộ luật Lao động 2019). Trạng thái hiện tại
+    mà lệch cạnh quan hệ thì `check_conflicts` đã bắt; ở đây chỉ còn lần nhập sai đã được sửa, nên
+    không gắn cờ: cờ trên văn bản trung tâm thành ghi chú "cần kiểm lại" ở phần lớn câu hỏi.
+    """
+    status = doc.get("effStatus") or {}
+    code = status.get("code") if isinstance(status, dict) else None
+    try:
+        effect = eff_status(code).effect if code else None
+    except UnknownCodeError:
+        return []  # mã lạ đã là mâu thuẫn ở `check_conflicts`
     said_dead = any(
         (row.get("content") or "").startswith("HHL")
         and not (row.get("content") or "").startswith("HHL1P")
         for row in history.get("history") or []
     )
     if said_dead and effect not in ("expired_total", None):
-        conflicts.append(
-            "history từng ghi hết hiệu lực toàn bộ nhưng trạng thái hiện tại thì không"
-        )
-
-    return conflicts
+        return ["history từng ghi hết hiệu lực toàn bộ nhưng trạng thái hiện tại thì không"]
+    return []
 
 
 DEAD_EFFECTS = ("expired_total", "obsolete")
@@ -684,6 +699,7 @@ def build_validity(
         eff_status_code=status.get("code") if isinstance(status, dict) else None,
         statuses=article_statuses(doc_id, history),
         conflicts=check_conflicts(doc, history, relations, today=today),
+        review_notes=check_review_notes(doc, history),
         superseded_by_doc_id=(
             superseded_by(
                 doc,
