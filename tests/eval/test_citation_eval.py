@@ -169,6 +169,27 @@ def test_reference_numbers_do_not_count_as_numeric_answer() -> None:
     assert number_correct("Theo khoản 7 Điều 13, nghỉ 7 ngày", 7) is True
 
 
+def test_numbers_echoed_from_question_do_not_count() -> None:
+    # q5-17 buổi 18/11: câu trả lời chép lại "8 tháng" của câu hỏi và nói chưa tính được, đáp án 8 ngày
+    question = "Người lao động làm việc đủ 8 tháng trong năm. Số ngày nghỉ hằng năm là bao nhiêu?"
+    echo = "Người lao động làm việc đủ 8 tháng trong năm, chưa thể tính được con số chắc chắn."
+    assert number_correct(echo, 8, question=question) is False
+    assert number_correct(echo, 8) is True  # không truyền câu hỏi thì giữ cách chấm cũ
+    # Cùng con số nhưng khác đơn vị với câu hỏi là đáp án thật, không bị bỏ
+    assert number_correct("Làm đủ 8 tháng thì được nghỉ 8 ngày.", 8, question=question) is True
+    question_12 = "Làm việc đủ 12 tháng và có 6 năm làm việc. Được nghỉ bao nhiêu ngày hằng năm?"
+    assert number_correct("Đủ 12 tháng được nghỉ 12 ngày.", 12, question=question_12) is True
+    assert number_correct("Đủ 12 tháng, chưa tính được.", 12, question=question_12) is False
+    assert (
+        number_correct(
+            "Lương 40.000 đồng/giờ, phần trả thêm 36.000 đồng",
+            36_000,
+            question=("Lương 40.000 đồng/giờ, làm 3 giờ ban đêm. Phần trả thêm là bao nhiêu?"),
+        )
+        is True
+    )
+
+
 def test_refuse_accuracy_counts_only_expected_refuse_questions() -> None:
     refuse = question("q4-02", 4, expected_route="refuse")
     other = question("q4-03", 4, has_basis=False)
