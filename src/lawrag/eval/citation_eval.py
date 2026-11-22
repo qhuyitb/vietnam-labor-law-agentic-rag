@@ -26,6 +26,8 @@ ROUTES = ("retrieve", "clarify", "refuse")
 INCOMPLETE_WARNING_PREFIX = "câu trả lời có thể chưa đầy đủ"
 NUMBER_TOLERANCE = 0.005
 _LOCATION_RE = re.compile(r"\s+")
+# Số kèm từ đứng ngay sau ("8 tháng", "40.000 đồng", "30%"), để nhận số chép lại từ câu hỏi
+_NUMBER_PHRASE_RE = re.compile(r"(?<![\w.,])(\d+(?:[.,]\d+)*)\s*(%|[^\W\d_]+)")
 
 
 class RunCitation(BaseModel):
@@ -165,14 +167,38 @@ def gold_found(row: RunRow, question: Question) -> int:
     )
 
 
-def number_correct(answer: str, expected: float | None) -> bool | None:
+def _echo_key(match: re.Match[str]) -> tuple[str, str]:
+    return match.group(1), match.group(2).casefold()
+
+
+def strip_question_numbers(answer: str, question: str) -> str:
+    """Bỏ khỏi câu trả lời các cụm "số + từ ngay sau" đã có trong câu hỏi ("8 tháng", "40.000 đồng").
+
+    So theo cả từ đi sau nên "8 ngày" vẫn giữ khi câu hỏi chỉ có "8 tháng".
+    """
+    echoed = {
+        _echo_key(m) for m in _NUMBER_PHRASE_RE.finditer(unicodedata.normalize("NFC", question))
+    }
+    if not echoed:
+        return answer
+    return _NUMBER_PHRASE_RE.sub(
+        lambda m: " " if _echo_key(m) in echoed else m.group(0),
+        unicodedata.normalize("NFC", answer),
+    )
+
+
+def number_correct(answer: str, expected: float | None, *, question: str = "") -> bool | None:
     """Đúng nếu câu trả lời có một số trong dung sai tương đối 0,5%; None nếu không chấm.
 
     Số hiệu văn bản và số vị trí (Điều, Khoản, Điểm, năm...) bị bỏ trước khi so, để đáp án nhỏ
-    như 14 hay 7 không đúng oan chỉ vì câu trả lời nhắc "khoản 7" hay "45/2019/QH14".
+    như 14 hay 7 không đúng oan chỉ vì câu trả lời nhắc "khoản 7" hay "45/2019/QH14". Có
+    `question` thì bỏ thêm số chép lại từ câu hỏi: buổi 18/11, q5-17 trả lời "chưa tính được"
+    mà vẫn đúng oan vì nhắc lại "8 tháng" trùng đáp án 8 ngày.
     """
     if expected is None:
         return None
+    if question:
+        answer = strip_question_numbers(answer, question)
     for value in numbers_in(answer):
         if expected == 0:
             if value == 0:
@@ -419,7 +445,11 @@ def evaluate(
                 # Chỉ câu đã trả lời: `no_basis` giữ bản nháp trong `final_answer`, con số trong đó
                 # không phải câu trả lời của hệ thống
                 stats.numeric_correct += row.outcome == "answered" and bool(
-                    number_correct(row.final_answer or "", question.numeric_answer.value)
+                    number_correct(
+                        row.final_answer or "",
+                        question.numeric_answer.value,
+                        question=question.question,
+                    )
                 )
 
             if question.expected_route == "clarify":
