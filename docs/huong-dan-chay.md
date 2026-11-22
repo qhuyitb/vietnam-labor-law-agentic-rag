@@ -715,6 +715,12 @@ make baseline-dev ARGS="--limit 0 --ids q1-01,q1-02"
 # muốn áp thì thêm --disabled-docs, config ghi kèm disabled_doc_ids
 make agent-dev ARGS="--disabled-docs"
 
+# Cấu hình so sánh 1 và 2 (đề cương mục 5), chạy như bản cơ sở, verify tắt:
+make baseline-dev ARGS="--graph semantic --split test --limit 0"   # (2) chỉ dense, không rerank -> semantic-test-<giờ>.jsonl
+make baseline-dev ARGS="--graph no-rag --split test --limit 0"     # (1) Qwen3-14B không ngữ cảnh, tự nêu căn cứ -> no-rag-test-<giờ>.jsonl
+# Kiểm: dòng jsonl có config.graph đúng tên, config.reranker_backend = null; no-rag có context = []
+# và citations có doc_num/article_number nhưng passage_id rỗng
+
 # 3. Graph agentic đầy đủ (11 node, HITL tắt)
 make agent-dev
 make agent-dev ARGS="--limit 0"                 # cả 45 câu dev (43 retrieve + 2 refuse)
