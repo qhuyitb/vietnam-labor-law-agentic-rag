@@ -139,3 +139,31 @@ Số liệu chính của báo cáo là các độ đo tất định ở trên; j
 | Quebec | khoảng 0,7 giờ | 0,23 USD/giờ | ≈ 0,16 USD |
 | Illinois | khoảng 0,5 giờ | 0,269 USD/giờ | ≈ 0,13 USD |
 | **Tổng buổi** | | | **≈ 1,5 USD** |
+
+## Phân tích câu sai và hướng cải thiện (chờ người dùng quyết)
+
+40 câu agent lượt 1 sai trên batch 3, theo nguyên nhân:
+
+| Nhóm | Câu sai | Nguyên nhân |
+|---|---:|---|
+| 5 tính toán | 23 | 13 có căn cứ đúng nhưng bảng trường hợp bị giữ (`withheld`) nên không ra số; 5 hỏi lại (HITL tắt nên tính sai); 3 trích sai căn cứ; 1 `no_basis`; 1 số sai khi không có bảng |
+| 3 hiệu lực | 10 | 6 trích sai văn bản/Điều, 4 `no_basis` |
+| 4 không căn cứ | 3 | trả lời bừa |
+| 1–2 | 4 | 3 trích sai căn cứ, 1 `no_basis` |
+
+**Điểm nghẽn lớn nhất là phép kiểm bảng trường hợp của #149** (deviation #83).
+- Trên bộ soát lỗi, tỷ lệ bảng bị giữ tăng từ 10/33 lên 19/33 sau khi thêm các phép kiểm "mọi số trong câu hỏi phải nằm trong quote của một dữ kiện" và "biến điều kiện phải được khai báo".
+- Các phép kiểm này chặn cả những câu mô hình tính đúng.
+- Nới đúng chỗ thì ước lấy lại 5–10 câu. Ví dụ: khi bảng bị giữ mà căn cứ đúng thì quay về đường `calculate` thường, thay vì không trả lời con số. Đây chỉ là ước lượng, chưa đo.
+
+**Độ trễ.**
+- Agent cần trung vị khoảng 55 giây mỗi câu, bản cơ sở khoảng 23 giây.
+- Bỏ CRAG, Self-RAG hay multi-hop đều không làm mất điểm trên batch 3, nên có thể bỏ bớt bước để nhanh hơn.
+
+**Ba hướng để người dùng chọn:**
+1. Giữ số này làm kết quả chính thức; phân tích trên vào phần hạn chế và hướng phát triển.
+2. Mở một vòng sửa có giới hạn: nới phép kiểm bảng, bỏ bớt bước không mang điểm.
+   - Soát và sửa chỉ trên dev + test cũ, không nhìn câu batch 3.
+   - Đo lại batch 3 một lần, ghi rõ là lượt thứ hai sau đóng băng, giữ cả số lượt này.
+   - Ước tốn 1 buổi sửa và 1–1,5 giờ GPU.
+3. Sửa như hướng 2 nhưng đo trên một bộ held-out mới.
