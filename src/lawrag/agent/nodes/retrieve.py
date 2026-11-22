@@ -4,7 +4,8 @@
 mặc định), ghi một `ToolCallRecord` để trace cùng dạng với graph agentic sau này.
 Có thời điểm áp dụng (`as_of`) thì tìm cả văn bản hết hiệu lực nhưng chỉ văn bản có hiệu lực vào
 ngày đó (`RetrievalFilters.as_of`, deviation #61). Graph agentic không dùng node
-này mà dùng `agent_retrieve` (ReAct).
+này mà dùng `agent_retrieve` (ReAct). `retrieve_semantic_once` là biến thể chỉ dense cho cấu hình
+so sánh số 2.
 """
 
 from __future__ import annotations
@@ -61,4 +62,35 @@ def retrieve_once(state: State, deps: AgentDeps) -> dict[str, Any]:
         "tool_trace": [record],
         "tool_call_count": state.get("tool_call_count", 0) + 1,
         "warnings": warnings,
+    }
+
+
+def retrieve_semantic_once(state: State, deps: AgentDeps) -> dict[str, Any]:
+    """Cấu hình so sánh số 2 (RAG chỉ semantic): tìm dense một lần, không sparse, không rerank.
+
+    `Retriever.semantic_only` đã cắt còn `keep` (= `RERANK_KEEP`) đoạn theo điểm cosine, nên ghi thẳng
+    vào `context` cho generate; graph này không có node rerank. Bộ lọc hiệu lực như `retrieve_once`."""
+    query = query_of(state)
+    as_of = state.get("as_of")
+    filters = RetrievalFilters(validity="all", as_of=as_of) if as_of is not None else None
+    passages = [
+        Passage.from_hit(hit) for hit in deps.retriever.semantic_only(query, filters=filters)
+    ]
+    args: dict[str, Any] = {"query": query}
+    if as_of is not None:
+        args["as_of"] = as_of.isoformat()
+    record = ToolCallRecord(
+        name="semantic_search",
+        args=args,
+        iteration=state.get("iteration", 0),
+        passages=len(passages),
+        passage_ids=[p.passage_id for p in passages],
+        summary=f"{len(passages)} đoạn dense",
+    )
+    return {
+        "retrieved": passages,
+        "context": passages,
+        "tool_trace": [record],
+        "tool_call_count": state.get("tool_call_count", 0) + 1,
+        "warnings": [] if passages else ["không tìm thấy đoạn nào cho câu hỏi"],
     }
