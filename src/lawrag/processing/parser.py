@@ -49,6 +49,7 @@ from typing import Any
 from bs4 import Tag
 
 from lawrag.processing.cleaner import block_text, clean_html, dedupe_adjacent
+from lawrag.processing.formula_patches import apply_formula_patches
 from lawrag.schemas import UnitKind
 
 JsonDict = dict[str, Any]
@@ -182,7 +183,9 @@ def parse_document(doc: JsonDict) -> ParsedDocument:
     doc_id = str(doc.get("id") or "")
     content = doc.get("documentContent") or {}
     html = content.get("content") if isinstance(content, dict) else ""
-    soup = clean_html(html or "")
+    # Công thức vbpl để dạng ảnh (cleaner bỏ) hoặc không có: chèn bản chép tay có nguồn
+    html = apply_formula_patches(doc_id, html or "")
+    soup = clean_html(html)
 
     # Chỉ lấy khối lá; tiêu đề h1–h6 cũng là khối (NĐ 33/2016 để "Điều 8." trong <h2>)
     blocks = [t for t in soup.find_all(BLOCK_TAGS) if not t.find(BLOCK_TAGS)]

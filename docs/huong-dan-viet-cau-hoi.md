@@ -281,3 +281,45 @@ TCTV không").
   mặc định bỏ biến thể vì `read_questions` loại chúng; chỉ
   `make eval-retrieval ARGS="--only-variants"` đo riêng.
 - Quy tắc viết vẫn như mục 4: người viết tự viết, người khác duyệt chéo.
+
+## 10. Bộ câu hỏi lại (HITL)
+
+Bộ chính không có câu nào cần hỏi lại, nên chỉ đo được "không hỏi lại khi không cần". Bộ này đo chiều
+ngược lại: câu thật sự thiếu chi tiết của người hỏi thì hệ thống có hỏi lại không, hỏi đúng chi tiết
+không, và sau khi được trả lời bổ sung thì có trả lời đúng không. Bộ nằm ở file riêng
+`data/testset/questions_hitl.csv` (đã có dòng tiêu đề), không gộp vào `questions_draft1.csv`.
+
+### 10.1. Câu như thế nào thì cần hỏi lại
+
+Câu hỏi về pháp luật lao động mà **câu trả lời đúng khác nhau tùy một chi tiết hoàn cảnh của người
+hỏi**, và câu hỏi không nêu chi tiết đó. Ví dụ: "Lương tối thiểu vùng của tôi là bao nhiêu?" (thiếu nơi
+làm việc), "Tôi nghỉ việc thì có được trợ cấp thôi việc không?" (thiếu ai chấm dứt hợp đồng, làm bao
+lâu, đã đóng bảo hiểm thất nghiệp chưa).
+
+Không viết:
+- câu thiếu **thông tin pháp luật** (văn bản nào áp dụng, quy định nào còn hiệu lực): đó là việc của hệ
+  thống, không phải người hỏi;
+- câu trả lời được có điều kiện mà không cần hỏi (ví dụ "nghỉ thai sản bao lâu" có thể trả lời chung);
+- câu trùng hoặc gần trùng câu nào trong `questions_draft1.csv`.
+
+### 10.2. Các cột
+
+Như bảng chính (mục 3), thêm hai cột cuối:
+
+| Cột | Ghi gì |
+|---|---|
+| `id` | `h<nhóm>-NN`, ví dụ `h1-01`, `h5-03`; nhóm theo loại câu sau khi đã đủ chi tiết |
+| `route_ky_vong` | luôn là `hỏi lại` |
+| `co_can_cu` | `có` (sau khi bổ sung thì kho phải có căn cứ) |
+| `dieu_khoan_dung`, `dap_an_mau`, `gia_tri_so`, `don_vi`, `thoi_diem` | của câu trả lời **sau khi** người hỏi đã bổ sung chi tiết, theo đúng câu ở cột `tra_loi_bo_sung` |
+| `chi_tiet_thieu` | từ khóa của chi tiết còn thiếu, phân cách bằng `;`, ví dụ `vùng; tỉnh; thành phố; nơi làm việc`. Câu hệ thống hỏi lại được tính là đúng chi tiết khi chứa ít nhất một từ khóa, nên ghi đủ các cách nói thường gặp |
+| `tra_loi_bo_sung` | một câu người hỏi trả lời khi được hỏi lại, nêu đúng chi tiết thiếu, ví dụ `Tôi làm ở quận Cầu Giấy, Hà Nội` |
+
+Nhãn và đáp án lấy từ nguyên văn luật như mục 4, kiểm có trong kho bằng tra chính xác, **không dùng
+`make search`** hay câu trả lời của hệ thống.
+
+### 10.3. Số câu và cách nộp
+
+10–15 câu, rải đủ các nhóm 1, 2, 3, 5 (nhóm 4 không có căn cứ nên không dùng). Điền vào
+`data/testset/questions_hitl.csv`, chạy `make testset-hitl` cho tới khi không còn lỗi, rồi mở PR. Không
+sửa `questions_draft1.csv` trong cùng PR.

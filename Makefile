@@ -1,4 +1,4 @@
-.PHONY: setup lock lint format test test-all up down gateway-check discover crawl coverage delta process generate-article-metadata metadata-pull metadata-push knowledge corpus-stats migrate migration index index-payload load-db reindex llm-check langfuse-check data-pull data-pull-raw data-push index-pull index-ensure index-push search rerank-check testset eval-retrieval eval-tune eval-plots eval-citations baseline-dev agent-dev
+.PHONY: setup lock lint format test test-all up down gateway-check discover crawl coverage delta process generate-article-metadata metadata-pull metadata-push knowledge formula-audit corpus-stats migrate migration index index-payload load-db reindex llm-check langfuse-check data-pull data-pull-raw data-push index-pull index-ensure index-push search rerank-check testset eval-retrieval eval-tune eval-plots eval-citations eval-compare eval-answers judge-sheet judge-agree baseline-dev agent-dev testset-hitl agent-hitl api create-admin reset-password purge-old api-up api-down monitoring-up monitoring-down loadtest-api loadtest loadtest-report airflow-up airflow-down
 
 PY ?= .venv/bin/python
 PIP ?= .venv/bin/pip
@@ -28,6 +28,9 @@ INDEX_DIR ?= data/index
 INDEX_NAME ?= labor_law
 INDEX_ID ?= $(SNAPSHOT)-v10
 INDEX_FILE = $(INDEX_NAME)-$(INDEX_ID).snapshot
+# Backend FastAPI (make api); 127.0.0.1 vì demo ra ngoài đi qua Cloudflare Tunnel, không mở cổng LAN
+API_HOST ?= 127.0.0.1
+API_PORT ?= 8090
 
 setup:            ## Create venv and install the package with dev extras
 	python3 -m venv .venv
@@ -51,11 +54,23 @@ test:             ## Run offline tests, same selection as CI
 test-all:         ## Run every test, including ones marked models / integration / llm
 	.venv/bin/pytest
 
-up:               ## Start Qdrant, PostgreSQL; waits until PostgreSQL is healthy
+up:               ## Start Qdrant, PostgreSQL, Redis; waits until PostgreSQL and Redis are healthy
 	docker compose -f docker/docker-compose.yml up -d --wait
 
 down:             ## Stop services
 	docker compose -f docker/docker-compose.yml down
+
+# Airflow (deviation #26) chỉ bật khi chạy pipeline dữ liệu. Metadata DB là database `airflow` trong
+# PostgreSQL của `make up`, tạo ở lần bật đầu. AIRFLOW_UID là uid ghi file vào data/.
+airflow-up:       ## Start Airflow (profile airflow) on http://localhost:8080, DAG lawrag_data_pipeline
+	docker compose -f docker/docker-compose.yml up -d --wait postgres qdrant
+	@docker compose -f docker/docker-compose.yml exec -T postgres \
+		psql -U lawrag -tAc "SELECT 1 FROM pg_database WHERE datname = 'airflow'" | grep -q 1 || \
+		docker compose -f docker/docker-compose.yml exec -T postgres createdb -U lawrag airflow
+	AIRFLOW_UID=$$(id -u) docker compose -f docker/docker-compose.yml --profile airflow up -d --build airflow
+
+airflow-down:     ## Stop and remove the Airflow container; run history stays in database airflow
+	docker compose -f docker/docker-compose.yml --profile airflow rm -s -f airflow
 
 gateway-check:    ## Phase 1: verify gateway facts (needs network); writes docs/notes/gateway-check.json
 	$(PY) -m lawrag.vbpl.client check --doc-id 139264 --out docs/notes/gateway-check.json
@@ -88,6 +103,9 @@ metadata-push:  ## Upload generated Article metadata cache to the shared HF data
 		(echo "không thấy cache; chạy make generate-article-metadata trước"; exit 1)
 	$(HF) upload $(HF_DATASET) data/processed/generated_article_metadata.jsonl processed/generated_article_metadata.jsonl --repo-type dataset --commit-message "Update generated Article metadata"
 
+formula-audit:    ## Phase 2: list chunks/images where vbpl lost a formula; patched ones from processing/formula_patches.py
+	$(PY) -m lawrag.processing.formula_patches --audit $(ARGS)
+
 knowledge:        ## Phase 2: relations, article-level validity and definitions -> data/processed
 	$(PY) -m lawrag.processing.knowledge
 
@@ -95,7 +113,7 @@ corpus-stats:     ## Phase 2: corpus statistics from chunks.jsonl and data/raw -
 	$(PY) -m lawrag.processing.stats --index-tag index-$(INDEX_ID) $(ARGS)
 
 migrate:          ## Apply Alembic migrations to POSTGRES_DSN (needs the database up)
-	.venv/bin/alembic upgrade head
+	$(PY) -m alembic upgrade head
 
 migration:        ## Autogenerate a migration offline against SQLite: make migration M="add x"
 	rm -f .tmp-schema.sqlite
@@ -135,6 +153,24 @@ eval-plots:       ## Phase 3: charts from retrieval results -> docs/results/figu
 
 eval-citations:   ## Phase 6: citation, numeric-answer and baseline outcome metrics -> docs/results
 	$(PY) -m lawrag.eval.citation_eval $(ARGS)
+
+eval-compare:     ## Phase 6: per-question A vs B (agent vs baseline): win/loss/tie, McNemar, bootstrap CI -> docs/results
+	$(PY) -m lawrag.eval.compare_runs $(ARGS)
+
+eval-answers:     ## Phase 6: answer quality with TypeSafe Jev (score|summary|compare|check) -> docs/results/judge
+	$(PY) -m lawrag.eval.answer_eval $(ARGS)
+
+judge-sheet:     ## Phase 6: sample 30 answers for hand labelling -> data/testset/judge_labels.csv (refuses to overwrite)
+	$(PY) -m lawrag.eval.judge_agreement sheet $(ARGS)
+
+judge-agree:     ## Phase 6: Jev vs hand labels, kappa/Spearman/false-accept -> docs/results/judge/agreement.md
+	$(PY) -m lawrag.eval.judge_agreement agree $(ARGS)
+
+testset-hitl:     ## Phase 6: clarify (HITL) sheet -> data/testset/questions_hitl.jsonl, labels checked against the corpus
+	SNAPSHOT_DATE=$${SNAPSHOT_DATE:-2026-01-01} $(PY) -m lawrag.eval.testset --csv data/testset/questions_hitl.csv --out data/testset/questions_hitl.jsonl $(ARGS)
+
+agent-hitl:       ## Phase 6: run the agent with HITL on, answering clarify questions from the sheet (needs vLLM, PostgreSQL)
+	INDEX_ID=$(INDEX_ID) $(PY) -m lawrag.agent.run_baseline --hitl --split all --limit 0 $(ARGS)
 
 baseline-dev:     ## Phase 4: run the baseline graph on 10 dev questions (needs vLLM up) -> docs/results/baseline
 	INDEX_ID=$(INDEX_ID) $(PY) -m lawrag.agent.run_baseline --split dev --limit 10 $(ARGS)
@@ -176,6 +212,62 @@ index-pull:       ## Download the Qdrant index $(INDEX_ID) from HF and restore i
 	@curl -sf "$(QDRANT_URL)/collections/$(COLLECTION)" | $(PY) -c \
 		"import sys,json; r=json.load(sys.stdin)['result']; print('index:', r['points_count'], 'point,', r['status'])"
 	$(MAKE) index-ensure
+
+create-admin:     ## Phase 5: grant admin to EMAIL (creates the account if missing, asks for its password): make create-admin EMAIL=you@example.com
+	$(PY) -m lawrag.api.manage create-admin --email $(EMAIL)
+
+reset-password:   ## Phase 5: set a new password for EMAIL (asks for it) and log out all its sessions: make reset-password EMAIL=user@example.com
+	$(PY) -m lawrag.api.manage reset-password --email $(EMAIL)
+
+purge-old:        ## Phase 5: count data older than RETENTION_DAYS (query text, escalations, guest threads); delete with ARGS=--apply, other age with ARGS="--days 30"
+	$(PY) -m lawrag.api.manage purge-old $(ARGS)
+
+api:              ## Phase 5: run the FastAPI backend on API_HOST:API_PORT; ARGS="--reload" while editing code
+	$(PY) -m uvicorn lawrag.api.main:app --host $(API_HOST) --port $(API_PORT) $(ARGS)
+
+api-up:           ## Phase 5: build and run the API container (profile api) on 127.0.0.1:API_PORT; ui of web/ reaches it as http://api:8090
+	docker compose -f docker/docker-compose.yml --profile api up -d --build --wait api
+
+api-down:         ## Phase 5: stop and remove the API container
+	docker compose -f docker/docker-compose.yml --profile api rm -s -f api
+
+# Buổi đo tải (deviation #24): monitoring-up -> loadtest-api -> loadtest (lặp với USERS khác) -> monitoring-down.
+# VLLM_METRICS: địa chỉ /metrics của vLLM trên GPU thuê, ví dụ http://1.2.3.4:41234 (cổng public của Vast)
+# hoặc http://host.docker.internal:8000 (SSH tunnel bind 0.0.0.0 trên máy); để trống thì chỉ đo API.
+VLLM_METRICS ?=
+USERS ?= 1
+SPAWN ?= 1
+TIME ?= 5m
+LOADTEST_ENDPOINT ?= invoke
+# Cache truy xuất của API khi đo: true|false; `make loadtest-api CACHE=...` rồi `make loadtest CACHE=...`
+CACHE ?= false
+LABEL ?= $(shell date +%Y%m%d)-$(LOADTEST_ENDPOINT)-cache-$(CACHE)
+
+monitoring-up:    ## Phase 5: Prometheus (127.0.0.1:9090) + Grafana (127.0.0.1:3001) for a load-test session: make monitoring-up VLLM_METRICS=http://<ip>:<port>
+	@mkdir -p docker/monitoring/targets
+	@if [ -z "$(VLLM_METRICS)" ]; then echo '[]' > docker/monitoring/targets/vllm.json; \
+	else url="$(VLLM_METRICS)"; \
+		case "$$url" in *://*) scheme=$${url%%://*}; rest=$${url#*://};; *) scheme=http; rest=$$url;; esac; \
+		printf '[{"targets": ["%s"], "labels": {"__scheme__": "%s"}}]\n' "$${rest%%/*}" "$$scheme" \
+			> docker/monitoring/targets/vllm.json; fi
+	@echo "vLLM target: $$(cat docker/monitoring/targets/vllm.json)"
+	docker compose -f docker/docker-compose.yml --profile monitoring up -d prometheus grafana
+
+monitoring-down:  ## Phase 5: stop Prometheus and Grafana (their data volumes stay)
+	docker compose -f docker/docker-compose.yml --profile monitoring rm -s -f prometheus grafana
+
+loadtest-api:     ## Phase 6: (re)start the API container for load tests: rate limit, HITL and Langfuse off; CACHE=true|false
+	LOADTEST_CACHE=$(CACHE) docker compose -f docker/docker-compose.yml -f docker/docker-compose.loadtest.yml --profile api up -d --build --wait api
+
+loadtest:         ## Phase 6: Locust headless against the API container: make loadtest USERS=4 TIME=5m [LOADTEST_ENDPOINT=stream] -> docs/results/loadtest
+	@mkdir -p docs/results/loadtest
+	LOCUST_UID=$$(id -u) LOADTEST_ENDPOINT=$(LOADTEST_ENDPOINT) docker compose -f docker/docker-compose.yml --profile loadtest run --rm locust \
+		-f /mnt/locustfile.py --headless --host http://api:8090 -u $(USERS) -r $(SPAWN) -t $(TIME) \
+		--csv /mnt/results/$(LABEL)-u$(USERS) --only-summary --exit-code-on-error 0
+	$(PY) -m lawrag.eval.loadtest_report
+
+loadtest-report:  ## Phase 6: table of p50/p95/throughput per run from docs/results/loadtest/*_stats.csv -> summary.md
+	$(PY) -m lawrag.eval.loadtest_report
 
 index-ensure:     ## Create payload indexes the running Qdrant collection is missing (after index-pull)
 	$(PY) -m lawrag.storage.qdrant

@@ -217,6 +217,34 @@ def refresh_payloads(
     return len(chunks)
 
 
+def delete_stale_points(
+    client: QdrantClient, collection: str, doc_id: str, keep_chunk_ids: set[str]
+) -> int:
+    """Xóa point của `doc_id` mà chunk_id không còn trong `keep_chunk_ids`; trả số point đã xóa.
+
+    Dùng khi nhúng lại một văn bản (`--doc-id`): đổi chữ có thể làm một Điều bị tách xuống Khoản
+    (vá công thức làm Điều 57 NĐ 145/2020 dài quá ngưỡng), point của chunk_id cũ phải bỏ đi, không thì
+    tìm kiếm trả cả đoạn cũ lẫn đoạn mới.
+    """
+    flt = models.Filter(
+        must=[models.FieldCondition(key="doc_id", match=models.MatchValue(value=doc_id))]
+    )
+    stale: list[str] = []
+    offset = None
+    while True:
+        points, offset = client.scroll(
+            collection, scroll_filter=flt, limit=256, offset=offset, with_payload=["chunk_id"]
+        )
+        stale += [
+            str(p.id) for p in points if (p.payload or {}).get("chunk_id") not in keep_chunk_ids
+        ]
+        if offset is None:
+            break
+    if stale:
+        client.delete(collection, points_selector=models.PointIdsList(points=stale))
+    return len(stale)
+
+
 def main(argv: list[str] | None = None) -> int:
     settings = get_settings()
     parser = argparse.ArgumentParser(
@@ -239,6 +267,11 @@ def main(argv: list[str] | None = None) -> int:
         "--chunk-id",
         help="chỉ embedding và upsert một chunk_id cụ thể (ví dụ: 37876:5)",
     )
+    parser.add_argument(
+        "--doc-id",
+        help="embedding lại mọi chunk của một văn bản và xóa point cũ của nó không còn trong "
+        "chunks.jsonl (ví dụ: 152668, sau khi vá công thức)",
+    )
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument(
         "--recreate", action="store_true", help="xóa collection cũ rồi tạo lại từ đầu"
@@ -255,9 +288,14 @@ def main(argv: list[str] | None = None) -> int:
 
     if not args.chunks.exists():
         raise SystemExit(f"không thấy {args.chunks}; chạy `make process` trước")
-    if args.chunk_id and (args.limit or args.resume or args.recreate or args.payload_only):
+    if args.chunk_id and args.doc_id:
+        raise SystemExit("chọn một trong --chunk-id hoặc --doc-id")
+    if (args.chunk_id or args.doc_id) and (
+        args.limit or args.resume or args.recreate or args.payload_only
+    ):
         raise SystemExit(
-            "--chunk-id dùng riêng, không kết hợp với --limit/--resume/--recreate/--payload-only"
+            "--chunk-id/--doc-id dùng riêng, không kết hợp với "
+            "--limit/--resume/--recreate/--payload-only"
         )
     if settings.qdrant_url == ":memory:":
         print("chú ý: QDRANT_URL=':memory:', chỉ mục mất khi tiến trình kết thúc")
@@ -297,6 +335,11 @@ def main(argv: list[str] | None = None) -> int:
         if not chunks:
             raise SystemExit(f"không tìm thấy chunk_id {args.chunk_id!r} trong {args.chunks}")
         print(f"chỉ nạp chunk {args.chunk_id}")
+    if args.doc_id:
+        chunks = [chunk for chunk in chunks if chunk.doc_id == args.doc_id]
+        if not chunks:
+            raise SystemExit(f"không có chunk nào của văn bản {args.doc_id!r} trong {args.chunks}")
+        print(f"nạp lại {len(chunks)} chunk của văn bản {args.doc_id}")
 
     total = index_chunks(
         client,
@@ -308,6 +351,11 @@ def main(argv: list[str] | None = None) -> int:
         resume=args.resume,
     )
 
+    if args.doc_id:
+        removed = delete_stale_points(
+            client, settings.qdrant_collection, args.doc_id, {c.chunk_id for c in chunks}
+        )
+        print(f"xóa {removed} point cũ của văn bản {args.doc_id} không còn trong chunks.jsonl")
     info = client.get_collection(settings.qdrant_collection)
     print(f"chunk đã nạp: {total} <- {args.chunks}")
     print(f"point trong collection {settings.qdrant_collection!r}: {info.points_count}")

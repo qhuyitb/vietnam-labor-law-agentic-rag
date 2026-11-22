@@ -1,6 +1,7 @@
 """Schema PostgreSQL của hệ thống (SQLAlchemy 2.0).
 
-Mười một bảng (mười bảng theo TODO.md GĐ 1, thêm `external_documents`), chia làm ba nhóm:
+Mười lăm bảng (mười bảng theo TODO.md GĐ 1, thêm `external_documents`, `users`, `auth_tokens`,
+`messages` và `disabled_documents`), chia làm ba nhóm:
 
 Kho tri thức (dựng lại được từ data/raw, xóa đi chạy lại pipeline là có):
     snapshots       mỗi lần thu thập một dòng, để kho nói được "dữ liệu tính đến ngày nào"
@@ -13,9 +14,13 @@ Kho tri thức (dựng lại được từ data/raw, xóa đi chạy lại pipel
     definitions     bảng thuật ngữ trích từ điều "Giải thích từ ngữ", phục vụ tool lookup_definition
 
 Vận hành (dữ liệu sinh ra lúc chạy, không dựng lại được):
-    sessions        phiên hội thoại
+    users           tài khoản người dùng và quản trị viên (email, mật khẩu đã băm, vai trò, khóa)
+    auth_tokens     token phiên đăng nhập, chỉ lưu bản băm; đăng xuất là xóa dòng
+    sessions        hội thoại; có `user_id` khi người hỏi đã đăng nhập, khách thì để trống
+    messages        từng lượt hỏi và trả lời của hội thoại thuộc tài khoản, để xem lại lịch sử
     query_logs      mỗi câu hỏi một dòng: outcome, số vòng lặp, số lượt gọi tool, token
     escalations     hàng đợi leo thang: câu hỏi không trả lời được, kèm ngữ cảnh và lý do
+    disabled_documents  văn bản quản trị viên cho ngừng sử dụng; truy xuất bỏ qua chúng ngay
 
 Hai quy ước xuyên suốt:
 - Khóa chính của documents/articles/clauses là id chuỗi dựng từ nguồn, không dùng id tự tăng, để
@@ -39,7 +44,9 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    false,
     func,
+    true,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
@@ -263,18 +270,89 @@ class Definition(Base):
 # --------------------------------------------------------------------------
 
 
+class User(Base):
+    """Tài khoản người dùng. Email luôn lưu chữ thường, mật khẩu chỉ lưu bản băm scrypt.
+
+    `role` là `user` hoặc `admin`. Tài khoản admin chỉ được cấp bằng lệnh `make create-admin`, không
+    tự đăng ký được. `is_active=False` là tài khoản bị khóa: không đăng nhập được, mọi phiên đã bị
+    xóa lúc khóa; `locked_by`, `locked_at`, `lock_reason` ghi ai khóa, khi nào, vì sao.
+    """
+
+    __tablename__ = "users"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    email: Mapped[str] = mapped_column(String(254), unique=True, index=True)
+    password_hash: Mapped[str] = mapped_column(String(255))
+    display_name: Mapped[str] = mapped_column(String(120), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+    role: Mapped[str] = mapped_column(String(20), default="user", server_default="user", index=True)
+    is_active: Mapped[bool] = mapped_column(
+        Boolean, default=True, server_default=true(), index=True
+    )
+    last_login_at: Mapped[datetime | None] = mapped_column(DateTime)
+    locked_at: Mapped[datetime | None] = mapped_column(DateTime)
+    locked_by: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    lock_reason: Mapped[str | None] = mapped_column(Text)
+
+
+class AuthToken(Base):
+    """Một phiên đăng nhập. Cookie giữ token gốc, bảng này chỉ giữ SHA-256 của nó nên lộ cơ sở dữ
+    liệu cũng không đăng nhập thay được. Xóa dòng là đăng xuất, hủy được ngay."""
+
+    __tablename__ = "auth_tokens"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+    expires_at: Mapped[datetime] = mapped_column(DateTime, index=True)
+
+
 class Session(Base):
-    """Một phiên hội thoại của người dùng."""
+    """Một hội thoại. `session_id` cũng là `thread_id` của checkpointer.
+
+    Khách (chưa đăng nhập) không có `user_id`, `title` và `messages`. Hội thoại của tài khoản có
+    `user_id`; `title` là câu hỏi đầu tiên và chỉ được ghi khi lượt đầu đã có câu trả lời, nên dòng
+    chưa có `title` (graph lỗi giữa chừng) không hiện trong danh sách hội thoại.
+    """
 
     __tablename__ = "sessions"
 
     session_id: Mapped[str] = mapped_column(String(64), primary_key=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
     user_label: Mapped[str | None] = mapped_column(String(120))
+    user_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), index=True
+    )
+    title: Mapped[str | None] = mapped_column(String(200))
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime, server_default=func.now(), onupdate=func.now(), index=True
+    )
+
+
+class Message(Base):
+    """Một lượt trong hội thoại của tài khoản. Lịch sử trong checkpoint của LangGraph chỉ giữ 12
+    lượt chữ của `final_answer`, không có trích dẫn hay cảnh báo, nên giao diện xem lại lịch sử từ
+    bảng này: `answer` là JSON đúng như API đã trả cho lượt trả lời."""
+
+    __tablename__ = "messages"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    session_id: Mapped[str] = mapped_column(
+        ForeignKey("sessions.session_id", ondelete="CASCADE"), index=True
+    )
+    role: Mapped[str] = mapped_column(String(10))  # user | assistant
+    content: Mapped[str] = mapped_column(Text)
+    answer: Mapped[str | None] = mapped_column(Text)  # JSON, chỉ có ở lượt assistant
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
 
 
 class QueryLog(Base):
-    """Mỗi câu hỏi một dòng. Đây là nguồn số liệu vận hành của mục 4.6 trong đề cương."""
+    """Mỗi câu hỏi một dòng. Đây là nguồn số liệu vận hành của mục 4.6 trong đề cương.
+
+    Câu chạy lỗi cũng một dòng: `outcome` trống, mã lỗi ở `error`. Câu dừng ở hỏi lại (HITL) ghi ngay
+    khi dừng (`awaiting`, `clarify_question`), cập nhật khi người dùng bổ sung (`reply`); người dùng bỏ
+    đi thì dòng còn `awaiting`."""
 
     __tablename__ = "query_logs"
 
@@ -284,8 +362,15 @@ class QueryLog(Base):
     standalone_question: Mapped[str | None] = mapped_column(Text)
     route_label: Mapped[str | None] = mapped_column(String(40))
 
-    # Bốn loại kết quả: answered | clarify | refused | no_basis
-    outcome: Mapped[str] = mapped_column(String(20), index=True)
+    # Bốn loại kết quả: answered | clarify | refused | no_basis; trống khi câu chạy lỗi (xem `error`)
+    outcome: Mapped[str | None] = mapped_column(String(20), index=True)
+    # Câu chạy lỗi: llm_timeout | llm_down | llm_error | qdrant_down | dependency_down | db_down |
+    # internal. Không thêm outcome thứ năm để giữ đúng bốn loại kết quả của đề cương.
+    error: Mapped[str | None] = mapped_column(String(40), index=True)
+    # Đang dừng ở hỏi lại chờ người dùng bổ sung; câu hệ thống hỏi và câu người dùng bổ sung
+    awaiting: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    clarify_question: Mapped[str | None] = mapped_column(Text)
+    reply: Mapped[str | None] = mapped_column(Text)
     iterations: Mapped[int] = mapped_column(Integer, default=0)
     tool_calls: Mapped[int] = mapped_column(Integer, default=0)
     llm_calls: Mapped[int] = mapped_column(Integer, default=0)
@@ -294,6 +379,9 @@ class QueryLog(Base):
     latency_ms: Mapped[int] = mapped_column(Integer, default=0)
     citation_count: Mapped[int] = mapped_column(Integer, default=0)
     trace_id: Mapped[str | None] = mapped_column(String(64))  # id trace bên Langfuse
+    # JSON `Answer` đúng như API đã trả (câu trả lời, trích dẫn, cảnh báo); để quản trị viên xem lại
+    # câu trả lời mà người dùng đã đánh giá, kể cả của khách (khách không có `messages`)
+    answer: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now(), index=True)
 
 
@@ -315,3 +403,101 @@ class Escalation(Base):
     tool_trace: Mapped[str | None] = mapped_column(Text)  # JSON chuỗi tool đã gọi
     resolved: Mapped[bool] = mapped_column(Boolean, default=False, index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+    # Gộp câu trùng: cùng câu hỏi (đã chuẩn hóa) và cùng lý do, còn chưa xử lý thì tăng `occurrences`
+    # thay vì thêm dòng. `question_key` là SHA-256 của câu hỏi chuẩn hóa để tra nhanh.
+    question_key: Mapped[str | None] = mapped_column(String(64), index=True)
+    occurrences: Mapped[int] = mapped_column(Integer, default=1, server_default="1")
+    last_seen_at: Mapped[datetime | None] = mapped_column(DateTime)
+    # Quản trị viên đánh dấu đã xử lý: ai, khi nào, ghi chú (đã bổ sung văn bản nào...)
+    resolved_at: Mapped[datetime | None] = mapped_column(DateTime)
+    resolved_by: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    resolution_note: Mapped[str | None] = mapped_column(Text)
+
+
+class DisabledDocument(Base):
+    """Văn bản quản trị viên cho ngừng sử dụng (nghiệp vụ AD04). Node `filter_validity` bỏ mọi đoạn
+    của văn bản trong bảng này nên chúng không vào ngữ cảnh hay trích dẫn, có tác dụng ngay, không
+    cần đánh chỉ mục lại.
+
+    Không có khóa ngoại tới `documents`: `make load-db` xóa rồi chèn lại `documents` mỗi lần nạp, khóa
+    ngoại sẽ làm mất (hoặc chặn) quyết định ngừng sử dụng. Bảng thuộc nhóm vận hành, loader không đụng.
+    """
+
+    __tablename__ = "disabled_documents"
+
+    doc_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    reason: Mapped[str | None] = mapped_column(Text)
+    disabled_by: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    disabled_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+
+
+class AnswerFeedback(Base):
+    """Đánh giá của người dùng cho một câu trả lời: hữu ích hay chưa tốt, lý do, ghi chú.
+
+    Mỗi câu trả lời (một dòng `query_logs`) có nhiều nhất một đánh giá; gửi lại là sửa đánh giá cũ.
+    Khách cũng đánh giá được (`user_id` NULL), quyền dựa vào `session_id` như khi hỏi tiếp. Xóa hội
+    thoại thì đánh giá còn lại làm số liệu nhưng tách khỏi tài khoản, như `query_logs`.
+    """
+
+    __tablename__ = "answer_feedback"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    query_log_id: Mapped[int] = mapped_column(
+        ForeignKey("query_logs.id", ondelete="CASCADE"), unique=True
+    )
+    user_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), index=True
+    )
+    rating: Mapped[str] = mapped_column(String(10), index=True)  # up | down
+    reasons: Mapped[str] = mapped_column(Text, default="[]")  # JSON danh sách mã lý do
+    comment: Mapped[str | None] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(String(20), default="new", index=True)  # new | resolved
+    resolved_by: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    resolved_at: Mapped[datetime | None] = mapped_column(DateTime)
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now(), index=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+
+
+class SiteFeedback(Base):
+    """Góp ý chung về hệ thống từ cổng thông tin: báo lỗi, đề xuất, văn bản còn thiếu."""
+
+    __tablename__ = "site_feedback"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), index=True
+    )
+    # Khách để lại email nếu muốn được phản hồi; tài khoản thì lấy email của tài khoản
+    email: Mapped[str | None] = mapped_column(String(254))
+    kind: Mapped[str] = mapped_column(
+        String(30), index=True
+    )  # bug | feature | missing_document | other
+    content: Mapped[str] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(String(20), default="new", index=True)
+    resolved_by: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    resolved_at: Mapped[datetime | None] = mapped_column(DateTime)
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now(), index=True)
+
+
+class AdminAction(Base):
+    """Nhật ký thao tác quản trị: ai làm gì, với đối tượng nào, khi nào, chi tiết.
+
+    Trạng thái hiện tại (`users.locked_*`, `disabled_documents`) bị xóa khi mở khóa hay dùng lại văn
+    bản; bảng này giữ lại lịch sử. Lệnh chạy trên máy (cấp, thu hồi quyền admin, đặt lại mật khẩu) ghi
+    với `admin_id` NULL. Chỉ thêm, không sửa, không xóa.
+    """
+
+    __tablename__ = "admin_actions"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    admin_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), index=True
+    )
+    # user.lock | user.unlock | document.disable | document.enable | escalation.resolve | ...
+    action: Mapped[str] = mapped_column(String(40), index=True)
+    target_type: Mapped[str] = mapped_column(String(20), index=True)  # user | document | escalation
+    target_id: Mapped[str] = mapped_column(String(64), index=True)
+    # Tên dễ đọc của đối tượng lúc thao tác (email, số hiệu văn bản): đối tượng đổi sau vẫn đọc được
+    target_label: Mapped[str | None] = mapped_column(String(300))
+    detail: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now(), index=True)

@@ -28,6 +28,12 @@ trả đoạn, nên cũng không tính vào luật dừng sớm: buổi đo 26/1
 `max_metadata_calls_per_run` lượt một lần chạy; lượt vượt không chạy, Observation nhắc chuyển sang
 lấy nguyên văn, và lượt đó tính là không có đoạn mới (deviation #58).
 
+Có câu hỏi con thì trước các lần chạy, node tự tìm một lần (`search_legal`) bằng câu độc lập đầy đủ,
+như bản cơ sở. Buổi đo 01/11: câu con thay hẳn câu gốc nên truy vấn hẹp hơn bản cơ sở (nhóm 2 test lấy
+thiếu 13 Điều gold, bản cơ sở 10), và câu con có thể đổi nghĩa hay mất dữ kiện của câu gốc ("tiền làm
+thêm tối thiểu" thành "Mức lương tối thiểu…", q5-03, q5-09). Chỉ ở lần vào đầu tiên (chưa có lượt tool
+nào), không ở vòng sau.
+
 Prompt mỗi lần chạy liệt kê các lời gọi đã chạy ở lần chạy trước (câu con trước, vòng trước) kèm tóm
 tắt kết quả, để mô hình không gọi lại y hệt: buổi đo 26/10, q2-38 gọi
 `get_related_documents(45/2019/QH14, guidance, in)` 4 lần qua các lần chạy.
@@ -56,6 +62,7 @@ from datetime import date
 from typing import Any
 
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, SystemMessage, ToolMessage
+from pydantic import ValidationError
 
 from lawrag.agent.calc_check import calculation_notes
 from lawrag.agent.deps import AgentDeps
@@ -66,8 +73,10 @@ from lawrag.agent.toolbox import (
     SEARCH_TOOLS,
     ToolOutcome,
     cache_key,
+    disabled_tools,
     parse_args,
     run_tool,
+    strip_disabled_tools,
     tool_specs,
 )
 from lawrag.docnum import normalize_doc_num
@@ -85,6 +94,10 @@ REPLY_SNIPPET_CHARS = 300  # đầu câu trả lời ghi vào cảnh báo khi m�
 MAX_CALLED = 10  # số lời gọi đã chạy liệt kê cho mô hình ở lần chạy sau
 # Tool không có nhiệm vụ đem đoạn về: không tính vào luật dừng sớm
 NO_PASSAGE_TOOLS = frozenset({"calculate", "check_source"})
+CALC_PASSAGE_UNKNOWN = (
+    "LỖI: passage_id {pid} không có trong các đoạn đã truy xuất ở câu hỏi này; chép passage_id của "
+    "đoạn chứa công thức từ kết quả tìm kiếm rồi gọi lại calculate"
+)
 # Tool trả thông tin hiệu lực, quan hệ: không tính vào luật dừng sớm, nhưng giới hạn số lượt mỗi lần chạy
 METADATA_TOOLS = frozenset({"get_document_status", "get_related_documents"})
 _TEXT_TOOL_CALL_RE = re.compile(r"<tool_call>\s*(\{.*?\})\s*</tool_call>", re.DOTALL)
@@ -115,6 +128,7 @@ class _Run:
         self.deps = deps
         self.settings = deps.settings
         self.ctx = deps.tool_context()
+        self.disabled = disabled_tools(deps.settings)
         self.iteration = state.get("iteration", 0)
         self.total = state.get("tool_call_count", 0)
         self.cache = dict(state.get("tool_cache") or {})
@@ -203,11 +217,17 @@ def _called_block(records: list[ToolCallRecord]) -> str:
 
 
 def build_messages(
-    state: State, task: str, budget: int, called: list[ToolCallRecord] | None = None
+    state: State,
+    task: str,
+    budget: int,
+    called: list[ToolCallRecord] | None = None,
+    disabled: frozenset[str] = frozenset(),
 ) -> list[BaseMessage]:
     """Prompt một lần chạy: câu hỏi gốc, việc cần tra, thời điểm, gợi ý chiến lược, đoạn đã có, và
-    lời gọi đã chạy ở các lần chạy trước (`called`)."""
+    lời gọi đã chạy ở các lần chạy trước (`called`). Tool bị gỡ theo cờ ablation (`disabled`) không
+    còn mục mô tả, ví dụ hay tên trong gợi ý."""
     system, user = load_prompt("agent_retrieve")
+    system = strip_disabled_tools(system, disabled)
     as_of: date | None = state.get("as_of")
     as_of_line = (
         f"THỜI ĐIỂM ÁP DỤNG: {as_of:%d/%m/%Y} (tìm cả văn bản nay đã hết hiệu lực)\n"
@@ -217,6 +237,8 @@ def build_messages(
     hint = ""
     if state.get("iteration", 0) > 0:
         hint = _HINTS.get(state.get("missing_kind") or "", "")
+        for name in disabled:
+            hint = hint.replace(f" ({name})", "")
         hint = f"{hint}\n" if hint else ""
     return [
         SystemMessage(content=system),
@@ -234,8 +256,22 @@ def build_messages(
     ]
 
 
+def _retrieved(run: _Run, passage_id: str) -> bool:
+    """Đoạn đã truy xuất ở câu hỏi này: chính nó, Điều chứa nó (id cấp Khoản của Điều đã có), hoặc
+    Điều mà các Khoản con đã được truy xuất (id cấp Điều khi chỉ có đoạn cấp Khoản). Mã văn bản trơn
+    không phải một đoạn."""
+    if ":" not in passage_id:
+        return False
+    if any(pid in run.seen for pid in passage_id_prefixes(passage_id)):
+        return True
+    return any(seen.startswith(passage_id + ":") for seen in run.seen)
+
+
 def _prepare(run: _Run, name: str, args: dict[str, Any]) -> tuple[Any, str | None]:
     """Kiểm tham số và luật riêng của graph; trả (params, lỗi)."""
+    if name in run.disabled:
+        # Cấu hình ablation: tool đã gỡ khỏi schema mà mô hình vẫn gọi (ví dụ viết thành chữ)
+        return None, f"LỖI: không có tool tên {name!r} trong cấu hình này"
     try:
         params = parse_args(name, args)
     except ValueError as exc:
@@ -249,6 +285,10 @@ def _prepare(run: _Run, name: str, args: dict[str, Any]) -> tuple[Any, str | Non
         if as_of is not None:
             update["validity"] = "all"
         params = params.model_copy(update={"filters": params.filters.model_copy(update=update)})
+    if name == "calculate" and not _retrieved(run, params.passage_id):
+        # Buổi đo 07/11: 14B chép mã đoạn của ví dụ trong prompt (q2-22, q5-05, q5-20, q5-23); trước
+        # đây chỉ cảnh báo nên phép tính trỏ một đoạn không có trong ngữ cảnh vẫn vào câu trả lời.
+        return None, CALC_PASSAGE_UNKNOWN.format(pid=params.passage_id)
     if name == "check_source" and _norm_ref(params.ref) not in run.not_found_refs:
         return None, (
             "LỖI: check_source chỉ được gọi sau khi get_document với cùng ref báo không thấy văn "
@@ -280,11 +320,7 @@ def _record_effects(run: _Run, name: str, params: Any, outcome: ToolOutcome) -> 
                     )
                 )
     if isinstance(result, CalculateResult) and result.error is None and result.result_text:
-        # Id cấp Khoản (`139264:98:1`) của Điều đã truy xuất ở cấp Điều (`139264:98`) vẫn là đoạn đã có
-        if not any(pid in run.seen for pid in passage_id_prefixes(result.passage_id)):
-            run.warnings.append(
-                f"calculate dùng passage_id {result.passage_id} không có trong kết quả truy xuất"
-            )
+        # `_prepare` đã chặn passage_id chưa truy xuất (id cấp Khoản của Điều đã có vẫn hợp lệ)
         run.calculations.append(
             Calculation(
                 expression=result.expression,
@@ -350,6 +386,8 @@ def _call(run: _Run, call: dict[str, Any], query_index: int | None) -> tuple[str
         if notes:
             observation += "\n" + "\n".join(notes)
             summary += f"; {len(notes)} lưu ý phép tính"
+            if run.calculations and run.calculations[-1].expression == outcome.result.expression:
+                run.calculations[-1] = run.calculations[-1].model_copy(update={"notes": notes})
     run.cache[key] = observation
     run.records.append(
         ToolCallRecord(
@@ -442,10 +480,10 @@ def _react(run: _Run, task: str, query_index: int | None) -> None:
     per_run = run.settings.max_tool_calls_per_run
     idle_limit = run.settings.max_unproductive_calls
     budget = min(per_run, run.total_left)
-    llm = run.deps.llm.bind_tools(tool_specs())
+    llm = run.deps.react_llm.bind_tools(tool_specs(run.disabled))
     run.metadata_calls = {}
     previous = [*(run.state.get("tool_trace") or []), *run.records]
-    messages = build_messages(run.state, task, budget, previous)
+    messages = build_messages(run.state, task, budget, previous, run.disabled)
     used = 0
     idle = 0  # số lượt tool liền nhau không đem về đoạn mới
     called = False
@@ -517,9 +555,23 @@ def _ensure_passages(run: _Run, state: State) -> None:
     )
 
 
+def _anchor_search(run: _Run, state: State) -> None:
+    """Có câu hỏi con, lần vào đầu tiên: tìm một lần bằng câu độc lập đầy đủ trước các câu con."""
+    if state.get("retrieval_tasks") or not state.get("sub_questions"):
+        return
+    if state.get("iteration", 0) > 0 or run.total > 0 or run.total_left <= 1:
+        return
+    try:
+        params = SearchLegalInput(query=query_of(state))
+    except ValidationError:
+        return  # câu quá ngắn để tìm; các câu con vẫn chạy như thường
+    _call(run, {"name": "search_legal", "args": params.model_dump(mode="json")}, 0)
+
+
 def agent_retrieve(state: State, deps: AgentDeps) -> dict[str, Any]:
     """Chạy ReAct cho từng việc cần tra; cộng đoạn mới vào `retrieved`, ghi dấu vết và bộ đếm."""
     run = _Run(state, deps)
+    _anchor_search(run, state)
     for task, query_index in _tasks(state):
         if run.total_left <= 0:
             run.truncated = True

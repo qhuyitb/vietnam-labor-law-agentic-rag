@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import pytest
-from sqlalchemy import create_engine, select
+from sqlalchemy import create_engine, delete, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session as OrmSession
 
@@ -16,9 +16,12 @@ from lawrag.storage.models import (
     DocRelation,
     Document,
     Escalation,
+    Message,
     QueryLog,
     Snapshot,
+    User,
 )
+from lawrag.storage.models import Session as Conversation
 
 
 @pytest.fixture
@@ -29,7 +32,7 @@ def session():
         yield s
 
 
-def test_all_eleven_tables_are_declared():
+def test_all_eighteen_tables_are_declared():
     assert set(Base.metadata.tables) == {
         "snapshots",
         "documents",
@@ -39,9 +42,16 @@ def test_all_eleven_tables_are_declared():
         "external_documents",
         "article_status",
         "definitions",
+        "users",
+        "auth_tokens",
         "sessions",
+        "messages",
         "query_logs",
         "escalations",
+        "disabled_documents",
+        "answer_feedback",
+        "site_feedback",
+        "admin_actions",
     }
 
 
@@ -144,3 +154,30 @@ def test_definition_unique_per_document_and_escalation_row(session):
     session.commit()
     esc = session.scalars(select(Escalation)).one()
     assert esc.resolved is False and esc.query_log_id == log.id
+
+
+def test_email_is_unique_per_user(session):
+    session.add(User(email="a@example.com", password_hash="x"))
+    session.commit()
+    session.add(User(email="a@example.com", password_hash="y"))
+    with pytest.raises(IntegrityError):
+        session.commit()
+
+
+def test_deleting_a_conversation_deletes_its_messages(session):
+    session.execute(text("PRAGMA foreign_keys=ON"))
+    # Model không khai báo relationship nên SQLAlchemy không tự xếp thứ tự INSERT theo khóa ngoại
+    session.add(User(id=1, email="a@example.com", password_hash="x"))
+    session.flush()
+    session.add(Conversation(session_id="s1", user_id=1, title="Câu hỏi đầu"))
+    session.flush()
+    session.add_all(
+        [
+            Message(session_id="s1", role="user", content="Lương tối thiểu?"),
+            Message(session_id="s1", role="assistant", content="Theo...", answer="{}"),
+        ]
+    )
+    session.commit()
+    session.execute(delete(Conversation).where(Conversation.session_id == "s1"))
+    session.commit()
+    assert session.scalars(select(Message)).all() == []

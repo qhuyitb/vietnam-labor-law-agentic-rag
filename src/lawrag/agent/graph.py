@@ -15,13 +15,21 @@ Graph agentic (`build_agent_graph`, cấu hình 4, đủ 11 node của đề cư
                    ├ còn vòng → expand_or_rewrite → agent_retrieve
                    ├ mơ hồ, hết vòng → ask_user ─┬ (HITL, resume) → agent_retrieve
                    │                            └ → finalize
+                   │   (câu tính toán khi bật cờ calc_table: sang generate trước, nhánh B, deviation #78)
                    └ không dùng được, hết vòng → finalize
-    generate → verify_citations ⇄ generate → self_critique ─┬ đạt → finalize
-                                                            ├ chưa bám ngữ cảnh → generate
-                                                            └ thiếu ngữ cảnh, còn vòng → expand_or_rewrite
+    generate ─┬ đang chờ hỏi lại mà bảng trường hợp không đạt (nhánh B, deviation #78) → ask_user
+              └ → verify_citations ⇄ generate → self_critique ─┬ đạt → finalize
+                                                               ├ chưa bám ngữ cảnh → generate
+                                                               └ thiếu ngữ cảnh, còn vòng → expand_or_rewrite
 
 `ask_user` dừng graph bằng `interrupt()` (cần checkpointer); `resume_question` gửi câu người dùng
 trả lời để chạy tiếp. Chỗ khác chữ đề cương: deviation #44–#49.
+
+Cấu hình 5a (`crag_enabled=False`, deviation #62) bỏ `grade_context`, `expand_or_rewrite` và
+`ask_user`: `rerank → generate`, một vòng truy xuất; self_critique chỉ còn sinh lại hoặc kết thúc.
+Cấu hình 5b (`self_critique_enabled=False`, bỏ Self-RAG) bỏ `self_critique`: kiểm trích dẫn đạt
+thì kết thúc. Cấu hình 5c, 6 giữ nguyên graph, chỉ gỡ tool (`toolbox.disabled_tools`) và câu con
+(`intake`).
 """
 
 from __future__ import annotations
@@ -42,7 +50,7 @@ from lawrag.agent.nodes.ask_user import ask_user, route_after_ask_user
 from lawrag.agent.nodes.escalation import record_escalation
 from lawrag.agent.nodes.expand_or_rewrite import expand_or_rewrite
 from lawrag.agent.nodes.finalize import finalize
-from lawrag.agent.nodes.generate import generate
+from lawrag.agent.nodes.generate import generate, route_after_generate
 from lawrag.agent.nodes.grade_context import grade_context, route_after_grade
 from lawrag.agent.nodes.intake import intake, route_after_intake
 from lawrag.agent.nodes.rerank import rerank
@@ -106,12 +114,17 @@ def build_agent_graph(deps: AgentDeps, *, checkpointer: Any = None) -> CompiledS
     graph.add_node("agent_retrieve", partial(agent_retrieve, deps=deps))
     graph.add_node("filter_validity", partial(filter_validity, deps=deps))
     graph.add_node("rerank", partial(rerank, deps=deps, source="validated"))
-    graph.add_node("grade_context", partial(grade_context, deps=deps))
-    graph.add_node("expand_or_rewrite", partial(expand_or_rewrite, deps=deps))
-    graph.add_node("ask_user", partial(ask_user, deps=deps))
-    graph.add_node("generate", partial(generate, deps=deps))
+    crag = settings.crag_enabled
+    if crag:
+        graph.add_node("grade_context", partial(grade_context, deps=deps))
+        graph.add_node("expand_or_rewrite", partial(expand_or_rewrite, deps=deps))
+        graph.add_node("ask_user", partial(ask_user, deps=deps))
+    # Bước bảng trường hợp (cờ calc_table_enabled, deviation #78) chỉ có ở graph agent
+    graph.add_node("generate", partial(generate, deps=deps, use_calc_table=True))
     graph.add_node("verify_citations", verify_citations)
-    graph.add_node("self_critique", partial(self_critique, deps=deps))
+    critique = settings.self_critique_enabled
+    if critique:
+        graph.add_node("self_critique", partial(self_critique, deps=deps))
     graph.add_node("finalize", partial(finalize, verify=True))
     graph.add_node("record_escalation", partial(record_escalation, deps=deps))
     graph.add_edge(START, "intake")
@@ -122,25 +135,38 @@ def build_agent_graph(deps: AgentDeps, *, checkpointer: Any = None) -> CompiledS
     )
     graph.add_edge("agent_retrieve", "filter_validity")
     graph.add_edge("filter_validity", "rerank")
-    graph.add_edge("rerank", "grade_context")
-    graph.add_conditional_edges(
-        "grade_context",
-        partial(route_after_grade, settings=settings),
-        ["generate", "expand_or_rewrite", "ask_user", "finalize"],
-    )
-    graph.add_edge("expand_or_rewrite", "agent_retrieve")
-    graph.add_conditional_edges("ask_user", route_after_ask_user, ["agent_retrieve", "finalize"])
-    graph.add_edge("generate", "verify_citations")
+    if crag:
+        graph.add_edge("rerank", "grade_context")
+        graph.add_conditional_edges(
+            "grade_context",
+            partial(route_after_grade, settings=settings),
+            ["generate", "expand_or_rewrite", "ask_user", "finalize"],
+        )
+        graph.add_edge("expand_or_rewrite", "agent_retrieve")
+        graph.add_conditional_edges(
+            "ask_user", route_after_ask_user, ["agent_retrieve", "finalize"]
+        )
+        # Nhánh B (deviation #78): generate thay cho hỏi lại mà bảng trường hợp không đạt thì hỏi lại
+        graph.add_conditional_edges(
+            "generate", route_after_generate, ["verify_citations", "ask_user"]
+        )
+    else:
+        graph.add_edge("rerank", "generate")
+        graph.add_edge("generate", "verify_citations")
     graph.add_conditional_edges(
         "verify_citations",
         route_after_verify_baseline,
-        {NEXT_AFTER_REGENERATE: "generate", NEXT_AFTER_PASS: "self_critique"},
+        {
+            NEXT_AFTER_REGENERATE: "generate",
+            NEXT_AFTER_PASS: "self_critique" if critique else "finalize",
+        },
     )
-    graph.add_conditional_edges(
-        "self_critique",
-        partial(route_after_critique, settings=settings),
-        ["generate", "expand_or_rewrite", "finalize"],
-    )
+    if critique:
+        graph.add_conditional_edges(
+            "self_critique",
+            partial(route_after_critique, settings=settings),
+            ["generate", "expand_or_rewrite", "finalize"] if crag else ["generate", "finalize"],
+        )
     graph.add_edge("finalize", "record_escalation")
     graph.add_edge("record_escalation", END)
     return graph.compile(checkpointer=checkpointer)
@@ -183,6 +209,23 @@ def flush_langfuse() -> None:
         pass
 
 
+def run_config(
+    *,
+    thread_id: str,
+    callbacks: Sequence[Any] = (),
+    tags: Sequence[str] = (),
+    session_id: str | None = None,
+) -> dict[str, Any]:
+    """Config một lượt chạy graph; `session_id` (mặc định là `thread_id`) gom các câu vào một
+    session Langfuse."""
+    return {
+        "configurable": {"thread_id": thread_id},
+        "recursion_limit": RECURSION_LIMIT,
+        "callbacks": list(callbacks),
+        "metadata": {"langfuse_session_id": session_id or thread_id, "langfuse_tags": list(tags)},
+    }
+
+
 def run_question(
     graph: Any,
     question: str,
@@ -192,14 +235,8 @@ def run_question(
     tags: Sequence[str] = (),
     session_id: str | None = None,
 ) -> State:
-    """Chạy graph cho một câu hỏi; `session_id` (mặc định là `thread_id`) gom các câu vào một
-    session Langfuse."""
-    config = {
-        "configurable": {"thread_id": thread_id},
-        "recursion_limit": RECURSION_LIMIT,
-        "callbacks": list(callbacks),
-        "metadata": {"langfuse_session_id": session_id or thread_id, "langfuse_tags": list(tags)},
-    }
+    """Chạy graph cho một câu hỏi trên thread `thread_id`."""
+    config = run_config(thread_id=thread_id, callbacks=callbacks, tags=tags, session_id=session_id)
     return graph.invoke(new_state(question), config)
 
 
@@ -211,9 +248,5 @@ def resume_question(
     callbacks: Sequence[Any] = (),
 ) -> State:
     """Chạy tiếp graph đang dừng ở `ask_user` (HITL) với câu người dùng trả lời."""
-    config = {
-        "configurable": {"thread_id": thread_id},
-        "recursion_limit": RECURSION_LIMIT,
-        "callbacks": list(callbacks),
-    }
+    config = run_config(thread_id=thread_id, callbacks=callbacks)
     return graph.invoke(Command(resume=reply), config)

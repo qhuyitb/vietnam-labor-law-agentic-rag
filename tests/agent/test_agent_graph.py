@@ -19,10 +19,11 @@ from tests.agent.fakes import (
     intake_json,
     search,
     settings,
+    tool_calls,
 )
 from tests.retrieval.fakes import make_chunk
 
-from lawrag.agent.deps import AgentDeps
+from lawrag.agent.deps import AgentDeps, load_disabled_doc_ids, no_disabled_docs
 from lawrag.agent.graph import build_agent_graph, resume_question, run_question
 from lawrag.agent.nodes.intake import refusal_message
 from lawrag.retrieval.abbreviations import expand_query
@@ -105,6 +106,8 @@ def build(replies, reranker=None, retriever=None, engine=None, **overrides):
         llm=llm,
         reranker=reranker,
         escalation_engine=engine,
+        # Như AgentDeps.from_settings: đọc bảng disabled_documents ở mỗi câu hỏi
+        disabled_doc_ids=(lambda: load_disabled_doc_ids(engine)) if engine else no_disabled_docs,
     )
     return build_agent_graph(deps, checkpointer=InMemorySaver()), llm, stub
 
@@ -187,10 +190,11 @@ def test_moi_cau_con_mot_lan_chay_react() -> None:
         ]
     )
     state = run_question(graph, "còn vùng I thì sao?", thread_id="a5")
-    assert stub.queries == subs
+    # Câu độc lập được tìm một lần trước các câu con (như bản cơ sở), rồi mỗi câu con một lần ReAct
+    assert stub.queries == [standalone, *subs]
     assert f"VIỆC CẦN TRA Ở LẦN NÀY: {subs[1]}" in llm.seen[3][-1].content
-    assert state["passage_query"] == {"183939:3": 1}
-    assert state["tool_call_count"] == 2 and state["outcome"] == "answered"
+    assert state["passage_query"] == {"183939:3": 0}
+    assert state["tool_call_count"] == 3 and state["outcome"] == "answered"
 
 
 def test_cau_tra_loi_sau_cau_hoi_lai_co_lich_su_luot_truoc() -> None:
@@ -394,3 +398,170 @@ def test_generate_json_hong_thi_ket_thuc_no_basis_khong_nem_loi() -> None:
     graph, _, _ = build([*happy()[:4], *[bad] * 8], max_iterations=1)
     state = run_question(graph, MIN_WAGE, thread_id="t-gen-bad")
     assert state["outcome"] == "no_basis"
+
+
+# Cấu hình ablation (deviation #62): cờ trong config, không sửa code giữa các lượt
+
+
+def test_bo_crag_mot_vong_truy_xuat_roi_sinh_khong_cham_ngu_canh() -> None:
+    """5a: không có grade_context, expand_or_rewrite; self_critique thiếu ý vẫn kết thúc."""
+    graph, llm, stub = build(
+        [
+            intake_json(MIN_WAGE),
+            search(MIN_WAGE),
+            DONE,
+            ANSWER,
+            critique_json("full", False, "Thiếu mức vùng II."),
+        ],
+        crag_enabled=False,
+    )
+    state = run_question(graph, MIN_WAGE, thread_id="t-no-crag")
+    assert (
+        set(graph.get_graph().nodes) & {"grade_context", "expand_or_rewrite", "ask_user"} == set()
+    )
+    assert len(llm.seen) == 5 and stub.queries == [MIN_WAGE]
+    assert state.get("retrieval_eval") is None and state["iteration"] == 0
+    assert state["outcome"] == "answered"
+    assert "câu trả lời có thể chưa đầy đủ: Thiếu mức vùng II." in state["warnings"]
+
+
+def test_bo_multihop_khong_tach_cau_con_va_go_get_related_documents() -> None:
+    """5c: intake trả câu con nhưng chỉ câu độc lập được tìm; tool quan hệ văn bản không có."""
+    standalone = "Mức lương tối thiểu vùng I hiện nay và vùng I gồm những đâu?"
+    subs = ["Mức lương tối thiểu vùng I là bao nhiêu?", "Vùng I gồm những địa bàn nào?"]
+    related = {"ref": "45/2019/QH14", "relation": "guidance", "direction": "in"}
+    graph, llm, stub = build(
+        [
+            intake_json(standalone, sub_questions=subs),
+            tool_calls(
+                [("get_related_documents", related), ("search_legal", {"query": standalone})]
+            ),
+            DONE,
+            grade_json("correct"),
+            ANSWER,
+            critique_json(),
+        ],
+        multihop_enabled=False,
+    )
+    state = run_question(graph, standalone, thread_id="t-no-multihop")
+    assert state["sub_questions"] == [] and stub.queries == [standalone]
+    assert "get_related_documents" not in llm.bound[0] and "calculate" in llm.bound[0]
+    system = llm.seen[1][0].content
+    assert "- `get_related_documents`:" not in system and "relation = " not in system
+    assert "`calculate`" in system
+    first = state["tool_trace"][0]
+    assert first.name == "get_related_documents" and first.summary.startswith("LỖI: không có tool")
+    assert state["outcome"] == "answered"
+
+
+def test_bo_calculate_go_tool_va_vi_du_tinh_khoi_prompt() -> None:
+    """6: tool calculate không có trong schema, mục mô tả và ví dụ dùng calculate bị bỏ."""
+    graph, llm, _ = build(happy(), calculate_enabled=False)
+    state = run_question(graph, MIN_WAGE, thread_id="t-no-calc")
+    assert "calculate" not in llm.bound[0] and "get_related_documents" in llm.bound[0]
+    system = llm.seen[1][0].content
+    assert "`calculate`" not in system and "luong_ngay" not in system
+    assert "- `get_related_documents`:" in system
+    assert state["outcome"] == "answered"
+
+
+def test_bo_self_rag_kiem_trich_dan_dat_thi_ket_thuc() -> None:
+    """5b: không có self_critique; trích dẫn qua kiểm thì `answered`, không lượt LLM tự đánh giá."""
+    graph, llm, _ = build(happy()[:5], self_critique_enabled=False)
+    state = run_question(graph, MIN_WAGE, thread_id="t-no-selfrag")
+    assert "self_critique" not in graph.get_graph().nodes
+    assert len(llm.seen) == 5 and state.get("critique") is None
+    assert state["outcome"] == "answered" and state["citations"][0].verified
+
+
+def test_ten_file_ket_qua_ghi_cau_hinh_ablation() -> None:
+    from lawrag.agent.run_baseline import ablation_tag
+
+    assert ablation_tag(settings()) == ""
+    assert ablation_tag(settings(crag_enabled=False, calculate_enabled=False)) == (
+        "no-crag-no-calculate"
+    )
+    assert ablation_tag(settings(agent_retrieve_thinking=True)) == "think-retrieve"
+
+
+def test_agent_retrieve_dung_client_thinking_khi_bat() -> None:
+    from lawrag.agent.deps import AgentDeps
+
+    plain, thinking = ScriptedChat(), ScriptedChat()
+    deps = AgentDeps(settings=settings(), retriever=None, llm=plain)
+    assert deps.react_llm is plain
+    deps = AgentDeps(settings=settings(), retriever=None, llm=plain, retrieve_llm=thinking)
+    assert deps.react_llm is thinking
+
+
+# --- Nhánh B: câu tính toán có bảng trường hợp đạt thì trả lời thay vì hỏi lại (deviation #78) ---
+
+from lawrag.agent.state import CalcCase, CalcFact, CalcTable, new_state  # noqa: E402
+
+CALC_Q = "Lương 50.000 đồng/giờ, làm thêm 2 giờ vào ngày thường thì được trả ít nhất bao nhiêu?"
+ASKED = "Bạn làm việc ở tỉnh, thành phố nào?"
+
+
+def calc_reply(formula: str = "luong_gio * 150% * so_gio") -> AIMessage:
+    table = CalcTable(
+        needs_calculation=True,
+        unit="đồng",
+        facts=[
+            CalcFact(name="luong_gio", value=50_000, quote="50.000 đồng/giờ"),
+            CalcFact(name="so_gio", value=2, quote="2 giờ"),
+        ],
+        cases=[
+            CalcCase(
+                passage_id="139264:98",
+                quotes=["Vào ngày thường, ít nhất bằng 150%"],
+                formula=formula,
+            )
+        ],
+    )
+    return AIMessage(content=table.model_dump_json())
+
+
+def calc_graph(table_replies, thread_id):
+    graph, _, _ = build(
+        [
+            intake_json(CALC_Q),
+            search(CALC_Q),
+            DONE,
+            grade_json("ambiguous", "thiếu nơi làm việc", ASKED),
+            *table_replies,
+            answer_json("Ít nhất 150.000 đồng.", [("139264:98", "ít nhất bằng 150%")]),
+            critique_json(),
+        ],
+        retriever=StubRetriever(by_query={CALC_Q: [OVERTIME]}),
+        max_iterations=1,
+        hitl_enabled=False,
+        calc_table_enabled=True,
+    )
+    return run_question(graph, CALC_Q, thread_id=thread_id)
+
+
+def test_b_bang_dat_thi_tra_loi_thay_vi_hoi_lai() -> None:
+    state = calc_graph([calc_reply()], "t-calc-ok")
+    assert state["outcome"] == "answered"
+    assert state["calc_table"].status == "verified"
+    assert state["calculations"][0].result_text == "150000"
+
+
+def test_b_bang_khong_dat_thi_van_hoi_lai() -> None:
+    bad = calc_reply("luong_gio * 100% * so_gio")
+    state = calc_graph([bad, bad], "t-calc-bad")
+    assert state["outcome"] == "clarify" and state["final_answer"] == ASKED
+    assert state["calc_table"].status == "withheld"
+
+
+def test_ask_user_resume_dat_lai_bang(monkeypatch) -> None:
+    from lawrag.agent.nodes import ask_user as module
+
+    monkeypatch.setattr(module, "interrupt", lambda payload: "Hà Nội")
+    deps = AgentDeps(
+        settings=settings(hitl_enabled=True), retriever=StubRetriever(), llm=ScriptedChat()
+    )
+    state = new_state(CALC_Q)
+    state["clarify_question"] = ASKED
+    out = module.ask_user(state, deps)
+    assert "calc_table" in out and out["calc_table"] is None

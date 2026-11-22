@@ -479,7 +479,7 @@ def test_lan_chay_sau_thay_loi_goi_da_chay_o_lan_truoc():
     s["sub_questions"] = ["câu con 1", "câu con 2"]
     _, llm = run([related, DONE, DONE], state=s, ctx=ctx)
     first, second = llm.seen[0][-1].content, llm.seen[2][-1].content
-    assert "LỜI GỌI ĐÃ CHẠY" not in first
+    assert "get_related_documents(" not in first
     assert "LỜI GỌI ĐÃ CHẠY" in second
     assert "- get_related_documents(ref=45/2019/QH14, relation=guidance, direction=in)" in second
 
@@ -560,3 +560,81 @@ def test_van_ban_chua_nap_thi_khong_tu_tim_them():
     )
     assert [r.name for r in out["tool_trace"]] == ["get_document", "check_source"]
     assert out["missing_docs"] and not out["retrieved"]
+
+
+def test_loi_nhac_cua_calc_check_duoc_ghi_vao_phep_tinh() -> None:
+    # L6, buổi đo 01/11 (q5-08): mô hình gọi lại y hệt sau lời nhắc, trùng cache, lần chạy kết thúc;
+    # lời nhắc phải còn trong state để generate và self_critique thấy phép tính thiếu dữ kiện
+    calc = {
+        "expression": "luong_gio * 150%",
+        "variables": {"luong_gio": 60000},
+        "passage_id": "139264:98",
+    }
+    out, _ = run(
+        [
+            search("làm thêm giờ"),
+            tool_call("calculate", calc, "k1"),
+            tool_call("calculate", calc, "k2"),
+        ],
+        state=new_state(
+            "Lương 60.000 đồng một giờ, làm thêm 3 giờ ngày thường thì được bao nhiêu?"
+        ),
+    )
+    [c] = out["calculations"]
+    assert c.result_text == "90000"
+    assert len(c.notes) == 1 and "câu hỏi có số 3" in c.notes[0]
+
+
+def test_co_cau_con_thi_tim_cau_doc_lap_truoc_mot_lan() -> None:
+    # Buổi đo 01/11: câu con thay hẳn câu gốc, truy vấn hẹp hơn bản cơ sở (nhóm 2 lấy thiếu 13 Điều
+    # gold, bản cơ sở 10) và câu con đổi nghĩa ("Mức lương tối thiểu…") làm mất dữ kiện câu gốc
+    s = new_state("Làm thêm giờ ngày thường trả bao nhiêu và tối đa bao nhiêu giờ?")
+    s["sub_questions"] = ["câu con 1", "câu con 2"]
+    out, llm = run([DONE, DONE], state=s)
+    first = out["tool_trace"][0]
+    assert first.name == "search_legal" and first.args["query"] == s["question"]
+    # một lượt tìm câu độc lập + mỗi câu con mô hình không gọi tool thì node tự tìm (luật cũ)
+    assert out["tool_call_count"] == 3 and len(llm.seen) == 2
+    assert [r.args["query"] for r in out["tool_trace"]] == [s["question"], "câu con 1", "câu con 2"]
+    # Vòng sau (đã có lượt tool) hoặc không có câu con thì không tìm thêm
+    s2 = new_state("Câu hỏi gốc ở vòng sau")
+    s2.update({"sub_questions": ["câu con một"], "tool_call_count": 3})
+    out2, _ = run([DONE], state=s2)
+    assert all(r.args.get("query") != s2["question"] for r in out2["tool_trace"])
+
+
+def calc_call(passage_id: str, call_id: str = "k1"):
+    return tool_call(
+        "calculate",
+        {
+            "expression": "don_gia * 150% * so_gio",
+            "variables": {"don_gia": 50000, "so_gio": 2},
+            "passage_id": passage_id,
+        },
+        call_id,
+    )
+
+
+def test_calculate_passage_id_chua_truy_xuat_bi_tu_choi() -> None:
+    """Buổi đo 07/11: 14B chép passage_id của ví dụ trong prompt (139264:128:2) dù chưa truy xuất
+    đoạn đó (q2-22, q5-05, q5-20, q5-23); trước đây chỉ có cảnh báo, phép tính vẫn được ghi."""
+    out, llm = run([search("làm thêm giờ"), calc_call("139264:128:2"), DONE])
+    assert out["calculations"] == []
+    record = out["tool_trace"][-1]
+    assert record.name == "calculate" and record.summary.startswith("LỖI")
+    assert "không có trong các đoạn đã truy xuất" in llm.seen[2][-1].content
+
+
+def test_calculate_passage_id_cap_khoan_cua_dieu_da_co_van_hop_le() -> None:
+    out, _ = run([search("làm thêm giờ"), calc_call("139264:98:1"), DONE])
+    [calc] = out["calculations"]
+    assert calc.passage_id == "139264:98:1" and calc.result_text == "150000"
+    assert out["warnings"] == []
+
+
+def test_calculate_ma_van_ban_tron_bi_tu_choi() -> None:
+    """Mã văn bản trơn (`139264`) không phải một đoạn: trước đây khớp mọi đoạn `139264:*` đã truy
+    xuất nên lọt qua."""
+    out, _ = run([search("làm thêm giờ"), calc_call("139264"), DONE])
+    assert out["calculations"] == []
+    assert out["tool_trace"][-1].summary.startswith("LỖI")

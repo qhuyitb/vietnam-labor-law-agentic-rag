@@ -18,10 +18,11 @@ và không sửa dữ liệu nguồn. Riêng lệnh `generate_article_metadata.p
 | `relations.py` | Chuẩn hóa cạnh quan hệ văn bản, gắn nhãn từ bảng mã, tra được hai chiều. `diagram_names` và `external_documents` lấy tên, số hiệu của văn bản ở đầu cạnh mà kho không nạp từ `name` trong `/diagram` đã tải. |
 | `validity.py` | Suy hiệu lực cấp Điều và phát hiện mâu thuẫn trong dữ liệu hiệu lực của nguồn; suy văn bản bị thay thế (cạnh mã 12 hoặc câu chữ, đi hết chuỗi thay thế); suy ngày hết hiệu lực khi nguồn để trống (`inferred_eff_to`); cảnh báo B, C (`validity_hints`). |
 | `text_relations.py` | Đọc câu "thay thế / bãi bỏ / ... hết hiệu lực" kèm số hiệu trong văn bản mới, ra quan hệ cả văn bản hoặc từng Điều/Khoản (deviation #50). Hàm thuần, không gọi mạng. |
+| `formula_patches.py` | Vá công thức vbpl để dạng ảnh nhúng (cleaner bỏ) hoặc không có: mỗi `FormulaPatch` là công thức gõ lại từ bản chính thức (PDF đã ký, Công báo) kèm nguồn, trang, người gõ, người duyệt; `parse_document` chèn công thức ngay sau câu neo trước khi làm sạch, nên chunk, PostgreSQL và tool đều thấy; câu neo không khớp đúng một lần thì dừng. Raw giữ nguyên. `make formula-audit` liệt kê chunk "…tính như sau:" theo sau là "Trong đó" hoặc hết đoạn và mọi ảnh nhúng trong kho, ghi bảng việc cần vá kèm link vbpl. Đã vá 145/2020/NĐ-CP Điều 56, 57 (deviation #71). |
 | `validity_overrides.py` | Ngoại lệ duyệt tay cho lỗi metadata hiệu lực đã đối chiếu văn bản (Luật BHXH 41/2024; cạnh thay thế NĐ 235/2026 → NĐ 111/2022), áp lúc đọc, raw giữ nguyên. |
 | `definitions.py` | Trích bảng thuật ngữ từ điều "Giải thích từ ngữ". |
 | `knowledge.py` | Lệnh dựng ba bảng tra cứu trên (`make knowledge`). |
-| `indexer.py` | Đọc `chunks.jsonl`, sắp theo độ dài, embedding BGE-M3 dense + sparse theo lô, upsert vào Qdrant (`make index`); `--resume` nạp tiếp sau khi dừng; `--payload-only` (`make index-payload`) chỉ ghi lại payload khi metadata đổi mà chữ embedding không đổi, kiểm khớp trước khi ghi. `--chunk-id <id>` chỉ embedding và upsert một chunk. Hình dạng collection lấy từ `storage/qdrant.py`, mô hình qua protocol `Embedder` của `retrieval/embedder.py`. Lỗi mạng khi gọi Qdrant (timeout, đứt kết nối) thì thử lại 3 lần, chờ 5/10/15 s; timeout mỗi request là `QDRANT_TIMEOUT_S`. |
+| `indexer.py` | Đọc `chunks.jsonl`, sắp theo độ dài, embedding BGE-M3 dense + sparse theo lô, upsert vào Qdrant (`make index`); `--resume` nạp tiếp sau khi dừng; `--payload-only` (`make index-payload`) chỉ ghi lại payload khi metadata đổi mà chữ embedding không đổi, kiểm khớp trước khi ghi. `--chunk-id <id>` chỉ embedding và upsert một chunk; `--doc-id <id>` embedding lại mọi chunk của một văn bản và xóa point cũ của văn bản đó không còn trong `chunks.jsonl` (đổi chữ có thể làm Điều bị tách xuống Khoản, như sau khi vá công thức). Hình dạng collection lấy từ `storage/qdrant.py`, mô hình qua protocol `Embedder` của `retrieval/embedder.py`. Lỗi mạng khi gọi Qdrant (timeout, đứt kết nối) thì thử lại 3 lần, chờ 5/10/15 s; timeout mỗi request là `QDRANT_TIMEOUT_S`. |
 | `loader.py` | Dựng lại từ `data/raw` bằng đúng các hàm của `pipeline` và `knowledge`, rồi thay sáu bảng kho tri thức trong PostgreSQL trong một transaction (`make load-db`). Có thể nhận đường dẫn cache metadata qua `--generated-metadata`; mặc định dùng cache trong `data/processed`. `article_id` = `{doc_id}:{số Điều}` (số lặp thì thêm `@<thứ tự>`), trùng `chunk_id` trong Qdrant; cùng bộ lọc phạm vi với `pipeline`. |
 | `stats.py` | Thống kê kho từ `chunks.jsonl`, `scope.jsonl` và số file trong `data/raw/docs`: phễu văn bản, văn bản theo loại và thập kỷ, số Điều, chunk theo cấp, độ dài chunk (ký tự và token ước lượng 3 ký tự một token), tỷ lệ `generated_title`, tỷ lệ theo hiệu lực. Chỉ đọc, ghi `docs/notes/corpus-stats.md` (`make corpus-stats`). |
 
@@ -247,7 +248,7 @@ bốn trường sau có sẵn trong payload Qdrant, không phải tra bảng lú
 | `superseded_by_doc_id` | văn bản cuối chuỗi đã thay thế cả văn bản này (quy tắc ở trên); có thì bộ lọc mặc định loại |
 | `eff_to_inferred`, `eff_to_inferred_by` | ngày hết hiệu lực suy ra khi nguồn để trống `eff_to`, và văn bản thay trực tiếp cho ra ngày đó; `filter_validity` lọc theo thời điểm bằng `eff_to or eff_to_inferred` (`Passage.eff_end`) |
 | `validity_hint` | cảnh báo B, C ở trên; không ảnh hưởng bộ lọc |
-| `validity_conflict` | cờ cấp văn bản, bật cho mọi chunk của văn bản có dữ liệu hiệu lực mâu thuẫn |
+| `validity_conflict` | cờ cấp văn bản, bật cho mọi chunk của văn bản có dữ liệu hiệu lực mâu thuẫn ở hiện tại (`check_conflicts`); lần nhập sai đã được sửa trong history (`check_review_notes`) chỉ ghi vào `validity_conflicts.txt`, không bật cờ |
 
 Bốn quy tắc gán đã cài trong `chunker.py` và có test ở `tests/processing/test_chunk_validity.py`:
 
@@ -261,7 +262,9 @@ Bốn quy tắc gán đã cài trong `chunker.py` và có test ở `tests/proces
    vào `expired_clauses`. Điều dài đã tách xuống Khoản thì chunk của Khoản chết tự mang hiệu lực riêng.
 Hai phép trong đó sinh ra từ lỗi thật đã gặp: một Luật hết hiệu lực toàn bộ sau chưa đầy 400 ngày
 (ca Luật Bảo hiểm xã hội 41/2024), và history từng ghi hết hiệu lực toàn bộ rồi sửa lại (ca Bộ
-luật Lao động 2019).
+luật Lao động 2019). Phép thứ hai chỉ là ghi chú để duyệt, không bật cờ `validity_conflict`: trạng thái
+hiện tại đã khớp cạnh quan hệ, mà cờ trên Bộ luật Lao động thành ghi chú "cần kiểm lại" ở khoảng 60%
+câu hỏi (buổi đo 18/11).
 
 ## Cách chạy
 
