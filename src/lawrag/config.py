@@ -93,6 +93,11 @@ class Settings(BaseSettings):
     # 10k để chừa chỗ cho system prompt, câu hỏi và max_tokens của câu trả lời.
     generate_context_budget_tokens: int = Field(default=10_000, ge=1_000)
     hitl_enabled: bool = True
+    # Áp danh sách văn bản quản trị viên đã ngừng sử dụng (bảng `disabled_documents`) ở node
+    # `filter_validity`. Bật cho API; `run_baseline` tắt mặc định để một cú bấm trên trang quản trị
+    # không lặng lẽ đổi số đo (giống `hitl_enabled`, review #132 B5).
+    disabled_docs_enabled: bool = True
+
     # Cấu hình ablation của graph agent (deviation #62), đổi qua env, không sửa code giữa các lượt:
     # 5a tắt CRAG (bỏ grade_context và expand_or_rewrite, một vòng truy xuất rồi sinh); 5b tắt
     # Self-RAG (bỏ self_critique); 5c tắt multi-hop (gỡ get_related_documents khỏi tool, không
@@ -106,6 +111,44 @@ class Settings(BaseSettings):
     # dev ≥ 0,95; câu nhóm 4 cao nhất 0,913), chỉnh lại ở buổi GPU.
     grade_skip_high: float = Field(default=0.95, ge=0.0, le=1.0)
     grade_skip_low: float = Field(default=0.05, ge=0.0, le=1.0)
+
+    # API (src/lawrag/api). Không có CORS: trình duyệt chỉ gọi qua proxy cùng origin của web/.
+    # Redis giữ bộ đếm rate limit dùng chung giữa các bản sao API (#22); để trống thì đếm trong tiến
+    # trình, chỉ đúng khi chạy một bản sao
+    redis_url: str = "redis://localhost:6379/0"
+    # Cache ứng viên truy xuất và embedding câu hỏi giữa các câu hỏi (retrieval/cache.py, #22): Redis
+    # khi có REDIS_URL, không thì trong tiến trình. Mặc định tắt; bật cho API khi demo, luôn tắt khi
+    # đánh giá để số đo không phụ thuộc thứ tự câu. Không bao giờ cache câu trả lời.
+    cache_enabled: bool = False
+    cache_ttl_s: int = 3600
+    # Số câu hỏi (/invoke, /stream) mỗi tài khoản trong một cửa sổ; 0 là tắt. /resume (câu bổ sung
+    # khi hệ thống hỏi lại) không tính: nó chỉ chạy được khi phiên đang dừng chờ, lượt đó đã tính
+    rate_limit_questions: int = Field(default=10, ge=0)
+    rate_limit_window_s: int = Field(default=60, ge=1)
+    # Tổng số câu hỏi từ một IP (khách và tài khoản cộng lại), cùng cửa sổ, hạn mức rộng hơn: sau
+    # Cloudflare hay trong cùng một wifi (buổi bảo vệ) cả phòng chung một IP công khai (review #132
+    # B6); 0 là tắt
+    rate_limit_per_ip: int = Field(default=60, ge=0)
+    # Thời hạn lưu chữ của câu hỏi và câu trả lời trong `query_logs`, `escalations`, checkpoint của
+    # khách (review #129 vòng 2). `make purge-old` dọn các dòng quá hạn; số đo vận hành thì giữ
+    retention_days: int = Field(default=90, ge=1)
+    # Đăng nhập: cookie httpOnly giữ token phiên, bảng `auth_tokens` giữ bản băm của token
+    auth_cookie_name: str = "lawrag_session"
+    auth_token_ttl_days: int = Field(default=14, ge=1)
+    # Thuộc tính Secure của cookie: bật khi người dùng vào bằng HTTPS (Cloudflare Tunnel). Để tắt khi
+    # chạy http://localhost, vì cookie Secure không gửi lại qua HTTP trên một số trình duyệt
+    auth_cookie_secure: bool = False
+    # Số lần đăng ký / đăng nhập mỗi IP (và mỗi email khi đăng nhập) trong một cửa sổ, chống dò mật
+    # khẩu; 0 là tắt
+    auth_rate_limit_attempts: int = Field(default=10, ge=0)
+    auth_rate_limit_window_s: int = Field(default=300, ge=1)
+    # Số lần gửi đánh giá câu trả lời và góp ý mỗi IP (hoặc tài khoản) trong một cửa sổ, chống spam;
+    # 0 là tắt
+    feedback_rate_limit_attempts: int = Field(default=30, ge=0)
+    feedback_rate_limit_window_s: int = Field(default=600, ge=1)
+    # Đọc IP người dùng từ CF-Connecting-IP / X-Forwarded-For. Chỉ bật khi API chỉ nhận request qua
+    # Cloudflare Tunnel; bật khi API mở thẳng ra mạng thì ai cũng giả được IP để né rate limit
+    api_trust_proxy_headers: bool = False
 
     # Kho dữ liệu
     snapshot_date: str = "2026-01-01"
