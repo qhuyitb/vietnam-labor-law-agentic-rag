@@ -61,9 +61,8 @@ def thinking_body(kind: ProviderKind, *, enabled: bool) -> dict[str, Any]:
     """Phần `extra_body` bật hoặc tắt thinking mode của Qwen3 cho từng loại nơi chạy."""
     if kind == "openrouter":
         return {"reasoning": {"enabled": enabled}}
-    if (
-        kind == "anthropic"
-    ):  # tắt/bật bằng tham số `thinking` của ChatAnthropic, không qua extra_body
+    if kind == "anthropic":
+        # Tắt/bật bằng tham số `thinking` của ChatAnthropic (`_anthropic_model`), không qua extra_body
         return {}
     # vLLM và mọi server dùng chat template gốc của Qwen3
     return {"chat_template_kwargs": {"enable_thinking": enabled}}
