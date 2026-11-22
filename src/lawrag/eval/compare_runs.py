@@ -62,7 +62,11 @@ def _numeric(row: RunRow, question: Question) -> float | None:
         return None
     return float(
         row.outcome == "answered"
-        and bool(number_correct(row.final_answer or "", question.numeric_answer.value))
+        and bool(
+            number_correct(
+                row.final_answer or "", question.numeric_answer.value, question=question.question
+            )
+        )
     )
 
 

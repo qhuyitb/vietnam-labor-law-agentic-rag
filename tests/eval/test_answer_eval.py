@@ -163,6 +163,27 @@ def test_summary_counts_valid_over_attempted_and_ignores_none():
     assert result["skipped"] == {"group_4": 1}
 
 
+def test_group5_recall_and_correctness_are_not_applicable():
+    # Đáp án nhóm 5 là con số tự tính: không có nguyên văn trong điều luật, nên context_recall
+    # và answer_correctness không đo được; tổng chỉ lấy các nhóm khác
+    def row(qid: str, group: int, value: float) -> dict:
+        return {
+            "id": qid, "group": group, "attempt": 1, "error": None,
+            "scores": {"repeats": 1, "context_recall": value, "answer_correctness": value,
+                       "faithfulness": value, "input_tokens": 10},
+        }  # fmt: skip
+
+    scored = {"a": row("a", 1, 1.0), "b": row("b", 5, 0.0)}
+    result = summarise(scored, [make_item("a", 1), make_item("b", 5)], [])
+    for name in ("context_recall", "answer_correctness"):
+        assert result["groups"][5]["metrics"][name] == {"mean": None, "valid": 0}
+        assert result["overall"]["metrics"][name] == {"mean": 1.0, "valid": 1}
+    assert result["overall"]["metrics"]["faithfulness"] == {"mean": 0.5, "valid": 2}
+    md = answer_eval.render_summary(result, name="r", lang="en", model="m")
+    recall_row = next(line for line in md.splitlines() if line.startswith("| context_recall"))
+    assert recall_row.endswith("| không áp dụng |")
+
+
 def test_summary_subcommand_makes_no_judge_call(env, monkeypatch):
     run, out_dir, calls, run_cli = env
     out_dir.mkdir()
