@@ -62,6 +62,29 @@ def test_python_predicate_and_qdrant_filter_agree(store, filters):
     assert qdrant_ids(client, filters) == python_ids(chunks, filters)
 
 
+def test_loc_cap_dieu_giu_ca_khoan_cua_dieu_da_tach() -> None:
+    """Điều dài được tách xuống Khoản thì không có chunk cấp Điều: `level="article"` phải giữ các
+    Khoản đó, nếu không cả Điều biến mất khỏi kết quả (trace dev 17/11: q5-10 mất NĐ 145/2020 Điều
+    55, q2-21 mất Điều 8; kho có 1.880 Điều như vậy, khoảng 38% chunk). Phụ lục vẫn bị loại;
+    `level="clause"` vẫn chỉ lấy Khoản."""
+    whole = make_chunk("139264", "113", "Nghỉ hằng năm 12 ngày làm việc.")
+    split = make_chunk("152668", "55", "Tiền lương làm thêm giờ vào ban đêm.", clause="1")
+    appendix = make_chunk("152668", "pl1", "Bảng mức lương.").model_copy(
+        update={"level": "appendix"}
+    )
+    chunks = [whole, split, appendix]
+    client = QdrantClient(":memory:")
+    seed(client, COLLECTION, chunks, FakeEmbedder())
+    article = RetrievalFilters(level="article")
+    expected = {"139264:113", "152668:55:1"}
+    assert python_ids(chunks, article) == expected
+    points, _ = client.scroll(
+        collection_name=COLLECTION, scroll_filter=to_qdrant(article), limit=10, with_payload=True
+    )
+    assert {payload_to_chunk(p.payload).chunk_id for p in points} == expected
+    assert python_ids(chunks, RetrievalFilters(level="clause")) == {"152668:55:1"}
+
+
 def test_default_filter_keeps_live_articles_and_drops_the_rest(store):
     client, _ = store
     ids = qdrant_ids(client, RetrievalFilters())

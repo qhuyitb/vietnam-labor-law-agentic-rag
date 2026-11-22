@@ -17,7 +17,7 @@ và không sửa dữ liệu nguồn. Riêng lệnh `generate_article_metadata.p
 | `generate_article_metadata.py` | Lệnh gọi LLM sinh tiêu đề/tóm tắt cho Điều thiếu tiêu đề (`make generate-article-metadata`). Prompt nằm ở `agent/prompts/article_metadata.md`. |
 | `relations.py` | Chuẩn hóa cạnh quan hệ văn bản, gắn nhãn từ bảng mã, tra được hai chiều. `diagram_names` và `external_documents` lấy tên, số hiệu của văn bản ở đầu cạnh mà kho không nạp từ `name` trong `/diagram` đã tải. |
 | `validity.py` | Suy hiệu lực cấp Điều và phát hiện mâu thuẫn trong dữ liệu hiệu lực của nguồn; suy văn bản bị thay thế (cạnh mã 12 hoặc câu chữ, đi hết chuỗi thay thế); suy ngày hết hiệu lực khi nguồn để trống (`inferred_eff_to`); cảnh báo B, C (`validity_hints`). |
-| `text_relations.py` | Đọc câu "thay thế / bãi bỏ / ... hết hiệu lực" kèm số hiệu trong văn bản mới, ra quan hệ cả văn bản hoặc từng Điều/Khoản (deviation #50). Hàm thuần, không gọi mạng. |
+| `text_relations.py` | Đọc câu "thay thế / bãi bỏ / ... hết hiệu lực" kèm số hiệu trong văn bản mới, ra quan hệ cả văn bản, từng Điều/Khoản, hoặc `partial` (chỉ đụng Điểm, Phụ lục, cụm từ...) (deviation #50). Hàm thuần, không gọi mạng. |
 | `formula_patches.py` | Vá công thức vbpl để dạng ảnh nhúng (cleaner bỏ) hoặc không có: mỗi `FormulaPatch` là công thức gõ lại từ bản chính thức (PDF đã ký, Công báo) kèm nguồn, trang, người gõ, người duyệt; `parse_document` chèn công thức ngay sau câu neo trước khi làm sạch, nên chunk, PostgreSQL và tool đều thấy; câu neo không khớp đúng một lần thì dừng. Raw giữ nguyên. `make formula-audit` liệt kê chunk "…tính như sau:" theo sau là "Trong đó" hoặc hết đoạn và mọi ảnh nhúng trong kho, ghi bảng việc cần vá kèm link vbpl. Đã vá 145/2020/NĐ-CP Điều 56, 57 (deviation #71). |
 | `validity_overrides.py` | Ngoại lệ duyệt tay cho lỗi metadata hiệu lực đã đối chiếu văn bản (Luật BHXH 41/2024; cạnh thay thế NĐ 235/2026 → NĐ 111/2022), áp lúc đọc, raw giữ nguyên. |
 | `definitions.py` | Trích bảng thuật ngữ từ điều "Giải thích từ ngữ". |
@@ -212,6 +212,19 @@ có hiệu lực riêng cấp Điều/Khoản 291 → 345, chunk trong tìm ki�
 - Cạnh mã 12 mà câu chữ của chính văn bản nguồn chỉ bãi bỏ vài Điều hoặc "trừ ..." thì không coi là
   thay cả văn bản (`partial_in_text`; 74/2025/QH15 → 38/2013/QH13, 18/2023/TT-BCT → 09/2017/TT-BCT).
 
+**Câu chữ chỉ đụng một phần văn bản** (2026-11-18, sau buổi đo 18/11). NĐ 158/2025 có cạnh mã 12 tới NĐ
+135/2020 (lộ trình tuổi nghỉ hưu) nhưng Điều 44 chỉ cho khoản 2 Điều 3, khoản 1 và 3 Điều 7, khoản 2
+Điều 8 và Phụ lục III hết hiệu lực. Mục c) mở đầu bằng "Khoản 2 Điều 3; ... của Nghị định số
+135/2020/NĐ-CP" chứ không bằng số hiệu nên bị bỏ qua, `partial_in_text` không có gì để dựa, cạnh sai
+được tin và cả NĐ 135/2020 bị ẩn (q3-28, q3-29 không lấy được Điều 4). Nay:
+- mục dưới dòng dẫn mở đầu bằng Điều/Khoản thành `repeal_provisions` (dòng dẫn "thay thế" thì `partial`);
+- câu chỉ nhắc phần không phải Điều/Khoản (Điểm, Phụ lục, Mục, Bảng, cụm từ trong ngoặc kép, "một số
+  điều", "một phần") thành loại `partial`: không Điều nào chết, chỉ để không tin cạnh mã 12;
+- "các điểm a, b khoản 1 Điều 8" không còn bị đọc thành cả khoản 1 Điều 8.
+Snapshot 01/10: quan hệ 544 → 604 (partial 51, repeal_provisions 9), văn bản bị coi là bị thay thế 120
+→ 116 (NĐ 135/2020, TT 37/2018/TT-BCT, TT 12/2020/TT-BCT, TT 37/2021/TT-BLĐTBXH, đã soát câu chữ cả
+bốn). Vòng sửa cuối (18/11) đọc thêm: danh sách nối bằng ";" dùng chung "hết hiệu lực" của vế cuối dòng (vế nói còn hiệu lực thì không), phần có tên riêng ("Bảng 3 tỷ lệ tổn thương ... tại"), phần của văn bản đính kèm ("các yếu tố ... trong Tiêu chuẩn ... ban hành kèm theo"), dòng không đánh mục chen giữa danh sách, số đứng trơ nối tiếp Điều hay Khoản ("Điều 9, 10, 11"), Điểm viết tách bằng dấu phẩy ("điểm d, khoản 2 Điều 4"). Snapshot 01/10: quan hệ 604 → 651, văn bản bị coi là bị thay thế 116 → 117 (hết bị ẩn: QĐ 3733/2002/QĐ-BYT, TTLT 28/2013/TTLT-BYT-BLĐTBXH; nay bị thay đúng văn bản thay thật: NĐ 38/2020, NĐ 52/2014, NĐ 196/2013). Còn sót đã biết: số Điều cuối danh sách kèm vị trí ("... và 234 Mục 5 Chương XIV của") bị bỏ qua.
+
 **Ngày hết hiệu lực suy ra** (2026-10-27, deviation #63). `superseded_by_doc_id` trỏ tới văn bản cuối
 chuỗi, nhưng văn bản hết hiệu lực vào ngày văn bản thay **trực tiếp** có hiệu lực, và nguồn hay để
 trống `effTo` của văn bản đã bị thay. `inferred_eff_to` suy ngày đó cho văn bản đã chết (bị thay, hoặc
@@ -248,7 +261,7 @@ bốn trường sau có sẵn trong payload Qdrant, không phải tra bảng lú
 | `superseded_by_doc_id` | văn bản cuối chuỗi đã thay thế cả văn bản này (quy tắc ở trên); có thì bộ lọc mặc định loại |
 | `eff_to_inferred`, `eff_to_inferred_by` | ngày hết hiệu lực suy ra khi nguồn để trống `eff_to`, và văn bản thay trực tiếp cho ra ngày đó; `filter_validity` lọc theo thời điểm bằng `eff_to or eff_to_inferred` (`Passage.eff_end`) |
 | `validity_hint` | cảnh báo B, C ở trên; không ảnh hưởng bộ lọc |
-| `validity_conflict` | cờ cấp văn bản, bật cho mọi chunk của văn bản có dữ liệu hiệu lực mâu thuẫn |
+| `validity_conflict` | cờ cấp văn bản, bật cho mọi chunk của văn bản có dữ liệu hiệu lực mâu thuẫn ở hiện tại (`check_conflicts`); lần nhập sai đã được sửa trong history (`check_review_notes`) chỉ ghi vào `validity_conflicts.txt`, không bật cờ |
 
 Bốn quy tắc gán đã cài trong `chunker.py` và có test ở `tests/processing/test_chunk_validity.py`:
 
@@ -262,7 +275,9 @@ Bốn quy tắc gán đã cài trong `chunker.py` và có test ở `tests/proces
    vào `expired_clauses`. Điều dài đã tách xuống Khoản thì chunk của Khoản chết tự mang hiệu lực riêng.
 Hai phép trong đó sinh ra từ lỗi thật đã gặp: một Luật hết hiệu lực toàn bộ sau chưa đầy 400 ngày
 (ca Luật Bảo hiểm xã hội 41/2024), và history từng ghi hết hiệu lực toàn bộ rồi sửa lại (ca Bộ
-luật Lao động 2019).
+luật Lao động 2019). Phép thứ hai chỉ là ghi chú để duyệt, không bật cờ `validity_conflict`: trạng thái
+hiện tại đã khớp cạnh quan hệ, mà cờ trên Bộ luật Lao động thành ghi chú "cần kiểm lại" ở khoảng 60%
+câu hỏi (buổi đo 18/11).
 
 ## Cách chạy
 
