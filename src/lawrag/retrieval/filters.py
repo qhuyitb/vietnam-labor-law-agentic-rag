@@ -59,6 +59,16 @@ DocType = Literal[
 ]
 DOC_TYPES: tuple[str, ...] = get_args(DocType)
 
+# Cấp chunk mà mỗi giá trị `level` của bộ lọc giữ lại. Điều dài được chunker tách xuống Khoản thì
+# không có chunk cấp Điều, nên lọc "article" phải giữ cả các Khoản đó, nếu không cả Điều biến mất khỏi
+# kết quả: kho có 1.880 Điều như vậy (12.417 chunk, khoảng 38% kho), mô hình đặt `level="article"` ở
+# khoảng một nửa lượt tìm kiếm (trace dev 17/11: q5-10 mất NĐ 145/2020 Điều 55, q2-21 mất Điều 8).
+LEVEL_MATCHES: dict[str, tuple[ChunkLevel, ...]] = {
+    "article": ("article", "clause"),
+    "clause": ("clause",),
+    "appendix": ("appendix",),
+}
+
 
 class RetrievalFilters(BaseModel):
     """Điều kiện lọc mà tool `search_legal` nhận từ Agent. Mặc định là "còn hiệu lực, lao động"."""
@@ -182,7 +192,7 @@ def matches(
         return False
     if filters.domain and meta.domain != filters.domain:
         return False
-    if filters.level and level != filters.level:
+    if filters.level and level not in LEVEL_MATCHES[filters.level]:
         return False
     return True
 
@@ -263,9 +273,7 @@ def to_qdrant(filters: RetrievalFilters) -> models.Filter | None:
             models.FieldCondition(key="domain", match=models.MatchValue(value=filters.domain))
         )
     if filters.level:
-        must.append(
-            models.FieldCondition(key="level", match=models.MatchValue(value=filters.level))
-        )
+        must.append(_match_any("level", list(LEVEL_MATCHES[filters.level])))
     if filters.as_of:
         must.append(_valid_on_condition(filters.as_of))
     return models.Filter(must=must) if must else None
