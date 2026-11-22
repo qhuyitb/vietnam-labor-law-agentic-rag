@@ -75,6 +75,7 @@ PATCHES: tuple[FormulaPatch, ...] = (
         source_url=_ND145_PDF,
         source_page="42",
         transcribed_by="Claude (Claude Code), 2026-11-07",
+        reviewed_by="Tô Quang Huy, 2026-11-22",
         note=_BRACES,
     ),
     FormulaPatch(
@@ -88,6 +89,7 @@ PATCHES: tuple[FormulaPatch, ...] = (
         source_url=_ND145_PDF,
         source_page="42",
         transcribed_by="Claude (Claude Code), 2026-11-07",
+        reviewed_by="Tô Quang Huy, 2026-11-22",
         note=f"{_BRACES}; HTML vbpl có công thức này dưới dạng ảnh nhúng",
     ),
     FormulaPatch(
@@ -102,6 +104,7 @@ PATCHES: tuple[FormulaPatch, ...] = (
         source_url=_ND145_PDF,
         source_page="42",
         transcribed_by="Claude (Claude Code), 2026-11-07",
+        reviewed_by="Tô Quang Huy, 2026-11-22",
         note=_BRACES,
     ),
     FormulaPatch(
@@ -116,6 +119,7 @@ PATCHES: tuple[FormulaPatch, ...] = (
         source_url=_ND145_PDF,
         source_page="43",
         transcribed_by="Claude (Claude Code), 2026-11-07",
+        reviewed_by="Tô Quang Huy, 2026-11-22",
         note=_BRACES,
     ),
 )
