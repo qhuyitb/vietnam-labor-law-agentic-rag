@@ -13,6 +13,7 @@ Một câu hỏi đi qua graph như sau, mỗi bước ghi vào trường tươn
     expand_or_rewrite              missing_kind, retrieval_tasks, iteration (mỗi vòng ngoài cộng 1)
     ask_user (HITL)                standalone_question, retrieval_tasks, clarifications
     generate                       draft_answer, has_basis, citations, regenerations (mỗi lần sinh lại cộng 1)
+                                   calc_table, calculations (bước bảng trường hợp, cờ calc_table)
     verify_citations               citations, rejected_citations, warnings
     self_critique                  critique, critique_rounds
     mọi nhánh kết thúc             outcome, final_answer, escalation_reason, related_docs, chat_history
@@ -133,6 +134,60 @@ class Calculation(BaseModel):
     notes: list[str] = Field(default_factory=list)
 
 
+class CalcFact(BaseModel):
+    """Một dữ kiện mô hình trích từ câu hỏi cho bảng trường hợp; điều kiện có/không ghi 1 hoặc 0."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: str
+    value: float
+    quote: str = ""  # chép nguyên văn từ câu hỏi; chỉ được rỗng khi giá trị là 0
+
+
+class CalcCase(BaseModel):
+    """Một trường hợp của quy tắc tính, mô hình chép từ điều luật: điều kiện và công thức."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    passage_id: str
+    quotes: list[str]  # nguyên văn câu luật nêu trường hợp này, có thể nhiều đoạn rời
+    when: str = ""  # điều kiện trên tên dữ kiện; rỗng là luôn áp dụng
+    formula: str
+
+
+class CalcTable(BaseModel):
+    """Structured output của bước bảng trường hợp trong generate (`agent/calc_table.py`)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    needs_calculation: bool
+    asked: str = ""  # đại lượng câu hỏi cần tính
+    unit: str = ""
+    facts: list[CalcFact] = Field(default_factory=list)
+    cases: list[CalcCase] = Field(default_factory=list)
+
+
+# verified: qua mọi phép kiểm, có con số; withheld: còn lỗi sau lượt làm lại, không đưa con số;
+# skipped: mô hình báo câu không cần tính hoặc structured output hỏng, giữ cách cũ
+CalcStatus = Literal["verified", "withheld", "skipped"]
+
+
+class CalcTableResult(BaseModel):
+    """Kết quả bước bảng trường hợp của một câu hỏi, ghi vào state và dòng kết quả đánh giá."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    status: CalcStatus
+    attempts: int = 0  # số lượt gọi LLM
+    problems: list[str] = Field(default_factory=list)  # lỗi của lượt cuối
+    table: CalcTable | None = None
+    chosen: int | None = None  # chỉ số (từ 0) trường hợp được chọn
+    calculation: Calculation | None = None
+    unit: str = ""
+    # Id các đoạn ngữ cảnh lúc tính, để generate biết khi nào ngữ cảnh đổi và phải tính lại
+    context_ids: list[str] = Field(default_factory=list)
+
+
 def passage_id_prefixes(passage_id: str) -> list[str]:
     """Id đoạn và các id cha, từ cụ thể tới chung: `139264:98:1` → `139264:98:1`, `139264:98`.
 
@@ -216,6 +271,7 @@ class State(TypedDict, total=False):
     retrieval_tasks: list[str]
     calculations: list[Calculation]
     missing_docs: list[MissingDoc]
+    calc_table: CalcTableResult | None  # bước bảng trường hợp của generate (cờ calc_table)
 
     # Chấm ngữ cảnh
     retrieval_eval: RetrievalEval | None
@@ -274,6 +330,7 @@ def new_state(question: str, chat_history: list[ChatTurn] | None = None) -> Stat
         retrieval_tasks=[],
         calculations=[],
         missing_docs=[],
+        calc_table=None,
         retrieval_eval=None,
         grade_feedback=None,
         grade_skipped=None,

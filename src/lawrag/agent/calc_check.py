@@ -46,7 +46,7 @@ def _close(a: float, b: float) -> bool:
     return math.isclose(a, b, rel_tol=1e-6, abs_tol=1e-9)
 
 
-def _fmt(value: float) -> str:
+def format_vn(value: float) -> str:
     """Số in cho mô hình đọc, kiểu Việt Nam: 60.000; 0,5."""
     if value == int(value):
         return f"{int(value):,}".replace(",", ".")
@@ -58,15 +58,20 @@ def _fmt(value: float) -> str:
     return f"{sign}{whole},{frac}" if frac else f"{sign}{whole}"
 
 
-def _literals(expression: str) -> list[tuple[float, bool]]:
+def expression_literals(expression: str) -> list[tuple[float, bool]]:
     """Các hằng số trong biểu thức, kèm cờ có viết `%` không."""
     return [(float(num), bool(pct)) for num, pct in _LITERAL_RE.findall(expression)]
+
+
+def question_numbers(question: str) -> list[float]:
+    """Số liệu trong câu hỏi: bỏ số hiệu, năm, ngày tháng và khoảng thời gian tính bình quân."""
+    return numbers_in(_WINDOW_RE.sub(" ", _DATE_RE.sub(" ", question)))
 
 
 def unused_question_numbers(question: str, params: CalculateInput) -> list[float]:
     """Số trong câu hỏi mà biểu thức và các biến không dùng tới (so cả dạng phần trăm)."""
     used: list[float] = list(params.variables.values())
-    for value, percent in _literals(params.expression):
+    for value, percent in expression_literals(params.expression):
         if percent:
             # `50%` khớp số 0,5 của câu hỏi; `200%` không được che số 2 (số giờ) của câu hỏi (q5-02,
             # buổi đo 01/11: `luong_gio * 200%` bỏ sót "2 giờ" mà không có lời nhắc)
@@ -93,7 +98,7 @@ def rates_not_in_passage(params: CalculateInput, passage_text: str) -> list[tupl
     in_text = [float(n.replace(",", ".")) for n in _PERCENT_RE.findall(passage_text)]
     lowered = passage_text.casefold()
     missing: list[tuple[float, float]] = []
-    for value, percent in _literals(params.expression):
+    for value, percent in expression_literals(params.expression):
         if percent:
             rate = value
         elif 0 < value < 1:
@@ -121,14 +126,14 @@ def calculation_notes(
     if unused:
         notes.append(
             "LƯU Ý: câu hỏi có số "
-            + ", ".join(_fmt(n) for n in unused)
+            + ", ".join(format_vn(n) for n in unused)
             + " nhưng phép tính không dùng; nếu đó là dữ kiện của phép tính (số giờ, số năm, mức "
             "lương...) thì gọi lại calculate với biểu thức đủ biến."
         )
     if retrieved_text is not None:
         for value, rate in rates_not_in_passage(params, retrieved_text):
             notes.append(
-                f"LƯU Ý: tỷ lệ {_fmt(value)} ({_fmt(rate)}%) không có trong các đoạn đã truy xuất; "
+                f"LƯU Ý: tỷ lệ {format_vn(value)} ({format_vn(rate)}%) không có trong các đoạn đã truy xuất; "
                 "lấy tỷ lệ đúng như điều luật viết (0,5% viết là 0.5%), chưa có đoạn chứa tỷ lệ đó "
                 "thì tìm nó trước khi tính."
             )

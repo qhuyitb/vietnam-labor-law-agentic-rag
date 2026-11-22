@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import contextlib
 import json
+import threading
+import time
 
 import httpx
 import psycopg
@@ -30,6 +32,7 @@ from lawrag.agent.run_baseline import (
     percentile,
     record,
     select_questions,
+    submit_order,
 )
 from lawrag.agent.state import Citation, new_state
 from lawrag.eval.testset import Question
@@ -619,6 +622,49 @@ def test_main_workers_llm_tat_thi_dung(tmp_path) -> None:
     assert code == 2
 
 
+_FAILED = threading.Event()
+
+
+class DownForOneChat(SameReplyChat):
+    """Mất kết nối LLM chỉ ở câu hỏi có `marker`. Các câu khác chờ câu đó lỗi rồi mới trả lời, để
+    vòng `as_completed` gặp lỗi trước khi chúng xong (đúng tình huống dễ mất kết quả)."""
+
+    marker: str = "MẤT KẾT NỐI"
+
+    def _next(self, messages):  # noqa: ANN001
+        if any(self.marker in str(m.content) for m in messages):
+            _FAILED.set()
+            raise APIConnectionError(request=httpx.Request("POST", "http://x"))
+        _FAILED.wait(timeout=5)
+        time.sleep(0.3)
+        return super()._next(messages)
+
+
+def test_main_workers_llm_tat_giua_chung_van_ghi_cau_da_xong(tmp_path) -> None:
+    """Mất kết nối ở một câu: các câu đã chạy xong (hay đang chạy) vẫn được ghi vào jsonl."""
+    llm = DownForOneChat(
+        replies=[answer_json("Ít nhất 150%.", [("139264:98", "ít nhất bằng 150%")])]
+    )
+    _FAILED.clear()
+    d = AgentDeps(settings=settings(), retriever=make_retriever([CHUNK]), llm=llm)
+    out = tmp_path / "out.jsonl"
+    down = q("q1-03").model_copy(update={"question": "MẤT KẾT NỐI: làm thêm giờ trả bao nhiêu?"})
+    code = main(
+        [
+            "--file",
+            str(write(tmp_path, [q("q1-01"), q("q1-02"), down])),
+            "--out",
+            str(out),
+            "--no-checkpoint",
+            "--workers",
+            "3",
+        ],
+        deps=d,
+    )
+    rows = [json.loads(line) for line in out.read_text(encoding="utf-8").splitlines()]
+    assert code == 2 and sorted(r["id"] for r in rows) == ["q1-01", "q1-02"]
+
+
 def test_main_workers_mac_dinh_1_va_tu_choi_0(tmp_path) -> None:
     llm = ScriptedChat(replies=[answer_json("Ít nhất 150%.", [("139264:98", "ít nhất bằng 150%")])])
     d = AgentDeps(settings=settings(), retriever=make_retriever([CHUNK]), llm=llm)
@@ -636,3 +682,45 @@ def test_select_questions_ban_co_so_include_refuse() -> None:
     assert [
         x.id for x in select_questions(qs, split="dev", limit=10, ids=None, include_refuse=True)
     ] == ["q1-01", "q4-01"]
+
+
+def test_tag_va_cau_hinh_cua_bang_truong_hop(tmp_path) -> None:
+    """Deviation #78: lượt bật bảng trường hợp gắn tag `calc-table` và tự ghi cờ vào `config`."""
+    from lawrag.agent.run_baseline import ablation_tag
+
+    assert ablation_tag(settings(calc_table_enabled=True)) == "calc-table"
+    assert ablation_tag(settings(calc_table_enabled=True, crag_enabled=False)) == (
+        "no-crag-calc-table"
+    )
+    llm = ScriptedChat(
+        replies=[
+            intake_json("Làm thêm giờ ngày thường trả bao nhiêu?"),
+            answer_json("Ít nhất 150%.", [("139264:98", "ít nhất bằng 150%")]),
+        ]
+    )
+    d = AgentDeps(settings=settings(), retriever=make_retriever([CHUNK]), llm=llm)
+    out = tmp_path / "out.jsonl"
+    args = ["--graph", "agent", "--file", str(write(tmp_path, [q("q1-01")]))]
+    assert main([*args, "--out", str(out), "--no-checkpoint"], deps=d) == 0
+    row = json.loads(out.read_text(encoding="utf-8").splitlines()[0])
+    assert row["config"]["calc_table_enabled"] is False
+    assert row["config"]["generate_passage_max_tokens"] == d.settings.generate_passage_max_tokens
+    assert row["calc_table"] is None
+
+
+def test_record_ghi_trang_thai_bang_truong_hop() -> None:
+    from lawrag.agent.state import CalcTableResult
+
+    state = new_state("q")
+    state["calc_table"] = CalcTableResult(status="withheld", attempts=2, problems=["lỗi"])
+    row = record(q("q1-01"), state, latency_s=1.0, error=None, config={"graph": "agent"})
+    assert row["calc_table"]["status"] == "withheld" and row["calc_table"]["problems"] == ["lỗi"]
+
+
+def test_submit_order_nhom_lau_truoc_giu_thu_tu_trong_nhom() -> None:
+    def in_group(qid: str) -> Question:  # model_copy bỏ qua quy tắc nhãn riêng của từng nhóm
+        return q("q1-01").model_copy(update={"id": qid, "group": int(qid[1])})
+
+    ids = ["q1-01", "q4-01", "q5-02", "q2-01", "q5-01", "q3-01"]
+    order = [x.id for x in submit_order([in_group(i) for i in ids])]
+    assert order == ["q5-02", "q5-01", "q2-01", "q3-01", "q1-01", "q4-01"]

@@ -377,3 +377,48 @@ def test_khop_lech_nho_khong_phu_thuoc_vi_tri_cau_trong_doan():
     # Lệch chạm chữ số vẫn bị loại ở mọi vị trí
     wrong = quote.replace("300%", "200%")
     assert {quote_in_text(wrong, filler * 6 + "a" * s + " " + ART_98) for s in range(24)} == {False}
+
+
+# --- Bảng trường hợp đạt thì câu trả lời phải nêu con số kết quả (deviation #78) ---
+
+from lawrag.agent.state import CalcTableResult  # noqa: E402
+
+TABLE_CALC = Calculation(
+    expression="luong_gio * 150% * so_gio",
+    variables={"luong_gio": 50000, "so_gio": 2},
+    passage_id="139264:98",
+    doc_id="139264",
+    result_text="150000",
+)
+
+
+def run_with_table(answer: str):
+    state = new_state("câu hỏi")
+    state.update(
+        context=CONTEXT,
+        citations=[cite("139264:98", "Vào ngày thường, ít nhất bằng 150%")],
+        draft_answer=answer,
+        regenerations=0,
+        calculations=[TABLE_CALC],
+        calc_table=CalcTableResult(
+            status="verified", attempts=1, calculation=TABLE_CALC, unit="đồng"
+        ),
+    )
+    out = verify_citations(state)
+    state.update(out)
+    return out, route_after_verify(state)
+
+
+def test_bang_dat_ma_cau_tra_loi_khong_neu_con_so_thi_sinh_lai():
+    out, route = run_with_table("Tiền làm thêm được tính theo Điều 98.")
+    reasons = [c.reject_reason or "" for c in out["rejected_citations"]]
+    assert any(
+        r.startswith("câu trả lời phải nêu đúng con số kết quả tính 150000") for r in reasons
+    )
+    assert route == NEXT_AFTER_REGENERATE
+
+
+def test_bang_dat_va_cau_tra_loi_co_con_so_thi_khong_bat_sinh_lai():
+    out, _ = run_with_table("Ít nhất 150.000 đồng theo Điều 98.")
+    reasons = [c.reject_reason or "" for c in out["rejected_citations"]]
+    assert not any(r.startswith("câu trả lời phải nêu") for r in reasons)

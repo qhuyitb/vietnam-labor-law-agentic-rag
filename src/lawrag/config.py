@@ -92,6 +92,9 @@ class Settings(BaseSettings):
     # Ngân sách token cho phần ngữ cảnh trong prompt của node generate. vLLM chạy context 16k;
     # 10k để chừa chỗ cho system prompt, câu hỏi và max_tokens của câu trả lời.
     generate_context_budget_tokens: int = Field(default=10_000, ge=1_000)
+    # Trần token cho một đoạn trong prompt của generate: đoạn dài hơn bị cắt (kèm dấu báo), để một
+    # đoạn cả Mục hay Chương không chiếm hết ngân sách ngữ cảnh (buổi đo 07/11, q2-22).
+    generate_passage_max_tokens: int = Field(default=4_000, ge=200)
     hitl_enabled: bool = True
     # Áp danh sách văn bản quản trị viên đã ngừng sử dụng (bảng `disabled_documents`) ở node
     # `filter_validity`. Bật cho API; `run_baseline` tắt mặc định để một cú bấm trên trang quản trị
@@ -106,6 +109,12 @@ class Settings(BaseSettings):
     self_critique_enabled: bool = True
     multihop_enabled: bool = True
     calculate_enabled: bool = True
+    # Bảng trường hợp cho câu tính toán (deviation #78): generate cho mô hình chép quy tắc thành bảng
+    # (điều kiện, công thức, quote) và trích dữ kiện; code chọn trường hợp, tính và kiểm. Mặc định tắt,
+    # đo như một biến thể riêng. Tắt `calculate_enabled` (cấu hình 6) thì bảng cũng tắt.
+    calc_table_enabled: bool = False
+    calc_table_retries: int = Field(default=1, ge=0)
+    calc_table_context_budget_tokens: int = Field(default=6_000, ge=1_000)
     # grade_context chỉ gọi LLM khi điểm rerank cao nhất nằm ở vùng xám (đề cương node 7). Điểm
     # là sigmoid của cross-encoder, trong (0, 1). Số ban đầu lấy từ lượt bản cơ sở 22/10 (24/43 câu
     # dev ≥ 0,95; câu nhóm 4 cao nhất 0,913), chỉnh lại ở buổi GPU.
