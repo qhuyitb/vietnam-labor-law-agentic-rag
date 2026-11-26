@@ -26,6 +26,8 @@ ADMIN_PATHS = [
     "/admin/corpus-status",
     "/admin/users",
     "/admin/documents",
+    "/admin/stats",
+    "/admin/counts",
 ]
 
 
