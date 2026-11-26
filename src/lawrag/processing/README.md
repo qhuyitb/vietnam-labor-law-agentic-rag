@@ -199,7 +199,12 @@ là một phần (Điểm, Phụ lục, Mẫu, cụm từ bỏ qua); có chữ k
 văn bản dùng như cạnh mã 12, qua cùng các rào (văn bản nói câu đó phải có hiệu lực hoặc đã hết hiệu
 lực, không phải chưa có hiệu lực; ban hành sau), rồi **đi hết chuỗi thay thế** tới văn bản cuối:
 `superseded_by_doc_id` của NĐ 122/2015, 141/2017, 157/2018, 90/2019 giờ đều là NĐ 293/2025. Quan hệ
-một phần thành sự kiện cấp Điều/Khoản `source="text"`. Snapshot hiện có (23/10): 546 quan hệ (expire
+một phần thành sự kiện cấp Điều/Khoản `source="text"`, `event_date` là ngày ghi trong câu ("kể từ
+ngày 01/7/2025") hoặc ngày có hiệu lực của văn bản nói câu đó ("kể từ ngày Nghị định này có hiệu
+lực"), `is_legal_date=False` vì là ngày suy ra. Giữa số hiệu và "hết hiệu lực" có "tiếp tục" hay
+"(cho) đến khi" thì không nhận: "Điều 4 NĐ 30/2016 tiếp tục thực hiện cho đến khi Luật Việc làm hết
+hiệu lực" là giữ NĐ 30/2016, "hết hiệu lực" là của Luật (review #133; đo trên 2.313 văn bản raw
+26/11: bỏ đúng 1 quan hệ, không thêm quan hệ nào). Snapshot hiện có (23/10): 546 quan hệ (expire
 233, repeal 171, replace 112, repeal_provisions 25, whole_except 5), văn bản bị loại 63 → 126, chunk
 có hiệu lực riêng cấp Điều/Khoản 291 → 345, chunk trong tìm kiếm mặc định 18.759 → 17.922. Danh sách
 để soát tay: `data/processed/text_relations.jsonl` (mỗi dòng kèm câu làm bằng chứng).

@@ -539,17 +539,42 @@ def inferred_eff_to(
     return found[0], found[1]
 
 
+# Ngày ghi rõ trong câu: "hết hiệu lực kể từ ngày 01 tháng 7 năm 2025", "từ ngày 01/7/2025"
+_STATED_FROM_RE = re.compile(
+    r"(?i)\btừ\s+ngày\s+(\d{1,2})\s*(?:tháng\s*|[/.-])\s*(\d{1,2})\s*(?:n\w{1,2}m\s*|[/.-])\s*(\d{4})"
+)
+
+
+def stated_from_date(evidence: str) -> date | None:
+    """Ngày "(kể) từ ngày dd tháng mm năm yyyy" đầu tiên trong câu; None nếu câu không ghi ngày cụ
+    thể ("kể từ ngày Nghị định này có hiệu lực") hoặc ngày không hợp lệ."""
+    m = _STATED_FROM_RE.search(evidence)
+    if not m:
+        return None
+    day, month, year = (int(g) for g in m.groups())
+    try:
+        return date(year, month, day)
+    except ValueError:
+        return None
+
+
 def text_statuses(
     doc_id: str,
     text_relations: list[TextRelation] | tuple[TextRelation, ...],
     corpus_effects: dict[str, str | None],
     issue_dates: dict[str, date | None] | None = None,
     issued: date | None = None,
+    eff_froms: dict[str, date | None] | None = None,
 ) -> list[ArticleStatusRow]:
     """Sự kiện cấp Điều/Khoản từ câu chữ "Bãi bỏ Điều 17 của Thông tư số X", "khoản 2 Điều 5 ...
-    hết hiệu lực". Chỉ tin khi văn bản nói câu đó đang có hiệu lực và ban hành sau văn bản này."""
+    hết hiệu lực". Chỉ tin khi văn bản nói câu đó đang có hiệu lực và ban hành sau văn bản này.
+
+    `event_date` là ngày ghi rõ trong câu nếu có, không thì ngày có hiệu lực của văn bản nói câu đó
+    (`eff_froms`): điều khoản thi hành thường viết "hết hiệu lực kể từ ngày Nghị định này có hiệu
+    lực". Ngày này suy ra chứ không lấy từ nguồn nên `is_legal_date` vẫn là False."""
     rows: list[ArticleStatusRow] = []
     dates = issue_dates or {}
+    starts = eff_froms or {}
     for rel in incoming_text(text_relations, doc_id, whole=False):
         if rel.kind != "repeal_provisions":
             continue
@@ -558,6 +583,7 @@ def text_statuses(
         source_issued = dates.get(rel.source_doc_id)
         if issued and source_issued and source_issued < issued:
             continue
+        event_date = stated_from_date(rel.evidence) or starts.get(rel.source_doc_id)
         for article, clause in rel.provisions:
             rows.append(
                 ArticleStatusRow(
@@ -567,6 +593,7 @@ def text_statuses(
                     provision_text=rel.evidence[:200],
                     article_number=article,
                     clause_number=clause,
+                    event_date=event_date,
                     source_doc_id=rel.source_doc_id,
                     source="text",
                     is_legal_date=False,
@@ -730,7 +757,9 @@ def build_validity(
     if corpus_effects is not None:
         issued = _as_date(doc.get("issueDate")) or _as_date(doc.get("effFrom"))
         report.statuses.extend(
-            text_statuses(doc_id, text_relations, corpus_effects, issue_dates, issued)
+            text_statuses(
+                doc_id, text_relations, corpus_effects, issue_dates, issued, eff_froms=eff_froms
+            )
         )
     if corpus_docs is not None and report.superseded_by_doc_id is None:
         report.hints = validity_hints(doc_id, relations, corpus_docs)
