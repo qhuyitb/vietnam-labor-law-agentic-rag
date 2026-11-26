@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { delta, formatMs, linePath, niceMax, pct, stackBars } from "./chart.ts";
+import { axisTicks, delta, formatMs, linePath, niceMax, pct, pointDelta, stackBars } from "./chart.ts";
 
 test("niceMax", () => {
   assert.equal(niceMax(0), 1);
@@ -46,4 +46,20 @@ test("formatMs", () => {
   assert.equal(formatMs(1000), "1,0 s");
   assert.equal(formatMs(850.4), "850 ms");
   assert.equal(formatMs(null), "—");
+});
+
+test("pointDelta theo điểm phần trăm, kỳ rỗng thì —", () => {
+  assert.deepEqual(pointDelta(71, 100, 68, 100), { text: "+3 điểm", dir: "up" });
+  assert.deepEqual(pointDelta(1, 10, 3, 10), { text: "−20 điểm", dir: "down" });
+  assert.deepEqual(pointDelta(5, 10, 1, 2), { text: "0 điểm", dir: "flat" });
+  assert.deepEqual(pointDelta(0, 0, 3, 10), { text: "—", dir: "flat" });
+  assert.deepEqual(pointDelta(3, 10, 0, 0), { text: "—", dir: "flat" });
+});
+
+test("axisTicks: bước tròn, số đếm không lẻ, rỗng vẫn có trục", () => {
+  assert.deepEqual(axisTicks(0, true), [0, 1]);
+  assert.deepEqual(axisTicks(7, true), [0, 2, 4, 6, 8]);
+  assert.deepEqual(axisTicks(2, true), [0, 1, 2]);
+  assert.deepEqual(axisTicks(40, true), [0, 10, 20, 30, 40]);
+  assert.deepEqual(axisTicks(18400), [0, 5000, 10000, 15000, 20000]);
 });
