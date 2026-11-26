@@ -411,6 +411,9 @@ export interface PeriodTotals {
   error: number;
   up: number;
   down: number;
+  // Phân vị nearest-rank của latency_ms; null khi không có câu nào
+  p50_ms: number | null;
+  p95_ms: number | null;
 }
 
 export interface DayStat extends PeriodTotals {
