@@ -19,7 +19,12 @@ interface Filters {
   page: number;
 }
 
-const fetchPage = (f: Filters) => listEscalations(f.reason, f.resolved, f.page, f.sort);
+const fetchPage = (f: Filters) => listEscalations({
+    reason: f.reason,
+    resolved: f.resolved === "" ? undefined : f.resolved === "true",
+    page: f.page,
+    sort: f.sort,
+  });
 
 const MAX_NOTE_CHARS = 1000;
 
@@ -86,7 +91,11 @@ export function Escalations() {
         {/* Cookie phiên đi kèm vì cùng origin nên tải thẳng bằng link */}
         <a
           className="button secondary"
-          href={escalationsCsvUrl(filters.reason, filters.resolved, filters.sort)}
+          href={escalationsCsvUrl({
+            reason: filters.reason,
+            resolved: filters.resolved === "" ? undefined : filters.resolved === "true",
+            sort: filters.sort,
+          })}
           download
         >
           Xuất CSV

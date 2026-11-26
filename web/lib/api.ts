@@ -13,8 +13,12 @@ import type {
   ConversationDetail,
   ConversationSummary,
   CorpusStatus,
+  AdminCounts,
+  AdminStats,
   Escalation,
   EscalationSort,
+  QueryDetail,
+  QueryPage,
   FeedbackReason,
   FeedbackStats,
   FeedbackStatus,
@@ -346,19 +350,24 @@ export const disableDocument = (docId: string, reason: string) =>
 export const enableDocument = (docId: string) =>
   request<LegalDocument>("POST", `admin/documents/${encodeURIComponent(docId)}/enable`);
 
-export function escalationsQuery(params: {
+export interface EscalationFilters {
   reason?: string;
-  // "": mọi trạng thái; "false": chưa xử lý; "true": đã xử lý
-  resolved?: "" | "true" | "false";
+  // Bỏ trống: mọi trạng thái; false: chưa xử lý; true: đã xử lý
+  resolved?: boolean;
+  // true: chỉ nhóm xử lý được (không tính out_of_scope)
+  actionable?: boolean;
+  page?: number;
   // Bỏ trống: thứ tự mặc định của backend (gặp gần nhất trước)
   sort?: EscalationSort;
-  page?: number;
-  pageSize?: number;
-  csv?: boolean;
-}): string {
+}
+
+export function escalationsQuery(
+  params: EscalationFilters & { pageSize?: number; csv?: boolean },
+): string {
   const q = new URLSearchParams();
   if (params.reason) q.set("reason", params.reason);
-  if (params.resolved) q.set("resolved", params.resolved);
+  if (params.resolved !== undefined) q.set("resolved", String(params.resolved));
+  if (params.actionable) q.set("actionable", "true");
   if (params.sort && params.sort !== "last_seen") q.set("sort", params.sort);
   if (params.csv) q.set("format", "csv");
   else {
@@ -368,24 +377,44 @@ export function escalationsQuery(params: {
   return q.toString();
 }
 
-export const listEscalations = (
-  reason: string,
-  resolved: "" | "true" | "false",
-  page: number,
-  sort: EscalationSort = "last_seen",
-  pageSize = 20,
-) =>
-  request<Page<Escalation>>(
-    "GET",
-    `admin/escalations?${escalationsQuery({ reason, resolved, sort, page, pageSize })}`,
-  );
+export const listEscalations = (f: EscalationFilters, pageSize = 20) =>
+  request<Page<Escalation>>("GET", `admin/escalations?${escalationsQuery({ ...f, pageSize })}`);
+
+export const getEscalation = (id: number) => request<Escalation>("GET", `admin/escalations/${id}`);
 
 // Đường tải CSV (cùng thứ tự với bảng): cookie phiên đi kèm vì cùng origin, nên chỉ cần một link
-export const escalationsCsvUrl = (
-  reason: string,
-  resolved: "" | "true" | "false" = "",
-  sort: EscalationSort = "last_seen",
-) => `/api/admin/escalations?${escalationsQuery({ reason, resolved, sort, csv: true })}`;
+export const escalationsCsvUrl = (f: EscalationFilters) =>
+  `/api/admin/escalations?${escalationsQuery({ ...f, csv: true })}`;
+
+export const getAdminStats = (days: 7 | 30) =>
+  request<AdminStats>("GET", `admin/stats${query({ days })}`);
+
+export const getAdminCounts = () => request<AdminCounts>("GET", "admin/counts");
+
+export interface QueryFilters {
+  date_from?: string;
+  date_to?: string;
+  outcome?: string;
+  rating?: "" | "up" | "down";
+  q?: string;
+  page?: number;
+}
+
+export const listQueries = (f: QueryFilters, pageSize = 20) =>
+  request<QueryPage>(
+    "GET",
+    `admin/queries${query({
+      date_from: f.date_from,
+      date_to: f.date_to,
+      outcome: f.outcome,
+      rating: f.rating,
+      q: f.q,
+      page: f.page,
+      page_size: pageSize,
+    })}`,
+  );
+
+export const getQuery = (id: number) => request<QueryDetail>("GET", `admin/queries/${id}`);
 
 export const resolveEscalation = (id: number, resolved: boolean, note = "") =>
   request<Escalation>("PATCH", `admin/escalations/${id}`, {

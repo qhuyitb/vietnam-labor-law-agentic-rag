@@ -164,3 +164,18 @@ test("chỉ DELETE có thân (xóa tài khoản kèm mật khẩu) mới chuyể
   assert.equal(forwardsBody("GET", json), false);
 });
 
+
+test("endpoint thống kê và câu hỏi quản trị chỉ GET", () => {
+  for (const path of [
+    "admin/stats",
+    "admin/counts",
+    "admin/queries",
+    "admin/queries/12",
+    "admin/escalations/12",
+  ]) {
+    assert.equal(isAllowed(path.split("/"), "GET"), true, path);
+    assert.equal(isAllowed(path.split("/"), "POST"), false, path);
+  }
+  assert.equal(isAllowed(["admin", "escalations", "12"], "PATCH"), true);
+  assert.equal(isAllowed(["admin", "queries", "abc"], "GET"), false);
+});
