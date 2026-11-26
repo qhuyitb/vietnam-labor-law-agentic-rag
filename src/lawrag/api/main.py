@@ -18,6 +18,7 @@ from lawrag.api import (
     admin,
     admin_documents,
     admin_feedback,
+    admin_queries,
     admin_stats,
     admin_users,
     audit,
@@ -70,6 +71,7 @@ def create_app(runtime: Runtime | None = None) -> FastAPI:
     app.include_router(admin_users.router)
     app.include_router(admin_documents.router)
     app.include_router(admin_feedback.router)
+    app.include_router(admin_queries.router)
     app.include_router(admin_stats.router)
     app.include_router(audit.router)
     instrument(app)
