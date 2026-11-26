@@ -1,0 +1,1154 @@
+/* Giao diện trang quản trị (route group (admin)). File này import trong layout nhưng vẫn áp toàn cục,
+   nên mọi lớp có tiền tố adm- (trừ .admin-table theo kế hoạch). Màu dùng biến ở đầu app/globals.css;
+   ở đây chỉ thêm màu chuỗi của biểu đồ, có bản tối. */
+
+:root {
+  --adm-c-answered: #1a9e76;
+  --adm-c-clarify: #3b7ddd;
+  --adm-c-refused: #94a3b8;
+  --adm-c-no-basis: #e8a317;
+  --adm-c-error: #e0484e;
+  --adm-c-up: #1a9e76;
+  --adm-c-down: #e0484e;
+  --adm-c-p50: #3b7ddd;
+  --adm-c-p95: #f07c24;
+  --adm-nav-active: #5ad1c0;
+  --adm-card-shadow: 0 1px 2px rgb(15 23 42 / 0.05), 0 1px 3px rgb(15 23 42 / 0.04);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --adm-c-answered: #35c495;
+    --adm-c-clarify: #6aa1ff;
+    --adm-c-refused: #7b88a3;
+    --adm-c-no-basis: #f5bd3a;
+    --adm-c-error: #ff6b70;
+    --adm-c-up: #35c495;
+    --adm-c-down: #ff6b70;
+    --adm-c-p50: #6aa1ff;
+    --adm-c-p95: #fb9a4b;
+    --adm-card-shadow: none;
+  }
+}
+
+:root[data-theme="dark"] {
+  --adm-c-answered: #35c495;
+  --adm-c-clarify: #6aa1ff;
+  --adm-c-refused: #7b88a3;
+  --adm-c-no-basis: #f5bd3a;
+  --adm-c-error: #ff6b70;
+  --adm-c-up: #35c495;
+  --adm-c-down: #ff6b70;
+  --adm-c-p50: #6aa1ff;
+  --adm-c-p95: #fb9a4b;
+  --adm-card-shadow: none;
+}
+
+.adm-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* --- khung: sidebar + nội dung --- */
+
+/* Nền cột trái vẽ ở khung để màu sidebar kéo dài hết trang khi nội dung cao hơn màn hình */
+.adm-root {
+  display: grid;
+  grid-template-columns: 260px minmax(0, 1fr);
+  min-height: 100vh;
+  min-height: 100dvh;
+  background: linear-gradient(to right, var(--sidebar-bg) 260px, var(--bg) 260px);
+}
+
+.adm-sidebar {
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 1rem 0.65rem 0.75rem;
+  overflow-y: auto;
+  background: var(--sidebar-bg);
+  color: var(--sidebar-text);
+}
+
+.adm-brand {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.15rem 0.4rem 0.9rem;
+  border-bottom: 1px solid rgb(255 255 255 / 0.08);
+}
+
+.adm-brand-mark {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: var(--accent);
+  color: #ffffff;
+}
+
+.adm-brand-mark.small {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+}
+
+.adm-brand-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.25;
+}
+
+.adm-brand-text strong {
+  font-size: 1rem;
+}
+
+.adm-brand-text span {
+  font-size: 0.74rem;
+  color: var(--sidebar-muted);
+}
+
+.adm-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.adm-nav-link {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.5rem 0.6rem;
+  border-radius: 8px;
+  color: var(--sidebar-muted);
+  font-size: 0.92rem;
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.adm-nav-link:hover {
+  background: var(--sidebar-hover);
+  color: var(--sidebar-text);
+}
+
+.adm-nav-link[aria-current="page"] {
+  background: rgb(255 255 255 / 0.1);
+  color: #ffffff;
+  box-shadow: inset 3px 0 0 var(--adm-nav-active);
+}
+
+.adm-nav-link svg {
+  flex: none;
+}
+
+.adm-nav-badge {
+  margin-left: auto;
+  min-width: 1.45rem;
+  padding: 0 0.4rem;
+  border-radius: 999px;
+  background: #f5b83d;
+  color: #2a1a00;
+  font-size: 0.72rem;
+  font-weight: 700;
+  line-height: 1.4rem;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.adm-sidebar-foot {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  margin-top: auto;
+  padding-top: 0.65rem;
+  border-top: 1px solid rgb(255 255 255 / 0.08);
+}
+
+.adm-account {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.35rem 0.3rem 0;
+}
+
+.adm-account-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.3;
+}
+
+.adm-account-text strong,
+.adm-account-text span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.adm-account-text strong {
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.adm-account-text span {
+  font-size: 0.72rem;
+  color: var(--sidebar-muted);
+}
+
+.adm-sidebar .theme-toggle {
+  flex: none;
+  width: 2rem;
+  height: 2rem;
+}
+
+.adm-sidebar button.icon-button {
+  flex: none;
+  color: var(--sidebar-muted);
+}
+
+.adm-sidebar button.icon-button:hover:not(:disabled) {
+  background: var(--sidebar-hover);
+  color: var(--sidebar-text);
+}
+
+/* Nút đóng ngăn kéo chỉ có trên mobile; viết kèm button.icon-button để thắng display của lớp đó */
+.adm-brand button.adm-drawer-close {
+  display: none;
+}
+
+.adm-topbar {
+  display: none;
+}
+
+.adm-main {
+  min-width: 0;
+}
+
+.adm-content {
+  max-width: 1360px;
+  margin: 0 auto;
+  padding: 1.6rem 2rem 3rem;
+}
+
+/* --- chặn khi chưa đăng nhập / không phải quản trị viên --- */
+
+.adm-gate {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 100vh;
+  min-height: 100dvh;
+  padding: 1rem;
+}
+
+.adm-gate-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+  max-width: 440px;
+  padding: 2rem 1.75rem;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  text-align: center;
+}
+
+.adm-gate-card h1 {
+  margin: 0.5rem 0 0;
+  font-size: 1.2rem;
+}
+
+.adm-gate-card p {
+  margin: 0 0 0.5rem;
+  color: var(--muted);
+}
+
+/* --- đầu trang, nút --- */
+
+.adm-page-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 0.75rem 1rem;
+  margin-bottom: 1.25rem;
+}
+
+.adm-page-head h1 {
+  margin: 0;
+  font-size: 1.5rem;
+  letter-spacing: -0.01em;
+}
+
+.adm-page-head p {
+  margin: 0.15rem 0 0;
+  font-size: 0.9rem;
+}
+
+.adm-head-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.adm-segmented {
+  display: inline-flex;
+  padding: 3px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-2);
+}
+
+.adm-segmented button {
+  padding: 0.3rem 0.9rem;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.88rem;
+  font-weight: 500;
+}
+
+.adm-segmented button:hover:not(:disabled) {
+  background: transparent;
+  color: var(--text);
+}
+
+.adm-segmented button[aria-pressed="true"],
+.adm-segmented button[aria-pressed="true"]:hover:not(:disabled) {
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 1px 3px rgb(15 23 42 / 0.15);
+}
+
+button.adm-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.38rem 0.85rem;
+  font-size: 0.88rem;
+  background: var(--surface);
+}
+
+button.adm-danger {
+  border-color: var(--bad-text);
+  background: var(--bad-text);
+  color: #ffffff;
+}
+
+button.adm-danger:hover:not(:disabled) {
+  border-color: var(--bad-text);
+  background: var(--bad-text);
+  filter: brightness(0.92);
+}
+
+/* --- thẻ, lưới --- */
+
+.adm-card {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: var(--adm-card-shadow);
+}
+
+.adm-services {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 1.1rem;
+  margin-bottom: 1rem;
+  padding: 0.55rem 1rem;
+  font-size: 0.88rem;
+}
+
+.adm-services-title {
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.adm-service {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.adm-dot-status {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+.adm-service.ok .adm-dot-status {
+  background: var(--adm-c-answered);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--adm-c-answered) 22%, transparent);
+}
+
+.adm-service.warn .adm-dot-status {
+  background: var(--adm-c-no-basis);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--adm-c-no-basis) 25%, transparent);
+}
+
+.adm-service.bad {
+  color: var(--bad-text);
+  font-weight: 600;
+}
+
+.adm-service.bad .adm-dot-status {
+  background: var(--adm-c-error);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--adm-c-error) 25%, transparent);
+}
+
+.adm-services-more {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.1rem;
+  margin-left: auto;
+  font-size: 0.85rem;
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.adm-services-more:hover {
+  text-decoration: underline;
+}
+
+/* Dải chỉ số: một khối liền, các ô ngăn bằng vạch 1px (nền viền lộ qua khe gap), không phải sáu thẻ
+   rời có bóng; vạch tự đúng khi lưới đổi 6 → 3 → 2 cột */
+.adm-stats {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 1px;
+  margin-bottom: 1rem;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--border);
+  box-shadow: var(--adm-card-shadow);
+}
+
+.adm-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  min-width: 0;
+  padding: 0.95rem 1.1rem 0.9rem;
+  background: var(--surface);
+  color: inherit;
+  text-decoration: none;
+}
+
+a.adm-stat-link:hover {
+  background: var(--surface-2);
+}
+
+.adm-stat-label {
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-weight: 500;
+  line-height: 1.35;
+}
+
+.adm-stat-value {
+  margin-top: 0.15rem;
+  font-size: 1.85rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+}
+
+.adm-stat-hint {
+  color: var(--muted);
+  font-size: 0.76rem;
+}
+
+.adm-stat-delta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.15rem 0.4rem;
+  margin-top: auto;
+  padding-top: 0.4rem;
+  font-size: 0.74rem;
+}
+
+.adm-delta {
+  padding: 0 0.4rem;
+  border-radius: 5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.adm-delta-good {
+  background: var(--ok-bg);
+  color: var(--ok-text);
+}
+
+.adm-delta-bad {
+  background: var(--bad-bg);
+  color: var(--bad-text);
+}
+
+.adm-delta-flat {
+  background: var(--unknown-bg);
+  color: var(--unknown-text);
+}
+
+.adm-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+.adm-span-2 {
+  grid-column: span 2;
+}
+
+.adm-panel {
+  min-width: 0;
+  padding: 1rem 1.1rem 1.1rem;
+}
+
+.adm-panel-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.15rem 0.75rem;
+  margin-bottom: 0.6rem;
+}
+
+.adm-panel-head h2 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+/* --- biểu đồ --- */
+
+.adm-chart {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.adm-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.2rem 0.9rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+
+.adm-legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.adm-swatch {
+  display: inline-block;
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+}
+
+.adm-chart-box {
+  position: relative;
+  width: 100%;
+}
+
+.adm-chart-box svg {
+  display: block;
+  overflow: visible;
+}
+
+.adm-axes text {
+  fill: var(--muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.adm-gridline {
+  stroke: var(--border);
+  stroke-dasharray: 3 4;
+}
+
+.adm-hit {
+  fill: transparent;
+  outline: none;
+}
+
+.adm-hit-link {
+  cursor: pointer;
+}
+
+.adm-hit:focus-visible {
+  stroke: var(--primary);
+  stroke-width: 2;
+}
+
+.adm-band-active {
+  fill: var(--primary-soft);
+  opacity: 0.7;
+}
+
+.adm-line {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.25;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.adm-dot {
+  fill: var(--surface);
+  stroke: currentColor;
+  stroke-width: 2;
+}
+
+.adm-guide {
+  stroke: var(--muted);
+  stroke-dasharray: 3 3;
+  opacity: 0.7;
+}
+
+.adm-chart-empty {
+  position: absolute;
+  inset: 12px 8px 26px 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--muted);
+  font-size: 0.88rem;
+  pointer-events: none;
+}
+
+.adm-tooltip {
+  position: absolute;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  padding: 0.5rem 0.65rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  font-size: 0.8rem;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.adm-tooltip strong {
+  margin-bottom: 0.15rem;
+}
+
+.adm-tooltip-row {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.adm-tooltip-row b {
+  margin-left: auto;
+  padding-left: 1rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.adm-tooltip-foot {
+  margin-top: 0.25rem;
+  padding-top: 0.25rem;
+  border-top: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 0.72rem;
+}
+
+.adm-barlist {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.adm-barlist-row {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  padding: 0.5rem 0.55rem;
+  border-radius: 8px;
+  color: inherit;
+  text-decoration: none;
+}
+
+a.adm-barlist-row:hover {
+  background: var(--surface-2);
+}
+
+.adm-barlist-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+  font-size: 0.88rem;
+}
+
+.adm-barlist-head b {
+  font-variant-numeric: tabular-nums;
+}
+
+.adm-barlist-note {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.adm-barlist-track {
+  display: block;
+  height: 8px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--surface-2);
+}
+
+.adm-barlist-fill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+}
+
+/* --- khối "Cần xử lý" --- */
+
+.adm-todo {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.adm-todo-row {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.6rem 0.7rem;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  color: var(--text);
+  text-decoration: none;
+}
+
+.adm-todo-row:hover {
+  border-color: var(--primary);
+  background: var(--surface-2);
+}
+
+.adm-todo-row > svg {
+  flex: none;
+  color: var(--muted);
+}
+
+.adm-todo-count {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  min-width: 2.3rem;
+  height: 2.3rem;
+  padding: 0 0.4rem;
+  border-radius: 8px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.adm-tone-warn .adm-todo-count {
+  background: var(--warn-bg);
+  color: var(--warn-text);
+}
+
+.adm-tone-bad .adm-todo-count {
+  background: var(--bad-bg);
+  color: var(--bad-text);
+}
+
+.adm-tone-info .adm-todo-count {
+  background: var(--primary-soft);
+  color: var(--primary);
+}
+
+.adm-todo-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  font-size: 0.9rem;
+  line-height: 1.35;
+}
+
+.adm-todo-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 170px;
+  color: var(--muted);
+}
+
+.adm-todo-empty p {
+  margin: 0;
+}
+
+.adm-todo-check {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--ok-bg);
+  color: var(--ok-text);
+  font-weight: 700;
+}
+
+/* --- hộp thoại và khung chi tiết (<dialog>) --- */
+
+.adm-dialog {
+  width: min(480px, calc(100vw - 2rem));
+  padding: 0;
+  border: none;
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow);
+}
+
+.adm-dialog::backdrop,
+.adm-drawer::backdrop {
+  background: rgb(15 23 42 / 0.45);
+}
+
+.adm-dialog-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  padding: 1.25rem 1.35rem;
+}
+
+.adm-dialog-body h2 {
+  margin: 0;
+  font-size: 1.1rem;
+}
+
+.adm-dialog-body p {
+  margin: 0;
+}
+
+.adm-dialog-body textarea {
+  width: 100%;
+  resize: vertical;
+}
+
+.adm-field-label {
+  margin-top: 0.25rem;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.adm-quick-notes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+button.adm-chip {
+  padding: 0.2rem 0.7rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 0.82rem;
+}
+
+button.adm-chip:hover:not(:disabled) {
+  background: var(--primary-soft);
+}
+
+button.adm-chip[aria-pressed="true"] {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+  color: var(--primary);
+}
+
+.adm-dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}
+
+.adm-drawer {
+  width: 480px;
+  max-width: 100vw;
+  height: 100vh;
+  height: 100dvh;
+  max-height: none;
+  margin: 0 0 0 auto;
+  padding: 0;
+  border: none;
+  border-left: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow);
+}
+
+.adm-drawer[open] {
+  animation: adm-slide-in 0.18s ease-out;
+}
+
+@keyframes adm-slide-in {
+  from {
+    transform: translateX(24px);
+    opacity: 0;
+  }
+}
+
+.adm-drawer-panel {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.adm-drawer-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.85rem 1.1rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.adm-drawer-head h2 {
+  margin: 0;
+  font-size: 1.05rem;
+}
+
+.adm-drawer-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 1rem 1.1rem 1.5rem;
+}
+
+/* --- bảng trong admin: trên mobile mỗi dòng thành một thẻ, ô hiện nhãn cột từ data-label --- */
+
+.admin-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+}
+
+.admin-table th {
+  padding: 0.55rem 0.75rem;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-weight: 600;
+  text-align: left;
+}
+
+.admin-table td {
+  padding: 0.6rem 0.75rem;
+  border-bottom: 1px solid var(--border);
+  vertical-align: top;
+}
+
+.admin-table tbody tr:hover td {
+  background: var(--surface-2);
+}
+
+/* --- màn hình vừa --- */
+
+@media (max-width: 1279px) {
+  .adm-stats {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 1099px) {
+  .adm-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .adm-span-2 {
+    grid-column: 1 / -1;
+  }
+}
+
+/* --- mobile: sidebar thành ngăn kéo mở bằng ☰ --- */
+
+@media (max-width: 767px) {
+  .adm-root {
+    grid-template-columns: minmax(0, 1fr);
+    background: var(--bg);
+  }
+
+  .adm-sidebar {
+    position: fixed;
+    inset: 0 auto 0 0;
+    z-index: 50;
+    width: min(300px, 86vw);
+    box-shadow: var(--shadow);
+    transform: translateX(-100%);
+    visibility: hidden;
+    transition:
+      transform 0.2s ease,
+      visibility 0s linear 0.2s;
+  }
+
+  .adm-sidebar.open {
+    transform: none;
+    visibility: visible;
+    transition: transform 0.2s ease;
+  }
+
+  .adm-scrim {
+    position: fixed;
+    inset: 0;
+    z-index: 40;
+    background: rgb(15 23 42 / 0.45);
+  }
+
+  .adm-brand button.adm-drawer-close {
+    display: inline-flex;
+    margin-left: auto;
+  }
+
+  .adm-topbar {
+    position: sticky;
+    top: 0;
+    z-index: 30;
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
+    padding: 0.45rem 1rem 0.45rem 0.6rem;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface);
+  }
+
+  .adm-content {
+    padding: 1rem 1rem 2rem;
+  }
+
+  .adm-page-head h1 {
+    font-size: 1.3rem;
+  }
+
+  .adm-head-actions {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .adm-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .adm-stat {
+    padding: 0.75rem 0.8rem;
+  }
+
+  .adm-stat-value {
+    font-size: 1.45rem;
+  }
+
+  .adm-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .adm-services-more {
+    margin-left: 0;
+  }
+
+  .adm-panel {
+    padding: 0.9rem 0.85rem 1rem;
+  }
+
+  .adm-drawer {
+    width: 100vw;
+    border-left: none;
+  }
+
+  .admin-table thead {
+    display: none;
+  }
+
+  .admin-table,
+  .admin-table tbody,
+  .admin-table tr,
+  .admin-table td {
+    display: block;
+    width: 100%;
+  }
+
+  .admin-table tr {
+    margin-bottom: 0.6rem;
+    padding: 0.35rem 0;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--surface);
+  }
+
+  .admin-table td {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    padding: 0.3rem 0.75rem;
+    border: none;
+  }
+
+  .admin-table td[data-label] {
+    grid-template-columns: 38% minmax(0, 1fr);
+    gap: 0.6rem;
+  }
+
+  .admin-table td[data-label]::before {
+    content: attr(data-label);
+    color: var(--muted);
+    font-size: 0.78rem;
+    font-weight: 600;
+  }
+
+  .admin-table tbody tr:hover td {
+    background: transparent;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .adm-sidebar,
+  .adm-sidebar.open,
+  .adm-drawer[open] {
+    transition: none;
+    animation: none;
+  }
+}

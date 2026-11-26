@@ -69,3 +69,27 @@ export function formatMs(ms: number | null): string {
   if (ms < 1000) return `${Math.round(ms)} ms`;
   return `${(ms / 1000).toFixed(1).replace(".", ",")} s`;
 }
+
+// Chênh lệch tỉ lệ giữa hai kỳ theo điểm phần trăm ("+3 điểm"); kỳ nào không có mẫu thì "—"
+export function pointDelta(
+  part: number,
+  total: number,
+  prevPart: number,
+  prevTotal: number,
+): { text: string; dir: "up" | "down" | "flat" } {
+  if (total <= 0 || prevTotal <= 0) return { text: "—", dir: "flat" };
+  const p = Math.round((part / total) * 100) - Math.round((prevPart / prevTotal) * 100);
+  if (p === 0) return { text: "0 điểm", dir: "flat" };
+  return p > 0 ? { text: `+${p} điểm`, dir: "up" } : { text: `−${-p} điểm`, dir: "down" };
+}
+
+// Vạch chia trục y: bước tròn (1, 2, 5 × 10^k) để có khoảng 4 vạch; `integer` cho số đếm (bước ≥ 1).
+// Không có dữ liệu (max ≤ 0) vẫn trả trục 0..1 để vẽ được khung rỗng.
+export function axisTicks(max: number, integer = false): number[] {
+  let step = niceMax(max / 4);
+  if (integer) step = Math.max(1, Math.round(step));
+  const top = Math.max(1, Math.ceil(max / step - 1e-9)) * step;
+  const out: number[] = [];
+  for (let v = 0; v <= top + step / 2; v += step) out.push(Number(v.toPrecision(12)));
+  return out;
+}
