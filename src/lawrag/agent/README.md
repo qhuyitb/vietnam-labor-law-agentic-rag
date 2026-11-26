@@ -200,7 +200,7 @@ make agent-dev                                     # graph agentic đầy đủ 
 
 Mặc định `PostgresSaver.setup()` tự tạo bảng checkpoint ở lần chạy đầu. Cấu hình so sánh số 3 chạy
 với verify tắt; `--verify` chỉ để chạy thử (deviation #40). Không gọi được LLM thì dừng với mã 2.
-`make agent-dev` chạy graph agentic đầy đủ với HITL tắt (đề cương: tắt khi đánh giá); so với `dev-20261022-141447.jsonl` để thấy tác dụng. Jsonl có thêm `retrieval_eval`, `grade_skipped`, `iteration`, `tool_call_count`, `truncated`, `tool_trace`, `critique`, `calculations`, `missing_docs`, `escalation_reason`; bảng in thêm lượt tool/câu (trung bình, p95, tối đa), số vòng, kết quả grade cuối, outcome và tool đã gọi. Có PostgreSQL (không `--no-checkpoint`) thì câu `no_basis` / ngoài phạm vi được ghi vào bảng `escalations`. Chi tiết đầu ra ở `docs/huong-dan-chay.md` mục 3.7.
+`make agent-dev` chạy graph agentic đầy đủ với HITL tắt (đề cương: tắt khi đánh giá); so với `dev-20261022-141447.jsonl` để thấy tác dụng. Jsonl có thêm `retrieval_eval`, `grade_skipped`, `iteration`, `tool_call_count`, `truncated`, `tool_trace`, `critique`, `calculations`, `missing_docs`, `escalation_reason`; bảng in thêm lượt tool/câu (trung bình, p95, tối đa), số vòng, kết quả grade cuối, outcome và tool đã gọi. Lượt đo không ghi bảng `escalations` (kể cả khi có PostgreSQL), để câu testset không lẫn vào hàng đợi trên trang quản trị; `escalation_reason` nằm trong jsonl. Chi tiết đầu ra ở `docs/huong-dan-chay.md` mục 3.7.
 
 HITL trong code (API ở GĐ 5 dùng đúng hai hàm này):
 

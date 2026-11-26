@@ -724,3 +724,34 @@ def test_submit_order_nhom_lau_truoc_giu_thu_tu_trong_nhom() -> None:
     ids = ["q1-01", "q4-01", "q5-02", "q2-01", "q5-01", "q3-01"]
     order = [x.id for x in submit_order([in_group(i) for i in ids])]
     assert order == ["q5-02", "q5-01", "q2-01", "q3-01", "q1-01", "q4-01"]
+
+
+def test_main_khong_ghi_hang_doi_leo_thang_ke_ca_khi_co_postgres(tmp_path, monkeypatch) -> None:
+    """Lượt đo không được ghi vào hàng đợi leo thang thật (lượt 22/11 để lại 313 câu testset trên
+    trang quản trị); outcome và escalation_reason đã nằm trong file kết quả."""
+    from sqlalchemy import create_engine, func, select
+
+    from lawrag.storage.models import Base, Escalation
+
+    engine = create_engine("sqlite://")
+    Base.metadata.create_all(engine)
+    monkeypatch.setattr(
+        "lawrag.agent.run_baseline.postgres_checkpointer",
+        lambda _settings: contextlib.nullcontext(None),
+    )
+    llm = ScriptedChat(
+        replies=[intake_json("Sang tên sổ đỏ?", "refuse", refuse_kind="out_of_scope")]
+    )
+    d = AgentDeps(
+        settings=settings(),
+        retriever=make_retriever([CHUNK]),
+        llm=llm,
+        escalation_engine=engine,
+    )
+    out = tmp_path / "out.jsonl"
+    path = write(tmp_path, [q("q4-01", route="refuse", group=4, gold=[])])
+    assert main(["--graph", "agent", "--file", str(path), "--out", str(out)], deps=d) == 0
+    row = json.loads(out.read_text(encoding="utf-8").splitlines()[0])
+    assert row["escalation_reason"] == "out_of_scope"
+    with engine.connect() as conn:
+        assert conn.scalar(select(func.count()).select_from(Escalation)) == 0

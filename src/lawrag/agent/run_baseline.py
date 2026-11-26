@@ -361,8 +361,9 @@ def main(argv: list[str] | None = None, *, deps: AgentDeps | None = None) -> int
         # Đánh giá tự động không có người trả lời câu hỏi lại (đề cương 3.3); bộ hỏi lại thì bật để
         # đo, câu trả lời bổ sung lấy từ testset
         deps.settings = deps.settings.model_copy(update={"hitl_enabled": args.hitl})
-    if args.no_checkpoint:
-        deps.escalation_engine = None
+    # Lượt đo không ghi hàng đợi leo thang thật: câu testset sẽ lẫn vào trang quản trị (lượt 22/11
+    # để lại 313 câu). outcome và escalation_reason đã có trong file kết quả.
+    deps.escalation_engine = None
     if deps.settings.disabled_docs_enabled != args.disabled_docs:
         deps.settings = deps.settings.model_copy(
             update={"disabled_docs_enabled": args.disabled_docs}
