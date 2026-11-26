@@ -79,6 +79,8 @@ services:
       QDRANT_URL: http://qdrant:6333
       POSTGRES_DSN: postgresql+psycopg://lawrag:lawrag@postgres:5432/lawrag
       REDIS_URL: redis://redis:6379/0
+      # Mã chỉ mục đang chạy, để /admin/corpus-status báo index_id (make api-up truyền từ Makefile)
+      INDEX_ID: ${INDEX_ID:-}
     # Cache Hugging Face của máy (đã có BGE-M3 và bge-reranker-v2-m3), khỏi tải lại vào image.
     volumes:
       - ${HF_CACHE_DIR:-${HOME}/.cache/huggingface}:/cache/hf

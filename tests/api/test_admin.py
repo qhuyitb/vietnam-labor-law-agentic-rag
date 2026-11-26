@@ -186,10 +186,41 @@ def test_trang_thai_du_lieu_day_du() -> None:
         "disabled_documents": 1,
         "index_status": "green",
         "index_id": "2026-10-01-v10",
+        "llm_provider_kind": "vllm",
         "collection": "labor_law",
         "open_escalations": 2,
         "warnings": [],
     }
+
+
+def test_corpus_status_llm_provider_kind() -> None:
+    client, engine = make_client([])
+    admin = admin_client(client, engine)
+    assert admin.get("/admin/corpus-status").json()["llm_provider_kind"] == "vllm"
+
+
+def test_escalations_actionable() -> None:
+    client, engine = make_client([])
+    seed_escalations(engine)
+    admin = admin_client(client, engine)
+    items = admin.get("/admin/escalations?actionable=true").json()["items"]
+    assert {i["reason"] for i in items} == {"retrieval_miss", "missing_document"}
+    items = admin.get("/admin/escalations?actionable=true&reason=retrieval_miss").json()["items"]
+    assert [i["reason"] for i in items] == ["retrieval_miss"]
+    body = admin.get("/admin/escalations?actionable=true&format=csv").text
+    assert "HYPERLINK" not in body and "Lương tối thiểu" in body
+
+
+def test_escalation_by_id() -> None:
+    client, engine = make_client([])
+    seed_escalations(engine)
+    admin = admin_client(client, engine)
+    r = admin.get("/admin/escalations/2")
+    assert r.status_code == 200 and r.json()["question"] == "Lương tối thiểu vùng V?"
+    assert admin.get("/admin/escalations/999").status_code == 404
+    user = another_client(client)
+    user.post("/auth/register", json={"email": "u@example.com", "password": "mat-khau-dai-123"})
+    assert user.get("/admin/escalations/2").status_code == 403
 
 
 def test_trang_thai_canh_bao_khi_thieu_du_lieu_hoac_qdrant_loi() -> None:
