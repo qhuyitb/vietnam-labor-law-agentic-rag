@@ -28,6 +28,7 @@ ADMIN_PATHS = [
     "/admin/documents",
     "/admin/stats",
     "/admin/counts",
+    "/admin/queries",
 ]
 
 
