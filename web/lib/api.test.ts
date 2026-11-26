@@ -5,6 +5,7 @@ import {
   ApiFailure,
   errorFromBody,
   errorMessage,
+  escalationsCsvUrl,
   escalationsQuery,
   handleMessage,
   query,
@@ -69,7 +70,7 @@ test("query của hàng đợi leo thang", () => {
   assert.equal(escalationsQuery({ page: 2, pageSize: 20 }), "page=2&page_size=20");
   assert.equal(escalationsQuery({ reason: "out_of_scope", csv: true }), "reason=out_of_scope&format=csv");
   assert.equal(
-    escalationsQuery({ resolved: "false", page: 1, pageSize: 20 }),
+    escalationsQuery({ resolved: false, page: 1, pageSize: 20 }),
     "resolved=false&page=1&page_size=20",
   );
   // Thứ tự mặc định (gặp gần nhất) không cần gửi; cách khác thì gửi, cả khi xuất CSV
@@ -78,6 +79,14 @@ test("query của hàng đợi leo thang", () => {
     escalationsQuery({ sort: "occurrences", csv: true }),
     "sort=occurrences&format=csv",
   );
+});
+
+test("query hàng đợi có actionable và resolved dạng bool", () => {
+  assert.equal(
+    escalationsQuery({ actionable: true, resolved: true, page: 1, pageSize: 20 }),
+    "resolved=true&actionable=true&page=1&page_size=20",
+  );
+  assert.equal(escalationsCsvUrl({ reason: "retrieval_miss" }), "/api/admin/escalations?reason=retrieval_miss&format=csv");
 });
 
 test("401 nào là mất phiên", () => {
