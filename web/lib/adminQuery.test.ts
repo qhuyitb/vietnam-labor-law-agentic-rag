@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { readFilters, writeFilters, type FieldSpec } from "./adminQuery.ts";
+import { readFilters, safeAdminNext, writeFilters, type FieldSpec } from "./adminQuery.ts";
 
 const defaults = { page: 1, outcome: "", days: 7 };
 const spec: Record<keyof typeof defaults, FieldSpec> = {
@@ -55,4 +55,18 @@ test("round-trip", () => {
   const f = { page: 4, q: "nghỉ phép & lương", flag: true };
   const url = writeFilters(f, d);
   assert.deepEqual(readFilters(new URLSearchParams(url.slice(1)), d, s), f);
+});
+
+test("safeAdminNext chỉ nhận đường trong khu quản trị", () => {
+  assert.equal(safeAdminNext(null), "/admin");
+  assert.equal(safeAdminNext(""), "/admin");
+  assert.equal(safeAdminNext("//evil.com"), "/admin");
+  assert.equal(safeAdminNext("https://evil.com/admin"), "/admin");
+  assert.equal(safeAdminNext("/hoi-dap"), "/admin");
+  assert.equal(safeAdminNext("/administrator"), "/admin");
+  assert.equal(safeAdminNext("/admin/login"), "/admin");
+  assert.equal(safeAdminNext("/admin/\\evil.com"), "/admin");
+  assert.equal(safeAdminNext("/admin"), "/admin");
+  assert.equal(safeAdminNext("/admin/users?page=2"), "/admin/users?page=2");
+  assert.equal(safeAdminNext("/admin?days=30"), "/admin?days=30");
 });
