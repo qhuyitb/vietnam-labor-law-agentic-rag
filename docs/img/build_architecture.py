@@ -15,8 +15,8 @@ from pathlib import Path
 
 OUT = Path(__file__).with_name("architecture.svg")
 W, H = 1280, 750
-PERIOD = 10.0  # giây cho một vòng animation
-TRAVEL = 0.8  # phần chu kỳ chấm đi hết đường, phần còn lại chấm mờ dần
+PERIOD = 26.0  # giây cho một vòng animation
+TRAVEL = 0.9  # phần chu kỳ chấm đi hết đường, phần còn lại chấm mờ dần
 
 C = {
     "app": "#38bdf8",
@@ -375,17 +375,30 @@ def arrive(p: tuple[float, float]) -> float:
 
 
 for i, at in glows:
-    out[i] = out[i].replace("{delay}", f"{max(arrive(at) - 0.15, 0):.2f}")
+    out[i] = out[i].replace("{delay}", f"{max(arrive(at) - 0.2, 0):.2f}")
 d = "M" + " L".join(f"{x},{y}" for x, y in path)
-packet = f"""
-<g>
-  <circle r="11" fill="{C["app"]}" opacity="0.28" filter="url(#blur)"/>
-  <circle r="4.5" fill="#f8fafc"/>
-  <animateMotion dur="{PERIOD}s" repeatCount="indefinite" calcMode="linear"
+
+
+def orb(r: float, opacity: float, lag: float) -> str:
+    """Một hạt của chấm: đầu là hạt lớn nhất, đuôi là các hạt nhỏ dần đi trễ `lag` giây."""
+    return f"""
+<g opacity="0">
+  <circle r="{r}" fill="url(#orb)" opacity="{opacity}"/>
+  <animateMotion begin="{lag}s" dur="{PERIOD}s" repeatCount="indefinite" calcMode="linear"
     keyPoints="0;1;1" keyTimes="0;{TRAVEL};1" path="{d}"/>
-  <animate attributeName="opacity" dur="{PERIOD}s" repeatCount="indefinite"
-    values="0;1;1;0;0" keyTimes="0;0.02;{TRAVEL - 0.01};{TRAVEL + 0.04};1"/>
+  <animate attributeName="opacity" begin="{lag}s" dur="{PERIOD}s" repeatCount="indefinite"
+    values="0;1;1;0;0" keyTimes="0;0.01;{TRAVEL - 0.005};{TRAVEL + 0.02};1"/>
 </g>"""
+
+
+# vẽ đuôi trước để đầu nằm trên cùng
+TAIL = 10  # số hạt đuôi, mỗi hạt trễ 0,03 s (khoảng 4 px) sau hạt trước
+packet = "".join(
+    orb(2 + 4.5 * (1 - k / TAIL), 0.5 * (1 - k / TAIL), round(0.03 * k, 2))
+    for k in range(TAIL, 0, -1)
+)
+packet += orb(8, 1, 0)
+rise, fade = 0.3 / PERIOD * 100, 2.2 / PERIOD * 100
 
 markers = []
 for col in dict.fromkeys(C[k] for k in ("app", "tool", "model", "store", "pipe", "muted")):
@@ -402,7 +415,7 @@ style = f"""
 .slow {{ animation-duration: 1.8s; }}
 @keyframes dash {{ to {{ stroke-dashoffset: -12; }} }}
 .g {{ opacity: 0; animation: glow {PERIOD}s linear infinite; }}
-@keyframes glow {{ 0% {{ opacity: 0; }} 1.5% {{ opacity: 1; }} 9% {{ opacity: 0; }} 100% {{ opacity: 0; }} }}
+@keyframes glow {{ 0% {{ opacity: 0; }} {rise:.2f}% {{ opacity: 1; }} {fade:.2f}% {{ opacity: 0; }} 100% {{ opacity: 0; }} }}
 @media (prefers-reduced-motion: reduce) {{ .flow, .g {{ animation: none; }} }}
 """
 
@@ -411,6 +424,7 @@ svg = f"""<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewB
 <desc id="desc">Câu hỏi đi từ giao diện Next.js qua FastAPI vào graph LangGraph 11 node (contextualize, route, plan, agent_retrieve với 8 tool, filter_validity, rerank, grade_context, expand_or_rewrite, generate, verify_citations, self_critique), dùng Qwen3-14B trên vLLM, Qdrant và PostgreSQL; kho dữ liệu dựng từ vbpl.vn bằng pipeline do Airflow điều phối. Sinh bởi docs/img/build_architecture.py.</desc>
 <defs>
 <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0b1220"/><stop offset="1" stop-color="#0d1526"/></linearGradient>
+<radialGradient id="orb"><stop offset="0" stop-color="#ffffff"/><stop offset="0.35" stop-color="#e0f2fe"/><stop offset="0.6" stop-color="#38bdf8" stop-opacity="0.75"/><stop offset="1" stop-color="#38bdf8" stop-opacity="0"/></radialGradient>
 <filter id="blur" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="3.5"/></filter>
 {"".join(markers)}
 <style>{style}</style>
