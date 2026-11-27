@@ -1,7 +1,8 @@
 import { pageItems } from "@/lib/pagination.ts";
 import type { Page } from "@/lib/types.ts";
 
-// Thanh chuyển trang dùng chung (bảng quản trị, tra cứu văn bản): trước, các số trang, sau
+// Thanh chuyển trang của trang công khai (tra cứu văn bản): trước, các số trang, sau. Khu quản trị dùng
+// AdminPager (admin/ui.tsx).
 export function Pager<T>({
   page,
   busy,

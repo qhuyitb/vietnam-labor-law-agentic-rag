@@ -19,6 +19,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from lawrag.agent.state import EscalationReason
+from lawrag.api.admin_stats import ACTIONABLE_REASONS
 from lawrag.api.audit import log_action
 from lawrag.api.auth import AdminUser, require_admin
 from lawrag.api.deps import runtime_of, utcnow
@@ -75,6 +76,7 @@ class CorpusStatus(BaseModel):
     last_loaded_at: datetime | None
     index_status: str | None
     index_id: str | None
+    llm_provider_kind: str
     collection: str
     open_escalations: int
     warnings: list[str]
@@ -173,6 +175,7 @@ def list_escalations(
     request: Request,
     reason: EscalationReason | None = None,
     resolved: bool | None = None,
+    actionable: bool = False,
     page: int = Query(1, ge=1),
     page_size: int = Query(50, ge=1, le=200),
     sort: EscalationSort = "last_seen",
@@ -180,8 +183,11 @@ def list_escalations(
 ) -> EscalationPage | Response:
     """Hàng đợi leo thang, gặp gần nhất trước (`sort=occurrences`: gặp nhiều nhất trước,
     `sort=created`: ghi nhận đầu tiên mới nhất trước). `format=csv` xuất mọi dòng khớp bộ lọc theo
-    cùng thứ tự (bỏ phân trang, tối đa `CSV_MAX_ROWS`)."""
+    cùng thứ tự (bỏ phân trang, tối đa `CSV_MAX_ROWS`). `actionable=true` chỉ giữ nhóm xử lý được
+    (`ACTIONABLE_REASONS`), bỏ `out_of_scope`."""
     stmt = select(Escalation)
+    if actionable:
+        stmt = stmt.where(Escalation.reason.in_(ACTIONABLE_REASONS))
     if reason is not None:
         stmt = stmt.where(Escalation.reason == reason)
     if resolved is not None:
@@ -203,6 +209,21 @@ def list_escalations(
     return EscalationPage(
         items=[_out(r) for r in rows], total=total, page=page, page_size=page_size
     )
+
+
+@router.get("/escalations/{escalation_id}", response_model=EscalationOut)
+def get_escalation(escalation_id: int, request: Request) -> EscalationOut:
+    """Một dòng hàng đợi theo id, để mở chi tiết dù dòng không nằm trong trang hay bộ lọc hiện tại."""
+    try:
+        with Session(runtime_of(request).engine) as db:
+            row = db.get(Escalation, escalation_id)
+            if row is None:
+                raise ServiceError(404, "không tìm thấy câu hỏi trong hàng đợi")
+            return _out(row)
+    except ServiceError:
+        raise
+    except Exception as exc:
+        raise_mapped(exc)
 
 
 def _count(db: Session, model: Any, *where: Any) -> int:
@@ -283,6 +304,7 @@ def corpus_status(request: Request) -> CorpusStatus:
         last_loaded_at=last_loaded,
         index_status=index_status,
         index_id=runtime.settings.index_id or None,
+        llm_provider_kind=runtime.settings.llm_provider_kind,
         collection=runtime.settings.qdrant_collection,
         open_escalations=open_escalations,
         warnings=status_warnings(documents=documents, chunks=chunks, index_status=index_status),

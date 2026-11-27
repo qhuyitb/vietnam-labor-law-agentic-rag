@@ -34,6 +34,7 @@ from lawrag.api.querylog import (
     UsageCounter,
     fail_pending_query_log,
     finish_pending_query_log,
+    link_escalation,
     write_failed_query_log,
     write_query_log,
 )
@@ -104,6 +105,7 @@ def _finish(
         log_id = finish_pending_query_log(runtime.engine, session_id, state, reply=text, **common)
     else:
         log_id = write_query_log(runtime.engine, session_id, state, **common)
+    link_escalation(runtime.engine, state, log_id)
     if not answer.awaiting_reply:
         # Mã để đánh giá câu trả lời (POST /feedback/answers); None khi không ghi được nhật ký. Câu
         # đang chờ bổ sung chưa có câu trả lời nên chưa đánh giá được.

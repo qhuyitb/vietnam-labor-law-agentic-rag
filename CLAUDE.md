@@ -105,7 +105,7 @@ là chuẩn. Xem `TODO.md` để biết việc kế tiếp.
 
 ## Công nghệ
 
-Python 3.12+, LangGraph + LangChain, FastAPI, Next.js (React, giao diện; thay Streamlit từ 27/10, deviation #65), Qdrant, PostgreSQL, vLLM,
+Python 3.12+, LangGraph + LangChain, FastAPI, Next.js (React, giao diện; thay Streamlit từ 27/10, deviation #65; khu quản trị dùng shadcn/ui + Tailwind v4 + Recharts từ 27/11, trang công khai chuyển sau, deviation #85), Qdrant, PostgreSQL, vLLM,
 Langfuse Cloud, Redis, Airflow, Prometheus + Grafana, Locust, RAGAS, Docker Compose,
 GitHub Actions, Cloudflare Tunnel. Không dùng pyvi/underthesea: BGE-M3 không cần tách từ,
 chuẩn hóa tiếng Việt là NFC trong cleaner (deviation #31).
