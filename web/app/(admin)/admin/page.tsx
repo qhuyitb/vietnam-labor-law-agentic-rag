@@ -13,7 +13,7 @@ export const instant = false;
 // Suspense bắt buộc vì AdminOverview đọc `?days=` (cacheComponents)
 export default function OverviewPage() {
   return (
-    <Suspense fallback={<p className="muted">Đang tải…</p>}>
+    <Suspense fallback={<p className="text-sm text-muted-foreground">Đang tải…</p>}>
       <AdminOverview />
     </Suspense>
   );
