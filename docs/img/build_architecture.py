@@ -19,7 +19,7 @@ from pathlib import Path
 
 OUT = Path(__file__).with_name("architecture.svg")
 ICONS = Path(__file__).with_name("icons")
-W, H = 1440, 990
+W, H = 1440, 1030
 PERIOD = 32.0  # giây cho một vòng animation
 TRAVEL = 0.9  # phần chu kỳ chấm đi hết đường, phần còn lại chấm mờ dần
 
@@ -410,7 +410,7 @@ edge([(1030, 700), (1030, 730)], C["store"])
 edge([(1210, 700), (1210, 730)], C["store"])
 
 # ---------------------------------------------------------------- pipeline dữ liệu
-rect(20, 830, 1400, 140, C["line"], C["panel"], rx="14")
+rect(20, 830, 1400, 180, C["line"], C["panel"], rx="14")
 icon("apacheairflow", 36, 841, 17)
 t(60, 854, "PIPELINE DỮ LIỆU", 11, C["pipe"], weight="700")
 t(
@@ -431,21 +431,15 @@ steps = [
     ("load-db", "18 bảng", 1155, 110),
 ]
 for i, (name, sub, x, w) in enumerate(steps):
-    node(x, 872, w, 46, name, sub, C["pipe"])
+    node(x, 940, w, 46, name, sub, C["pipe"])
     if i:
         px, pw = steps[i - 1][2], steps[i - 1][3]
-        edge([(px + pw, 895), (x, 895)], C["pipe"], "slow")
-edge([(1030, 872), (1030, 790)], C["pipe"], "slow")
-edge([(1210, 872), (1210, 790)], C["pipe"], "slow")
-# phân phối: raw và snapshot index lên Hugging Face, cả nhóm tải về bằng make data-pull
-card(1280, 866, 135, 58, "Hugging Face", ["dataset public"], "#ffd21e", "huggingface")
-edge([(510, 918), (510, 946), (1350, 946), (1350, 924)], C["muted"], "dash")
-edge([(1030, 918), (1030, 946)], C["muted"], "dash", "none")
-label(
-    780,
-    950,
-    "make data-push (raw) · index-push (snapshot Qdrant) → Hugging Face; cả nhóm dùng make data-pull",
-)
+        edge([(px + pw, 963), (x, 963)], C["pipe"], "slow")
+edge([(1030, 940), (1030, 790)], C["pipe"], "slow")
+edge([(1210, 940), (1210, 790)], C["pipe"], "slow")
+# data/raw và snapshot index được đẩy lên Hugging Face (make data-push, index-push), cả nhóm dùng make data-pull
+card(440, 864, 140, 48, "Hugging Face", ["raw + snapshot index"], "#ffd21e", "huggingface")
+edge([(510, 940), (510, 912)], C["muted"], "dash")
 
 # ---------------------------------------------------------------- đường chấm đi và thời điểm sáng
 # Vòng đời một câu hỏi: người dùng → tunnel → Next.js → FastAPI → graph → answered → stream về.
