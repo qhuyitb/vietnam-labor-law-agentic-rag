@@ -1,7 +1,12 @@
 "use client";
 
+import { CheckIcon, ExternalLinkIcon, RotateCcwIcon, ThumbsDownIcon, ThumbsUpIcon } from "lucide-react";
+import Link from "next/link";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
+import { toast } from "sonner";
 
+import { readFilters, writeFilters, type FieldSpec } from "@/lib/adminQuery.ts";
 import {
   errorMessage,
   getFeedbackStats,
@@ -11,334 +16,361 @@ import {
   type AnswerFeedbackFilters,
   type SiteFeedbackFilters,
 } from "@/lib/api.ts";
+import { pct } from "@/lib/chart.ts";
 import { formatDateTime } from "@/lib/format.ts";
-import {
-  FEEDBACK_REASON_LABELS,
-  OUTCOME_LABELS,
-  SITE_FEEDBACK_KIND_LABELS,
-  labelOf,
-} from "@/lib/labels.ts";
-import { citationLabel } from "@/lib/markdown.ts";
-import type { AnswerFeedbackItem, FeedbackStatus, Outcome } from "@/lib/types.ts";
+import { FEEDBACK_REASON_LABELS, SITE_FEEDBACK_KIND_LABELS, labelOf } from "@/lib/labels.ts";
+import type { FeedbackStatus } from "@/lib/types.ts";
+
+import { Button, buttonVariants } from "@/components/ui/button";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 import { useLoad } from "../useLoad";
-import { Pager, count } from "./Pager";
+import { useAdminCounts } from "./AdminShell";
+import { StatBand, StatCard } from "./StatCard";
+import { AdminPager, CARD_TABLE, ErrorNote, FilterSelect, PageHeader, ToneBadge } from "./ui";
 
-const pct = (part: number, total: number) =>
-  total ? `${Math.round((part / total) * 100)}%` : "–";
+type Filters = {
+  view: string;
+  rating: string;
+  reason: string;
+  kind: string;
+  status: string;
+  page: number;
+};
 
-// Đánh giá câu trả lời và góp ý chung của người dùng
+const DEFAULTS: Filters = { view: "answers", rating: "", reason: "", kind: "", status: "", page: 1 };
+const SPEC: Record<keyof Filters, FieldSpec> = {
+  view: { kind: "enum", values: ["answers", "site"] },
+  rating: { kind: "enum", values: ["up", "down"] },
+  reason: { kind: "enum", values: Object.keys(FEEDBACK_REASON_LABELS) },
+  kind: { kind: "enum", values: Object.keys(SITE_FEEDBACK_KIND_LABELS) },
+  status: { kind: "enum", values: ["new", "resolved"] },
+  page: { kind: "int", min: 1 },
+};
+
+const STATUS_OPTIONS = [
+  { value: "", label: "Mọi trạng thái" },
+  { value: "new", label: "Chưa xem" },
+  { value: "resolved", label: "Đã xử lý" },
+];
+
+const loadAnswers = (p: { f: Filters; round: number }) =>
+  listAnswerFeedback({
+    rating: p.f.rating as AnswerFeedbackFilters["rating"],
+    reason: p.f.reason as AnswerFeedbackFilters["reason"],
+    status: (p.f.status || "all") as AnswerFeedbackFilters["status"],
+    page: p.f.page,
+  });
+const loadSite = (p: { f: Filters; round: number }) =>
+  listSiteFeedback({
+    kind: p.f.kind as SiteFeedbackFilters["kind"],
+    status: (p.f.status || "all") as SiteFeedbackFilters["status"],
+    page: p.f.page,
+  });
+
+const fmt = (n: number) => n.toLocaleString("vi-VN");
+
+// Đánh giá câu trả lời ("Hữu ích"/"Chưa tốt") và góp ý chung của người dùng. Mỗi đánh giá dẫn sang
+// mục Câu hỏi để xem câu trả lời và trích dẫn người dùng đã thấy. Bộ lọc nằm trên URL.
 export function Feedback() {
+  const params = useSearchParams();
+  const router = useRouter();
+  const pathname = usePathname();
+  const filters = readFilters(params, DEFAULTS, SPEC);
   const [round, setRound] = useState(0);
-  const { data: stats, error } = useLoad(round, getFeedbackStats);
-  const [view, setView] = useState<"answers" | "site">("answers");
-  const refresh = () => setRound((n) => n + 1);
+  const { data: stats, error: statsError } = useLoad(round, getFeedbackStats);
+  const { refreshCounts } = useAdminCounts();
 
-  return (
-    <section>
-      <h2>Góp ý & đánh giá</h2>
-      {error && <p className="error">{error}</p>}
-      {stats && (
-        <div className="stat-grid">
-          <div className="stat">
-            <div className="stat-value">{count(stats.answers_total)}</div>
-            <div className="muted small">Lượt đánh giá câu trả lời</div>
-          </div>
-          <div className="stat">
-            <div className="stat-value ok-text">{pct(stats.answers_up, stats.answers_total)}</div>
-            <div className="muted small">Hữu ích ({count(stats.answers_up)} lượt)</div>
-          </div>
-          <div className="stat">
-            <div className="stat-value error-text">{pct(stats.answers_down, stats.answers_total)}</div>
-            <div className="muted small">Chưa tốt ({count(stats.answers_down)} lượt)</div>
-          </div>
-          <div className="stat">
-            <div className="stat-value">{count(stats.answers_new + stats.site_new)}</div>
-            <div className="muted small">Chưa xử lý (đánh giá + góp ý)</div>
-          </div>
-        </div>
-      )}
-      {stats && stats.answers_down > 0 && (
-        <div className="table-wrap reasons-table">
-          <table>
-            <thead>
-              <tr>
-                <th>Lý do câu trả lời chưa tốt</th>
-                <th>Số lượt</th>
-              </tr>
-            </thead>
-            <tbody>
-              {Object.entries(stats.down_reasons)
-                .sort((a, b) => b[1] - a[1])
-                .map(([code, n]) => (
-                  <tr key={code}>
-                    <td>{labelOf(FEEDBACK_REASON_LABELS, code)}</td>
-                    <td>{count(n)}</td>
-                  </tr>
-                ))}
-            </tbody>
-          </table>
-        </div>
-      )}
+  function go(patch: Partial<Filters>) {
+    const next = { ...filters, ...(patch.page ? {} : { page: 1 }), ...patch };
+    router.replace(pathname + writeFilters(next, DEFAULTS), { scroll: false });
+  }
 
-      <div className="tabs sub-tabs" role="tablist">
-        <button
-          type="button"
-          role="tab"
-          aria-selected={view === "answers"}
-          className={view === "answers" ? "tab active" : "tab"}
-          onClick={() => setView("answers")}
-        >
-          Đánh giá câu trả lời{stats ? ` (${count(stats.answers_total)})` : ""}
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={view === "site"}
-          className={view === "site" ? "tab active" : "tab"}
-          onClick={() => setView("site")}
-        >
-          Góp ý chung{stats ? ` (${count(stats.site_total)})` : ""}
-        </button>
-      </div>
-      {view === "answers" ? <AnswerList onChange={refresh} /> : <SiteList onChange={refresh} />}
-    </section>
-  );
-}
-
-function StatusSelect({
-  value,
-  onChange,
-}: {
-  value: FeedbackStatus | "all";
-  onChange: (v: FeedbackStatus | "all") => void;
-}) {
-  return (
-    <select
-      value={value}
-      onChange={(e) => onChange(e.target.value as FeedbackStatus | "all")}
-      aria-label="Trạng thái xử lý"
-    >
-      <option value="all">Mọi trạng thái</option>
-      <option value="new">Chưa xử lý</option>
-      <option value="resolved">Đã xử lý</option>
-    </select>
-  );
-}
-
-function AnswerList({ onChange }: { onChange: () => void }) {
-  const [filters, setFilters] = useState<AnswerFeedbackFilters>({ status: "all", page: 1 });
-  const { data: page, error: loadError, busy, patch } = useLoad(filters, listAnswerFeedback);
-  const [error, setError] = useState<string | null>(null);
-  const [openId, setOpenId] = useState<number | null>(null);
-
-  async function toggleStatus(item: AnswerFeedbackItem) {
-    const next = item.status === "new" ? "resolved" : "new";
+  async function toggle(kind: "answers" | "site", id: number, status: FeedbackStatus) {
+    const next = status === "new" ? "resolved" : "new";
     try {
-      const r = await setFeedbackStatus("answers", item.id, next);
-      patch((p) => ({
-        ...p,
-        items: p.items.map((i) => (i.id === item.id ? { ...i, ...r } : i)),
-      }));
-      setError(null);
-      onChange();
+      await setFeedbackStatus(kind, id, next);
+      toast.success(next === "resolved" ? "Đã đánh dấu đã xử lý" : "Đã mở lại");
+      setRound((n) => n + 1);
+      refreshCounts();
     } catch (e) {
-      setError(errorMessage(e));
+      toast.error(errorMessage(e));
     }
   }
 
-  return (
-    <>
-      <div className="filters">
-        <select
-          value={filters.rating ?? ""}
-          onChange={(e) =>
-            setFilters((f) => ({ ...f, rating: e.target.value as AnswerFeedbackFilters["rating"], page: 1 }))
-          }
-          aria-label="Đánh giá"
-        >
-          <option value="">Hữu ích và chưa tốt</option>
-          <option value="up">Hữu ích</option>
-          <option value="down">Chưa tốt</option>
-        </select>
-        <select
-          value={filters.reason ?? ""}
-          onChange={(e) =>
-            setFilters((f) => ({ ...f, reason: e.target.value as AnswerFeedbackFilters["reason"], page: 1 }))
-          }
-          aria-label="Lý do"
-        >
-          <option value="">Mọi lý do</option>
-          {Object.entries(FEEDBACK_REASON_LABELS).map(([v, l]) => (
-            <option key={v} value={v}>
-              {l}
-            </option>
-          ))}
-        </select>
-        <StatusSelect
-          value={filters.status ?? "all"}
-          onChange={(status) => setFilters((f) => ({ ...f, status, page: 1 }))}
-        />
-        {page && <span className="muted">{count(page.total)} đánh giá</span>}
-      </div>
-      {(error ?? loadError) && <p className="error">{error ?? loadError}</p>}
+  const downReasons = stats ? Object.entries(stats.down_reasons).sort((a, b) => b[1] - a[1]) : [];
+  const maxReason = Math.max(1, ...downReasons.map(([, n]) => n));
 
-      <ul className="feedback-list">
-        {page?.items.map((item) => (
-          <li key={item.id} className={item.status === "resolved" ? "fb-item resolved" : "fb-item"}>
-            <div className="fb-head">
-              <span className={item.rating === "up" ? "badge tone-ok" : "badge tone-bad"}>
-                {item.rating === "up" ? "Hữu ích" : "Chưa tốt"}
-              </span>
-              {item.reasons.map((r) => (
-                <span key={r} className="badge tone-warn">
-                  {labelOf(FEEDBACK_REASON_LABELS, r)}
-                </span>
+  return (
+    <div className="flex flex-col gap-4">
+      <PageHeader
+        title="Đánh giá & góp ý"
+        description="Người dùng bấm Hữu ích hoặc Chưa tốt dưới câu trả lời, hoặc gửi góp ý chung."
+      />
+
+      {statsError && <ErrorNote>Không tải được thống kê: {statsError}</ErrorNote>}
+
+      <div className="grid gap-4 lg:grid-cols-[2fr_1fr]">
+        <StatBand label="Tổng hợp đánh giá" busy={!stats} cols="grid-cols-3">
+          <StatCard label="Lượt đánh giá" value={stats ? fmt(stats.answers_total) : "—"} />
+          <StatCard
+            label="Hữu ích"
+            value={stats ? pct(stats.answers_up, stats.answers_total) : "—"}
+            hint={stats ? `${fmt(stats.answers_up)} lượt` : undefined}
+          />
+          <StatCard
+            label="Chưa tốt"
+            value={stats ? pct(stats.answers_down, stats.answers_total) : "—"}
+            hint={stats ? `${fmt(stats.answers_down)} lượt` : undefined}
+          />
+        </StatBand>
+        <div className="rounded-xl border bg-card p-4">
+          <h2 className="text-sm font-medium">Lý do “Chưa tốt”</h2>
+          {downReasons.length === 0 ? (
+            <p className="mt-2 text-sm text-muted-foreground">Chưa có lượt Chưa tốt nào.</p>
+          ) : (
+            <ul className="mt-2 flex flex-col gap-1.5">
+              {downReasons.map(([code, n]) => (
+                <li key={code}>
+                  <button
+                    type="button"
+                    onClick={() => go({ view: "answers", rating: "down", reason: code })}
+                    className="grid w-full grid-cols-[1fr_auto] items-center gap-x-3 gap-y-1 rounded-md p-1 text-left text-sm outline-hidden hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    <span className="truncate">{labelOf(FEEDBACK_REASON_LABELS, code)}</span>
+                    <span className="font-medium tabular-nums">{fmt(n)}</span>
+                    <span className="col-span-2 h-1.5 overflow-hidden rounded-full bg-muted">
+                      <span className="block h-full rounded-full bg-chart-4" style={{ width: `${(n / maxReason) * 100}%` }} />
+                    </span>
+                  </button>
+                </li>
               ))}
-              <span className="muted small">
-                {formatDateTime(item.updated_at)} · {item.user_email ?? "khách"}
-              </span>
-              <span className="spacer" />
-              <button
-                type="button"
-                className={item.status === "new" ? "secondary" : "link-button"}
-                onClick={() => void toggleStatus(item)}
-              >
-                {item.status === "new" ? "Đánh dấu đã xử lý" : "Mở lại"}
-              </button>
-            </div>
-            <p className="fb-question">
-              <strong>Câu hỏi:</strong> {item.question}
-            </p>
-            {item.comment && <blockquote className="fb-comment">{item.comment}</blockquote>}
-            <button
-              type="button"
-              className="link-button small"
-              onClick={() => setOpenId(openId === item.id ? null : item.id)}
-              aria-expanded={openId === item.id}
-            >
-              {openId === item.id ? "Ẩn câu trả lời" : "Xem câu trả lời người dùng đã thấy"}
-            </button>
-            {openId === item.id && <AnswerSnapshot item={item} />}
-          </li>
-        ))}
-        {page && page.items.length === 0 && <li className="muted">Chưa có đánh giá nào.</li>}
-      </ul>
-      {page && <Pager page={page} busy={busy} onPage={(n) => setFilters((f) => ({ ...f, page: n }))} />}
-    </>
-  );
-}
-
-function AnswerSnapshot({ item }: { item: AnswerFeedbackItem }) {
-  const a = item.answer;
-  if (!a) {
-    return <p className="muted small">Nhật ký này ghi trước khi hệ thống lưu câu trả lời.</p>;
-  }
-  return (
-    <div className="fb-answer">
-      <div className="small muted">
-        Kết quả: {labelOf(OUTCOME_LABELS as Record<Outcome, string>, item.outcome)}
+            </ul>
+          )}
+        </div>
       </div>
-      <p className="answer-text">{a.final_answer ?? a.clarify_question ?? "(không có nội dung)"}</p>
-      {a.citations.length > 0 && (
-        <ul className="small">
-          {a.citations.map((c, i) => (
-            <li key={`${c.passage_id}-${i}`}>
-              <strong>{citationLabel(c)}</strong>
-              {c.quote && <span className="muted"> — “{c.quote}”</span>}
-            </li>
-          ))}
-        </ul>
+
+      <div className="flex flex-wrap items-center gap-2">
+        <Tabs
+          value={filters.view}
+          onValueChange={(v) => go({ view: String(v), rating: "", reason: "", kind: "" })}
+          className="max-md:w-full"
+        >
+          <TabsList className="max-md:w-full">
+            <TabsTrigger value="answers" className="gap-1.5 px-3">
+              Đánh giá câu trả lời
+              {stats && <NewCount n={stats.answers_new} />}
+            </TabsTrigger>
+            <TabsTrigger value="site" className="gap-1.5 px-3">
+              Góp ý chung
+              {stats && <NewCount n={stats.site_new} />}
+            </TabsTrigger>
+          </TabsList>
+        </Tabs>
+        {filters.view === "answers" ? (
+          <>
+            <FilterSelect
+              label="Đánh giá"
+              value={filters.rating}
+              options={[
+                { value: "", label: "Hữu ích và Chưa tốt" },
+                { value: "down", label: "Chưa tốt" },
+                { value: "up", label: "Hữu ích" },
+              ]}
+              onChange={(rating) => go({ rating })}
+            />
+            <FilterSelect
+              label="Lý do"
+              value={filters.reason}
+              options={[
+                { value: "", label: "Mọi lý do" },
+                ...Object.entries(FEEDBACK_REASON_LABELS).map(([value, label]) => ({ value, label })),
+              ]}
+              onChange={(reason) => go({ reason })}
+            />
+          </>
+        ) : (
+          <FilterSelect
+            label="Loại góp ý"
+            value={filters.kind}
+            options={[
+              { value: "", label: "Mọi loại" },
+              ...Object.entries(SITE_FEEDBACK_KIND_LABELS).map(([value, label]) => ({ value, label })),
+            ]}
+            onChange={(kind) => go({ kind })}
+          />
+        )}
+        <FilterSelect
+          label="Trạng thái"
+          value={filters.status}
+          options={STATUS_OPTIONS}
+          onChange={(status) => go({ status })}
+        />
+      </div>
+
+      {filters.view === "answers" ? (
+        <AnswerList filters={filters} round={round} onPage={(page) => go({ page })} onToggle={toggle} />
+      ) : (
+        <SiteList filters={filters} round={round} onPage={(page) => go({ page })} onToggle={toggle} />
       )}
-      {a.warnings.length > 0 && <p className="small muted">Cảnh báo: {a.warnings.join("; ")}</p>}
     </div>
   );
 }
 
-function SiteList({ onChange }: { onChange: () => void }) {
-  const [filters, setFilters] = useState<SiteFeedbackFilters>({ status: "all", page: 1 });
-  const { data: page, error: loadError, busy, patch } = useLoad(filters, listSiteFeedback);
-  const [error, setError] = useState<string | null>(null);
+// Số mục chưa xem cạnh tên tab
+function NewCount({ n }: { n: number }) {
+  if (n === 0) return null;
+  return (
+    <span className="rounded-full bg-seal px-1.5 text-xs leading-5 font-medium text-white tabular-nums">
+      {fmt(n)}
+      <span className="sr-only"> chưa xem</span>
+    </span>
+  );
+}
 
-  async function toggleStatus(id: number, status: FeedbackStatus) {
-    try {
-      const r = await setFeedbackStatus("site", id, status === "new" ? "resolved" : "new");
-      patch((p) => ({ ...p, items: p.items.map((i) => (i.id === id ? { ...i, ...r } : i)) }));
-      setError(null);
-      onChange();
-    } catch (e) {
-      setError(errorMessage(e));
-    }
-  }
+type ListProps = {
+  filters: Filters;
+  round: number;
+  onPage: (page: number) => void;
+  onToggle: (kind: "answers" | "site", id: number, status: FeedbackStatus) => void;
+};
 
+function StatusButton({ status, onClick }: { status: FeedbackStatus; onClick: () => void }) {
+  return status === "new" ? (
+    <Button size="sm" variant="outline" onClick={onClick} className="max-md:h-10">
+      <CheckIcon />
+      Đánh dấu đã xử lý
+    </Button>
+  ) : (
+    <Button size="sm" variant="ghost" onClick={onClick} className="text-muted-foreground max-md:h-10">
+      <RotateCcwIcon />
+      Mở lại
+    </Button>
+  );
+}
+
+function AnswerList({ filters, round, onPage, onToggle }: ListProps) {
+  const { data: page, error, busy } = useLoad({ f: filters, round }, loadAnswers);
+  const items = page?.items ?? [];
   return (
     <>
-      <div className="filters">
-        <select
-          value={filters.kind ?? ""}
-          onChange={(e) =>
-            setFilters((f) => ({ ...f, kind: e.target.value as SiteFeedbackFilters["kind"], page: 1 }))
-          }
-          aria-label="Loại góp ý"
-        >
-          <option value="">Mọi loại</option>
-          {Object.entries(SITE_FEEDBACK_KIND_LABELS).map(([v, l]) => (
-            <option key={v} value={v}>
-              {l}
-            </option>
-          ))}
-        </select>
-        <StatusSelect
-          value={filters.status ?? "all"}
-          onChange={(status) => setFilters((f) => ({ ...f, status, page: 1 }))}
-        />
-        {page && <span className="muted">{count(page.total)} góp ý</span>}
-      </div>
-      {(error ?? loadError) && <p className="error">{error ?? loadError}</p>}
-
-      <div className="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th>Thời gian</th>
-              <th>Loại</th>
-              <th>Nội dung</th>
-              <th>Người gửi</th>
-              <th></th>
-            </tr>
-          </thead>
-          <tbody>
-            {page?.items.map((f) => (
-              <tr key={f.id} className={f.status === "resolved" ? "resolved" : undefined}>
-                <td className="nowrap">{formatDateTime(f.created_at)}</td>
-                <td className="nowrap">{labelOf(SITE_FEEDBACK_KIND_LABELS, f.kind)}</td>
-                <td className="pre-wrap">{f.content}</td>
-                <td>
-                  {f.email ?? <span className="muted">khách, không để email</span>}
-                  {f.from_account && <div className="muted small">tài khoản</div>}
-                </td>
-                <td className="nowrap">
-                  <button
-                    type="button"
-                    className={f.status === "new" ? "secondary" : "link-button"}
-                    onClick={() => void toggleStatus(f.id, f.status)}
-                  >
-                    {f.status === "new" ? "Đã xử lý" : "Mở lại"}
-                  </button>
-                </td>
-              </tr>
-            ))}
-            {page && page.items.length === 0 && (
-              <tr>
-                <td colSpan={5} className="muted">
-                  Chưa có góp ý nào.
-                </td>
-              </tr>
+      {error && <ErrorNote>Không tải được đánh giá: {error}</ErrorNote>}
+      {!page && !error && <p className="text-sm text-muted-foreground">Đang tải…</p>}
+      {page && items.length === 0 && (
+        <p className="rounded-xl border bg-card py-10 text-center text-sm text-muted-foreground">
+          Không có đánh giá nào khớp.
+        </p>
+      )}
+      <ul className="flex flex-col gap-2" aria-busy={busy}>
+        {items.map((item) => (
+          <li
+            key={item.id}
+            className={`flex flex-col gap-2 rounded-xl border bg-card p-4 text-sm ${
+              item.status === "new" && item.rating === "down" ? "border-l-4 border-l-seal" : ""
+            }`}
+          >
+            <div className="flex flex-wrap items-center gap-2">
+              {item.rating === "up" ? (
+                <ToneBadge tone="ok">
+                  <ThumbsUpIcon className="size-3" aria-hidden="true" />
+                  Hữu ích
+                </ToneBadge>
+              ) : (
+                <ToneBadge tone="bad">
+                  <ThumbsDownIcon className="size-3" aria-hidden="true" />
+                  Chưa tốt
+                </ToneBadge>
+              )}
+              {item.reasons.map((r) => (
+                <ToneBadge key={r} tone="warn">
+                  {labelOf(FEEDBACK_REASON_LABELS, r)}
+                </ToneBadge>
+              ))}
+              {item.status === "resolved" && <ToneBadge tone="unknown">Đã xử lý</ToneBadge>}
+              <span className="text-xs text-muted-foreground tabular-nums">
+                {formatDateTime(item.updated_at)}, {item.user_email ?? "khách"}
+              </span>
+            </div>
+            <p className="leading-relaxed">
+              <span className="text-muted-foreground">Câu hỏi: </span>
+              <span className="font-medium">{item.question}</span>
+            </p>
+            {item.comment && (
+              <blockquote className="border-l-2 pl-3 text-muted-foreground italic">{item.comment}</blockquote>
             )}
-          </tbody>
-        </table>
+            <div className="flex flex-wrap gap-2">
+              <Link
+                href={`/admin/questions?id=${item.answer_id}`}
+                className={buttonVariants({ size: "sm", variant: "outline", className: "max-md:h-10" })}
+              >
+                <ExternalLinkIcon />
+                Xem câu hỏi và câu trả lời
+              </Link>
+              <StatusButton status={item.status} onClick={() => onToggle("answers", item.id, item.status)} />
+            </div>
+          </li>
+        ))}
+      </ul>
+      {page && <AdminPager page={page} busy={busy} onPage={onPage} />}
+    </>
+  );
+}
+
+function SiteList({ filters, round, onPage, onToggle }: ListProps) {
+  const { data: page, error, busy } = useLoad({ f: filters, round }, loadSite);
+  const items = page?.items ?? [];
+  return (
+    <>
+      {error && <ErrorNote>Không tải được góp ý: {error}</ErrorNote>}
+      <div className="rounded-xl border bg-card max-md:border-0 max-md:bg-transparent">
+        <Table className={CARD_TABLE} aria-busy={busy}>
+          <TableHeader>
+            <TableRow>
+              <TableHead className="pl-4">Thời gian</TableHead>
+              <TableHead>Loại</TableHead>
+              <TableHead>Nội dung</TableHead>
+              <TableHead>Người gửi</TableHead>
+              <TableHead className="pr-4 text-right">
+                <span className="sr-only">Thao tác</span>
+              </TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {items.map((f) => (
+              <TableRow key={f.id} className={f.status === "resolved" ? "text-muted-foreground" : undefined}>
+                <TableCell className="pl-4 text-muted-foreground tabular-nums max-md:text-xs">
+                  {formatDateTime(f.created_at)}
+                </TableCell>
+                <TableCell data-label="Loại">{labelOf(SITE_FEEDBACK_KIND_LABELS, f.kind)}</TableCell>
+                <TableCell className="max-w-lg whitespace-pre-wrap">{f.content}</TableCell>
+                <TableCell className="whitespace-normal" data-label="Người gửi">
+                  {f.email ?? <span className="text-muted-foreground">khách, không để email</span>}
+                  {f.from_account && <span className="block text-xs text-muted-foreground">tài khoản</span>}
+                </TableCell>
+                <TableCell className="pr-4 text-right max-md:pt-2">
+                  <StatusButton status={f.status} onClick={() => onToggle("site", f.id, f.status)} />
+                </TableCell>
+              </TableRow>
+            ))}
+            {page && items.length === 0 && (
+              <TableRow>
+                <TableCell colSpan={5} className="py-10 text-center text-muted-foreground">
+                  Không có góp ý nào khớp.
+                </TableCell>
+              </TableRow>
+            )}
+            {!page && !error && (
+              <TableRow>
+                <TableCell colSpan={5} className="py-10 text-center text-muted-foreground">
+                  Đang tải…
+                </TableCell>
+              </TableRow>
+            )}
+          </TableBody>
+        </Table>
       </div>
-      {page && <Pager page={page} busy={busy} onPage={(n) => setFilters((f) => ({ ...f, page: n }))} />}
+      {page && <AdminPager page={page} busy={busy} onPage={onPage} />}
     </>
   );
 }

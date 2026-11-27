@@ -66,12 +66,23 @@ export function StatCard({
 }
 
 // Dải số liệu: các ô cách nhau bằng đường kẻ 1px (nền viền lộ ra giữa các ô), tự xuống hàng
-export function StatBand({ label, busy, children }: { label: string; busy: boolean; children: ReactNode }) {
+export function StatBand({
+  label,
+  busy,
+  cols = "grid-cols-2 md:grid-cols-3 xl:grid-cols-6",
+  children,
+}: {
+  label: string;
+  busy: boolean;
+  // Lớp số cột theo độ rộng màn hình; số ô nên chia hết cho số cột để không còn ô trống
+  cols?: string;
+  children: ReactNode;
+}) {
   return (
     <section
       aria-label={label}
       aria-busy={busy}
-      className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border bg-border md:grid-cols-3 xl:grid-cols-6"
+      className={`grid gap-px overflow-hidden rounded-xl border bg-border ${cols}`}
     >
       {children}
     </section>
