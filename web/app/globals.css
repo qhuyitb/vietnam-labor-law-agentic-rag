@@ -2008,7 +2008,7 @@ button.article-head:hover:not(:disabled) {
   border-top: 1px solid var(--border);
 }
 
-/* Mở thẳng ?dieu=N cuộn tới Điều đó: chừa chỗ cho header ghim để tiêu đề Điều không bị che */
+/* Mở thẳng ?article=N cuộn tới Điều đó: chừa chỗ cho header ghim để tiêu đề Điều không bị che */
 .article-list .article {
   scroll-margin-top: 5rem;
 }

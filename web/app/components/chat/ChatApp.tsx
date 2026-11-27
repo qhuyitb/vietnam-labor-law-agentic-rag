@@ -44,7 +44,7 @@ export function ChatApp({
   initialQuestion = null,
 }: {
   user: User | null;
-  // Câu hỏi gõ ở trang chủ (`/hoi-dap?q=`): gửi ngay một lần khi mở trang
+  // Câu hỏi gõ ở trang chủ (`/chat?q=`): gửi ngay một lần khi mở trang
   initialQuestion?: string | null;
 }) {
   const router = useRouter();
@@ -87,7 +87,7 @@ export function ChatApp({
     if (!initialQuestion || askedInitial.current) return;
     const timer = setTimeout(() => {
       askedInitial.current = true;
-      router.replace("/hoi-dap");
+      router.replace("/chat");
       void send(initialQuestion);
     }, 0);
     return () => clearTimeout(timer);

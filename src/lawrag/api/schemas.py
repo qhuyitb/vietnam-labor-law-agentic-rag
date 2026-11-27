@@ -144,7 +144,7 @@ class CalculationOut(BaseModel):
 
 
 class RelatedDocOut(BaseModel):
-    """Văn bản liên quan trong kho khi `outcome="no_basis"`: giao diện dẫn sang `/van-ban/{doc_id}`
+    """Văn bản liên quan trong kho khi `outcome="no_basis"`: giao diện dẫn sang `/documents/{doc_id}`
     để người dùng tự tra (review #129 B1). Câu trả lời lưu trước khi có trường này chỉ có số hiệu
     hoặc tên (chuỗi), đọc lại thành `doc_num` với `doc_id` rỗng."""
 
