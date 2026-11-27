@@ -19,7 +19,7 @@ from pathlib import Path
 
 OUT = Path(__file__).with_name("architecture.svg")
 ICONS = Path(__file__).with_name("icons")
-W, H = 1440, 1030
+W, H = 1440, 960
 PERIOD = 32.0  # giây cho một vòng animation
 TRAVEL = 0.9  # phần chu kỳ chấm đi hết đường, phần còn lại chấm mờ dần
 
@@ -253,15 +253,22 @@ card(
 )
 
 # ---------------------------------------------------------------- khung Docker Compose (máy cá nhân)
-rect(
-    20,
-    230,
-    1330,
-    580,
-    "#2496ed",
-    "#0d1526",
-    rx="16",
-    extra='stroke-opacity="0.5" stroke-dasharray="6 5"',
+# Khung có khoét ở đáy quanh ô Hugging Face: HF cùng hàng Qdrant, PostgreSQL nhưng nằm ngoài máy.
+frame = [
+    (200, 230),
+    (1350, 230),
+    (1350, 810),
+    (605, 810),
+    (605, 715),
+    (415, 715),
+    (415, 810),
+    (20, 810),
+    (20, 230),
+    (200, 230),
+]
+out.append(
+    f'<path d="{rounded(frame, 14)} Z" fill="#0d1526" stroke="#2496ed" stroke-width="1.4" '
+    f'stroke-opacity="0.5" stroke-dasharray="6 5"/>'
 )
 icon("docker", 222, 240, 16)
 t(244, 253, "DOCKER COMPOSE", 11, "#2496ed", weight="700")
@@ -410,16 +417,10 @@ edge([(1030, 700), (1030, 730)], C["store"])
 edge([(1210, 700), (1210, 730)], C["store"])
 
 # ---------------------------------------------------------------- pipeline dữ liệu
-rect(20, 830, 1400, 180, C["line"], C["panel"], rx="14")
+rect(20, 830, 1400, 108, C["line"], C["panel"], rx="14")
 icon("apacheairflow", 36, 841, 17)
 t(60, 854, "PIPELINE DỮ LIỆU", 11, C["pipe"], weight="700")
-t(
-    172,
-    854,
-    "Airflow điều phối, mỗi task gọi một lệnh make · ~2.150 văn bản, ~32.700 chunk (1 Điều, tách Khoản khi dài)",
-    11,
-    C["sub"],
-)
+t(172, 854, "Airflow điều phối · ~2.150 văn bản, ~32.700 chunk", 11, C["sub"])
 steps = [
     ("vbpl.vn", "gateway JSON", 38, 125),
     ("discover", "lần theo quan hệ", 198, 100),
@@ -431,15 +432,15 @@ steps = [
     ("load-db", "18 bảng", 1155, 110),
 ]
 for i, (name, sub, x, w) in enumerate(steps):
-    node(x, 940, w, 46, name, sub, C["pipe"])
+    node(x, 872, w, 46, name, sub, C["pipe"])
     if i:
         px, pw = steps[i - 1][2], steps[i - 1][3]
-        edge([(px + pw, 963), (x, 963)], C["pipe"], "slow")
-edge([(1030, 940), (1030, 790)], C["pipe"], "slow")
-edge([(1210, 940), (1210, 790)], C["pipe"], "slow")
-# data/raw và snapshot index được đẩy lên Hugging Face (make data-push, index-push), cả nhóm dùng make data-pull
-card(440, 864, 140, 48, "Hugging Face", ["raw + snapshot index"], "#ffd21e", "huggingface")
-edge([(510, 940), (510, 912)], C["muted"], "dash")
+        edge([(px + pw, 895), (x, 895)], C["pipe"], "slow")
+edge([(1030, 872), (1030, 790)], C["pipe"], "slow")
+edge([(1210, 872), (1210, 790)], C["pipe"], "slow")
+# data/raw và snapshot index đẩy lên Hugging Face (make data-push, index-push); cả nhóm dùng make data-pull
+card(440, 730, 140, 60, "Hugging Face", ["raw + snapshot index"], "#ffd21e", "huggingface")
+edge([(510, 872), (510, 790)], C["muted"], "dash")
 
 # ---------------------------------------------------------------- đường chấm đi và thời điểm sáng
 # Vòng đời một câu hỏi: người dùng → tunnel → Next.js → FastAPI → graph → answered → stream về.
