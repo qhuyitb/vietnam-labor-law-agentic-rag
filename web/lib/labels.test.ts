@@ -3,6 +3,8 @@ import { test } from "node:test";
 
 import { appliedLaw, formatDate, formatDateTime, formatNumber } from "./format.ts";
 import {
+  ADMIN_OUTCOME_LABELS,
+  adminOutcomeLabel,
   isInferredEvent,
   provision,
   reasonLabel,
@@ -144,3 +146,10 @@ test("hiệu lực của Khoản: phần bị tác động, nhãn, ngày; câu d
   assert.equal(isInferredEvent({ ...e, source: "amending_text" }), true);
 });
 
+
+test("nhãn kết quả trong admin: refused ghi rõ từ chối, lượt lỗi là Lỗi", () => {
+  assert.equal(adminOutcomeLabel("refused"), "Từ chối (ngoài phạm vi)");
+  assert.equal(adminOutcomeLabel(null), "Lỗi");
+  assert.equal(ADMIN_OUTCOME_LABELS.answered, "Đã trả lời");
+  assert.equal(reasonLabel("out_of_scope"), "Ngoài phạm vi");
+});

@@ -44,8 +44,8 @@ export function SiteHeader() {
         </Link>
         {/* usePathname cần Suspense (trang động như /van-ban/[docId] chưa biết đường dẫn lúc build);
             trong lúc chờ vẫn hiện đủ menu, chỉ chưa đánh dấu trang đang xem */}
-        <Suspense fallback={<MainNav pathname="" admin={user?.role === "admin"} />}>
-          <CurrentNav admin={user?.role === "admin"} />
+        <Suspense fallback={<MainNav pathname="" />}>
+          <CurrentNav />
         </Suspense>
         <div className="account">
           <ThemeToggle />
@@ -77,16 +77,17 @@ const NAV = [
   ["/gioi-thieu", "Giới thiệu"],
 ] as const;
 
-function CurrentNav({ admin }: { admin: boolean }) {
-  return <MainNav pathname={usePathname()} admin={admin} />;
+function CurrentNav() {
+  return <MainNav pathname={usePathname()} />;
 }
 
 // Trang đang xem: đúng đường dẫn, hoặc trang con của nó (/van-ban/xxx thuộc "Tra cứu văn bản")
-function MainNav({ pathname, admin }: { pathname: string; admin: boolean }) {
-  const items = admin ? [...NAV, ["/admin", "Quản trị"] as const] : NAV;
+// Trang quản trị là khu riêng (/admin, có trang đăng nhập riêng), không nằm trên thanh điều hướng
+// công khai; quản trị viên vào bằng mục "Trang quản trị" trong menu tài khoản.
+function MainNav({ pathname }: { pathname: string }) {
   return (
     <nav aria-label="Điều hướng chính">
-      {items.map(([href, label]) => (
+      {NAV.map(([href, label]) => (
         <Link
           key={href}
           href={href}
