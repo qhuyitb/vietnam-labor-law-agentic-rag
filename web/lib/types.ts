@@ -76,6 +76,8 @@ export interface ApiError {
   status: number;
   detail: string;
   retry_after_s: number | null;
+  // Mã máy đọc của backend khi cần tách lỗi cùng status, ví dụ "guest_quota" (khách hết lượt, #159)
+  code?: string;
 }
 
 export interface ToolCall {

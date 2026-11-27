@@ -38,7 +38,9 @@ from lawrag.config import get_settings
 
 async def _service_error(request: Request, exc: Exception) -> JSONResponse:
     assert isinstance(exc, ServiceError)
-    body = ErrorOut(status=exc.status, detail=exc.detail, retry_after_s=exc.retry_after_s)
+    body = ErrorOut(
+        status=exc.status, detail=exc.detail, retry_after_s=exc.retry_after_s, code=exc.code
+    )
     headers = {"Retry-After": str(exc.retry_after_s)} if exc.retry_after_s else None
     return JSONResponse(body.model_dump(), status_code=exc.status, headers=headers)
 
