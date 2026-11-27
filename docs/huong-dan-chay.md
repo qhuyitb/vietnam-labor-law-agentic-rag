@@ -1092,14 +1092,24 @@ Kiểm tra đúng, thử tay trên trình duyệt:
 5. Lịch sử hội thoại: đã đăng nhập thì khung chat `/hoi-dap` có thanh bên. Hỏi một câu là hội thoại hiện trong
    thanh bên; "+ Hội thoại mới" rồi bấm lại hội thoại cũ thì các lượt cũ hiện lại và hỏi tiếp được;
    nút × xóa hội thoại. Khách (chưa đăng nhập) không có thanh bên, có dòng nhắc đăng nhập để lưu.
-6. Quản trị: cấp quyền bằng `make create-admin EMAIL=ban@example.com` rồi đăng nhập, header có mục
-   "Quản trị". Tài khoản thường mở `/admin` thì báo không có quyền.
-   - Tab *Tổng quan*: số văn bản, Điều, Khoản, chunk, văn bản mâu thuẫn hiệu lực, tình trạng chỉ mục.
-   - Tab *Người dùng*: tìm, lọc; "Khóa" hỏi lý do, người bị khóa bị đăng xuất và đăng nhập lại thì báo
-     "Tài khoản đã bị khóa"; "Mở khóa" trả lại. Nút khóa tắt ở dòng của mình và của quản trị viên.
-   - Tab *Văn bản*: tìm theo số hiệu, bấm tên văn bản mở khung chi tiết; "Ngừng dùng" thì văn bản có
-     nhãn "Đã ngừng dùng" và Agent không trích dẫn nó nữa; "Dùng lại" trả lại.
-   - Tab *Hàng đợi leo thang*: đổi "Lý do" lọc lại bảng; "Xuất CSV" tải file mở được bằng Excel.
+6. Quản trị: cấp quyền bằng `make create-admin EMAIL=ban@example.com`. `make api` truyền `INDEX_ID` (mặc
+   định trong `Makefile`, đổi bằng `make api INDEX_ID=...`) để mục Hệ thống hiện đúng mã chỉ mục. Mở `http://localhost:3000/admin`: chưa
+   đăng nhập thì chuyển sang `/admin/login?next=/admin`, đăng nhập xong về đúng trang. Header trang công
+   khai không có tab "Quản trị" (admin vào bằng menu avatar > "Trang quản trị"). Tài khoản thường đăng
+   nhập ở `/admin/login` thì báo "không có quyền quản trị".
+   - *Tổng quan*: đổi 7/30 ngày (URL có `?days=30`), bấm một cột "Kết quả theo ngày" mở mục Câu hỏi
+     lọc đúng ngày đó. DB chưa có câu hỏi thì các ô hiện "—" và biểu đồ ghi "Chưa có câu hỏi".
+   - *Câu hỏi*: lọc ngày, kết quả, đánh giá; tìm `100%` chỉ ra câu có "100%"; bấm câu mở khung chi tiết
+     (câu trả lời, trích dẫn, số liệu xử lý); tải lại trang vẫn giữ bộ lọc và khung đang mở.
+   - *Câu chưa trả lời được*: mặc định chỉ thiếu văn bản và truy xuất trượt; mở chi tiết, "Đánh dấu đã
+     xử lý" với ghi chú mẫu; chọn hai dòng rồi "Xử lý 2 câu đã chọn"; tab "Đã xử lý" > "Mở lại". Số trên
+     sidebar giảm tương ứng; "Xuất CSV" tải file mở được bằng Excel.
+   - *Người dùng*: "Khóa" mở hộp thoại, nút xác nhận chỉ bật khi đã ghi lý do; người bị khóa đăng nhập
+     lại thì báo "Tài khoản đã bị khóa"; "Mở khóa" trả lại. Nút khóa tắt ở dòng của mình và của quản trị viên.
+   - *Văn bản*: bấm tên mở khung chi tiết; "Ngừng dùng" (bắt buộc lý do) thì có nhãn "Đã ngừng dùng" và
+     Agent không trích dẫn nữa; "Dùng lại" trả lại.
+   - *Nhật ký*: có đủ dòng cho các thao tác trên. *Hệ thống*: dịch vụ, kho dữ liệu, mã chỉ mục.
+   - Thu hẹp cửa sổ dưới 768px: sidebar thành ngăn kéo (nút ở góc trái), bảng thành thẻ, không cuộn ngang.
 
 Kiểm tra trước khi commit (CI chạy y hệt trong job `web`):
 

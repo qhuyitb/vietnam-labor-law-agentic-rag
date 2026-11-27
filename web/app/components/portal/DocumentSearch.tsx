@@ -11,7 +11,7 @@ import {
 import { formatDate } from "@/lib/format.ts";
 import { EFFECT_LABELS, effectLabel, effectTone } from "@/lib/labels.ts";
 
-import { Pager, count } from "../admin/Pager";
+import { Pager, count } from "../Pager";
 import { useLoad } from "../useLoad";
 
 // Hiệu lực hay dùng để lọc, theo thứ tự hiện trên cột lọc

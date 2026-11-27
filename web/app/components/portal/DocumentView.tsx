@@ -16,7 +16,7 @@ import type {
   Relation,
 } from "@/lib/types.ts";
 
-import { count } from "../admin/Pager";
+import { count } from "../Pager";
 
 interface Loaded {
   docId: string;
