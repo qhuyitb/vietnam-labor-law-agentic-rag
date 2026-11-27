@@ -32,7 +32,7 @@ import { ADMIN_SECTIONS, type AdminSectionHref } from "@/lib/labels.ts";
 import type { AdminCounts, User } from "@/lib/types.ts";
 
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
-import { Button } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -156,9 +156,9 @@ export function AdminShell({ children }: { children: ReactNode }) {
           Tài khoản {user.email} không có quyền quản trị. Quản trị viên được cấp bằng lệnh{" "}
           <code className="rounded bg-muted px-1 py-0.5 text-xs">make create-admin</code> trên máy chủ.
         </p>
-        <Button render={<Link href="/hoi-dap" />} nativeButton={false} variant="outline" size="lg" className="mt-2 w-full">
+        <Link href="/hoi-dap" className={buttonVariants({ variant: "outline", size: "lg", className: "mt-2 w-full" })}>
           Về trang hỏi đáp
-        </Button>
+        </Link>
       </Gate>
     );
   }
