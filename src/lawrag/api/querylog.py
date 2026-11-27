@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import logging
 import threading
+from collections.abc import Mapping
 from typing import Any
 
 from langchain_core.callbacks import BaseCallbackHandler
@@ -21,8 +22,9 @@ from sqlalchemy import Engine, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from lawrag.agent.nodes.escalation import question_key
 from lawrag.agent.state import State
-from lawrag.storage.models import QueryLog
+from lawrag.storage.models import Escalation, QueryLog
 from lawrag.storage.models import Session as SessionRow
 
 log = logging.getLogger(__name__)
@@ -270,3 +272,31 @@ def write_failed_query_log(
             db.commit()
     except Exception:
         log.warning("không ghi được query_logs của câu chạy lỗi", exc_info=True)
+
+
+def link_escalation(engine: Engine | None, state: Mapping[str, Any], log_id: int | None) -> None:
+    """Nối dòng `escalations` chưa xử lý của câu này với lượt hỏi (`query_logs.id`) vừa ghi.
+
+    Agent ghi hàng đợi trước khi API có `log_id` nên nối ở đây, sau khi ghi nhật ký. Câu trùng được
+    gộp thành một dòng nên `query_log_id` luôn trỏ lượt gần nhất. Lỗi chỉ log cảnh báo."""
+    reason = state.get("escalation_reason")
+    if engine is None or not reason or log_id is None:
+        return
+    key = question_key(state.get("standalone_question") or state["question"])
+    try:
+        with Session(engine) as db:
+            row = db.scalar(
+                select(Escalation)
+                .where(
+                    Escalation.question_key == key,
+                    Escalation.reason == reason,
+                    Escalation.resolved.is_(False),
+                )
+                .order_by(Escalation.id.desc())
+                .limit(1)
+            )
+            if row is not None:
+                row.query_log_id = log_id
+                db.commit()
+    except Exception:
+        log.warning("không nối được hàng đợi leo thang với query_logs", exc_info=True)
