@@ -7,10 +7,15 @@ gọi LLM, truy xuất hay cơ sở dữ liệu. Đặt ở `web/` ngoài `src/l
 
 ## Các trang
 
-- **Trang chủ (`/`).** Ô hỏi nhanh (gửi sang `/hoi-dap?q=`, khung chat tự gửi một lần rồi xóa
+URL công khai bằng tiếng Anh như code (`/chat`, `/documents`, `/about`, `/feedback`; #158), chữ trên
+trang vẫn tiếng Việt. Link cũ (`/hoi-dap`, `/van-ban/...`, `/gioi-thieu`, `/gop-y`) chuyển hướng
+vĩnh viễn sang đường mới, giữ query string (`redirects()` trong `next.config.ts`); trang văn bản
+đọc `?article=N`, vẫn nhận `?dieu=N` của link cũ.
+
+- **Trang chủ (`/`).** Ô hỏi nhanh (gửi sang `/chat?q=`, khung chat tự gửi một lần rồi xóa
   `?q`), bản xem trước một câu trả lời, số liệu kho, sáu chủ đề thường gặp (bấm là hỏi câu mẫu),
-  văn bản mới ban hành, phạm vi và giới hạn. Viết cho người dùng; phần kỹ thuật ở `/gioi-thieu`. Các trang trừ khung chat có header và footer chung (`app/(public)/(site)/layout.tsx`).
-- **Hỏi đáp (`/hoi-dap`).** Gọi `/stream`, đọc Server-Sent Events và hiện từng bước của Agent (phân tích
+  văn bản mới ban hành, phạm vi và giới hạn. Viết cho người dùng; phần kỹ thuật ở `/about`. Các trang trừ khung chat có header và footer chung (`app/(public)/(site)/layout.tsx`).
+- **Hỏi đáp (`/chat`).** Gọi `/stream`, đọc Server-Sent Events và hiện từng bước của Agent (phân tích
   câu hỏi, tool đã gọi kèm tham số, lọc hiệu lực, chấm ngữ cảnh, sinh, kiểm trích dẫn, tự đánh giá).
   Bốn outcome hiển thị khác nhau; `no_basis` liệt kê văn bản liên quan kèm cảnh báo. Trích dẫn hiện
   số hiệu, Điều/Khoản, đoạn nguyên văn, link vbpl.vn, nhãn hiệu lực (tô màu theo
@@ -30,7 +35,7 @@ gọi LLM, truy xuất hay cơ sở dữ liệu. Đặt ở `web/` ngoài `src/l
   kèm độ chính xác: câu hỏi chỉ nêu năm thì ghi "năm 2019", không ghi 01/01/2019; câu trả lời từ backend
   cũ không có trường này thì lấy từ bước `intake`, mở lại từ lịch sử thì không hiện) và "x/y trích dẫn
   đã kiểm" (bấm mở panel); phép tính của tool `calculate` (công thức, đầu vào, kết quả, Điều chứa công
-  thức). Khi không có căn cứ (`no_basis`): văn bản liên quan trong kho dẫn sang `/van-ban/{doc_id}`, văn
+  thức). Khi không có căn cứ (`no_basis`): văn bản liên quan trong kho dẫn sang `/documents/{doc_id}`, văn
   bản chưa nạp dẫn ra vbpl.vn kèm nhãn "chưa có trong kho" (review #133 W5); nhãn kết quả chỉ hiện với `no_basis`, `refused`, `clarify`; thời gian xử lý nằm ở
   "Các bước xử lý". Panel: mỗi thẻ có số `[n]`, đoạn nguyên văn, hiệu lực, link vbpl.vn; trích dẫn chưa
   kiểm xếp sau, mờ hơn, kèm lời giải thích.
@@ -38,11 +43,11 @@ gọi LLM, truy xuất hay cơ sở dữ liệu. Đặt ở `web/` ngoài `src/l
   `POST /feedback/answers`, mã là `Answer.answer_id`). Chưa tốt mở form chọn lý do và ghi chú; bấm lại nút đang chọn là bỏ đánh
   giá. Khách cũng đánh giá được. Mở lại hội thoại cũ thì đánh giá đã gửi hiện lại.
 - **Cổng thông tin.** `/` (trang chủ): ô hỏi nhanh, chủ đề thường gặp, kho văn bản (`/public/stats`),
-  phạm vi và giới hạn. `/gioi-thieu` (Giới thiệu hệ thống, cho người muốn biết hệ thống làm việc ra
+  phạm vi và giới hạn. `/about` (Giới thiệu hệ thống, cho người muốn biết hệ thống làm việc ra
   sao và để trình bày trước hội đồng): các bước hệ thống trả lời, bốn loại kết quả, kho dữ liệu, dữ
-  liệu của người dùng được lưu thế nào (review #133). `/gop-y`: form
-  góp ý chung (`/feedback/site`) và câu hỏi thường gặp. `/van-ban`: tra cứu (`/public/documents`),
-  cột lọc loại văn bản và hiệu lực; `/van-ban/[docId]?dieu=98`: thẻ thông tin, mục lục Điều theo
+  liệu của người dùng được lưu thế nào (review #133). `/feedback`: form
+  góp ý chung (`/feedback/site`) và câu hỏi thường gặp. `/documents`: tra cứu (`/public/documents`),
+  cột lọc loại văn bản và hiệu lực; `/documents/[docId]?article=98`: thẻ thông tin, mục lục Điều theo
   Chương (bấm để đọc nguyên văn: bỏ dòng tiêu đề Điều lặp, mỗi Khoản và Điểm một dòng; trên nguyên văn là hiệu lực
   riêng của Điều và từng Khoản từ `validity_events`: phần bị tác động, ngày, văn bản tác động, ghi rõ khi
   suy từ văn bản sửa đổi; review #133 W8), văn bản liên
@@ -99,8 +104,8 @@ gọi LLM, truy xuất hay cơ sở dữ liệu. Đặt ở `web/` ngoài `src/l
 | Đường dẫn | Việc |
 |---|---|
 | `app/(public)/layout.tsx`, `app/(admin)/layout.tsx`, `app/components/DocumentHead.tsx`, `AuthProvider.tsx`, `SiteHeader.tsx` | Hai root layout (trang công khai nạp `globals.css`, khu quản trị nạp `admin.css`; chuyển giữa hai khu là tải lại trang), phần `<head>` chung, người đang đăng nhập (`/auth/me`), header công khai. `app/global-not-found.tsx` là trang 404 chung (cờ `experimental.globalNotFound`). |
-| `app/(public)/hoi-dap/page.tsx`, `app/components/Home.tsx`, `chat/ChatApp.tsx` | Trang hỏi đáp: phiên (`session_id`), gửi câu hỏi qua `/stream`, câu bổ sung qua `/resume/stream`, nút dừng. `ChatApp` dựng lại khi đổi người dùng. |
-| `app/(public)/(site)/` | Nhóm trang có header chung (đăng nhập, đăng ký, hồ sơ, giới thiệu, tra cứu văn bản); trang hỏi đáp `/hoi-dap` nằm ngoài nhóm (có header chung nhưng không có footer, khung chat chiếm phần còn lại của màn hình). |
+| `app/(public)/chat/page.tsx`, `app/components/Home.tsx`, `chat/ChatApp.tsx` | Trang hỏi đáp: phiên (`session_id`), gửi câu hỏi qua `/stream`, câu bổ sung qua `/resume/stream`, nút dừng. `ChatApp` dựng lại khi đổi người dùng. |
+| `app/(public)/(site)/` | Nhóm trang có header chung (đăng nhập, đăng ký, hồ sơ, giới thiệu, tra cứu văn bản); trang hỏi đáp `/chat` nằm ngoài nhóm (có header chung nhưng không có footer, khung chat chiếm phần còn lại của màn hình). |
 | `app/components/portal/` | `HomePage`, `FeedbackPage`, `SiteFeedbackForm`, `DocumentSearch`, `DocumentView`; `SiteHeader`, `SiteFooter` ở `app/components/`. |
 | `app/components/chat/` | `FeedbackBar` (Hữu ích / Chưa tốt), `Sidebar` (tạo mới, lịch sử, sửa tên, xóa), `CitationPanel`, `Composer` (ô nhập tự giãn), `ProfileModal` (cửa sổ hồ sơ, mở từ menu tài khoản trên header), `icons` (SVG viết tay, avatar). |
 | `app/login`, `app/register`, `app/profile`, `app/components/AuthForms.tsx` | Đăng nhập, đăng ký, hồ sơ và đổi mật khẩu. |
@@ -109,7 +114,7 @@ gọi LLM, truy xuất hay cơ sở dữ liệu. Đặt ở `web/` ngoài `src/l
 | `components/ui/`, `hooks/`, `components.json`, `lib/utils.ts` | Component shadcn/ui sinh bằng `npx shadcn@latest add <tên>` (Base UI, style nova). Giữ bản sinh ra, chỉ sửa token hoặc chữ tiếng Việt; `sonner.tsx` đọc sáng/tối từ `data-theme` thay `next-themes`. ESLint bỏ qua hai thư mục này. |
 | `lib/adminQuery.ts`, `lib/chart.ts` | Bộ lọc trên URL (`readFilters`/`writeFilters`, `safeAdminNext`) và số liệu cho Tổng quan (`pct`, `delta`, `pointDelta`, `formatMs`). |
 | `app/api/[...path]/route.ts` | Proxy cùng origin tới backend (`API_URL`), chuyển nguyên stream SSE. |
-| `proxy.ts`, `lib/documents.ts` | Kiểm mã văn bản với backend trước khi vẽ `/van-ban/<mã>`: mã không có thì chuyển sang trang tĩnh `/van-ban/khong-tim-thay` (`notFound()`) để nhận HTTP 404; backend tắt hay chậm thì cho qua (review #133). |
+| `proxy.ts`, `lib/documents.ts` | Kiểm mã văn bản với backend trước khi vẽ `/documents/<mã>`: mã không có thì chuyển sang trang tĩnh `/documents/not-found` (`notFound()`) để nhận HTTP 404; backend tắt hay chậm thì cho qua (review #133). |
 | `lib/proxy.ts` | Danh sách endpoint được chuyển tiếp, URL đích, header đi qua (gồm IP người dùng cho rate limit). |
 | `lib/api.ts` | Hàm gọi API phía trình duyệt (hỏi đáp, tài khoản, hội thoại, quản trị), xử lý sự kiện SSE, câu báo lỗi theo mã HTTP. |
 | `lib/markdown.ts`, `lib/history.ts` | Markdown giới hạn và gắn thẻ trích dẫn; nhóm lịch sử theo thời gian. |

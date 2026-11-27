@@ -45,7 +45,7 @@ export function FeedbackPage() {
             </details>
           ))}
           <p className="muted small">
-            Muốn hỏi về pháp luật lao động? Dùng <Link href="/hoi-dap">khung hỏi đáp</Link>.
+            Muốn hỏi về pháp luật lao động? Dùng <Link href="/chat">khung hỏi đáp</Link>.
           </p>
         </aside>
       </div>
