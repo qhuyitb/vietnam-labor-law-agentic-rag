@@ -1,6 +1,18 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useId, useState } from "react";
 
 import { MAX_REASON_CHARS } from "@/lib/labels.ts";
+
+import { Button } from "@/components/ui/button";
+import {
+  Dialog as UIDialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 
 interface DialogProps {
   open: boolean;
@@ -18,43 +30,25 @@ interface DialogProps {
   onClose: () => void;
 }
 
-// Hộp thoại xác nhận dùng chung cho các thao tác quản trị, thay window.prompt/confirm. Dùng <dialog>
-// với showModal(): trình duyệt tự giữ focus trong hộp và đóng bằng Esc.
+// Hộp thoại xác nhận dùng chung cho các thao tác quản trị, thay window.prompt/confirm. Dựa trên
+// Dialog của shadcn/ui (Base UI): giữ focus trong hộp, đóng bằng Esc hoặc bấm ra nền mờ.
 export function Dialog(props: DialogProps) {
-  const { open, onClose } = props;
-  const ref = useRef<HTMLDialogElement>(null);
-
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    if (open && !el.open) el.showModal();
-    if (!open && el.open) el.close();
-  }, [open]);
-
+  const { open, title, description, onClose } = props;
   return (
-    <dialog
-      ref={ref}
-      className="adm-dialog"
-      aria-labelledby="adm-dialog-title"
-      // Trình duyệt tự đóng (Esc) thì báo lên để state của trang khớp. Khi trang đã đặt open=false
-      // (sau xác nhận), close() trong effect cũng phát sự kiện này: bỏ qua để onClose không bị gọi thừa
-      onClose={() => {
-        if (open) onClose();
-      }}
-      onClick={(e) => {
-        // Bấm ra nền mờ ngoài hộp thì đóng (phần trong hộp nằm trong .adm-dialog-body)
-        if (e.target === e.currentTarget) onClose();
-      }}
-    >
-      {/* Ô ghi chú nằm trong component con: mỗi lần mở là một lần gắn mới nên ô trống lại */}
-      {open && <DialogBody {...props} />}
-    </dialog>
+    <UIDialog open={open} onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>{title}</DialogTitle>
+          <DialogDescription>{description}</DialogDescription>
+        </DialogHeader>
+        {/* Ô ghi chú nằm trong component con: mỗi lần mở là một lần gắn mới nên ô trống lại */}
+        {open && <DialogBody {...props} />}
+      </DialogContent>
+    </UIDialog>
   );
 }
 
 function DialogBody({
-  title,
-  description,
   confirmLabel,
   danger = false,
   reasonRequired = false,
@@ -68,34 +62,31 @@ function DialogBody({
 
   return (
     <form
-      className="adm-dialog-body"
-      method="dialog"
+      className="flex flex-col gap-3"
       onSubmit={(e) => {
         e.preventDefault();
         if (!blocked) onConfirm(note.trim());
       }}
     >
-      <h2 id="adm-dialog-title">{title}</h2>
-      <p className="muted">{description}</p>
-      <label htmlFor={noteId} className="adm-field-label">
-        {reasonRequired ? "Lý do (bắt buộc)" : "Ghi chú (không bắt buộc)"}
-      </label>
+      <Label htmlFor={noteId}>{reasonRequired ? "Lý do (bắt buộc)" : "Ghi chú (không bắt buộc)"}</Label>
       {quickNotes.length > 0 && (
-        <div className="adm-quick-notes" aria-label="Ghi chú mẫu">
+        <div className="flex flex-wrap gap-1.5" aria-label="Ghi chú mẫu">
           {quickNotes.map((q) => (
-            <button
+            <Button
               key={q}
               type="button"
-              className="adm-chip"
+              size="sm"
+              variant={note === q ? "default" : "outline"}
               aria-pressed={note === q}
               onClick={() => setNote(q)}
+              className="h-auto min-h-7 py-1 whitespace-normal text-left"
             >
               {q}
-            </button>
+            </Button>
           ))}
         </div>
       )}
-      <textarea
+      <Textarea
         id={noteId}
         rows={3}
         value={note}
@@ -104,14 +95,19 @@ function DialogBody({
         required={reasonRequired}
         autoFocus
       />
-      <div className="adm-dialog-actions">
-        <button type="button" className="secondary" onClick={onClose}>
+      <DialogFooter className="mt-1">
+        <Button type="button" variant="outline" onClick={onClose} className="max-sm:h-10">
           Hủy
-        </button>
-        <button type="submit" className={danger ? "adm-danger" : undefined} disabled={blocked}>
+        </Button>
+        <Button
+          type="submit"
+          variant={danger ? "destructive" : "default"}
+          disabled={blocked}
+          className={danger ? "bg-destructive text-white hover:bg-destructive/90 max-sm:h-10" : "max-sm:h-10"}
+        >
           {confirmLabel}
-        </button>
-      </div>
+        </Button>
+      </DialogFooter>
     </form>
   );
 }
