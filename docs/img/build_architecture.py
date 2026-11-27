@@ -19,7 +19,7 @@ from pathlib import Path
 
 OUT = Path(__file__).with_name("architecture.svg")
 ICONS = Path(__file__).with_name("icons")
-W, H = 1440, 1030
+W, H = 1440, 960
 PERIOD = 32.0  # giây cho một vòng animation
 TRAVEL = 0.9  # phần chu kỳ chấm đi hết đường, phần còn lại chấm mờ dần
 
@@ -256,7 +256,7 @@ rect(
     20,
     230,
     1280,
-    650,
+    580,
     "#2496ed",
     "#0d1526",
     rx="16",
@@ -271,21 +271,21 @@ label(568, 200, "pull image", anchor="start")
 # Cloudflare Tunnel nằm trên viền khung: request từ Internet đi qua đây vào máy cá nhân.
 card(30, 210, 170, 40, "Cloudflare Tunnel", [], "#f38020", "cloudflare", at=(100, 230))
 
-# cột vào: Next.js, FastAPI (cột cao để dây vào graph và dây stream về đều nằm ngang)
+# cột vào: Next.js, FastAPI (dây vào graph, refused và stream về đều nằm ngang)
 card(30, 290, 170, 56, "Next.js", ["chat · trang quản trị"], C["app"], "nextdotjs", at=(100, 318))
 card(
     30,
     386,
     180,
-    474,
+    190,
     "FastAPI",
     [
         "stateless",
         "SSE /stream từng bước",
-        "embed câu hỏi",
-        "BGE-M3 (CPU)",
-        "Agent chạy trong",
-        "tiến trình API",
+        "embed câu hỏi BGE-M3 (CPU)",
+        "Agent chạy trong tiến trình",
+        "/resume sau khi hỏi lại",
+        "rate limit qua Redis",
     ],
     C["app"],
     "fastapi",
@@ -344,13 +344,9 @@ def pill(x: float, y: float, w: float, name: str, col: str, at=None) -> None:
     t(x + w / 2, y + 18, name, 11, C["text"], anchor="middle", mono="1")
 
 
-pill(330, 539, 100, "refused", C["muted"])
-pill(700, 616, 110, "answered", C["guard"], at=(755, 630))
-rect(950, 606, 290, 48, C["line"], "none", rx="12", extra='stroke-dasharray="3 4"')
-pill(962, 616, 120, "clarify · HITL", C["tool"])
-pill(1094, 616, 134, "no_basis", C["rose"])
-t(950, 672, "clarify: interrupt() hỏi lại người dùng", 10, C["sub"])
-t(950, 686, "no_basis: vào hàng đợi leo thang, admin xem lại", 10, C["sub"])
+pill(540, 539, 110, "answered", C["guard"], at=(595, 553))
+pill(860, 610, 160, "no_basis → leo thang", C["rose"])
+pill(860, 654, 160, "clarify · hỏi lại", C["tool"])
 
 # dây trong khung Agent: đường chính đều thẳng
 for x0, x1 in ((490, 530), (710, 750), (910, 950), (1060, 1100)):
@@ -360,21 +356,24 @@ edge([(1165, 492), (1165, 530)], C["app"])
 label(1173, 515, "đủ căn cứ", C["guard"], anchor="start", bg=C["panel"])
 edge([(1100, 553), (1060, 553)], C["app"])
 edge([(870, 553), (830, 553)], C["app"])
-edge([(755, 576), (755, 616)], C["app"])
-edge([(380, 492), (380, 539)], C["muted"])
-label(388, 520, "ngoài phạm vi", anchor="start", bg=C["panel"])
+edge([(680, 553), (650, 553)], C["app"])
 # vòng CRAG: lên expand_or_rewrite rồi quay về agent_retrieve
 edge([(1165, 446), (1165, 386)], C["tool"], "slow")
 label(1173, 420, "chưa đủ, còn vòng", C["tool"], anchor="start", bg=C["panel"])
 edge([(1110, 386), (1110, 426), (700, 426), (700, 446)], C["tool"], "slow")
 # hết vòng: sang nhóm clarify / no_basis
-edge([(1230, 476), (1262, 476), (1262, 630), (1240, 630)], C["rose"], "slow")
-label(1254, 595, "hết vòng", C["rose"], anchor="end", bg=C["panel"])
+# hết vòng: hai nhánh riêng, kênh trong sang no_basis, kênh ngoài sang clarify (không cắt nhau)
+edge([(1230, 484), (1250, 484), (1250, 624), (1020, 624)], C["rose"], "slow")
+label(1135, 628, "hết vòng, không dùng được", C["rose"], bg=C["panel"])
+edge([(1230, 472), (1268, 472), (1268, 668), (1020, 668)], C["tool"], "slow")
+label(1144, 672, "hết vòng, mơ hồ", C["tool"], bg=C["panel"])
 
 # vào graph và stream về
 edge([(210, 469), (270, 469)], C["app"])
-edge([(700, 630), (210, 630)], C["app"], "slow")
-label(560, 624, "stream kết quả về giao diện", C["app"], bg=C["panel"])
+edge([(270, 486), (210, 486)], C["muted"], "slow")
+label(240, 503, "refused")
+edge([(540, 553), (210, 553)], C["app"], "slow")
+label(400, 547, "stream kết quả về giao diện", C["app"], bg=C["panel"])
 
 # lên GPU và Langfuse, thẳng đứng
 edge([(830, 280), (830, 188)], C["model"], "flow", "both")
@@ -385,23 +384,23 @@ edge([(1220, 280), (1220, 166)], C["muted"], "dash")
 label(1228, 258, "trace", anchor="start")
 
 # ---------------------------------------------------------------- lưu trữ trong Docker Compose
-card(250, 740, 190, 52, "Redis", ["cache truy xuất · rate limit"], C["muted"], "redis")
-card(250, 808, 190, 52, "Giám sát", ["Prometheus · Grafana · Locust"], C["muted"], "prometheus")
-edge([(210, 766), (250, 766)], C["muted"], "dash", "none")
-edge([(210, 834), (250, 834)], C["muted"], "dash", "none")
+card(30, 616, 130, 52, "Redis", ["cache · rate limit"], C["muted"], "redis")
+card(30, 700, 180, 52, "Giám sát", ["Prometheus · Grafana · Locust"], C["muted"], "prometheus")
+edge([(95, 576), (95, 616)], C["muted"], "dash", "none")
+edge([(190, 576), (190, 700)], C["muted"], "dash", "none")
 
-card(960, 740, 140, 60, "Qdrant", ["dense + sparse"], C["store"], "qdrant", at=(620, 406))
-card(1140, 740, 140, 60, "PostgreSQL", ["văn bản · hiệu lực"], C["store"], "postgresql")
-edge([(1030, 700), (1030, 740)], C["store"])
-edge([(1210, 700), (1210, 740)], C["store"])
+card(960, 730, 140, 60, "Qdrant", ["dense + sparse"], C["store"], "qdrant", at=(620, 406))
+card(1140, 730, 140, 60, "PostgreSQL", ["văn bản · hiệu lực"], C["store"], "postgresql")
+edge([(1030, 700), (1030, 730)], C["store"])
+edge([(1210, 700), (1210, 730)], C["store"])
 
 # ---------------------------------------------------------------- pipeline dữ liệu
-rect(20, 900, 1400, 108, C["line"], C["panel"], rx="14")
-icon("apacheairflow", 36, 911, 17)
-t(60, 924, "PIPELINE DỮ LIỆU", 11, C["pipe"], weight="700")
+rect(20, 830, 1400, 108, C["line"], C["panel"], rx="14")
+icon("apacheairflow", 36, 841, 17)
+t(60, 854, "PIPELINE DỮ LIỆU", 11, C["pipe"], weight="700")
 t(
     172,
-    924,
+    854,
     "Airflow điều phối, mỗi task gọi một lệnh make · ~2.150 văn bản, ~32.700 chunk (1 Điều, tách Khoản khi dài)",
     11,
     C["sub"],
@@ -417,12 +416,12 @@ steps = [
     ("load-db", "18 bảng", 1155, 110),
 ]
 for i, (name, sub, x, w) in enumerate(steps):
-    node(x, 942, w, 46, name, sub, C["pipe"])
+    node(x, 872, w, 46, name, sub, C["pipe"])
     if i:
         px, pw = steps[i - 1][2], steps[i - 1][3]
-        edge([(px + pw, 965), (x, 965)], C["pipe"], "slow")
-edge([(1030, 942), (1030, 800)], C["pipe"], "slow")
-edge([(1210, 942), (1210, 800)], C["pipe"], "slow")
+        edge([(px + pw, 895), (x, 895)], C["pipe"], "slow")
+edge([(1030, 872), (1030, 790)], C["pipe"], "slow")
+edge([(1210, 872), (1210, 790)], C["pipe"], "slow")
 
 # ---------------------------------------------------------------- đường chấm đi và thời điểm sáng
 # Vòng đời một câu hỏi: người dùng → tunnel → Next.js → FastAPI → graph → answered → stream về.
@@ -434,9 +433,8 @@ path = [
     (620, 469),
     (1165, 469),
     (1165, 553),
-    (755, 553),
-    (755, 630),
-    (130, 630),
+    (595, 553),
+    (130, 553),
     (130, 138),
 ]
 cum = [0.0]
