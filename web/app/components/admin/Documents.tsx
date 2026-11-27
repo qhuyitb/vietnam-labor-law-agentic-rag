@@ -168,7 +168,7 @@ export function Documents() {
               <TableHead className="pr-4">Hiệu lực</TableHead>
             </TableRow>
           </TableHeader>
-          <TableBody>
+          <TableBody className="stagger">
             {items.map((d) => (
               <TableRow key={d.doc_id} data-state={filters.id === d.doc_id ? "selected" : undefined}>
                 <TableCell className="pl-4 font-medium whitespace-nowrap">{d.doc_num ?? d.doc_id}</TableCell>

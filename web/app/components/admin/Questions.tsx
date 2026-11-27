@@ -171,7 +171,7 @@ export function Questions() {
               <TableHead>Người hỏi</TableHead>
             </TableRow>
           </TableHeader>
-          <TableBody>
+          <TableBody className="stagger">
             {items.map((row) => (
               <TableRow key={row.id}>
                 <TableCell className="pl-4 text-muted-foreground tabular-nums max-md:order-first max-md:text-xs">

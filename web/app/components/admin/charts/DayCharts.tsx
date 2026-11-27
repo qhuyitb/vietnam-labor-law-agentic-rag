@@ -103,6 +103,10 @@ export function StackedDayChart({
               stackId="a"
               fill={`var(--color-${s.key})`}
               radius={i === last ? [3, 3, 0, 0] : 0}
+              // Từng chuỗi mọc lên nối nhau từ dưới lên
+              animationBegin={i * 90}
+              animationDuration={550}
+              animationEasing="ease-out"
               className={onDayClick ? "cursor-pointer" : undefined}
               onClick={onDayClick ? (d: { payload?: Row }) => d.payload && onDayClick(d.payload.day) : undefined}
             />
@@ -194,6 +198,8 @@ export function LineDayChart({
               strokeWidth={2}
               dot={rows.length <= 7}
               connectNulls={false}
+              animationDuration={900}
+              animationEasing="ease-out"
             />
           ))}
         </LineChart>

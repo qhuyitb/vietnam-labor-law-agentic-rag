@@ -275,12 +275,25 @@ function Shell({ user, children }: { user: User; children: ReactNode }) {
                 <CurrentSectionTitle />
               </Suspense>
             </header>
-            <div className="mx-auto w-full max-w-7xl flex-1 px-4 py-5 md:px-6 md:py-6">{children}</div>
+            <div className="mx-auto w-full max-w-7xl flex-1 px-4 py-5 md:px-6 md:py-6">
+              {/* Đổi mục thì nội dung mới hiện lên; usePathname cần Suspense, lúc chờ vẽ thẳng không hiệu ứng */}
+              <Suspense fallback={children}>
+                <SectionFade>{children}</SectionFade>
+              </Suspense>
+            </div>
           </SidebarInset>
         </SidebarProvider>
         <Toaster position="top-right" />
       </TooltipProvider>
     </AdminCountsContext.Provider>
+  );
+}
+
+function SectionFade({ children }: { children: ReactNode }) {
+  return (
+    <div key={usePathname()} className="rise-in">
+      {children}
+    </div>
   );
 }
 
