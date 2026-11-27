@@ -206,13 +206,13 @@ export function adminOutcomeLabel(outcome: Outcome | null): string {
   return ADMIN_OUTCOME_LABELS[outcome ?? "error"];
 }
 
-// Màu chuỗi trên biểu đồ: biến CSS khai báo ở app/(admin)/admin/admin.css (có bản tối)
+// Màu chuỗi trên biểu đồ: token khai báo ở app/(admin)/admin.css (light-dark, có bản tối)
 export const OUTCOME_COLORS: Record<OutcomeKey, string> = {
-  answered: "var(--adm-c-answered)",
-  clarify: "var(--adm-c-clarify)",
-  refused: "var(--adm-c-refused)",
-  no_basis: "var(--adm-c-no-basis)",
-  error: "var(--adm-c-error)",
+  answered: "var(--chart-1)",
+  clarify: "var(--chart-2)",
+  refused: "var(--chart-3)",
+  no_basis: "var(--chart-4)",
+  error: "var(--chart-5)",
 };
 
 export const OUTCOME_TONES: Record<OutcomeKey, Tone> = {
@@ -223,7 +223,7 @@ export const OUTCOME_TONES: Record<OutcomeKey, Tone> = {
   error: "bad",
 };
 
-export const RATING_COLORS = { up: "var(--adm-c-up)", down: "var(--adm-c-down)" } as const;
+export const RATING_COLORS = { up: "var(--chart-1)", down: "var(--chart-4)" } as const;
 
 export const RATING_LABELS = { up: "Hữu ích", down: "Chưa tốt" } as const;
 
@@ -235,7 +235,7 @@ export const REASON_TONES: Record<EscalationReason, Tone> = {
 };
 
 export const REASON_COLORS: Record<EscalationReason, string> = {
-  missing_document: "var(--adm-c-no-basis)",
-  retrieval_miss: "var(--adm-c-error)",
-  out_of_scope: "var(--adm-c-refused)",
+  missing_document: "var(--chart-4)",
+  retrieval_miss: "var(--chart-5)",
+  out_of_scope: "var(--chart-3)",
 };
