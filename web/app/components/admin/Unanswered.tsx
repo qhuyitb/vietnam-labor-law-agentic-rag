@@ -19,7 +19,7 @@ import { formatDateTime } from "@/lib/format.ts";
 import { REASON_LABELS, REASON_TONES, TOOL_LABELS, reasonLabel } from "@/lib/labels.ts";
 import type { Escalation, EscalationReason, EscalationSort } from "@/lib/types.ts";
 
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -149,15 +149,15 @@ export function Unanswered() {
         title="Câu chưa trả lời được"
         description="Câu hỏi hệ thống không trả lời được. Xem các đoạn Agent đã tìm và công cụ đã gọi để biết thiếu gì, xử lý xong thì đánh dấu."
         actions={
-          <Button
-            variant="outline"
-            render={<a href={escalationsCsvUrl({ ...apiFilters(filters), page: undefined })} download />}
-            nativeButton={false}
-            className="max-md:h-10"
+          // Link tải thẳng (cookie phiên đi kèm vì cùng origin), giữ ngữ nghĩa link nên không dùng <Button>
+          <a
+            href={escalationsCsvUrl({ ...apiFilters(filters), page: undefined })}
+            download
+            className={buttonVariants({ variant: "outline", className: "max-md:h-10" })}
           >
             <DownloadIcon />
             Xuất CSV
-          </Button>
+          </a>
         }
       />
 
@@ -400,15 +400,13 @@ function Detail({
           </Button>
         )}
         {row.query_log_id !== null && (
-          <Button
-            variant="outline"
-            render={<Link href={`/admin/questions?id=${row.query_log_id}`} />}
-            nativeButton={false}
-            className="max-md:h-10"
+          <Link
+            href={`/admin/questions?id=${row.query_log_id}`}
+            className={buttonVariants({ variant: "outline", className: "max-md:h-10" })}
           >
             <ExternalLinkIcon />
             Xem câu hỏi gốc
-          </Button>
+          </Link>
         )}
       </div>
 
