@@ -302,3 +302,5 @@ class ErrorOut(BaseModel):
     status: int
     detail: str
     retry_after_s: int | None = None
+    # Mã máy đọc khi cần tách lỗi cùng status, ví dụ `guest_quota` (#159); None với lỗi thường
+    code: str | None = None

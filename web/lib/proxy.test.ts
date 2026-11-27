@@ -139,6 +139,9 @@ test("SSE tắt buffer, giữ Retry-After và tên file CSV", () => {
     new Headers({ "content-type": "application/json", "retry-after": "30", server: "uvicorn" }),
   );
   assert.equal(limited.get("retry-after"), "30");
+  // Số lượt còn lại của khách (#159) phải tới được trình duyệt
+  const guest = forwardResponseHeaders(new Headers({ "x-guest-quota-remaining": "2" }));
+  assert.equal(guest.get("x-guest-quota-remaining"), "2");
   assert.equal(limited.get("server"), null);
   assert.equal(limited.get("x-accel-buffering"), null);
   const csv = forwardResponseHeaders(
