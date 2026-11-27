@@ -1,0 +1,260 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="750" viewBox="0 0 1280 750" role="img" aria-labelledby="title desc">
+<title id="title">Kiến trúc hệ thống Agentic RAG tra cứu pháp luật lao động Việt Nam</title>
+<desc id="desc">Câu hỏi đi từ giao diện Next.js qua FastAPI vào graph LangGraph 11 node (contextualize, route, plan, agent_retrieve với 8 tool, filter_validity, rerank, grade_context, expand_or_rewrite, generate, verify_citations, self_critique), dùng Qwen3-14B trên vLLM, Qdrant và PostgreSQL; kho dữ liệu dựng từ vbpl.vn bằng pipeline do Airflow điều phối. Sinh bởi docs/img/build_architecture.py.</desc>
+<defs>
+<linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0b1220"/><stop offset="1" stop-color="#0d1526"/></linearGradient>
+<filter id="blur" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="3.5"/></filter>
+<marker id="m38bdf8" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,1 L9,5 L0,9 z" fill="#38bdf8"/></marker><marker id="s38bdf8" viewBox="0 0 10 10" refX="1.5" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10,1 L1,5 L10,9 z" fill="#38bdf8"/></marker><marker id="mfbbf24" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,1 L9,5 L0,9 z" fill="#fbbf24"/></marker><marker id="sfbbf24" viewBox="0 0 10 10" refX="1.5" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10,1 L1,5 L10,9 z" fill="#fbbf24"/></marker><marker id="mf472b6" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,1 L9,5 L0,9 z" fill="#f472b6"/></marker><marker id="sf472b6" viewBox="0 0 10 10" refX="1.5" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10,1 L1,5 L10,9 z" fill="#f472b6"/></marker><marker id="m60a5fa" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,1 L9,5 L0,9 z" fill="#60a5fa"/></marker><marker id="s60a5fa" viewBox="0 0 10 10" refX="1.5" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10,1 L1,5 L10,9 z" fill="#60a5fa"/></marker><marker id="mfb923c" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,1 L9,5 L0,9 z" fill="#fb923c"/></marker><marker id="sfb923c" viewBox="0 0 10 10" refX="1.5" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10,1 L1,5 L10,9 z" fill="#fb923c"/></marker><marker id="m64748b" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,1 L9,5 L0,9 z" fill="#64748b"/></marker><marker id="s64748b" viewBox="0 0 10 10" refX="1.5" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10,1 L1,5 L10,9 z" fill="#64748b"/></marker>
+<style>
+.flow { stroke-dasharray: 6 6; animation: dash 0.9s linear infinite; }
+.slow { animation-duration: 1.8s; }
+@keyframes dash { to { stroke-dashoffset: -12; } }
+.g { opacity: 0; animation: glow 10.0s linear infinite; }
+@keyframes glow { 0% { opacity: 0; } 1.5% { opacity: 1; } 9% { opacity: 0; } 100% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .flow, .g { animation: none; } }
+</style>
+</defs>
+<rect width="1280" height="750" rx="18" fill="url(#bg)"/>
+<text x="30" y="44" font-size="20" fill="#e2e8f0" text-anchor="start" font-weight="700" font-family="Inter, 'Segoe UI', system-ui, -apple-system, Roboto, 'Helvetica Neue', Arial, sans-serif">Agentic RAG tra cứu pháp luật lao động Việt Nam</text>
+<text x="30" y="66" font-size="12" fill="#94a3b8" text-anchor="start" font-weight="400" font-family="Inter, 'Segoe UI', system-ui, -apple-system, Roboto, 'Helvetica Neue', Arial, sans-serif">Một câu hỏi đi qua graph 11 node: Agent tự chọn tool, các node bắt buộc lọc hiệu lực, chấm ngữ cảnh và kiểm trích dẫn.</text>
+<rect x="905" y="30" width="10" height="10" rx="2" fill="#a78bfa"/>
+<text x="921" y="39" font-size="11" fill="#94a3b8" text-anchor="start" font-weight="400" font-family="Inter, 'Segoe UI', system-ui, -apple-system, Roboto, 'Helvetica Neue', Arial, sans-serif">node gọi LLM</text>
+<rect x="1025" y="30" width="10" height="10" rx="2" fill="#34d399"/>
+<text x="1041" y="39" font-size="11" fill="#94a3b8" text-anchor="start" font-weight="400" font-family="Inter, 'Segoe UI', system-ui, -apple-system, Roboto, 'Helvetica Neue', Arial, sans-serif">node kiểm soát</text>
+<rect x="1145" y="30" width="10" height="10" rx="2" fill="#fbbf24"/>
+<text x="1161" y="39" font-size="11" fill="#94a3b8" text-anchor="start" font-weight="400" font-family="Inter, 'Segoe UI', system-ui, -apple-system, Roboto, 'Helvetica Neue', Arial, sans-serif">tool</text>
+<line x1="905" y1="57" x2="917" y2="57" stroke="#38bdf8" stroke-width="2" stroke-dasharray=""/>
+<text x="923" y="61" font-size="11" fill="#94a3b8" text-anchor="start" font-weight="400" font-family="Inter, 'Segoe UI', system-ui, -apple-system, Roboto, 'Helvetica Neue', Arial, sans-serif">luồng câu hỏi</text>
+<line x1="1025" y1="57" x2="1037" y2="57" stroke="#60a5fa" stroke-width="2" stroke-dasharray=""/>
+<text x="1043" y="61" font-size="11" fill="#94a3b8" text-anchor="start" font-weight="400" font-family="Inter, 'Segoe UI', system-ui, -apple-system, Roboto, 'Helvetica Neue', Arial, sans-serif">dữ liệu</text>
+<line x1="1145" y1="57" x2="1157" y2="57" stroke="#64748b" stroke-width="2" stroke-dasharray="4 5"/>
+<text x="1163" y="61" font-size="11" fill="#94a3b8" text-anchor="start" font-weight="400" font-family="Inter, 'Segoe UI', system-ui, -apple-system, Roboto, 'Helvetica Neue', Arial, sans-serif">ghi / quan sát</text>
+<rect class="g" style="animation-delay:0.00s" x="27" y="97" width="206" height="62" rx="13" fill="none" stroke="#38bdf8" stroke-width="3" filter="url(#blur)"/>
+<rect x="30" y="100" width="200" height="56" rx="10" fill="#0f1830" stroke="#38bdf8" stroke-width="1.4" stroke-opacity="0.75"/>
+<circle cx="46" cy="120" r="4" fill="#38bdf8"/>
+<text x="58" y="124" font-size="14" fill="#e2e8f0" text-anchor="start" font-weight="600" font-family="Inter, 'Segoe UI', system-ui, -apple-system, Roboto, 'Helvetica Neue', Arial, sans-serif">Người dùng</text>
+<text x="46" y="142" font-size="11" fill="#94a3b8" text-anchor="start" font-weight="400" font-family="Inter, 'Segoe UI', system-ui, -apple-system, Roboto, 'Helvetica Neue', Arial, sans-serif">hỏi bằng tiếng Việt tự nhiên</text>
+<rect class="g" style="animation-delay:0.13s" x="27" y="197" width="206" height="62" rx="13" fill="none" stroke="#38bdf8" stroke-width="3" filter="url(#blur)"/>
+<rect x="30" y="200" width="200" height="56" rx="10" fill="#0f1830" stroke="#38bdf8" stroke-width="1.4" stroke-opacity="0.75"/>
+<circle cx="46" cy="220" r="4" fill="#38bdf8"/>
+<text x="58" y="224" font-size="14" fill="#e2e8f0" text-anchor="start" font-weight="600" font-family="Inter, 'Segoe UI', system-ui, -apple-system, Roboto, 'Helvetica Neue', Arial, sans-serif">Next.js</text>
+<text x="46" y="242" font-size="11" fill="#94a3b8" text-anchor="start" font-weight="400" font-family="Inter, 'Segoe UI', system-ui, -apple-system, Roboto, 'Helvetica Neue', Arial, sans-serif">chat · trang quản trị</text>
+<rect class="g" style="animation-delay:0.37s" x="27" y="297" width="206" height="70" rx="13" fill="none" stroke="#38bdf8" stroke-width="3" filter="url(#blur)"/>
+<rect x="30" y="300" width="200" height="64" rx="10" fill="#0f1830" stroke="#38bdf8" stroke-width="1.4" stroke-opacity="0.75"/>
+<circle cx="46" cy="320" r="4" fill="#38bdf8"/>
+<text x="58" y="324" font-size="14" fill="#e2e8f0" text-anchor="start" font-weight="600" font-family="Inter, 'Segoe UI', system-ui, -apple-system, Roboto, 'Helvetica Neue', Arial, sans-serif">FastAPI</text>
+<text x="46" y="342" font-size="11" fill="#94a3b8" text-anchor="start" font-weight="400" font-family="Inter, 'Segoe UI', system-ui, -apple-system, Roboto, 'Helvetica Neue', Arial, sans-serif">stateless · SSE /stream</text>
+<text x="46" y="357" font-size="11" fill="#94a3b8" text-anchor="start" font-weight="400" font-family="Inter, 'Segoe UI', system-ui, -apple-system, Roboto, 'Helvetica Neue', Arial, sans-serif">embed câu hỏi BGE-M3 (CPU)</text>
+<rect x="30" y="420" width="200" height="56" rx="10" fill="#0f1830" stroke="#64748b" stroke-width="1.4" stroke-opacity="0.75"/>
+<circle cx="46" cy="440" r="4" fill="#64748b"/>
+<text x="58" y="444" font-size="14" fill="#e2e8f0" text-anchor="start" font-weight="600" font-family="Inter, 'Segoe UI', system-ui, -apple-system, Roboto, 'Helvetica Neue', Arial, sans-serif">Redis</text>
+<text x="46" y="462" font-size="11" fill="#94a3b8" text-anchor="start" font-weight="400" font-family="Inter, 'Segoe UI', system-ui, -apple-system, Roboto, 'Helvetica Neue', Arial, sans-serif">cache truy xuất · rate limit</text>
+<path class="flow" d="M115,156 L115,200" fill="none" stroke="#38bdf8" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"  marker-end="url(#m38bdf8)"/>
+<path class="flow slow" d="M145,200 L145,156" fill="none" stroke="#38bdf8" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"  marker-end="url(#m38bdf8)"/>
+<rect x="172" y="172" width="108.30000000000001" height="14" rx="3" fill="#0c1424" opacity="0.92"/>
+<text x="176" y="182" font-size="10" fill="#94a3b8" text-anchor="start" font-weight="400" font-family="Inter, 'Segoe UI', system-ui, -apple-system, Roboto, 'Helvetica Neue', Arial, sans-serif">Cloudflare Tunnel</text>
+<path class="flow" d="M115,256 L115,300" fill="none" stroke="#38bdf8" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"  marker-end="url(#m38bdf8)"/>
+<path class="flow slow" d="M145,300 L145,256" fill="none" stroke="#38bdf8" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"  marker-end="url(#m38bdf8)"/>
+<rect x="172" y="272" width="84.7" height="14" rx="3" fill="#0c1424" opacity="0.92"/>
+<text x="176" y="282" font-size="10" fill="#94a3b8" text-anchor="start" font-weight="400" font-family="Inter, 'Segoe UI', system-ui, -apple-system, Roboto, 'Helvetica Neue', Arial, sans-serif">SSE từng bước</text>
+<path class="" d="M130,364 L130,420" fill="none" stroke="#64748b" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="4 5" marker-end="url(#m64748b)" marker-start="url(#s64748b)"/>
+<rect x="270" y="80" width="680" height="455" rx="14" fill="#111a2e" stroke="#22304d" stroke-width="1.4" />
+<text x="290" y="104" font-size="11" fill="#a78bfa" text-anchor="start" font-weight="700" font-family="Inter, 'Segoe UI', system-ui, -apple-system, Roboto, 'Helvetica Neue', Arial, sans-serif">AGENT</text>
+<text x="340" y="104" font-size="11" fill="#94a3b8" text-anchor="start" font-weight="400" font-family="Inter, 'Segoe UI', system-ui, -apple-system, Roboto, 'Helvetica Neue', Arial, sans-serif">LangGraph StateGraph · lõi ReAct · 11 node</text>
+<rect x="290" y="116" width="640" height="92" rx="10" fill="#16182a" stroke="#fbbf24" stroke-width="1.4" stroke-opacity="0.45" stroke-dasharray="3 4"/>
+<text x="302" y="132" font-size="10" fill="#fbbf24" text-anchor="start" font-weight="600" font-family="Inter, 'Segoe UI', system-ui, -apple-system, Roboto, 'Helvetica Neue', Arial, sans-serif">8 TOOL · Agent tự chọn gọi, tối đa 12 lượt mỗi câu hỏi</text>
+<rect class="g" style="animation-delay:2.18s" x="299" y="137" width="154" height="32" rx="9" fill="none" stroke="#fbbf24" stroke-width="3" filter="url(#blur)"/>
+<rect x="302" y="140" width="148" height="26" rx="6" fill="#1b1a1f" stroke="#fbbf24" stroke-width="1.4" stroke-opacity="0.55"/>
+<text x="376" y="157" font-size="11" fill="#fde68a" text-anchor="middle" font-weight="400" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, Consolas, 'Liberation Mono', monospace">search_legal</text>
+<rect x="458" y="140" width="148" height="26" rx="6" fill="#1b1a1f" stroke="#fbbf24" stroke-width="1.4" stroke-opacity="0.55"/>
+<text x="532" y="157" font-size="11" fill="#fde68a" text-anchor="middle" font-weight="400" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, Consolas, 'Liberation Mono', monospace">keyword_search</text>
+<rect x="614" y="140" width="148" height="26" rx="6" fill="#1b1a1f" stroke="#fbbf24" stroke-width="1.4" stroke-opacity="0.55"/>
+<text x="688" y="157" font-size="11" fill="#fde68a" text-anchor="middle" font-weight="400" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, Consolas, 'Liberation Mono', monospace">get_document</text>
+<rect x="770" y="140" width="148" height="26" rx="6" fill="#1b1a1f" stroke="#fbbf24" stroke-width="1.4" stroke-opacity="0.55"/>
+<text x="844" y="157" font-size="11" fill="#fde68a" text-anchor="middle" font-weight="400" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, Consolas, 'Liberation Mono', monospace">get_document_status</text>
+<rect x="302" y="172" width="148" height="26" rx="6" fill="#1b1a1f" stroke="#fbbf24" stroke-width="1.4" stroke-opacity="0.55"/>
+<text x="376" y="189" font-size="11" fill="#fde68a" text-anchor="middle" font-weight="400" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, Consolas, 'Liberation Mono', monospace">get_related_documents</text>
+<rect x="458" y="172" width="148" height="26" rx="6" fill="#1b1a1f" stroke="#fbbf24" stroke-width="1.4" stroke-opacity="0.55"/>
+<text x="532" y="189" font-size="11" fill="#fde68a" text-anchor="middle" font-weight="400" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, Consolas, 'Liberation Mono', monospace">lookup_definition</text>
+<rect x="614" y="172" width="148" height="26" rx="6" fill="#1b1a1f" stroke="#fbbf24" stroke-width="1.4" stroke-opacity="0.55"/>
+<text x="688" y="189" font-size="11" fill="#fde68a" text-anchor="middle" font-weight="400" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, Consolas, 'Liberation Mono', monospace">check_source</text>
+<rect x="770" y="172" width="148" height="26" rx="6" fill="#1b1a1f" stroke="#fbbf24" stroke-width="1.4" stroke-opacity="0.55"/>
+<text x="844" y="189" font-size="11" fill="#fde68a" text-anchor="middle" font-weight="400" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, Consolas, 'Liberation Mono', monospace">calculate</text>
+<rect class="g" style="animation-delay:1.35s" x="287" y="225" width="236" height="52" rx="13" fill="none" stroke="#a78bfa" stroke-width="3" filter="url(#blur)"/>
+<rect x="290" y="228" width="230" height="46" rx="10" fill="#0f1830" stroke="#a78bfa" stroke-width="1.4" stroke-opacity="0.85"/>
+<rect x="290" y="236" width="3" height="30" rx="1.5" fill="#a78bfa"/>
+<text x="405.0" y="249.0" font-size="12" fill="#e2e8f0" text-anchor="middle" font-weight="600" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, Consolas, 'Liberation Mono', monospace">contextualize · route · plan</text>
+<text x="405.0" y="264.0" font-size="10" fill="#94a3b8" text-anchor="middle" font-weight="400" font-family="Inter, 'Segoe UI', system-ui, -apple-system, Roboto, 'Helvetica Neue', Arial, sans-serif">gộp 1 lượt gọi LLM</text>
+<rect class="g" style="animation-delay:2.06s" x="557" y="225" width="206" height="52" rx="13" fill="none" stroke="#a78bfa" stroke-width="3" filter="url(#blur)"/>
+<rect x="560" y="228" width="200" height="46" rx="10" fill="#0f1830" stroke="#a78bfa" stroke-width="1.4" stroke-opacity="0.85"/>
+<rect x="560" y="236" width="3" height="30" rx="1.5" fill="#a78bfa"/>
+<text x="660.0" y="249.0" font-size="12" fill="#e2e8f0" text-anchor="middle" font-weight="600" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, Consolas, 'Liberation Mono', monospace">agent_retrieve</text>
+<text x="660.0" y="264.0" font-size="10" fill="#94a3b8" text-anchor="middle" font-weight="400" font-family="Inter, 'Segoe UI', system-ui, -apple-system, Roboto, 'Helvetica Neue', Arial, sans-serif">ReAct · ≤4 lượt tool / vòng</text>
+<rect x="790" y="228" width="140" height="46" rx="10" fill="#0f1830" stroke="#a78bfa" stroke-width="1.4" stroke-opacity="0.85"/>
+<rect x="790" y="236" width="3" height="30" rx="1.5" fill="#a78bfa"/>
+<text x="860.0" y="249.0" font-size="12" fill="#e2e8f0" text-anchor="middle" font-weight="600" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, Consolas, 'Liberation Mono', monospace">expand_or_rewrite</text>
+<text x="860.0" y="264.0" font-size="10" fill="#94a3b8" text-anchor="middle" font-weight="400" font-family="Inter, 'Segoe UI', system-ui, -apple-system, Roboto, 'Helvetica Neue', Arial, sans-serif">≤3 vòng ngoài</text>
+<rect class="g" style="animation-delay:3.32s" x="287" y="309" width="176" height="52" rx="13" fill="none" stroke="#34d399" stroke-width="3" filter="url(#blur)"/>
+<rect x="290" y="312" width="170" height="46" rx="10" fill="#0f1830" stroke="#34d399" stroke-width="1.4" stroke-opacity="0.85"/>
+<rect x="290" y="320" width="3" height="30" rx="1.5" fill="#34d399"/>
+<text x="375.0" y="333.0" font-size="12" fill="#e2e8f0" text-anchor="middle" font-weight="600" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, Consolas, 'Liberation Mono', monospace">filter_validity</text>
+<text x="375.0" y="348.0" font-size="10" fill="#94a3b8" text-anchor="middle" font-weight="400" font-family="Inter, 'Segoe UI', system-ui, -apple-system, Roboto, 'Helvetica Neue', Arial, sans-serif">hiệu lực 2 cấp · as_of</text>
+<rect class="g" style="animation-delay:3.80s" x="487" y="309" width="126" height="52" rx="13" fill="none" stroke="#34d399" stroke-width="3" filter="url(#blur)"/>
+<rect x="490" y="312" width="120" height="46" rx="10" fill="#0f1830" stroke="#34d399" stroke-width="1.4" stroke-opacity="0.85"/>
+<rect x="490" y="320" width="3" height="30" rx="1.5" fill="#34d399"/>
+<text x="550.0" y="333.0" font-size="12" fill="#e2e8f0" text-anchor="middle" font-weight="600" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, Consolas, 'Liberation Mono', monospace">rerank</text>
+<text x="550.0" y="348.0" font-size="10" fill="#94a3b8" text-anchor="middle" font-weight="400" font-family="Inter, 'Segoe UI', system-ui, -apple-system, Roboto, 'Helvetica Neue', Arial, sans-serif">bge-reranker-v2-m3</text>
+<rect class="g" style="animation-delay:4.29s" x="637" y="309" width="176" height="52" rx="13" fill="none" stroke="#34d399" stroke-width="3" filter="url(#blur)"/>
+<rect x="640" y="312" width="170" height="46" rx="10" fill="#0f1830" stroke="#34d399" stroke-width="1.4" stroke-opacity="0.85"/>
+<rect x="640" y="320" width="3" height="30" rx="1.5" fill="#34d399"/>
+<text x="725.0" y="333.0" font-size="12" fill="#e2e8f0" text-anchor="middle" font-weight="600" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, Consolas, 'Liberation Mono', monospace">grade_context</text>
+<text x="725.0" y="348.0" font-size="10" fill="#94a3b8" text-anchor="middle" font-weight="400" font-family="Inter, 'Segoe UI', system-ui, -apple-system, Roboto, 'Helvetica Neue', Arial, sans-serif">3 mức kiểu CRAG</text>
+<rect class="g" style="animation-delay:5.54s" x="287" y="393" width="136" height="52" rx="13" fill="none" stroke="#a78bfa" stroke-width="3" filter="url(#blur)"/>
+<rect x="290" y="396" width="130" height="46" rx="10" fill="#0f1830" stroke="#a78bfa" stroke-width="1.4" stroke-opacity="0.85"/>
+<rect x="290" y="404" width="3" height="30" rx="1.5" fill="#a78bfa"/>
+<text x="355.0" y="417.0" font-size="12" fill="#e2e8f0" text-anchor="middle" font-weight="600" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, Consolas, 'Liberation Mono', monospace">generate</text>
+<text x="355.0" y="432.0" font-size="10" fill="#94a3b8" text-anchor="middle" font-weight="400" font-family="Inter, 'Segoe UI', system-ui, -apple-system, Roboto, 'Helvetica Neue', Arial, sans-serif">trích dẫn từng ý</text>
+<rect class="g" style="animation-delay:6.05s" x="447" y="393" width="186" height="52" rx="13" fill="none" stroke="#34d399" stroke-width="3" filter="url(#blur)"/>
+<rect x="450" y="396" width="180" height="46" rx="10" fill="#0f1830" stroke="#34d399" stroke-width="1.4" stroke-opacity="0.85"/>
+<rect x="450" y="404" width="3" height="30" rx="1.5" fill="#34d399"/>
+<text x="540.0" y="417.0" font-size="12" fill="#e2e8f0" text-anchor="middle" font-weight="600" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, Consolas, 'Liberation Mono', monospace">verify_citations</text>
+<text x="540.0" y="432.0" font-size="10" fill="#94a3b8" text-anchor="middle" font-weight="400" font-family="Inter, 'Segoe UI', system-ui, -apple-system, Roboto, 'Helvetica Neue', Arial, sans-serif">tất định, không dùng LLM</text>
+<rect class="g" style="animation-delay:6.59s" x="657" y="393" width="156" height="52" rx="13" fill="none" stroke="#34d399" stroke-width="3" filter="url(#blur)"/>
+<rect x="660" y="396" width="150" height="46" rx="10" fill="#0f1830" stroke="#34d399" stroke-width="1.4" stroke-opacity="0.85"/>
+<rect x="660" y="404" width="3" height="30" rx="1.5" fill="#34d399"/>
+<text x="735.0" y="417.0" font-size="12" fill="#e2e8f0" text-anchor="middle" font-weight="600" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, Consolas, 'Liberation Mono', monospace">self_critique</text>
+<text x="735.0" y="432.0" font-size="10" fill="#94a3b8" text-anchor="middle" font-weight="400" font-family="Inter, 'Segoe UI', system-ui, -apple-system, Roboto, 'Helvetica Neue', Arial, sans-serif">kiểu Self-RAG</text>
+<rect class="g" style="animation-delay:7.85s" x="287" y="477" width="111" height="34" rx="17" fill="none" stroke="#34d399" stroke-width="3" filter="url(#blur)"/>
+<rect x="290" y="480" width="105" height="28" rx="14" fill="#0f1830" stroke="#34d399" stroke-width="1.4" stroke-opacity="0.8"/>
+<text x="342.5" y="498" font-size="11" fill="#e2e8f0" text-anchor="middle" font-weight="400" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, Consolas, 'Liberation Mono', monospace">answered</text>
+<rect x="405" y="480" width="115" height="28" rx="14" fill="#0f1830" stroke="#fbbf24" stroke-width="1.4" stroke-opacity="0.8"/>
+<text x="462.5" y="498" font-size="11" fill="#e2e8f0" text-anchor="middle" font-weight="400" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, Consolas, 'Liberation Mono', monospace">clarify · HITL</text>
+<rect x="530" y="480" width="95" height="28" rx="14" fill="#0f1830" stroke="#64748b" stroke-width="1.4" stroke-opacity="0.8"/>
+<text x="577.5" y="498" font-size="11" fill="#e2e8f0" text-anchor="middle" font-weight="400" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, Consolas, 'Liberation Mono', monospace">refused</text>
+<rect x="635" y="480" width="100" height="28" rx="14" fill="#0f1830" stroke="#fb7185" stroke-width="1.4" stroke-opacity="0.8"/>
+<text x="685.0" y="498" font-size="11" fill="#e2e8f0" text-anchor="middle" font-weight="400" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, Consolas, 'Liberation Mono', monospace">no_basis</text>
+<text x="745" y="492" font-size="10" fill="#94a3b8" text-anchor="start" font-weight="400" font-family="Inter, 'Segoe UI', system-ui, -apple-system, Roboto, 'Helvetica Neue', Arial, sans-serif">no_basis → hàng đợi leo thang,</text>
+<text x="745" y="506" font-size="10" fill="#94a3b8" text-anchor="start" font-weight="400" font-family="Inter, 'Segoe UI', system-ui, -apple-system, Roboto, 'Helvetica Neue', Arial, sans-serif">admin xem; không bịa căn cứ</text>
+<path class="flow" d="M520,251 L560,251" fill="none" stroke="#38bdf8" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"  marker-end="url(#m38bdf8)"/>
+<path class="flow" d="M660,228 L660,208" fill="none" stroke="#fbbf24" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"  marker-end="url(#mfbbf24)" marker-start="url(#sfbbf24)"/>
+<path class="flow" d="M660,274 L660,293 L375,293 L375,312" fill="none" stroke="#38bdf8" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"  marker-end="url(#m38bdf8)"/>
+<path class="flow" d="M460,335 L490,335" fill="none" stroke="#38bdf8" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"  marker-end="url(#m38bdf8)"/>
+<path class="flow" d="M610,335 L640,335" fill="none" stroke="#38bdf8" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"  marker-end="url(#m38bdf8)"/>
+<path class="flow slow" d="M810,335 L860,335 L860,274" fill="none" stroke="#fbbf24" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"  marker-end="url(#mfbbf24)"/>
+<path class="flow slow" d="M790,251 L760,251" fill="none" stroke="#fbbf24" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"  marker-end="url(#mfbbf24)"/>
+<rect x="864" y="290" width="37.5" height="14" rx="3" fill="#111a2e" opacity="0.92"/>
+<text x="868" y="300" font-size="10" fill="#fbbf24" text-anchor="start" font-weight="400" font-family="Inter, 'Segoe UI', system-ui, -apple-system, Roboto, 'Helvetica Neue', Arial, sans-serif">mơ hồ</text>
+<path class="flow" d="M725,358 L725,377 L355,377 L355,396" fill="none" stroke="#38bdf8" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"  marker-end="url(#m38bdf8)"/>
+<rect x="509.45" y="371" width="61.1" height="14" rx="3" fill="#111a2e" opacity="0.92"/>
+<text x="540" y="381" font-size="10" fill="#34d399" text-anchor="middle" font-weight="400" font-family="Inter, 'Segoe UI', system-ui, -apple-system, Roboto, 'Helvetica Neue', Arial, sans-serif">đủ căn cứ</text>
+<path class="flow" d="M420,419 L450,419" fill="none" stroke="#38bdf8" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"  marker-end="url(#m38bdf8)"/>
+<path class="flow" d="M630,419 L660,419" fill="none" stroke="#38bdf8" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"  marker-end="url(#m38bdf8)"/>
+<path class="flow" d="M735,442 L735,462 L342,462 L342,480" fill="none" stroke="#38bdf8" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"  marker-end="url(#m38bdf8)"/>
+<path class="flow" d="M230,316 L250,316 L250,251 L290,251" fill="none" stroke="#38bdf8" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"  marker-end="url(#m38bdf8)"/>
+<path class="flow slow" d="M290,494 L258,494 L258,350 L230,350" fill="none" stroke="#38bdf8" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"  marker-end="url(#m38bdf8)"/>
+<rect x="236.3" y="420" width="43.400000000000006" height="14" rx="3" fill="#0c1424" opacity="0.92"/>
+<text x="258" y="430" font-size="10" fill="#38bdf8" text-anchor="middle" font-weight="400" font-family="Inter, 'Segoe UI', system-ui, -apple-system, Roboto, 'Helvetica Neue', Arial, sans-serif">stream</text>
+<rect x="985" y="90" width="265" height="150" rx="10" fill="#0f1830" stroke="#f472b6" stroke-width="1.4" stroke-opacity="0.75"/>
+<circle cx="1001" cy="110" r="4" fill="#f472b6"/>
+<text x="1013" y="114" font-size="14" fill="#e2e8f0" text-anchor="start" font-weight="600" font-family="Inter, 'Segoe UI', system-ui, -apple-system, Roboto, 'Helvetica Neue', Arial, sans-serif">GPU thuê theo buổi</text>
+<text x="1001" y="131" font-size="10" fill="#94a3b8" text-anchor="start" font-weight="400" font-family="Inter, 'Segoe UI', system-ui, -apple-system, Roboto, 'Helvetica Neue', Arial, sans-serif">1 card 24GB · tạo pod, dùng xong terminate</text>
+<rect class="g" style="animation-delay:1.35s" x="997" y="137" width="241" height="48" rx="13" fill="none" stroke="#f472b6" stroke-width="3" filter="url(#blur)"/>
+<rect x="1000" y="140" width="235" height="42" rx="8" fill="#1a1430" stroke="#f472b6" stroke-width="1.4" stroke-opacity="0.6"/>
+<text x="1012" y="157" font-size="12" fill="#e2e8f0" text-anchor="start" font-weight="600" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, Consolas, 'Liberation Mono', monospace">vLLM · Qwen3-14B AWQ</text>
+<text x="1012" y="173" font-size="10" fill="#94a3b8" text-anchor="start" font-weight="400" font-family="Inter, 'Segoe UI', system-ui, -apple-system, Roboto, 'Helvetica Neue', Arial, sans-serif">tool calling · JSON schema · 16k</text>
+<rect x="1000" y="190" width="235" height="38" rx="8" fill="#1a1430" stroke="#f472b6" stroke-width="1.4" stroke-opacity="0.6"/>
+<text x="1012" y="213" font-size="12" fill="#e2e8f0" text-anchor="start" font-weight="600" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, Consolas, 'Liberation Mono', monospace">TEI · bge-reranker-v2-m3</text>
+<rect x="985" y="262" width="265" height="52" rx="10" fill="#0f1830" stroke="#64748b" stroke-width="1.4" stroke-opacity="0.75"/>
+<circle cx="1001" cy="282" r="4" fill="#64748b"/>
+<text x="1013" y="286" font-size="14" fill="#e2e8f0" text-anchor="start" font-weight="600" font-family="Inter, 'Segoe UI', system-ui, -apple-system, Roboto, 'Helvetica Neue', Arial, sans-serif">Langfuse</text>
+<text x="1001" y="304" font-size="11" fill="#94a3b8" text-anchor="start" font-weight="400" font-family="Inter, 'Segoe UI', system-ui, -apple-system, Roboto, 'Helvetica Neue', Arial, sans-serif">trace từng node, từng lượt tool</text>
+<rect class="g" style="animation-delay:2.18s" x="982" y="357" width="131" height="86" rx="13" fill="none" stroke="#60a5fa" stroke-width="3" filter="url(#blur)"/>
+<rect x="985" y="360" width="125" height="80" rx="10" fill="#0f1830" stroke="#60a5fa" stroke-width="1.4" stroke-opacity="0.75"/>
+<circle cx="1001" cy="380" r="4" fill="#60a5fa"/>
+<text x="1013" y="384" font-size="14" fill="#e2e8f0" text-anchor="start" font-weight="600" font-family="Inter, 'Segoe UI', system-ui, -apple-system, Roboto, 'Helvetica Neue', Arial, sans-serif">Qdrant</text>
+<text x="1001" y="402" font-size="11" fill="#94a3b8" text-anchor="start" font-weight="400" font-family="Inter, 'Segoe UI', system-ui, -apple-system, Roboto, 'Helvetica Neue', Arial, sans-serif">BGE-M3 dense</text>
+<text x="1001" y="417" font-size="11" fill="#94a3b8" text-anchor="start" font-weight="400" font-family="Inter, 'Segoe UI', system-ui, -apple-system, Roboto, 'Helvetica Neue', Arial, sans-serif">+ sparse, RRF</text>
+<rect x="1125" y="360" width="125" height="80" rx="10" fill="#0f1830" stroke="#60a5fa" stroke-width="1.4" stroke-opacity="0.75"/>
+<circle cx="1141" cy="380" r="4" fill="#60a5fa"/>
+<text x="1153" y="384" font-size="14" fill="#e2e8f0" text-anchor="start" font-weight="600" font-family="Inter, 'Segoe UI', system-ui, -apple-system, Roboto, 'Helvetica Neue', Arial, sans-serif">PostgreSQL</text>
+<text x="1141" y="402" font-size="11" fill="#94a3b8" text-anchor="start" font-weight="400" font-family="Inter, 'Segoe UI', system-ui, -apple-system, Roboto, 'Helvetica Neue', Arial, sans-serif">văn bản · hiệu lực</text>
+<text x="1141" y="417" font-size="11" fill="#94a3b8" text-anchor="start" font-weight="400" font-family="Inter, 'Segoe UI', system-ui, -apple-system, Roboto, 'Helvetica Neue', Arial, sans-serif">state · leo thang</text>
+<path class="flow" d="M950,161 L1000,161" fill="none" stroke="#f472b6" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"  marker-end="url(#mf472b6)" marker-start="url(#sf472b6)"/>
+<rect x="954.15" y="142" width="25.700000000000003" height="14" rx="3" fill="#0c1424" opacity="0.92"/>
+<text x="967" y="152" font-size="10" fill="#f472b6" text-anchor="middle" font-weight="400" font-family="Inter, 'Segoe UI', system-ui, -apple-system, Roboto, 'Helvetica Neue', Arial, sans-serif">LLM</text>
+<path class="flow" d="M950,209 L1000,209" fill="none" stroke="#f472b6" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"  marker-end="url(#mf472b6)" marker-start="url(#sf472b6)"/>
+<rect x="945.3" y="190" width="43.400000000000006" height="14" rx="3" fill="#0c1424" opacity="0.92"/>
+<text x="967" y="200" font-size="10" fill="#f472b6" text-anchor="middle" font-weight="400" font-family="Inter, 'Segoe UI', system-ui, -apple-system, Roboto, 'Helvetica Neue', Arial, sans-serif">rerank</text>
+<path class="" d="M950,288 L985,288" fill="none" stroke="#64748b" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="4 5" marker-end="url(#m64748b)"/>
+<path class="flow" d="M950,400 L985,400" fill="none" stroke="#60a5fa" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"  marker-end="url(#m60a5fa)" marker-start="url(#s60a5fa)"/>
+<rect x="945.3" y="381" width="43.400000000000006" height="14" rx="3" fill="#0c1424" opacity="0.92"/>
+<text x="967" y="391" font-size="10" fill="#60a5fa" text-anchor="middle" font-weight="400" font-family="Inter, 'Segoe UI', system-ui, -apple-system, Roboto, 'Helvetica Neue', Arial, sans-serif">hybrid</text>
+<path class="flow" d="M950,337 L1187,337 L1187,360" fill="none" stroke="#60a5fa" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"  marker-end="url(#m60a5fa)" marker-start="url(#s60a5fa)"/>
+<rect x="1004.05" y="331" width="131.9" height="14" rx="3" fill="#0c1424" opacity="0.92"/>
+<text x="1070" y="341" font-size="10" fill="#60a5fa" text-anchor="middle" font-weight="400" font-family="Inter, 'Segoe UI', system-ui, -apple-system, Roboto, 'Helvetica Neue', Arial, sans-serif">tra văn bản, hiệu lực</text>
+<rect x="30" y="570" width="1220" height="108" rx="14" fill="#111a2e" stroke="#22304d" stroke-width="1.4" />
+<text x="48" y="594" font-size="11" fill="#fb923c" text-anchor="start" font-weight="700" font-family="Inter, 'Segoe UI', system-ui, -apple-system, Roboto, 'Helvetica Neue', Arial, sans-serif">PIPELINE DỮ LIỆU</text>
+<text x="160" y="594" font-size="11" fill="#94a3b8" text-anchor="start" font-weight="400" font-family="Inter, 'Segoe UI', system-ui, -apple-system, Roboto, 'Helvetica Neue', Arial, sans-serif">Airflow điều phối, mỗi task gọi một lệnh make · ~2.150 văn bản, ~32.700 chunk (1 Điều, tách Khoản khi dài)</text>
+<rect x="48" y="612" width="125" height="46" rx="10" fill="#0f1830" stroke="#fb923c" stroke-width="1.4" stroke-opacity="0.85"/>
+<rect x="48" y="620" width="3" height="30" rx="1.5" fill="#fb923c"/>
+<text x="110.5" y="633.0" font-size="12" fill="#e2e8f0" text-anchor="middle" font-weight="600" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, Consolas, 'Liberation Mono', monospace">vbpl.vn</text>
+<text x="110.5" y="648.0" font-size="10" fill="#94a3b8" text-anchor="middle" font-weight="400" font-family="Inter, 'Segoe UI', system-ui, -apple-system, Roboto, 'Helvetica Neue', Arial, sans-serif">gateway JSON</text>
+<rect x="213" y="612" width="95" height="46" rx="10" fill="#0f1830" stroke="#fb923c" stroke-width="1.4" stroke-opacity="0.85"/>
+<rect x="213" y="620" width="3" height="30" rx="1.5" fill="#fb923c"/>
+<text x="260.5" y="633.0" font-size="12" fill="#e2e8f0" text-anchor="middle" font-weight="600" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, Consolas, 'Liberation Mono', monospace">discover</text>
+<text x="260.5" y="648.0" font-size="10" fill="#94a3b8" text-anchor="middle" font-weight="400" font-family="Inter, 'Segoe UI', system-ui, -apple-system, Roboto, 'Helvetica Neue', Arial, sans-serif">lần theo quan hệ</text>
+<path class="flow slow" d="M173,635 L213,635" fill="none" stroke="#fb923c" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"  marker-end="url(#mfb923c)"/>
+<rect x="348" y="612" width="85" height="46" rx="10" fill="#0f1830" stroke="#fb923c" stroke-width="1.4" stroke-opacity="0.85"/>
+<rect x="348" y="620" width="3" height="30" rx="1.5" fill="#fb923c"/>
+<text x="390.5" y="633.0" font-size="12" fill="#e2e8f0" text-anchor="middle" font-weight="600" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, Consolas, 'Liberation Mono', monospace">crawl</text>
+<text x="390.5" y="648.0" font-size="10" fill="#94a3b8" text-anchor="middle" font-weight="400" font-family="Inter, 'Segoe UI', system-ui, -apple-system, Roboto, 'Helvetica Neue', Arial, sans-serif">resume được</text>
+<path class="flow slow" d="M308,635 L348,635" fill="none" stroke="#fb923c" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"  marker-end="url(#mfb923c)"/>
+<rect x="473" y="612" width="100" height="46" rx="10" fill="#0f1830" stroke="#fb923c" stroke-width="1.4" stroke-opacity="0.85"/>
+<rect x="473" y="620" width="3" height="30" rx="1.5" fill="#fb923c"/>
+<text x="523.0" y="633.0" font-size="12" fill="#e2e8f0" text-anchor="middle" font-weight="600" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, Consolas, 'Liberation Mono', monospace">data/raw</text>
+<text x="523.0" y="648.0" font-size="10" fill="#94a3b8" text-anchor="middle" font-weight="400" font-family="Inter, 'Segoe UI', system-ui, -apple-system, Roboto, 'Helvetica Neue', Arial, sans-serif">không bao giờ xóa</text>
+<path class="flow slow" d="M433,635 L473,635" fill="none" stroke="#fb923c" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"  marker-end="url(#mfb923c)"/>
+<rect x="613" y="612" width="165" height="46" rx="10" fill="#0f1830" stroke="#fb923c" stroke-width="1.4" stroke-opacity="0.85"/>
+<rect x="613" y="620" width="3" height="30" rx="1.5" fill="#fb923c"/>
+<text x="695.5" y="633.0" font-size="12" fill="#e2e8f0" text-anchor="middle" font-weight="600" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, Consolas, 'Liberation Mono', monospace">process</text>
+<text x="695.5" y="648.0" font-size="10" fill="#94a3b8" text-anchor="middle" font-weight="400" font-family="Inter, 'Segoe UI', system-ui, -apple-system, Roboto, 'Helvetica Neue', Arial, sans-serif">clean · parse · chunk</text>
+<path class="flow slow" d="M573,635 L613,635" fill="none" stroke="#fb923c" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"  marker-end="url(#mfb923c)"/>
+<rect x="818" y="612" width="130" height="46" rx="10" fill="#0f1830" stroke="#fb923c" stroke-width="1.4" stroke-opacity="0.85"/>
+<rect x="818" y="620" width="3" height="30" rx="1.5" fill="#fb923c"/>
+<text x="883.0" y="633.0" font-size="12" fill="#e2e8f0" text-anchor="middle" font-weight="600" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, Consolas, 'Liberation Mono', monospace">knowledge</text>
+<text x="883.0" y="648.0" font-size="10" fill="#94a3b8" text-anchor="middle" font-weight="400" font-family="Inter, 'Segoe UI', system-ui, -apple-system, Roboto, 'Helvetica Neue', Arial, sans-serif">hiệu lực · thuật ngữ</text>
+<path class="flow slow" d="M778,635 L818,635" fill="none" stroke="#fb923c" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"  marker-end="url(#mfb923c)"/>
+<rect x="988" y="612" width="120" height="46" rx="10" fill="#0f1830" stroke="#fb923c" stroke-width="1.4" stroke-opacity="0.85"/>
+<rect x="988" y="620" width="3" height="30" rx="1.5" fill="#fb923c"/>
+<text x="1048.0" y="633.0" font-size="12" fill="#e2e8f0" text-anchor="middle" font-weight="600" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, Consolas, 'Liberation Mono', monospace">index</text>
+<text x="1048.0" y="648.0" font-size="10" fill="#94a3b8" text-anchor="middle" font-weight="400" font-family="Inter, 'Segoe UI', system-ui, -apple-system, Roboto, 'Helvetica Neue', Arial, sans-serif">BGE-M3 · GPU</text>
+<path class="flow slow" d="M948,635 L988,635" fill="none" stroke="#fb923c" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"  marker-end="url(#mfb923c)"/>
+<rect x="1132" y="612" width="110" height="46" rx="10" fill="#0f1830" stroke="#fb923c" stroke-width="1.4" stroke-opacity="0.85"/>
+<rect x="1132" y="620" width="3" height="30" rx="1.5" fill="#fb923c"/>
+<text x="1187.0" y="633.0" font-size="12" fill="#e2e8f0" text-anchor="middle" font-weight="600" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, Consolas, 'Liberation Mono', monospace">load-db</text>
+<text x="1187.0" y="648.0" font-size="10" fill="#94a3b8" text-anchor="middle" font-weight="400" font-family="Inter, 'Segoe UI', system-ui, -apple-system, Roboto, 'Helvetica Neue', Arial, sans-serif">18 bảng</text>
+<path class="flow slow" d="M1108,635 L1132,635" fill="none" stroke="#fb923c" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"  marker-end="url(#mfb923c)"/>
+<path class="flow slow" d="M1048,612 L1048,440" fill="none" stroke="#fb923c" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"  marker-end="url(#mfb923c)"/>
+<path class="flow slow" d="M1187,612 L1187,440" fill="none" stroke="#fb923c" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"  marker-end="url(#mfb923c)"/>
+<rect x="30" y="700" width="218.20000000000002" height="26" rx="13" fill="#111a2e" stroke="#22304d" stroke-width="1.4" />
+<circle cx="43" cy="713" r="3" fill="#94a3b8"/>
+<text x="52" y="717" font-size="11" fill="#94a3b8" text-anchor="start" font-weight="400" font-family="Inter, 'Segoe UI', system-ui, -apple-system, Roboto, 'Helvetica Neue', Arial, sans-serif">Docker Compose trên máy cá nhân</text>
+<rect x="258.20000000000005" y="700" width="199.6" height="26" rx="13" fill="#111a2e" stroke="#22304d" stroke-width="1.4" />
+<circle cx="271.20000000000005" cy="713" r="3" fill="#94a3b8"/>
+<text x="280.20000000000005" y="717" font-size="11" fill="#94a3b8" text-anchor="start" font-weight="400" font-family="Inter, 'Segoe UI', system-ui, -apple-system, Roboto, 'Helvetica Neue', Arial, sans-serif">Qwen3-14B tự host ở mọi khâu</text>
+<rect x="467.80000000000007" y="700" width="156.20000000000002" height="26" rx="13" fill="#111a2e" stroke="#22304d" stroke-width="1.4" />
+<circle cx="480.80000000000007" cy="713" r="3" fill="#94a3b8"/>
+<text x="489.80000000000007" y="717" font-size="11" fill="#94a3b8" text-anchor="start" font-weight="400" font-family="Inter, 'Segoe UI', system-ui, -apple-system, Roboto, 'Helvetica Neue', Arial, sans-serif">GitHub Actions → GHCR</text>
+<rect x="634.0000000000001" y="700" width="274.0" height="26" rx="13" fill="#111a2e" stroke="#22304d" stroke-width="1.4" />
+<circle cx="647.0000000000001" cy="713" r="3" fill="#94a3b8"/>
+<text x="656.0000000000001" y="717" font-size="11" fill="#94a3b8" text-anchor="start" font-weight="400" font-family="Inter, 'Segoe UI', system-ui, -apple-system, Roboto, 'Helvetica Neue', Arial, sans-serif">Prometheus + Grafana + Locust khi đo tải</text>
+
+<g>
+  <circle r="11" fill="#38bdf8" opacity="0.28" filter="url(#blur)"/>
+  <circle r="4.5" fill="#f8fafc"/>
+  <animateMotion dur="10.0s" repeatCount="indefinite" calcMode="linear"
+    keyPoints="0;1;1" keyTimes="0;0.8;1" path="M115,128 L115,228 L115,316 L250,316 L250,251 L660,251 L660,208 L660,251 L660,293 L375,293 L375,335 L725,335 L725,377 L355,377 L355,419 L735,419 L735,462 L342,462 L342,480"/>
+  <animate attributeName="opacity" dur="10.0s" repeatCount="indefinite"
+    values="0;1;1;0;0" keyTimes="0;0.02;0.79;0.8400000000000001;1"/>
+</g>
+</svg>
