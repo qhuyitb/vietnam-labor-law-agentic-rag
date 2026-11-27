@@ -79,7 +79,7 @@ export function AdminLog() {
               <TableHead className="pr-4">Chi tiết</TableHead>
             </TableRow>
           </TableHeader>
-          <TableBody>
+          <TableBody className="stagger">
             {items.map((a) => (
               <TableRow key={a.id}>
                 <TableCell className="pl-4 text-muted-foreground tabular-nums max-md:text-xs">

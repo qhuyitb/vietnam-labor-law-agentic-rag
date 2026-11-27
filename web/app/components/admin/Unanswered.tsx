@@ -229,7 +229,7 @@ export function Unanswered() {
               {showMissing && <TableHead>Văn bản còn thiếu</TableHead>}
             </TableRow>
           </TableHeader>
-          <TableBody>
+          <TableBody className="stagger">
             {items.map((row) => (
               <TableRow key={row.id} data-state={selected.has(row.id) ? "selected" : undefined}>
                 {selectable && (

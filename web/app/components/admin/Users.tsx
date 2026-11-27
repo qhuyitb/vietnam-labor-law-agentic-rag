@@ -147,7 +147,7 @@ export function Users() {
               </TableHead>
             </TableRow>
           </TableHeader>
-          <TableBody>
+          <TableBody className="stagger">
             {items.map((u) => {
               const protectedRow = u.id === self?.id || u.role === "admin";
               return (

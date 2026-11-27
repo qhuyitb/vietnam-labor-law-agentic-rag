@@ -262,7 +262,7 @@ function AnswerList({ filters, round, onPage, onToggle }: ListProps) {
           Không có đánh giá nào khớp.
         </p>
       )}
-      <ul className="flex flex-col gap-2" aria-busy={busy}>
+      <ul className="stagger flex flex-col gap-2" aria-busy={busy}>
         {items.map((item) => (
           <li
             key={item.id}
@@ -336,7 +336,7 @@ function SiteList({ filters, round, onPage, onToggle }: ListProps) {
               </TableHead>
             </TableRow>
           </TableHeader>
-          <TableBody>
+          <TableBody className="stagger">
             {items.map((f) => (
               <TableRow key={f.id} className={f.status === "resolved" ? "text-muted-foreground" : undefined}>
                 <TableCell className="pl-4 text-muted-foreground tabular-nums max-md:text-xs">

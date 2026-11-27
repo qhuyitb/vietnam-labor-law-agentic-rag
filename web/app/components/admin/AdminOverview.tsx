@@ -200,7 +200,7 @@ export function AdminOverview() {
         />
       </StatBand>
 
-      <div className="grid gap-5 lg:grid-cols-3">
+      <div className="stagger grid gap-5 lg:grid-cols-3">
         <Panel
           title="Kết quả theo ngày"
           description="Số câu hỏi mỗi ngày theo kết quả. Bấm một cột để xem các câu của ngày đó."
@@ -405,7 +405,7 @@ function Docket({ ready }: { ready: Ready | null }) {
             Không có việc nào đang chờ.
           </p>
         ) : (
-          <ul className="flex flex-col gap-2">
+          <ul className="stagger flex flex-col gap-2">
             {rows.map((r) => (
               <li key={r.key}>
                 <Link
