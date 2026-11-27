@@ -52,3 +52,11 @@ export function writeFilters<T extends Record<string, unknown>>(filters: T, defa
   const text = q.toString();
   return text ? `?${text}` : "";
 }
+
+// Đích sau khi đăng nhập ở /admin/login (`?next=`): chỉ nhận đường dẫn tương đối trong khu quản trị,
+// để link đăng nhập không bị dùng chuyển người dùng sang trang khác (open redirect). Sai thì về /admin.
+export function safeAdminNext(next: string | null): string {
+  if (!next || !/^\/admin(?:[/?]|$)/.test(next) || next.includes("\\")) return "/admin";
+  if (/^\/admin\/login(?:[/?]|$)/.test(next)) return "/admin";
+  return next;
+}

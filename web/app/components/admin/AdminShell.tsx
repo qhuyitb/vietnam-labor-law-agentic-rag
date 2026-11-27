@@ -16,11 +16,12 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
   Suspense,
   createContext,
   useContext,
+  useEffect,
   useState,
   useSyncExternalStore,
   type ReactNode,
@@ -138,12 +139,13 @@ export function AdminShell({ children }: { children: ReactNode }) {
     );
   }
   if (!user) {
+    // Chưa đăng nhập: sang trang đăng nhập riêng của khu quản trị, đăng nhập xong quay lại đúng trang
     return (
-      <Gate title="Cần đăng nhập">
-        <p className="text-sm text-muted-foreground">Trang quản trị chỉ dành cho quản trị viên.</p>
-        <Button render={<Link href="/login" />} nativeButton={false} size="lg" className="mt-2 w-full">
-          Đăng nhập
-        </Button>
+      <Gate>
+        <p className="text-sm text-muted-foreground">Đang chuyển tới trang đăng nhập…</p>
+        <Suspense>
+          <LoginRedirect />
+        </Suspense>
       </Gate>
     );
   }
@@ -161,6 +163,17 @@ export function AdminShell({ children }: { children: ReactNode }) {
     );
   }
   return <Shell user={user}>{children}</Shell>;
+}
+
+function LoginRedirect() {
+  const router = useRouter();
+  const pathname = usePathname();
+  const query = useSearchParams().toString();
+  useEffect(() => {
+    const next = pathname + (query ? `?${query}` : "");
+    router.replace(`/admin/login?next=${encodeURIComponent(next)}`);
+  }, [router, pathname, query]);
+  return null;
 }
 
 // Màn hình chờ / chặn: thẻ giữa trang trên nền giấy
