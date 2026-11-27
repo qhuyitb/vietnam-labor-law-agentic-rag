@@ -54,6 +54,7 @@ BRAND = {
     "cloudflare": "#f38020",
     "apacheairflow": "#017cee",
     "github": "#f8fafc",
+    "huggingface": "#ffd21e",
 }
 SANS = "Inter, 'Segoe UI', system-ui, -apple-system, Roboto, 'Helvetica Neue', Arial, sans-serif"
 MONO = "'JetBrains Mono', 'SFMono-Regular', Menlo, Consolas, 'Liberation Mono', monospace"
@@ -239,7 +240,7 @@ rect(700, 92, 420, 120, C["model"], C["card"], extra='stroke-opacity="0.75"')
 icon("nvidia", 714, 101, 18)
 t(738, 115, "GPU thuê theo buổi", 14, C["text"], weight="600")
 t(880, 115, "1 card 24GB · dùng xong terminate", 10, C["sub"])
-glow(715, 132, 230, 56, C["model"], (380, 469))
+glow(715, 132, 230, 56, C["model"], (455, 469))
 rect(715, 132, 230, 56, C["model"], "#1a1430", rx="8", extra='stroke-opacity="0.6"')
 t(727, 155, "vLLM · Qwen3-14B AWQ", 12, C["text"], weight="600", mono="1")
 t(727, 173, "tool calling · JSON schema · 16k", 10, C["sub"])
@@ -255,7 +256,7 @@ card(
 rect(
     20,
     230,
-    1280,
+    1330,
     580,
     "#2496ed",
     "#0d1526",
@@ -297,9 +298,9 @@ for y0, y1 in ((166, 210), (250, 290), (346, 386)):
 label(140, 370, "SSE", anchor="start")
 
 # ---------------------------------------------------------------- khung Agent
-rect(250, 280, 1030, 420, C["line"], C["panel"], rx="14")
+rect(250, 280, 1080, 420, C["line"], C["panel"], rx="14")
 t(270, 302, "AGENT", 11, C["llm"], weight="700")
-t(320, 302, "LangGraph StateGraph · lõi ReAct · 11 node", 11, C["sub"])
+t(320, 302, "LangGraph StateGraph · lõi ReAct · 12 node", 11, C["sub"])
 
 # khay 8 tool, thẳng trên agent_retrieve
 rect(270, 318, 640, 88, C["tool"], "#16182a", extra='stroke-opacity="0.45" stroke-dasharray="3 4"')
@@ -317,63 +318,67 @@ tools = [
 for i, name in enumerate(tools):
     x, y = 282 + (i % 4) * 156, 344 + (i // 4) * 30
     if i == 0:
-        glow(x, y, 148, 26, C["tool"], (620, 406), rx=6)
+        glow(x, y, 148, 26, C["tool"], (710, 406), rx=6)
     rect(x, y, 148, 26, C["tool"], "#1b1a1f", rx="6", extra='stroke-opacity="0.55"')
     t(x + 74, y + 17, name, 11, "#fde68a", anchor="middle", mono="1")
 
 # hàng 1 (trái sang phải)
-node(
-    270, 446, 220, 46, "contextualize · route · plan", "gộp 1 lượt gọi LLM", C["llm"], at=(380, 469)
-)
-node(530, 446, 180, 46, "agent_retrieve", "ReAct · ≤4 lượt tool / vòng", C["llm"], at=(620, 469))
-node(750, 446, 160, 46, "filter_validity", "hiệu lực 2 cấp · as_of", C["guard"], at=(830, 469))
-node(950, 446, 110, 46, "rerank", "cross-encoder", C["guard"], at=(1005, 469))
-node(1100, 446, 130, 46, "grade_context", "3 mức kiểu CRAG", C["guard"], at=(1165, 469))
-node(1095, 340, 140, 46, "expand_or_rewrite", "≤3 vòng ngoài", C["llm"])
-# hàng 2 (phải sang trái)
-node(1100, 530, 130, 46, "generate", "trích dẫn từng ý", C["llm"], at=(1165, 553))
-node(870, 530, 190, 46, "verify_citations", "tất định, không dùng LLM", C["guard"], at=(965, 553))
-node(680, 530, 150, 46, "self_critique", "kiểu Self-RAG", C["guard"], at=(755, 553))
-
-
-def pill(x: float, y: float, w: float, name: str, col: str, at=None) -> None:
-    """Một loại kết quả (outcome) dạng viên thuốc."""
-    if at:
-        glow(x, y, w, 28, col, at, rx=14)
-    rect(x, y, w, 28, col, C["card"], rx="14", extra='stroke-opacity="0.8"')
-    t(x + w / 2, y + 18, name, 11, C["text"], anchor="middle", mono="1")
-
-
-pill(540, 539, 110, "answered", C["guard"], at=(595, 553))
-pill(860, 610, 160, "no_basis → leo thang", C["rose"])
-pill(860, 654, 160, "clarify · hỏi lại", C["tool"])
+# intake: 1 node (1 lượt gọi LLM, structured output) làm 3 việc contextualize, route, plan
+glow(270, 430, 330, 72, C["llm"], (300, 469))
+rect(270, 430, 330, 72, C["llm"], extra='stroke-opacity="0.85"')
+out.append(f'<rect x="270" y="438" width="3" height="56" rx="1.5" fill="{C["llm"]}"/>')
+t(284, 448, "intake", 12, C["text"], weight="600", mono="1")
+t(336, 448, "1 lượt gọi LLM, làm 3 việc", 10, C["sub"])
+for x, w, name, sub in (
+    (282, 110, "contextualize", "viết lại câu hỏi"),
+    (402, 70, "route", "phân loại"),
+    (482, 108, "plan", "tách câu con"),
+):
+    rect(x, 458, w, 36, C["llm"], "#141b33", rx="6", extra='stroke-opacity="0.4"')
+    t(x + w / 2, 473, name, 11, C["text"], anchor="middle", mono="1")
+    t(x + w / 2, 487, sub, 9, C["sub"], anchor="middle")
+node(630, 446, 160, 46, "agent_retrieve", "ReAct · ≤4 lượt tool / vòng", C["llm"], at=(710, 469))
+node(820, 446, 150, 46, "filter_validity", "hiệu lực 2 cấp · as_of", C["guard"], at=(895, 469))
+node(1000, 446, 100, 46, "rerank", "cross-encoder", C["guard"], at=(1050, 469))
+node(1130, 446, 130, 46, "grade_context", "3 mức kiểu CRAG", C["guard"], at=(1195, 469))
+node(1125, 340, 140, 46, "expand_or_rewrite", "≤3 vòng ngoài", C["llm"])
+# hàng 2 (phải sang trái), kết thúc ở finalize → record_escalation
+node(1130, 530, 130, 46, "generate", "trích dẫn từng ý", C["llm"], at=(1195, 553))
+node(920, 530, 180, 46, "verify_citations", "tất định, không dùng LLM", C["guard"], at=(1010, 553))
+node(740, 530, 150, 46, "self_critique", "kiểu Self-RAG", C["guard"], at=(815, 553))
+node(520, 530, 120, 46, "finalize", "chốt outcome", C["muted"], at=(580, 553))
+node(310, 530, 180, 46, "record_escalation", "no_basis → PostgreSQL", C["muted"], at=(400, 553))
+node(900, 620, 140, 46, "ask_user", "interrupt() · /resume", C["tool"])
 
 # dây trong khung Agent: đường chính đều thẳng
-for x0, x1 in ((490, 530), (710, 750), (910, 950), (1060, 1100)):
+for x0, x1 in ((600, 630), (790, 820), (970, 1000), (1100, 1130)):
     edge([(x0, 469), (x1, 469)], C["app"])
-edge([(620, 446), (620, 406)], C["tool"], "flow", "both")
-edge([(1165, 492), (1165, 530)], C["app"])
-label(1173, 515, "đủ căn cứ", C["guard"], anchor="start", bg=C["panel"])
-edge([(1100, 553), (1060, 553)], C["app"])
-edge([(870, 553), (830, 553)], C["app"])
-edge([(680, 553), (650, 553)], C["app"])
+edge([(710, 446), (710, 406)], C["tool"], "flow", "both")
+edge([(1195, 492), (1195, 530)], C["app"])
+label(1203, 515, "đủ căn cứ", C["guard"], anchor="start", bg=C["panel"])
+edge([(1130, 553), (1100, 553)], C["app"])
+edge([(920, 553), (890, 553)], C["app"])
+edge([(740, 553), (640, 553)], C["app"])
+label(690, 557, "answered", C["guard"], bg=C["panel"])
+edge([(580, 502), (580, 530)], C["muted"])
+label(588, 520, "refused", anchor="start", bg=C["panel"])
+edge([(520, 553), (490, 553)], C["muted"])
 # vòng CRAG: lên expand_or_rewrite rồi quay về agent_retrieve
-edge([(1165, 446), (1165, 386)], C["tool"], "slow")
-label(1173, 420, "chưa đủ, còn vòng", C["tool"], anchor="start", bg=C["panel"])
-edge([(1110, 386), (1110, 426), (700, 426), (700, 446)], C["tool"], "slow")
-# hết vòng: sang nhóm clarify / no_basis
-# hết vòng: hai nhánh riêng, kênh trong sang no_basis, kênh ngoài sang clarify (không cắt nhau)
-edge([(1230, 484), (1250, 484), (1250, 624), (1020, 624)], C["rose"], "slow")
-label(1135, 628, "hết vòng, không dùng được", C["rose"], bg=C["panel"])
-edge([(1230, 472), (1268, 472), (1268, 668), (1020, 668)], C["tool"], "slow")
-label(1144, 672, "hết vòng, mơ hồ", C["tool"], bg=C["panel"])
+edge([(1195, 446), (1195, 386)], C["tool"], "slow")
+label(1203, 420, "chưa đủ, còn vòng", C["tool"], anchor="start", bg=C["panel"])
+edge([(1140, 386), (1140, 426), (780, 426), (780, 446)], C["tool"], "slow")
+# hết vòng: không dùng được → finalize (no_basis); mơ hồ → ask_user, hỏi lại xong cũng về finalize
+edge([(1260, 484), (1280, 484), (1280, 593), (610, 593), (610, 576)], C["rose"], "slow")
+label(1120, 597, "no_basis · hết vòng, không dùng được", C["rose"], bg=C["panel"])
+edge([(1260, 472), (1298, 472), (1298, 643), (1040, 643)], C["tool"], "slow")
+label(1169, 647, "hết vòng, mơ hồ", C["tool"], bg=C["panel"])
+edge([(970, 620), (970, 593)], C["tool"], "slow", "none")
+label(962, 612, "clarify", C["tool"], anchor="end", bg=C["panel"])
 
 # vào graph và stream về
 edge([(210, 469), (270, 469)], C["app"])
-edge([(270, 486), (210, 486)], C["muted"], "slow")
-label(240, 503, "refused")
-edge([(540, 553), (210, 553)], C["app"], "slow")
-label(400, 547, "stream kết quả về giao diện", C["app"], bg=C["panel"])
+edge([(310, 553), (210, 553)], C["app"], "slow")
+label(260, 547, "stream", C["app"])
 
 # lên GPU và Langfuse, thẳng đứng
 edge([(830, 280), (830, 188)], C["model"], "flow", "both")
@@ -390,7 +395,7 @@ edge([(95, 576), (95, 616)], C["muted"], "dash", "both")
 edge([(190, 700), (190, 576)], C["muted"], "dash")
 label(182, 690, "metrics · đo tải", anchor="end")
 
-card(960, 730, 140, 60, "Qdrant", ["dense + sparse"], C["store"], "qdrant", at=(620, 406))
+card(960, 730, 140, 60, "Qdrant", ["dense + sparse"], C["store"], "qdrant", at=(710, 406))
 card(1140, 730, 140, 60, "PostgreSQL", ["văn bản · hiệu lực"], C["store"], "postgresql")
 edge([(1030, 700), (1030, 730)], C["store"])
 edge([(1210, 700), (1210, 730)], C["store"])
@@ -399,13 +404,7 @@ edge([(1210, 700), (1210, 730)], C["store"])
 rect(20, 830, 1400, 108, C["line"], C["panel"], rx="14")
 icon("apacheairflow", 36, 841, 17)
 t(60, 854, "PIPELINE DỮ LIỆU", 11, C["pipe"], weight="700")
-t(
-    172,
-    854,
-    "Airflow điều phối, mỗi task gọi một lệnh make · ~2.150 văn bản, ~32.700 chunk (1 Điều, tách Khoản khi dài)",
-    11,
-    C["sub"],
-)
+t(172, 854, "Airflow điều phối · ~2.150 văn bản, ~32.700 chunk", 11, C["sub"])
 steps = [
     ("vbpl.vn", "gateway JSON", 38, 125),
     ("discover", "lần theo quan hệ", 198, 100),
@@ -423,18 +422,20 @@ for i, (name, sub, x, w) in enumerate(steps):
         edge([(px + pw, 895), (x, 895)], C["pipe"], "slow")
 edge([(1030, 872), (1030, 790)], C["pipe"], "slow")
 edge([(1210, 872), (1210, 790)], C["pipe"], "slow")
+# data/raw và snapshot index đẩy lên Hugging Face (make data-push, index-push); cả nhóm dùng make data-pull
+card(440, 730, 140, 60, "Hugging Face", ["raw + snapshot index"], "#ffd21e", "huggingface")
+edge([(510, 872), (510, 790)], C["muted"], "dash")
 
 # ---------------------------------------------------------------- đường chấm đi và thời điểm sáng
 # Vòng đời một câu hỏi: người dùng → tunnel → Next.js → FastAPI → graph → answered → stream về.
 path = [
     (100, 138),
     (100, 469),
-    (620, 469),
-    (620, 406),
-    (620, 469),
-    (1165, 469),
-    (1165, 553),
-    (595, 553),
+    (710, 469),
+    (710, 406),
+    (710, 469),
+    (1195, 469),
+    (1195, 553),
     (130, 553),
     (130, 138),
 ]
