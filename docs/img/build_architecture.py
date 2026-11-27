@@ -19,7 +19,7 @@ from pathlib import Path
 
 OUT = Path(__file__).with_name("architecture.svg")
 ICONS = Path(__file__).with_name("icons")
-W, H = 1430, 880
+W, H = 1440, 1030
 PERIOD = 32.0  # giây cho một vòng animation
 TRAVEL = 0.9  # phần chu kỳ chấm đi hết đường, phần còn lại chấm mờ dần
 
@@ -164,36 +164,25 @@ def rounded(pts: list[tuple[float, float]], r: float = 8) -> str:
 def edge(
     pts: list[tuple[float, float]], color: str, kind: str = "flow", arrow: str = "end"
 ) -> None:
-    """Dây nhiều đoạn, góc bo.
-
-    kind: flow / slow là nét liền mảnh có hạt sáng chạy dọc (nhanh / chậm); dash là nét đứt
-    đứng yên cho triển khai và quan sát. arrow: end, both hoặc none.
-    """
+    """Dây nhiều đoạn (góc bo nếu có); kind: flow (chạy), slow (chạy chậm), dash (nét đứt đứng
+    yên cho triển khai, quan sát); arrow: end, both hoặc none."""
     d = rounded(pts)
+    cls = {"flow": "flow", "slow": "flow slow", "dash": ""}[kind]
+    style = 'stroke-dasharray="3 4"' if kind == "dash" else ""
     mid = color.lstrip("#")
     m = ""
     if arrow in ("end", "both"):
         m += f' marker-end="url(#m{mid})"'
     if arrow == "both":
         m += f' marker-start="url(#s{mid})"'
-    if kind == "dash":
-        out.append(
-            f'<path d="{d}" fill="none" stroke="{color}" stroke-width="1.2" '
-            f'stroke-dasharray="4 4" stroke-opacity="0.8"{m}/>'
-        )
-        return
     out.append(
-        f'<path d="{d}" fill="none" stroke="{color}" stroke-width="1.4" stroke-opacity="0.75"{m}/>'
-    )
-    cls = "flow slow" if kind == "slow" else "flow"
-    out.append(
-        f'<path class="{cls}" d="{d}" fill="none" stroke="{color}" stroke-width="2" '
-        f'stroke-linecap="round"/>'
+        f'<path class="{cls}" d="{d}" fill="none" stroke="{color}" stroke-width="1.8" '
+        f'stroke-linecap="round" stroke-linejoin="round" {style}{m}/>'
     )
 
 
 def label(
-    x: float, y: float, s: str, color: str = C["sub"], anchor: str = "middle", bg: str = "#0c1424"
+    x: float, y: float, s: str, color: str = C["sub"], anchor: str = "middle", bg: str = "#0d1526"
 ) -> None:
     """Nhãn nhỏ cạnh dây, có nền để không đè lên nét."""
     w = len(s) * 5.9 + 8
@@ -213,91 +202,108 @@ t(
     12,
     C["sub"],
 )
-lx = 1025
+lx = 950
 for i, (name, col) in enumerate(
-    [("node gọi LLM", C["llm"]), ("node kiểm soát", C["guard"]), ("tool", C["tool"])]
+    [
+        ("node gọi LLM", C["llm"]),
+        ("node kiểm soát", C["guard"]),
+        ("tool", C["tool"]),
+        ("pipeline dữ liệu", C["pipe"]),
+    ]
 ):
-    x = lx + i * 128
+    x = lx + i * 118
     out.append(f'<rect x="{x}" y="30" width="10" height="10" rx="2" fill="{col}"/>')
     t(x + 16, 39, name, 11, C["sub"])
 for i, (name, col, dash) in enumerate(
     [
-        ("luồng câu hỏi", C["app"], ""),
-        ("dữ liệu", C["store"], ""),
-        ("triển khai, quan sát", C["muted"], "4 5"),
+        ("luồng câu hỏi", C["app"], "5 4"),
+        ("gọi mô hình", C["model"], "5 4"),
+        ("đọc dữ liệu", C["store"], "5 4"),
+        ("triển khai, quan sát", C["muted"], "3 3"),
     ]
 ):
-    x = lx + i * 128
+    x = lx + i * 118
     out.append(
         f'<line x1="{x}" y1="57" x2="{x + 12}" y2="57" stroke="{col}" stroke-width="2" stroke-dasharray="{dash}"/>'
     )
     t(x + 18, 61, name, 11, C["sub"])
 
+# ---------------------------------------------------------------- hàng trên: bên ngoài máy cá nhân
+card(30, 110, 170, 56, "Người dùng", ["hỏi bằng tiếng Việt"], C["app"], "user", at=(100, 138))
+
+card(260, 110, 180, 56, "GitHub Actions", ["lint · test · build"], C["muted"], "githubactions")
+card(480, 110, 160, 56, "GHCR", ["image api và web"], C["muted"], "github")
+edge([(440, 138), (480, 138)], C["muted"], "dash")
+
+rect(700, 92, 420, 120, C["model"], C["card"], extra='stroke-opacity="0.75"')
+icon("nvidia", 714, 101, 18)
+t(738, 115, "GPU thuê theo buổi", 14, C["text"], weight="600")
+t(880, 115, "1 card 24GB · dùng xong terminate", 10, C["sub"])
+glow(715, 132, 230, 56, C["model"], (380, 469))
+rect(715, 132, 230, 56, C["model"], "#1a1430", rx="8", extra='stroke-opacity="0.6"')
+t(727, 155, "vLLM · Qwen3-14B AWQ", 12, C["text"], weight="600", mono="1")
+t(727, 173, "tool calling · JSON schema · 16k", 10, C["sub"])
+rect(960, 132, 145, 56, C["model"], "#1a1430", rx="8", extra='stroke-opacity="0.6"')
+t(972, 155, "TEI reranker", 12, C["text"], weight="600", mono="1")
+t(972, 173, "bge-reranker-v2-m3", 10, C["sub"])
+
+card(
+    1160, 110, 240, 56, "Langfuse Cloud", ["trace từng node, từng lượt tool"], C["sub"], "activity"
+)
+
 # ---------------------------------------------------------------- khung Docker Compose (máy cá nhân)
 rect(
-    180,
-    84,
-    925,
-    646,
+    20,
+    230,
+    1280,
+    650,
     "#2496ed",
     "#0d1526",
     rx="16",
     extra='stroke-opacity="0.5" stroke-dasharray="6 5"',
 )
-icon("docker", 196, 92, 16)
-t(218, 105, "DOCKER COMPOSE", 11, "#2496ed", weight="700")
-t(330, 105, "máy cá nhân · API stateless, state bền ở PostgreSQL", 11, C["sub"])
+icon("docker", 222, 240, 16)
+t(244, 253, "DOCKER COMPOSE", 11, "#2496ed", weight="700")
+t(356, 253, "máy cá nhân · API stateless, state bền ở PostgreSQL", 11, C["sub"])
+edge([(560, 166), (560, 230)], C["muted"], "dash")
+label(568, 200, "pull image", anchor="start")
 
-# ---------------------------------------------------------------- người dùng và cột ứng dụng
-card(20, 124, 140, 56, "Người dùng", ["hỏi bằng tiếng Việt"], C["app"], "user", at=(90, 144))
-icon("cloudflare", 22, 190, 15)
-t(42, 202, "Cloudflare Tunnel", 10, C["sub"])
-card(200, 124, 180, 56, "Next.js", ["chat · trang quản trị"], C["app"], "nextdotjs", at=(275, 144))
+# Cloudflare Tunnel nằm trên viền khung: request từ Internet đi qua đây vào máy cá nhân.
+card(30, 210, 170, 40, "Cloudflare Tunnel", [], "#f38020", "cloudflare", at=(100, 230))
+
+# cột vào: Next.js, FastAPI (cột cao để dây vào graph và dây stream về đều nằm ngang)
+card(30, 290, 170, 56, "Next.js", ["chat · trang quản trị"], C["app"], "nextdotjs", at=(100, 318))
 card(
-    200,
-    232,
+    30,
+    386,
     180,
-    64,
+    474,
     "FastAPI",
-    ["stateless · SSE /stream", "embed câu hỏi BGE-M3 (CPU)"],
+    [
+        "stateless",
+        "SSE /stream từng bước",
+        "embed câu hỏi",
+        "BGE-M3 (CPU)",
+        "Agent chạy trong",
+        "tiến trình API",
+    ],
     C["app"],
     "fastapi",
-    at=(275, 244),
+    at=(100, 410),
 )
-card(200, 352, 180, 56, "Redis", ["cache truy xuất · rate limit"], C["muted"], "redis")
-card(
-    200,
-    444,
-    180,
-    66,
-    "Giám sát",
-    ["Prometheus · Grafana", "Locust khi đo tải"],
-    C["muted"],
-    "prometheus",
-)
-
-edge([(160, 144), (200, 144)], C["app"])
-edge([(200, 162), (160, 162)], C["app"], "slow")
-edge([(275, 180), (275, 232)], C["app"])
-edge([(305, 232), (305, 180)], C["app"], "slow")
-label(315, 210, "SSE từng bước", anchor="start")
-edge([(290, 296), (290, 352)], C["muted"], "dash", "none")
-edge([(200, 270), (190, 270), (190, 477), (200, 477)], C["muted"], "dash", "none")
+for y0, y1 in ((166, 210), (250, 290), (346, 386)):
+    edge([(100, y0), (100, y1)], C["app"])
+    edge([(130, y1), (130, y0)], C["app"], "slow")
+label(140, 370, "SSE", anchor="start")
 
 # ---------------------------------------------------------------- khung Agent
-rect(410, 120, 680, 492, C["line"], C["panel"], rx="14")
-t(430, 144, "AGENT", 11, C["llm"], weight="700")
-t(
-    480,
-    144,
-    "LangGraph StateGraph · lõi ReAct · 11 node · chạy trong tiến trình FastAPI",
-    11,
-    C["sub"],
-)
+rect(250, 280, 1030, 420, C["line"], C["panel"], rx="14")
+t(270, 302, "AGENT", 11, C["llm"], weight="700")
+t(320, 302, "LangGraph StateGraph · lõi ReAct · 11 node", 11, C["sub"])
 
-# khay 8 tool
-rect(430, 156, 640, 92, C["tool"], "#16182a", extra='stroke-opacity="0.45" stroke-dasharray="3 4"')
-t(442, 172, "8 TOOL · Agent tự chọn gọi, tối đa 12 lượt mỗi câu hỏi", 10, C["tool"], weight="600")
+# khay 8 tool, thẳng trên agent_retrieve
+rect(270, 318, 640, 88, C["tool"], "#16182a", extra='stroke-opacity="0.45" stroke-dasharray="3 4"')
+t(282, 334, "8 TOOL · Agent tự chọn gọi, tối đa 12 lượt mỗi câu hỏi", 10, C["tool"], weight="600")
 tools = [
     "search_legal",
     "keyword_search",
@@ -309,162 +315,129 @@ tools = [
     "calculate",
 ]
 for i, name in enumerate(tools):
-    x, y = 442 + (i % 4) * 156, 180 + (i // 4) * 32
+    x, y = 282 + (i % 4) * 156, 344 + (i // 4) * 30
     if i == 0:
-        glow(x, y, 148, 26, C["tool"], (800, 248), rx=6)
+        glow(x, y, 148, 26, C["tool"], (620, 406), rx=6)
     rect(x, y, 148, 26, C["tool"], "#1b1a1f", rx="6", extra='stroke-opacity="0.55"')
     t(x + 74, y + 17, name, 11, "#fde68a", anchor="middle", mono="1")
 
-# các node
+# hàng 1 (trái sang phải)
 node(
-    430, 298, 230, 46, "contextualize · route · plan", "gộp 1 lượt gọi LLM", C["llm"], at=(545, 321)
+    270, 446, 220, 46, "contextualize · route · plan", "gộp 1 lượt gọi LLM", C["llm"], at=(380, 469)
 )
-node(700, 298, 200, 46, "agent_retrieve", "ReAct · ≤4 lượt tool / vòng", C["llm"], at=(800, 321))
-node(930, 298, 140, 46, "expand_or_rewrite", "≤3 vòng ngoài", C["llm"])
-node(430, 382, 170, 46, "filter_validity", "hiệu lực 2 cấp · as_of", C["guard"], at=(515, 405))
-node(630, 382, 120, 46, "rerank", "bge-reranker-v2-m3", C["guard"], at=(690, 405))
-node(780, 382, 170, 46, "grade_context", "3 mức kiểu CRAG", C["guard"], at=(800, 405))
-node(430, 466, 130, 46, "generate", "trích dẫn từng ý", C["llm"], at=(495, 489))
-node(590, 466, 180, 46, "verify_citations", "tất định, không dùng LLM", C["guard"], at=(680, 489))
-node(800, 466, 120, 46, "self_critique", "kiểu Self-RAG", C["guard"], at=(860, 489))
+node(530, 446, 180, 46, "agent_retrieve", "ReAct · ≤4 lượt tool / vòng", C["llm"], at=(620, 469))
+node(750, 446, 160, 46, "filter_validity", "hiệu lực 2 cấp · as_of", C["guard"], at=(830, 469))
+node(950, 446, 110, 46, "rerank", "cross-encoder", C["guard"], at=(1005, 469))
+node(1100, 446, 130, 46, "grade_context", "3 mức kiểu CRAG", C["guard"], at=(1165, 469))
+node(1095, 340, 140, 46, "expand_or_rewrite", "≤3 vòng ngoài", C["llm"])
+# hàng 2 (phải sang trái)
+node(1100, 530, 130, 46, "generate", "trích dẫn từng ý", C["llm"], at=(1165, 553))
+node(870, 530, 190, 46, "verify_citations", "tất định, không dùng LLM", C["guard"], at=(965, 553))
+node(680, 530, 150, 46, "self_critique", "kiểu Self-RAG", C["guard"], at=(755, 553))
 
-# outcome
-outs = [
-    ("answered", C["guard"], 105),
-    ("refused", C["muted"], 95),
-    ("clarify · HITL", C["tool"], 115),
-    ("no_basis", C["rose"], 100),
-]
-x = 430
-for i, (name, col, w) in enumerate(outs):
-    if i == 0:
-        glow(x, 566, w, 28, col, (482, 566), rx=14)
-    rect(x, 566, w, 28, col, C["card"], rx="14", extra='stroke-opacity="0.8"')
-    t(x + w / 2, 584, name, 11, C["text"], anchor="middle", mono="1")
-    x += w + 10
-t(885, 578, "no_basis → hàng đợi leo thang,", 10, C["sub"])
-t(885, 592, "admin xem lại", 10, C["sub"])
 
-# dây trong khung Agent
-edge([(660, 321), (700, 321)], C["app"])
-edge([(800, 298), (800, 248)], C["tool"], "flow", "both")
-edge([(800, 344), (800, 363), (515, 363), (515, 382)], C["app"])
-edge([(600, 405), (630, 405)], C["app"])
-edge([(750, 405), (780, 405)], C["app"])
-# grade_context: 3 mức, 4 đường ra
-edge([(800, 428), (800, 447), (495, 447), (495, 466)], C["app"])
-label(650, 451, "đủ căn cứ", C["guard"], bg=C["panel"])
-edge([(950, 405), (1000, 405), (1000, 344)], C["tool"], "slow")
-label(995, 372, "chưa đủ, còn vòng", C["tool"], anchor="end", bg=C["panel"])
-edge([(930, 321), (900, 321)], C["tool"], "slow")
-edge([(940, 428), (940, 548), (707, 548), (707, 566)], C["tool"], "slow")
-edge([(940, 548), (825, 548), (825, 566)], C["rose"], "slow")
-label(948, 490, "hết vòng", C["sub"], anchor="start", bg=C["panel"])
-label(766, 552, "mơ hồ", C["tool"], bg=C["panel"])
-label(882, 552, "không dùng được", C["rose"], bg=C["panel"])
-edge([(560, 489), (590, 489)], C["app"])
-edge([(770, 489), (800, 489)], C["app"])
-edge([(860, 512), (860, 526), (482, 526), (482, 566)], C["app"])
+def pill(x: float, y: float, w: float, name: str, col: str, at=None) -> None:
+    """Một loại kết quả (outcome) dạng viên thuốc."""
+    if at:
+        glow(x, y, w, 28, col, at, rx=14)
+    rect(x, y, w, 28, col, C["card"], rx="14", extra='stroke-opacity="0.8"')
+    t(x + w / 2, y + 18, name, 11, C["text"], anchor="middle", mono="1")
 
-# vào và ra khỏi graph
-edge([(380, 262), (470, 262), (470, 298)], C["app"])
-edge([(430, 580), (395, 580), (395, 284), (380, 284)], C["app"], "slow")
-label(395, 440, "stream", C["app"])
 
-# ---------------------------------------------------------------- kho dữ liệu (trong Docker Compose)
-card(780, 650, 140, 64, "Qdrant", ["dense + sparse"], C["store"], "qdrant", at=(800, 248))
-card(950, 650, 140, 64, "PostgreSQL", ["văn bản · hiệu lực"], C["store"], "postgresql")
-edge([(850, 612), (850, 650)], C["store"])
-label(850, 634, "hybrid", C["store"])
-edge([(1020, 612), (1020, 650)], C["store"])
-label(1020, 634, "tra cứu", C["store"])
+pill(330, 539, 100, "refused", C["muted"])
+pill(700, 616, 110, "answered", C["guard"], at=(755, 630))
+rect(950, 606, 290, 48, C["line"], "none", rx="12", extra='stroke-dasharray="3 4"')
+pill(962, 616, 120, "clarify · HITL", C["tool"])
+pill(1094, 616, 134, "no_basis", C["rose"])
+t(950, 672, "clarify: interrupt() hỏi lại người dùng", 10, C["sub"])
+t(950, 686, "no_basis: vào hàng đợi leo thang, admin xem lại", 10, C["sub"])
 
-# ---------------------------------------------------------------- bên ngoài: GPU, Langfuse, CI/CD
-rect(1150, 120, 260, 160, C["model"], C["card"], extra='stroke-opacity="0.75"')
-icon("nvidia", 1164, 130, 18)
-t(1188, 144, "GPU thuê theo buổi", 14, C["text"], weight="600")
-t(1166, 161, "1 card 24GB · dùng xong terminate", 10, C["sub"])
-glow(1165, 172, 230, 42, C["model"], (545, 321))
-rect(1165, 172, 230, 42, C["model"], "#1a1430", rx="8", extra='stroke-opacity="0.6"')
-t(1177, 189, "vLLM · Qwen3-14B AWQ", 12, C["text"], weight="600", mono="1")
-t(1177, 205, "tool calling · JSON schema · 16k", 10, C["sub"])
-rect(1165, 222, 230, 40, C["model"], "#1a1430", rx="8", extra='stroke-opacity="0.6"')
-t(1177, 247, "TEI · bge-reranker-v2-m3", 12, C["text"], weight="600", mono="1")
-edge([(1090, 193), (1165, 193)], C["model"])
-label(1127, 186, "LLM", C["model"])
-edge([(1090, 242), (1165, 242)], C["model"])
-label(1127, 235, "rerank", C["model"])
+# dây trong khung Agent: đường chính đều thẳng
+for x0, x1 in ((490, 530), (710, 750), (910, 950), (1060, 1100)):
+    edge([(x0, 469), (x1, 469)], C["app"])
+edge([(620, 446), (620, 406)], C["tool"], "flow", "both")
+edge([(1165, 492), (1165, 530)], C["app"])
+label(1173, 515, "đủ căn cứ", C["guard"], anchor="start", bg=C["panel"])
+edge([(1100, 553), (1060, 553)], C["app"])
+edge([(870, 553), (830, 553)], C["app"])
+edge([(755, 576), (755, 616)], C["app"])
+edge([(380, 492), (380, 539)], C["muted"])
+label(388, 520, "ngoài phạm vi", anchor="start", bg=C["panel"])
+# vòng CRAG: lên expand_or_rewrite rồi quay về agent_retrieve
+edge([(1165, 446), (1165, 386)], C["tool"], "slow")
+label(1173, 420, "chưa đủ, còn vòng", C["tool"], anchor="start", bg=C["panel"])
+edge([(1110, 386), (1110, 426), (700, 426), (700, 446)], C["tool"], "slow")
+# hết vòng: sang nhóm clarify / no_basis
+edge([(1230, 476), (1262, 476), (1262, 630), (1240, 630)], C["rose"], "slow")
+label(1254, 595, "hết vòng", C["rose"], anchor="end", bg=C["panel"])
 
-card(
-    1150, 304, 260, 56, "Langfuse Cloud", ["trace từng node, từng lượt tool"], C["sub"], "activity"
-)
-edge([(1090, 332), (1150, 332)], C["muted"], "dash")
+# vào graph và stream về
+edge([(210, 469), (270, 469)], C["app"])
+edge([(700, 630), (210, 630)], C["app"], "slow")
+label(560, 624, "stream kết quả về giao diện", C["app"], bg=C["panel"])
 
-card(
-    1150, 400, 260, 56, "GitHub Actions", ["lint · test · build image"], C["muted"], "githubactions"
-)
-card(1150, 496, 260, 56, "GHCR", ["image api và web"], C["muted"], "github")
-edge([(1280, 456), (1280, 496)], C["muted"], "dash")
-label(1288, 480, "push", anchor="start")
-edge([(1150, 524), (1105, 524)], C["muted"], "dash")
-label(1127, 517, "pull")
+# lên GPU và Langfuse, thẳng đứng
+edge([(830, 280), (830, 188)], C["model"], "flow", "both")
+label(838, 258, "LLM", C["model"], anchor="start")
+edge([(1032, 280), (1032, 188)], C["model"], "flow", "both")
+label(1040, 258, "rerank", C["model"], anchor="start")
+edge([(1220, 280), (1220, 166)], C["muted"], "dash")
+label(1228, 258, "trace", anchor="start")
+
+# ---------------------------------------------------------------- lưu trữ trong Docker Compose
+card(250, 740, 190, 52, "Redis", ["cache truy xuất · rate limit"], C["muted"], "redis")
+card(250, 808, 190, 52, "Giám sát", ["Prometheus · Grafana · Locust"], C["muted"], "prometheus")
+edge([(210, 766), (250, 766)], C["muted"], "dash", "none")
+edge([(210, 834), (250, 834)], C["muted"], "dash", "none")
+
+card(960, 740, 140, 60, "Qdrant", ["dense + sparse"], C["store"], "qdrant", at=(620, 406))
+card(1140, 740, 140, 60, "PostgreSQL", ["văn bản · hiệu lực"], C["store"], "postgresql")
+edge([(1030, 700), (1030, 740)], C["store"])
+edge([(1210, 700), (1210, 740)], C["store"])
 
 # ---------------------------------------------------------------- pipeline dữ liệu
-rect(20, 750, 1390, 108, C["line"], C["panel"], rx="14")
-icon("apacheairflow", 36, 761, 17)
-t(60, 774, "PIPELINE DỮ LIỆU", 11, C["pipe"], weight="700")
+rect(20, 900, 1400, 108, C["line"], C["panel"], rx="14")
+icon("apacheairflow", 36, 911, 17)
+t(60, 924, "PIPELINE DỮ LIỆU", 11, C["pipe"], weight="700")
 t(
     172,
-    774,
+    924,
     "Airflow điều phối, mỗi task gọi một lệnh make · ~2.150 văn bản, ~32.700 chunk (1 Điều, tách Khoản khi dài)",
     11,
     C["sub"],
 )
 steps = [
     ("vbpl.vn", "gateway JSON", 38, 125),
-    ("discover", "lần theo quan hệ", 220, 100),
-    ("crawl", "resume được", 377, 90),
-    ("data/raw", "không bao giờ xóa", 524, 105),
-    ("process", "clean · parse · chunk", 686, 165),
-    ("knowledge", "hiệu lực · thuật ngữ", 908, 135),
-    ("index", "BGE-M3 · GPU", 1100, 120),
-    ("load-db", "18 bảng", 1277, 110),
+    ("discover", "lần theo quan hệ", 198, 100),
+    ("crawl", "resume được", 333, 90),
+    ("data/raw", "không bao giờ xóa", 458, 105),
+    ("process", "clean · parse · chunk", 598, 165),
+    ("knowledge", "hiệu lực · thuật ngữ", 798, 135),
+    ("index", "BGE-M3 · GPU", 970, 120),
+    ("load-db", "18 bảng", 1155, 110),
 ]
 for i, (name, sub, x, w) in enumerate(steps):
-    node(x, 792, w, 46, name, sub, C["pipe"])
+    node(x, 942, w, 46, name, sub, C["pipe"])
     if i:
         px, pw = steps[i - 1][2], steps[i - 1][3]
-        edge([(px + pw, 815), (x, 815)], C["pipe"], "slow")
-edge([(1160, 792), (1160, 742), (850, 742), (850, 714)], C["pipe"], "slow")
-edge([(1332, 792), (1332, 734), (1020, 734), (1020, 714)], C["pipe"], "slow")
+        edge([(px + pw, 965), (x, 965)], C["pipe"], "slow")
+edge([(1030, 942), (1030, 800)], C["pipe"], "slow")
+edge([(1210, 942), (1210, 800)], C["pipe"], "slow")
 
 # ---------------------------------------------------------------- đường chấm đi và thời điểm sáng
-# Vòng đời một câu hỏi: người dùng → API → graph → answered → stream ngược về người dùng.
+# Vòng đời một câu hỏi: người dùng → tunnel → Next.js → FastAPI → graph → answered → stream về.
 path = [
-    (90, 144),
-    (275, 144),
-    (275, 262),
-    (470, 262),
-    (470, 321),
-    (800, 321),
-    (800, 248),
-    (800, 321),
-    (800, 363),
-    (515, 363),
-    (515, 405),
-    (800, 405),
-    (800, 447),
-    (495, 447),
-    (495, 489),
-    (860, 489),
-    (860, 526),
-    (482, 526),
-    (482, 580),
-    (395, 580),
-    (395, 284),
-    (305, 284),
-    (305, 162),
-    (90, 162),
+    (100, 138),
+    (100, 469),
+    (620, 469),
+    (620, 406),
+    (620, 469),
+    (1165, 469),
+    (1165, 553),
+    (755, 553),
+    (755, 630),
+    (130, 630),
+    (130, 138),
 ]
 cum = [0.0]
 for a, b in zip(path, path[1:], strict=False):
@@ -510,19 +483,17 @@ rise, fade = 0.3 / PERIOD * 100, 2.2 / PERIOD * 100
 markers = []
 for col in dict.fromkeys(C[k] for k in ("app", "tool", "model", "store", "pipe", "muted", "rose")):
     mid = col.lstrip("#")
-    # Mũi tên kích thước cố định 8px (userSpaceOnUse), không phóng theo độ dày nét.
-    common = 'viewBox="0 0 10 10" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse"'
     markers.append(
-        f'<marker id="m{mid}" {common} refX="9" refY="5" orient="auto">'
-        f'<path d="M0,1 L10,5 L0,9 L2.5,5 z" fill="{col}"/></marker>'
-        f'<marker id="s{mid}" {common} refX="1" refY="5" orient="auto">'
-        f'<path d="M10,1 L0,5 L10,9 L7.5,5 z" fill="{col}"/></marker>'
+        f'<marker id="m{mid}" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" '
+        f'orient="auto"><path d="M0,1 L9,5 L0,9 z" fill="{col}"/></marker>'
+        f'<marker id="s{mid}" viewBox="0 0 10 10" refX="1.5" refY="5" markerWidth="7" markerHeight="7" '
+        f'orient="auto"><path d="M10,1 L1,5 L10,9 z" fill="{col}"/></marker>'
     )
 
 style = f"""
-.flow {{ stroke-dasharray: 0.1 13; opacity: 0.9; animation: dash 1.1s linear infinite; }}
-.slow {{ animation-duration: 2.2s; }}
-@keyframes dash {{ to {{ stroke-dashoffset: -13.1; }} }}
+.flow {{ stroke-dasharray: 6 6; animation: dash 0.9s linear infinite; }}
+.slow {{ animation-duration: 1.8s; }}
+@keyframes dash {{ to {{ stroke-dashoffset: -12; }} }}
 .g {{ opacity: 0; animation: glow {PERIOD}s linear infinite; }}
 @keyframes glow {{ 0% {{ opacity: 0; }} {rise:.2f}% {{ opacity: 1; }} {fade:.2f}% {{ opacity: 0; }} 100% {{ opacity: 0; }} }}
 @media (prefers-reduced-motion: reduce) {{ .flow, .g {{ animation: none; }} }}
