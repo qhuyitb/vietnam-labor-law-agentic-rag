@@ -5,20 +5,15 @@ SMIL `animateMotion` cho chấm đi theo đường một câu hỏi. Thời đi�
 đường chấm đã đi, nên dời ô nào thì chỉ sửa toạ độ ở đây rồi chạy lại:
 
     python docs/img/build_architecture.py
-
-Icon trong `docs/img/icons/`: logo công nghệ lấy từ Simple Icons (CC0), icon chung lấy từ
-Lucide (ISC); cả hai đều là SVG khung 24x24.
 """
 
 from __future__ import annotations
 
-import re
 from html import escape
 from math import dist
 from pathlib import Path
 
 OUT = Path(__file__).with_name("architecture.svg")
-ICONS = Path(__file__).with_name("icons")
 W, H = 1280, 750
 PERIOD = 26.0  # giây cho một vòng animation
 TRAVEL = 0.9  # phần chu kỳ chấm đi hết đường, phần còn lại chấm mờ dần
@@ -38,21 +33,6 @@ C = {
     "card": "#0f1830",
     "panel": "#111a2e",
     "line": "#22304d",
-}
-# Màu thương hiệu cho logo; logo màu đen (Next.js) vẽ bằng màu chữ để thấy trên nền tối.
-BRAND = {
-    "nextdotjs": "#f8fafc",
-    "fastapi": "#05998b",
-    "redis": "#ff4438",
-    "postgresql": "#6b8fef",
-    "qdrant": "#dc244c",
-    "nvidia": "#76b900",
-    "docker": "#2496ed",
-    "githubactions": "#2088ff",
-    "prometheus": "#e6522c",
-    "grafana": "#f46800",
-    "cloudflare": "#f38020",
-    "apacheairflow": "#017cee",
 }
 SANS = "Inter, 'Segoe UI', system-ui, -apple-system, Roboto, 'Helvetica Neue', Arial, sans-serif"
 MONO = "'JetBrains Mono', 'SFMono-Regular', Menlo, Consolas, 'Liberation Mono', monospace"
@@ -111,39 +91,15 @@ def node(x: float, y: float, w: float, h: float, label: str, sub: str, color: st
         t(x + w / 2, cy + 4, label, 12, C["text"], anchor="middle", weight="600", mono="1")
 
 
-def icon(name: str, x: float, y: float, size: float, color: str | None = None) -> None:
-    """Chèn icon 24x24 ở góc trên trái (x, y); logo dùng màu BRAND, icon nét dùng `color`."""
-    src = (ICONS / f"{name}.svg").read_text(encoding="utf-8")
-    inner = re.sub(r"<title>.*?</title>", "", src.split(">", 1)[1].rsplit("</svg>", 1)[0])
-    if "<svg" in inner:  # file Lucide có comment license đứng trước thẻ svg
-        inner = inner.split("<svg", 1)[1].split(">", 1)[1]
-    if 'stroke="currentColor"' in src:
-        g = f'fill="none" stroke="{color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"'
-    else:
-        g = f'fill="{BRAND.get(name, color)}"'
-    out.append(
-        f'<svg x="{x}" y="{y}" width="{size}" height="{size}" viewBox="0 0 24 24">'
-        f"<g {g}>{' '.join(inner.split())}</g></svg>"
-    )
-
-
 def card(
-    x: float,
-    y: float,
-    w: float,
-    h: float,
-    title: str,
-    subs: list[str],
-    color: str,
-    ico: str,
-    at=None,
+    x: float, y: float, w: float, h: float, title: str, subs: list[str], color: str, at=None
 ) -> None:
-    """Ô thành phần hạ tầng: icon, tiêu đề và vài dòng mô tả."""
+    """Ô thành phần hạ tầng: tiêu đề và vài dòng mô tả."""
     if at:
         glow(x, y, w, h, color, at)
     rect(x, y, w, h, color, extra='stroke-opacity="0.75"')
-    icon(ico, x + 14, y + 10, 17, color)
-    t(x + 38, y + 24, title, 14, C["text"], weight="600")
+    out.append(f'<circle cx="{x + 16}" cy="{y + 20}" r="4" fill="{color}"/>')
+    t(x + 28, y + 24, title, 14, C["text"], weight="600")
     for i, s in enumerate(subs):
         t(x + 16, y + 42 + i * 15, s, 11, C["sub"])
 
@@ -209,18 +165,8 @@ for i, (name, col, dash) in enumerate(
     t(x + 18, 61, name, 11, C["sub"])
 
 # ---------------------------------------------------------------- cột trái: người dùng -> API
-card(
-    30,
-    100,
-    200,
-    56,
-    "Người dùng",
-    ["hỏi bằng tiếng Việt tự nhiên"],
-    C["app"],
-    "user",
-    at=(115, 128),
-)
-card(30, 200, 200, 56, "Next.js", ["chat · trang quản trị"], C["app"], "nextdotjs", at=(115, 228))
+card(30, 100, 200, 56, "Người dùng", ["hỏi bằng tiếng Việt tự nhiên"], C["app"], at=(115, 128))
+card(30, 200, 200, 56, "Next.js", ["chat · trang quản trị"], C["app"], at=(115, 228))
 card(
     30,
     300,
@@ -229,15 +175,13 @@ card(
     "FastAPI",
     ["stateless · SSE /stream", "embed câu hỏi BGE-M3 (CPU)"],
     C["app"],
-    "fastapi",
     at=(115, 316),
 )
-card(30, 420, 200, 56, "Redis", ["cache truy xuất · rate limit"], C["muted"], "redis")
+card(30, 420, 200, 56, "Redis", ["cache truy xuất · rate limit"], C["muted"])
 
 edge([(115, 156), (115, 200)], C["app"])
 edge([(145, 200), (145, 156)], C["app"], "slow")
-label(178, 182, "Cloudflare Tunnel", anchor="start")
-icon("cloudflare", 157, 171, 15)
+label(176, 182, "Cloudflare Tunnel", anchor="start")
 edge([(115, 256), (115, 300)], C["app"])
 edge([(145, 300), (145, 256)], C["app"], "slow")
 label(176, 282, "SSE từng bước", anchor="start")
@@ -320,8 +264,8 @@ label(258, 430, "stream", C["app"])
 
 # ---------------------------------------------------------------- cột phải: mô hình và lưu trữ
 rect(985, 90, 265, 150, C["model"], C["card"], extra='stroke-opacity="0.75"')
-icon("nvidia", 999, 100, 18)
-t(1023, 114, "GPU thuê theo buổi", 14, C["text"], weight="600")
+out.append(f'<circle cx="1001" cy="110" r="4" fill="{C["model"]}"/>')
+t(1013, 114, "GPU thuê theo buổi", 14, C["text"], weight="600")
 t(1001, 131, "1 card 24GB · tạo pod, dùng xong terminate", 10, C["sub"])
 glow(1000, 140, 235, 42, C["model"], (1000, 161))
 rect(1000, 140, 235, 42, C["model"], "#1a1430", rx="8", extra='stroke-opacity="0.6"')
@@ -330,28 +274,9 @@ t(1012, 173, "tool calling · JSON schema · 16k", 10, C["sub"])
 rect(1000, 190, 235, 38, C["model"], "#1a1430", rx="8", extra='stroke-opacity="0.6"')
 t(1012, 213, "TEI · bge-reranker-v2-m3", 12, C["text"], weight="600", mono="1")
 
-card(985, 262, 265, 52, "Langfuse", ["trace từng node, từng lượt tool"], C["sub"], "activity")
-card(
-    985,
-    360,
-    125,
-    80,
-    "Qdrant",
-    ["BGE-M3 dense", "+ sparse, RRF"],
-    C["store"],
-    "qdrant",
-    at=(985, 400),
-)
-card(
-    1125,
-    360,
-    125,
-    80,
-    "PostgreSQL",
-    ["văn bản · hiệu lực", "state · leo thang"],
-    C["store"],
-    "postgresql",
-)
+card(985, 262, 265, 52, "Langfuse", ["trace từng node, từng lượt tool"], C["muted"])
+card(985, 360, 125, 80, "Qdrant", ["BGE-M3 dense", "+ sparse, RRF"], C["store"], at=(985, 400))
+card(1125, 360, 125, 80, "PostgreSQL", ["văn bản · hiệu lực", "state · leo thang"], C["store"])
 
 edge([(950, 161), (1000, 161)], C["model"], "flow", "both")
 label(967, 152, "LLM", C["model"])
@@ -365,10 +290,9 @@ label(1070, 341, "tra văn bản, hiệu lực", C["store"])
 
 # ---------------------------------------------------------------- pipeline dữ liệu
 rect(30, 570, 1220, 108, C["line"], C["panel"], rx="14")
-icon("apacheairflow", 46, 581, 17)
-t(70, 594, "PIPELINE DỮ LIỆU", 11, C["pipe"], weight="700")
+t(48, 594, "PIPELINE DỮ LIỆU", 11, C["pipe"], weight="700")
 t(
-    182,
+    160,
     594,
     "Airflow điều phối, mỗi task gọi một lệnh make · ~2.150 văn bản, ~32.700 chunk (1 Điều, tách Khoản khi dài)",
     11,
@@ -394,19 +318,17 @@ edge([(1187, 612), (1187, 440)], C["pipe"], "slow")
 
 # ---------------------------------------------------------------- chân trang
 foot = [
-    ("Docker Compose trên máy cá nhân", ["docker"]),
-    ("Qwen3-14B tự host ở mọi khâu", ["server"]),
-    ("GitHub Actions → GHCR", ["githubactions"]),
-    ("Prometheus + Grafana + Locust khi đo tải", ["prometheus", "grafana"]),
+    "Docker Compose trên máy cá nhân",
+    "Qwen3-14B tự host ở mọi khâu",
+    "GitHub Actions → GHCR",
+    "Prometheus + Grafana + Locust khi đo tải",
 ]
 x = 30
-for s, icos in foot:
-    pad = 12 + 18 * len(icos)
-    w = len(s) * 6.2 + pad + 12
+for s in foot:
+    w = len(s) * 6.2 + 26
     rect(x, 700, w, 26, C["line"], C["panel"], rx="13")
-    for k, ico in enumerate(icos):
-        icon(ico, x + 10 + 18 * k, 706, 14, C["sub"] if ico == "server" else None)
-    t(x + pad + 2, 717, s, 11, C["sub"])
+    out.append(f'<circle cx="{x + 13}" cy="713" r="3" fill="{C["sub"]}"/>')
+    t(x + 22, 717, s, 11, C["sub"])
     x += w + 10
 
 # ---------------------------------------------------------------- đường chấm đi và thời điểm sáng
