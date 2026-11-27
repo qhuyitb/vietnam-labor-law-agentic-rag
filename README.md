@@ -1,8 +1,19 @@
 # Agentic RAG hỏi đáp pháp luật lao động Việt Nam
 
 [![CI](https://github.com/qhuyitb/vietnam-labor-law-agentic-rag/actions/workflows/ci.yml/badge.svg)](https://github.com/qhuyitb/vietnam-labor-law-agentic-rag/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 ![Python 3.12](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)
-![License MIT](https://img.shields.io/badge/license-MIT-green)
+[![Ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://github.com/astral-sh/ruff)
+[![Dataset on Hugging Face](https://img.shields.io/badge/%F0%9F%A4%97%20Dataset-vietnam--labor--law--vbpl-FFD21E)](https://huggingface.co/datasets/qhuyisthebest/vietnam-labor-law-vbpl)
+
+![LangGraph](https://img.shields.io/badge/LangGraph-1C3C3C?logo=langchain&logoColor=white)
+![Qwen3-14B](https://img.shields.io/badge/LLM-Qwen3--14B%20AWQ-7C3AED)
+![vLLM](https://img.shields.io/badge/vLLM-self--host-30A2FF)
+![Qdrant](https://img.shields.io/badge/Qdrant-DC244C?logo=qdrant&logoColor=white)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-4169E1?logo=postgresql&logoColor=white)
+![FastAPI](https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white)
+![Next.js](https://img.shields.io/badge/Next.js-000000?logo=nextdotjs&logoColor=white)
+![Docker Compose](https://img.shields.io/badge/Docker%20Compose-2496ED?logo=docker&logoColor=white)
 
 Hỏi đáp pháp luật lao động Việt Nam, trả lời kèm trích dẫn tới Điều, Khoản còn hiệu lực, chạy
 trên Qwen3-14B tự host.
@@ -66,9 +77,13 @@ Chênh lệch tổng có ý nghĩa thống kê (McNemar, p < 0,001); đổi lạ
 
 ## Đóng góp
 
-Quy ước code, branch và commit ở [CLAUDE.md](CLAUDE.md), việc cần làm ở [TODO.md](TODO.md).
-Chạy `make lint test` trước khi mở pull request.
+1. Tạo branch từ `main`, đặt tên `feature/<việc>` hoặc `fix/<việc>`.
+2. Viết commit bằng tiếng Anh theo dạng `<type>(<scope>): <mô tả>`, ví dụ
+   `feat(retrieval): add hybrid search with RRF`. `type` là `feat`, `fix`, `docs`, `test`,
+   `refactor` hoặc `chore`; `scope` là package hoặc vùng chạm tới.
+3. Chạy `make lint test` (ruff và pytest offline, đúng tập CI chạy) và sửa cho tới khi qua.
+4. Mở pull request vào `main`, mô tả thay đổi và cách đã kiểm tra.
 
 ## Giấy phép
 
-[MIT](pyproject.toml)
+Phát hành theo giấy phép [MIT](LICENSE).
