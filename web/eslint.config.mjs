@@ -12,6 +12,9 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Component và hook do shadcn sinh ra (npx shadcn add), giữ nguyên bản gốc để cập nhật được
+    "components/ui/**",
+    "hooks/**",
   ]),
 ]);
 

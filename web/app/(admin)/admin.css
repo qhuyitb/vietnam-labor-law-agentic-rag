@@ -1,0 +1,168 @@
+/* CSS của khu quản trị: Tailwind v4 + shadcn/ui. Chỉ root layout app/(admin)/layout.tsx nạp file này,
+   trang công khai vẫn dùng globals.css (CSS viết tay) nên preflight của Tailwind không chạm tới chúng. */
+@import "tailwindcss" source(none);
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+/* Chỉ quét lớp trong code của khu quản trị và component shadcn (đường dẫn tính từ file này) */
+@source ".";
+@source "../components/admin";
+@source "../../components";
+@source "../../hooks";
+
+/* Tối khi người dùng chọn tối (data-theme="dark", xem lib/theme.ts), hoặc hệ điều hành tối mà người
+   dùng chưa chọn sáng. Giống cơ chế của trang công khai; không dùng lớp .dark của shadcn. */
+@custom-variant dark {
+  &:where([data-theme="dark"], [data-theme="dark"] *) {
+    @slot;
+  }
+  @media (prefers-color-scheme: dark) {
+    &:where(:root:not([data-theme="light"]), :root:not([data-theme="light"]) *) {
+      @slot;
+    }
+  }
+}
+
+/* Hướng thiết kế (plan 2026-11-27-admin-shadcn): mực navy cho thao tác chính, nền giấy, và một màu
+   "dấu son" vàng đồng chỉ dùng cho việc cần người xử lý. Mỗi token khai báo cả hai chế độ bằng
+   light-dark(), chế độ nào áp dụng do color-scheme bên dưới quyết định. */
+:root {
+  color-scheme: light;
+  --radius: 0.5rem;
+
+  --background: light-dark(#f8fafc, #0d1424);
+  --foreground: light-dark(#0f172a, #e7ebf3);
+  --card: light-dark(#ffffff, #141d31);
+  --card-foreground: light-dark(#0f172a, #e7ebf3);
+  --popover: light-dark(#ffffff, #18223a);
+  --popover-foreground: light-dark(#0f172a, #e7ebf3);
+  --primary: light-dark(#1e3a8a, #8db1f8);
+  --primary-foreground: light-dark(#ffffff, #0b1530);
+  --secondary: light-dark(#eef2f8, #1a2540);
+  --secondary-foreground: light-dark(#1e293b, #dce3f0);
+  --muted: light-dark(#eef2f8, #1a2540);
+  --muted-foreground: light-dark(#556072, #9aa6bd);
+  --accent: light-dark(#e0e8f8, #1d2c52);
+  --accent-foreground: light-dark(#1e3a8a, #dce6fb);
+  --destructive: light-dark(#b91c1c, #f87171);
+  --border: light-dark(#dde3ee, #2a3654);
+  --input: light-dark(#cbd5e1, #33416a);
+  --ring: light-dark(#1e3a8a, #8db1f8);
+
+  /* Dấu son: việc đang chờ người xử lý (badge sidebar, khối "Cần xử lý") */
+  --seal: light-dark(#b45309, #f0b45a);
+  --seal-soft: light-dark(#fdf3dc, #3a2f12);
+  --seal-foreground: light-dark(#92400e, #f5cf82);
+  /* Trạng thái */
+  --ok: light-dark(#15803d, #8fd3a4);
+  --ok-soft: light-dark(#e3f5ea, #173323);
+  --bad: light-dark(#b91c1c, #f28b82);
+  --bad-soft: light-dark(#fbe7e6, #3d1a1a);
+
+  /* Biểu đồ kết quả: trả lời được, hỏi lại, từ chối, không có căn cứ, lỗi */
+  --chart-1: light-dark(#0f766e, #3fc6b4);
+  --chart-2: light-dark(#60a5fa, #8db1f8);
+  --chart-3: light-dark(#94a3b8, #7c8aa5);
+  --chart-4: light-dark(#d97706, #f0b45a);
+  --chart-5: light-dark(#dc2626, #f87171);
+
+  /* Sidebar navy đậm như header trang công khai */
+  --sidebar: light-dark(#0f1e46, #0a1020);
+  --sidebar-foreground: light-dark(#e6ebf5, #dfe5f1);
+  --sidebar-primary: light-dark(#ffffff, #8db1f8);
+  --sidebar-primary-foreground: light-dark(#0f1e46, #0b1530);
+  --sidebar-accent: light-dark(#1b2f63, #17213b);
+  --sidebar-accent-foreground: light-dark(#ffffff, #ffffff);
+  --sidebar-border: light-dark(#1b2f63, #1a2540);
+  --sidebar-ring: light-dark(#8db1f8, #8db1f8);
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+  }
+}
+
+@theme inline {
+  --font-sans: "Be Vietnam Pro", ui-sans-serif, system-ui, sans-serif;
+  --font-heading: var(--font-sans);
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+
+  --color-seal: var(--seal);
+  --color-seal-soft: var(--seal-soft);
+  --color-seal-foreground: var(--seal-foreground);
+  --color-ok: var(--ok);
+  --color-ok-soft: var(--ok-soft);
+  --color-bad: var(--bad);
+  --color-bad-soft: var(--bad-soft);
+
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html {
+    @apply font-sans;
+  }
+  body {
+    @apply bg-background text-foreground antialiased;
+  }
+  button:not(:disabled),
+  [role="button"]:not(:disabled) {
+    cursor: pointer;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
