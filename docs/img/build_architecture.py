@@ -253,22 +253,15 @@ card(
 )
 
 # ---------------------------------------------------------------- khung Docker Compose (máy cá nhân)
-# Khung có khoét ở đáy quanh ô Hugging Face: HF cùng hàng Qdrant, PostgreSQL nhưng nằm ngoài máy.
-frame = [
-    (200, 230),
-    (1350, 230),
-    (1350, 810),
-    (605, 810),
-    (605, 715),
-    (415, 715),
-    (415, 810),
-    (20, 810),
-    (20, 230),
-    (200, 230),
-]
-out.append(
-    f'<path d="{rounded(frame, 14)} Z" fill="#0d1526" stroke="#2496ed" stroke-width="1.4" '
-    f'stroke-opacity="0.5" stroke-dasharray="6 5"/>'
+rect(
+    20,
+    230,
+    1330,
+    580,
+    "#2496ed",
+    "#0d1526",
+    rx="16",
+    extra='stroke-opacity="0.5" stroke-dasharray="6 5"',
 )
 icon("docker", 222, 240, 16)
 t(244, 253, "DOCKER COMPOSE", 11, "#2496ed", weight="700")
