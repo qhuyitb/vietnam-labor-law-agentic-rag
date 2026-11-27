@@ -5,7 +5,6 @@
 ![Python 3.12](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)
 [![Ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://github.com/astral-sh/ruff)
 [![Dataset on Hugging Face](https://img.shields.io/badge/%F0%9F%A4%97%20Dataset-vietnam--labor--law--vbpl-FFD21E)](https://huggingface.co/datasets/qhuyisthebest/vietnam-labor-law-vbpl)
-
 ![LangGraph](https://img.shields.io/badge/LangGraph-1C3C3C?logo=langchain&logoColor=white)
 ![Qwen3-14B](https://img.shields.io/badge/LLM-Qwen3--14B%20AWQ-7C3AED)
 ![vLLM](https://img.shields.io/badge/vLLM-self--host-30A2FF)
