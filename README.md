@@ -21,7 +21,7 @@ trên Qwen3-14B tự host.
 
 Câu hỏi lao động thường cần nhiều tầng văn bản (Bộ luật, Nghị định, Thông tư) bị sửa đổi chồng
 lên nhau, hiệu lực đổi theo thời gian, và nhiều câu phải tính toán. RAG một lượt dễ trích văn bản
-đã hết hiệu lực hoặc bịa căn cứ. Hệ thống dùng một Agent ReAct trong LangGraph StateGraph 11 node:
+đã hết hiệu lực hoặc bịa căn cứ. Hệ thống dùng một Agent ReAct trong LangGraph StateGraph 12 node:
 
 ![Kiến trúc hệ thống](docs/img/architecture.svg)
 
