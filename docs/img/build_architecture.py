@@ -386,8 +386,9 @@ label(1228, 258, "trace", anchor="start")
 # ---------------------------------------------------------------- lưu trữ trong Docker Compose
 card(30, 616, 130, 52, "Redis", ["cache · rate limit"], C["muted"], "redis")
 card(30, 700, 180, 52, "Giám sát", ["Prometheus · Grafana · Locust"], C["muted"], "prometheus")
-edge([(95, 576), (95, 616)], C["muted"], "dash", "none")
-edge([(190, 576), (190, 700)], C["muted"], "dash", "none")
+edge([(95, 576), (95, 616)], C["muted"], "dash", "both")
+edge([(190, 700), (190, 576)], C["muted"], "dash")
+label(182, 690, "metrics · đo tải", anchor="end")
 
 card(960, 730, 140, 60, "Qdrant", ["dense + sparse"], C["store"], "qdrant", at=(620, 406))
 card(1140, 730, 140, 60, "PostgreSQL", ["văn bản · hiệu lực"], C["store"], "postgresql")
