@@ -99,7 +99,7 @@
 <text x="140" y="370" font-size="10" fill="#94a3b8" text-anchor="start" font-weight="400" font-family="Inter, 'Segoe UI', system-ui, -apple-system, Roboto, 'Helvetica Neue', Arial, sans-serif">SSE</text>
 <rect x="250" y="280" width="1080" height="420" rx="14" fill="#111a2e" stroke="#22304d" stroke-width="1.4" />
 <text x="270" y="302" font-size="11" fill="#a78bfa" text-anchor="start" font-weight="700" font-family="Inter, 'Segoe UI', system-ui, -apple-system, Roboto, 'Helvetica Neue', Arial, sans-serif">AGENT</text>
-<text x="320" y="302" font-size="11" fill="#94a3b8" text-anchor="start" font-weight="400" font-family="Inter, 'Segoe UI', system-ui, -apple-system, Roboto, 'Helvetica Neue', Arial, sans-serif">LangGraph StateGraph · lõi ReAct · 11 node</text>
+<text x="320" y="302" font-size="11" fill="#94a3b8" text-anchor="start" font-weight="400" font-family="Inter, 'Segoe UI', system-ui, -apple-system, Roboto, 'Helvetica Neue', Arial, sans-serif">LangGraph StateGraph · lõi ReAct · 12 node</text>
 <rect x="270" y="318" width="640" height="88" rx="10" fill="#16182a" stroke="#fbbf24" stroke-width="1.4" stroke-opacity="0.45" stroke-dasharray="3 4"/>
 <text x="282" y="334" font-size="10" fill="#fbbf24" text-anchor="start" font-weight="600" font-family="Inter, 'Segoe UI', system-ui, -apple-system, Roboto, 'Helvetica Neue', Arial, sans-serif">8 TOOL · Agent tự chọn gọi, tối đa 12 lượt mỗi câu hỏi</text>
 <rect class="g" style="animation-delay:9.08s" x="279" y="341" width="154" height="32" rx="9" fill="none" stroke="#fbbf24" stroke-width="3" filter="url(#blur)"/>
@@ -119,23 +119,20 @@
 <text x="668" y="391" font-size="11" fill="#fde68a" text-anchor="middle" font-weight="400" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, Consolas, 'Liberation Mono', monospace">check_source</text>
 <rect x="750" y="374" width="148" height="26" rx="6" fill="#1b1a1f" stroke="#fbbf24" stroke-width="1.4" stroke-opacity="0.55"/>
 <text x="824" y="391" font-size="11" fill="#fde68a" text-anchor="middle" font-weight="400" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, Consolas, 'Liberation Mono', monospace">calculate</text>
-<rect x="270" y="436" width="330" height="66" rx="12" fill="none" stroke="#a78bfa" stroke-width="1.4" stroke-opacity="0.6" stroke-dasharray="3 4"/>
-<text x="282" y="430" font-size="10" fill="#a78bfa" text-anchor="start" font-weight="400" font-family="Inter, 'Segoe UI', system-ui, -apple-system, Roboto, 'Helvetica Neue', Arial, sans-serif">1 lượt gọi LLM · node intake trong code</text>
-<rect class="g" style="animation-delay:5.06s" x="277" y="443" width="122" height="52" rx="13" fill="none" stroke="#a78bfa" stroke-width="3" filter="url(#blur)"/>
-<rect x="280" y="446" width="116" height="46" rx="10" fill="#0f1830" stroke="#a78bfa" stroke-width="1.4" stroke-opacity="0.85"/>
-<rect x="280" y="454" width="3" height="30" rx="1.5" fill="#a78bfa"/>
-<text x="338.0" y="467.0" font-size="12" fill="#e2e8f0" text-anchor="middle" font-weight="600" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, Consolas, 'Liberation Mono', monospace">contextualize</text>
-<text x="338.0" y="482.0" font-size="10" fill="#94a3b8" text-anchor="middle" font-weight="400" font-family="Inter, 'Segoe UI', system-ui, -apple-system, Roboto, 'Helvetica Neue', Arial, sans-serif">viết lại câu hỏi</text>
-<rect class="g" style="animation-delay:6.14s" x="417" y="443" width="76" height="52" rx="13" fill="none" stroke="#a78bfa" stroke-width="3" filter="url(#blur)"/>
-<rect x="420" y="446" width="70" height="46" rx="10" fill="#0f1830" stroke="#a78bfa" stroke-width="1.4" stroke-opacity="0.85"/>
-<rect x="420" y="454" width="3" height="30" rx="1.5" fill="#a78bfa"/>
-<text x="455.0" y="467.0" font-size="12" fill="#e2e8f0" text-anchor="middle" font-weight="600" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, Consolas, 'Liberation Mono', monospace">route</text>
-<text x="455.0" y="482.0" font-size="10" fill="#94a3b8" text-anchor="middle" font-weight="400" font-family="Inter, 'Segoe UI', system-ui, -apple-system, Roboto, 'Helvetica Neue', Arial, sans-serif">phân loại</text>
-<rect class="g" style="animation-delay:7.04s" x="511" y="443" width="82" height="52" rx="13" fill="none" stroke="#a78bfa" stroke-width="3" filter="url(#blur)"/>
-<rect x="514" y="446" width="76" height="46" rx="10" fill="#0f1830" stroke="#a78bfa" stroke-width="1.4" stroke-opacity="0.85"/>
-<rect x="514" y="454" width="3" height="30" rx="1.5" fill="#a78bfa"/>
-<text x="552.0" y="467.0" font-size="12" fill="#e2e8f0" text-anchor="middle" font-weight="600" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, Consolas, 'Liberation Mono', monospace">plan</text>
-<text x="552.0" y="482.0" font-size="10" fill="#94a3b8" text-anchor="middle" font-weight="400" font-family="Inter, 'Segoe UI', system-ui, -apple-system, Roboto, 'Helvetica Neue', Arial, sans-serif">tách câu con</text>
+<rect class="g" style="animation-delay:4.71s" x="267" y="427" width="336" height="78" rx="13" fill="none" stroke="#a78bfa" stroke-width="3" filter="url(#blur)"/>
+<rect x="270" y="430" width="330" height="72" rx="10" fill="#0f1830" stroke="#a78bfa" stroke-width="1.4" stroke-opacity="0.85"/>
+<rect x="270" y="438" width="3" height="56" rx="1.5" fill="#a78bfa"/>
+<text x="284" y="448" font-size="12" fill="#e2e8f0" text-anchor="start" font-weight="600" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, Consolas, 'Liberation Mono', monospace">intake</text>
+<text x="336" y="448" font-size="10" fill="#94a3b8" text-anchor="start" font-weight="400" font-family="Inter, 'Segoe UI', system-ui, -apple-system, Roboto, 'Helvetica Neue', Arial, sans-serif">1 lượt gọi LLM, làm 3 việc</text>
+<rect x="282" y="458" width="110" height="36" rx="6" fill="#141b33" stroke="#a78bfa" stroke-width="1.4" stroke-opacity="0.4"/>
+<text x="337.0" y="473" font-size="11" fill="#e2e8f0" text-anchor="middle" font-weight="400" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, Consolas, 'Liberation Mono', monospace">contextualize</text>
+<text x="337.0" y="487" font-size="9" fill="#94a3b8" text-anchor="middle" font-weight="400" font-family="Inter, 'Segoe UI', system-ui, -apple-system, Roboto, 'Helvetica Neue', Arial, sans-serif">viết lại câu hỏi</text>
+<rect x="402" y="458" width="70" height="36" rx="6" fill="#141b33" stroke="#a78bfa" stroke-width="1.4" stroke-opacity="0.4"/>
+<text x="437.0" y="473" font-size="11" fill="#e2e8f0" text-anchor="middle" font-weight="400" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, Consolas, 'Liberation Mono', monospace">route</text>
+<text x="437.0" y="487" font-size="9" fill="#94a3b8" text-anchor="middle" font-weight="400" font-family="Inter, 'Segoe UI', system-ui, -apple-system, Roboto, 'Helvetica Neue', Arial, sans-serif">phân loại</text>
+<rect x="482" y="458" width="108" height="36" rx="6" fill="#141b33" stroke="#a78bfa" stroke-width="1.4" stroke-opacity="0.4"/>
+<text x="536.0" y="473" font-size="11" fill="#e2e8f0" text-anchor="middle" font-weight="400" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, Consolas, 'Liberation Mono', monospace">plan</text>
+<text x="536.0" y="487" font-size="9" fill="#94a3b8" text-anchor="middle" font-weight="400" font-family="Inter, 'Segoe UI', system-ui, -apple-system, Roboto, 'Helvetica Neue', Arial, sans-serif">tách câu con</text>
 <rect class="g" style="animation-delay:8.50s" x="627" y="443" width="166" height="52" rx="13" fill="none" stroke="#a78bfa" stroke-width="3" filter="url(#blur)"/>
 <rect x="630" y="446" width="160" height="46" rx="10" fill="#0f1830" stroke="#a78bfa" stroke-width="1.4" stroke-opacity="0.85"/>
 <rect x="630" y="454" width="3" height="30" rx="1.5" fill="#a78bfa"/>
@@ -165,26 +162,31 @@
 <rect x="1130" y="538" width="3" height="30" rx="1.5" fill="#a78bfa"/>
 <text x="1195.0" y="551.0" font-size="12" fill="#e2e8f0" text-anchor="middle" font-weight="600" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, Consolas, 'Liberation Mono', monospace">generate</text>
 <text x="1195.0" y="566.0" font-size="10" fill="#94a3b8" text-anchor="middle" font-weight="400" font-family="Inter, 'Segoe UI', system-ui, -apple-system, Roboto, 'Helvetica Neue', Arial, sans-serif">trích dẫn từng ý</text>
-<rect class="g" style="animation-delay:16.77s" x="897" y="527" width="196" height="52" rx="13" fill="none" stroke="#34d399" stroke-width="3" filter="url(#blur)"/>
-<rect x="900" y="530" width="190" height="46" rx="10" fill="#0f1830" stroke="#34d399" stroke-width="1.4" stroke-opacity="0.85"/>
-<rect x="900" y="538" width="3" height="30" rx="1.5" fill="#34d399"/>
-<text x="995.0" y="551.0" font-size="12" fill="#e2e8f0" text-anchor="middle" font-weight="600" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, Consolas, 'Liberation Mono', monospace">verify_citations</text>
-<text x="995.0" y="566.0" font-size="10" fill="#94a3b8" text-anchor="middle" font-weight="400" font-family="Inter, 'Segoe UI', system-ui, -apple-system, Roboto, 'Helvetica Neue', Arial, sans-serif">tất định, không dùng LLM</text>
-<rect class="g" style="animation-delay:18.71s" x="707" y="527" width="156" height="52" rx="13" fill="none" stroke="#34d399" stroke-width="3" filter="url(#blur)"/>
-<rect x="710" y="530" width="150" height="46" rx="10" fill="#0f1830" stroke="#34d399" stroke-width="1.4" stroke-opacity="0.85"/>
-<rect x="710" y="538" width="3" height="30" rx="1.5" fill="#34d399"/>
-<text x="785.0" y="551.0" font-size="12" fill="#e2e8f0" text-anchor="middle" font-weight="600" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, Consolas, 'Liberation Mono', monospace">self_critique</text>
-<text x="785.0" y="566.0" font-size="10" fill="#94a3b8" text-anchor="middle" font-weight="400" font-family="Inter, 'Segoe UI', system-ui, -apple-system, Roboto, 'Helvetica Neue', Arial, sans-serif">kiểu Self-RAG</text>
-<rect class="g" style="animation-delay:20.19s" x="567" y="536" width="116" height="34" rx="17" fill="none" stroke="#34d399" stroke-width="3" filter="url(#blur)"/>
-<rect x="570" y="539" width="110" height="28" rx="14" fill="#0f1830" stroke="#34d399" stroke-width="1.4" stroke-opacity="0.8"/>
-<text x="625.0" y="557" font-size="11" fill="#e2e8f0" text-anchor="middle" font-weight="400" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, Consolas, 'Liberation Mono', monospace">answered</text>
-<rect x="880" y="610" width="160" height="28" rx="14" fill="#0f1830" stroke="#fb7185" stroke-width="1.4" stroke-opacity="0.8"/>
-<text x="960.0" y="628" font-size="11" fill="#e2e8f0" text-anchor="middle" font-weight="400" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, Consolas, 'Liberation Mono', monospace">no_basis → leo thang</text>
-<rect x="880" y="654" width="160" height="28" rx="14" fill="#0f1830" stroke="#fbbf24" stroke-width="1.4" stroke-opacity="0.8"/>
-<text x="960.0" y="672" font-size="11" fill="#e2e8f0" text-anchor="middle" font-weight="400" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, Consolas, 'Liberation Mono', monospace">clarify · hỏi lại</text>
-<path class="flow" d="M396,469 L420,469" fill="none" stroke="#38bdf8" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"  marker-end="url(#m38bdf8)"/>
-<path class="flow" d="M490,469 L514,469" fill="none" stroke="#38bdf8" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"  marker-end="url(#m38bdf8)"/>
-<path class="flow" d="M590,469 L630,469" fill="none" stroke="#38bdf8" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"  marker-end="url(#m38bdf8)"/>
+<rect class="g" style="animation-delay:16.63s" x="917" y="527" width="186" height="52" rx="13" fill="none" stroke="#34d399" stroke-width="3" filter="url(#blur)"/>
+<rect x="920" y="530" width="180" height="46" rx="10" fill="#0f1830" stroke="#34d399" stroke-width="1.4" stroke-opacity="0.85"/>
+<rect x="920" y="538" width="3" height="30" rx="1.5" fill="#34d399"/>
+<text x="1010.0" y="551.0" font-size="12" fill="#e2e8f0" text-anchor="middle" font-weight="600" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, Consolas, 'Liberation Mono', monospace">verify_citations</text>
+<text x="1010.0" y="566.0" font-size="10" fill="#94a3b8" text-anchor="middle" font-weight="400" font-family="Inter, 'Segoe UI', system-ui, -apple-system, Roboto, 'Helvetica Neue', Arial, sans-serif">tất định, không dùng LLM</text>
+<rect class="g" style="animation-delay:18.43s" x="737" y="527" width="156" height="52" rx="13" fill="none" stroke="#34d399" stroke-width="3" filter="url(#blur)"/>
+<rect x="740" y="530" width="150" height="46" rx="10" fill="#0f1830" stroke="#34d399" stroke-width="1.4" stroke-opacity="0.85"/>
+<rect x="740" y="538" width="3" height="30" rx="1.5" fill="#34d399"/>
+<text x="815.0" y="551.0" font-size="12" fill="#e2e8f0" text-anchor="middle" font-weight="600" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, Consolas, 'Liberation Mono', monospace">self_critique</text>
+<text x="815.0" y="566.0" font-size="10" fill="#94a3b8" text-anchor="middle" font-weight="400" font-family="Inter, 'Segoe UI', system-ui, -apple-system, Roboto, 'Helvetica Neue', Arial, sans-serif">kiểu Self-RAG</text>
+<rect class="g" style="animation-delay:20.61s" x="517" y="527" width="126" height="52" rx="13" fill="none" stroke="#64748b" stroke-width="3" filter="url(#blur)"/>
+<rect x="520" y="530" width="120" height="46" rx="10" fill="#0f1830" stroke="#64748b" stroke-width="1.4" stroke-opacity="0.85"/>
+<rect x="520" y="538" width="3" height="30" rx="1.5" fill="#64748b"/>
+<text x="580.0" y="551.0" font-size="12" fill="#e2e8f0" text-anchor="middle" font-weight="600" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, Consolas, 'Liberation Mono', monospace">finalize</text>
+<text x="580.0" y="566.0" font-size="10" fill="#94a3b8" text-anchor="middle" font-weight="400" font-family="Inter, 'Segoe UI', system-ui, -apple-system, Roboto, 'Helvetica Neue', Arial, sans-serif">chốt outcome</text>
+<rect class="g" style="animation-delay:22.27s" x="307" y="527" width="186" height="52" rx="13" fill="none" stroke="#64748b" stroke-width="3" filter="url(#blur)"/>
+<rect x="310" y="530" width="180" height="46" rx="10" fill="#0f1830" stroke="#64748b" stroke-width="1.4" stroke-opacity="0.85"/>
+<rect x="310" y="538" width="3" height="30" rx="1.5" fill="#64748b"/>
+<text x="400.0" y="551.0" font-size="12" fill="#e2e8f0" text-anchor="middle" font-weight="600" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, Consolas, 'Liberation Mono', monospace">record_escalation</text>
+<text x="400.0" y="566.0" font-size="10" fill="#94a3b8" text-anchor="middle" font-weight="400" font-family="Inter, 'Segoe UI', system-ui, -apple-system, Roboto, 'Helvetica Neue', Arial, sans-serif">no_basis → PostgreSQL</text>
+<rect x="900" y="620" width="140" height="46" rx="10" fill="#0f1830" stroke="#fbbf24" stroke-width="1.4" stroke-opacity="0.85"/>
+<rect x="900" y="628" width="3" height="30" rx="1.5" fill="#fbbf24"/>
+<text x="970.0" y="641.0" font-size="12" fill="#e2e8f0" text-anchor="middle" font-weight="600" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, Consolas, 'Liberation Mono', monospace">ask_user</text>
+<text x="970.0" y="656.0" font-size="10" fill="#94a3b8" text-anchor="middle" font-weight="400" font-family="Inter, 'Segoe UI', system-ui, -apple-system, Roboto, 'Helvetica Neue', Arial, sans-serif">interrupt() · /resume</text>
+<path class="flow" d="M600,469 L630,469" fill="none" stroke="#38bdf8" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"  marker-end="url(#m38bdf8)"/>
 <path class="flow" d="M790,469 L820,469" fill="none" stroke="#38bdf8" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"  marker-end="url(#m38bdf8)"/>
 <path class="flow" d="M970,469 L1000,469" fill="none" stroke="#38bdf8" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"  marker-end="url(#m38bdf8)"/>
 <path class="flow" d="M1100,469 L1130,469" fill="none" stroke="#38bdf8" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"  marker-end="url(#m38bdf8)"/>
@@ -192,26 +194,32 @@
 <path class="flow" d="M1195,492 L1195,530" fill="none" stroke="#38bdf8" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"  marker-end="url(#m38bdf8)"/>
 <rect x="1199" y="505" width="61.1" height="14" rx="3" fill="#111a2e" opacity="0.92"/>
 <text x="1203" y="515" font-size="10" fill="#34d399" text-anchor="start" font-weight="400" font-family="Inter, 'Segoe UI', system-ui, -apple-system, Roboto, 'Helvetica Neue', Arial, sans-serif">đủ căn cứ</text>
-<path class="flow" d="M1130,553 L1090,553" fill="none" stroke="#38bdf8" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"  marker-end="url(#m38bdf8)"/>
-<path class="flow" d="M900,553 L860,553" fill="none" stroke="#38bdf8" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"  marker-end="url(#m38bdf8)"/>
-<path class="flow" d="M710,553 L680,553" fill="none" stroke="#38bdf8" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"  marker-end="url(#m38bdf8)"/>
+<path class="flow" d="M1130,553 L1100,553" fill="none" stroke="#38bdf8" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"  marker-end="url(#m38bdf8)"/>
+<path class="flow" d="M920,553 L890,553" fill="none" stroke="#38bdf8" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"  marker-end="url(#m38bdf8)"/>
+<path class="flow" d="M740,553 L640,553" fill="none" stroke="#38bdf8" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"  marker-end="url(#m38bdf8)"/>
+<rect x="662.4" y="547" width="55.2" height="14" rx="3" fill="#111a2e" opacity="0.92"/>
+<text x="690" y="557" font-size="10" fill="#34d399" text-anchor="middle" font-weight="400" font-family="Inter, 'Segoe UI', system-ui, -apple-system, Roboto, 'Helvetica Neue', Arial, sans-serif">answered</text>
+<path class="flow" d="M580,502 L580,530" fill="none" stroke="#64748b" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"  marker-end="url(#m64748b)"/>
+<rect x="584" y="510" width="49.300000000000004" height="14" rx="3" fill="#111a2e" opacity="0.92"/>
+<text x="588" y="520" font-size="10" fill="#94a3b8" text-anchor="start" font-weight="400" font-family="Inter, 'Segoe UI', system-ui, -apple-system, Roboto, 'Helvetica Neue', Arial, sans-serif">refused</text>
+<path class="flow" d="M520,553 L490,553" fill="none" stroke="#64748b" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"  marker-end="url(#m64748b)"/>
 <path class="flow slow" d="M1195,446 L1195,386" fill="none" stroke="#fbbf24" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"  marker-end="url(#mfbbf24)"/>
 <rect x="1199" y="410" width="108.30000000000001" height="14" rx="3" fill="#111a2e" opacity="0.92"/>
 <text x="1203" y="420" font-size="10" fill="#fbbf24" text-anchor="start" font-weight="400" font-family="Inter, 'Segoe UI', system-ui, -apple-system, Roboto, 'Helvetica Neue', Arial, sans-serif">chưa đủ, còn vòng</text>
 <path class="flow slow" d="M1140,386 L1140.0,418.0 Q1140,426 1132.0,426.0 L788.0,426.0 Q780,426 780.0,434.0 L780,446" fill="none" stroke="#fbbf24" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"  marker-end="url(#mfbbf24)"/>
-<path class="flow slow" d="M1260,484 L1272.0,484.0 Q1280,484 1280.0,492.0 L1280.0,616.0 Q1280,624 1272.0,624.0 L1040,624" fill="none" stroke="#fb7185" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"  marker-end="url(#mfb7185)"/>
-<rect x="1082.25" y="618" width="155.5" height="14" rx="3" fill="#111a2e" opacity="0.92"/>
-<text x="1160" y="628" font-size="10" fill="#fb7185" text-anchor="middle" font-weight="400" font-family="Inter, 'Segoe UI', system-ui, -apple-system, Roboto, 'Helvetica Neue', Arial, sans-serif">hết vòng, không dùng được</text>
-<path class="flow slow" d="M1260,472 L1290.0,472.0 Q1298,472 1298.0,480.0 L1298.0,660.0 Q1298,668 1290.0,668.0 L1040,668" fill="none" stroke="#fbbf24" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"  marker-end="url(#mfbbf24)"/>
-<rect x="1120.75" y="662" width="96.5" height="14" rx="3" fill="#111a2e" opacity="0.92"/>
-<text x="1169" y="672" font-size="10" fill="#fbbf24" text-anchor="middle" font-weight="400" font-family="Inter, 'Segoe UI', system-ui, -apple-system, Roboto, 'Helvetica Neue', Arial, sans-serif">hết vòng, mơ hồ</text>
-<path class="flow" d="M210,469 L280,469" fill="none" stroke="#38bdf8" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"  marker-end="url(#m38bdf8)"/>
-<path class="flow slow" d="M455,492 L455.0,512.0 Q455,520 447.0,520.0 L210,520" fill="none" stroke="#64748b" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"  marker-end="url(#m64748b)"/>
-<rect x="258.15" y="514" width="143.70000000000002" height="14" rx="3" fill="#111a2e" opacity="0.92"/>
-<text x="330" y="524" font-size="10" fill="#94a3b8" text-anchor="middle" font-weight="400" font-family="Inter, 'Segoe UI', system-ui, -apple-system, Roboto, 'Helvetica Neue', Arial, sans-serif">refused · ngoài phạm vi</text>
-<path class="flow slow" d="M570,553 L210,553" fill="none" stroke="#38bdf8" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"  marker-end="url(#m38bdf8)"/>
-<rect x="316.35" y="537" width="167.3" height="14" rx="3" fill="#111a2e" opacity="0.92"/>
-<text x="400" y="547" font-size="10" fill="#38bdf8" text-anchor="middle" font-weight="400" font-family="Inter, 'Segoe UI', system-ui, -apple-system, Roboto, 'Helvetica Neue', Arial, sans-serif">stream kết quả về giao diện</text>
+<path class="flow slow" d="M1260,484 L1272.0,484.0 Q1280,484 1280.0,492.0 L1280.0,585.0 Q1280,593 1272.0,593.0 L618.0,593.0 Q610,593 610.0,585.0 L610,576" fill="none" stroke="#fb7185" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"  marker-end="url(#mfb7185)"/>
+<rect x="1009.8" y="587" width="220.4" height="14" rx="3" fill="#111a2e" opacity="0.92"/>
+<text x="1120" y="597" font-size="10" fill="#fb7185" text-anchor="middle" font-weight="400" font-family="Inter, 'Segoe UI', system-ui, -apple-system, Roboto, 'Helvetica Neue', Arial, sans-serif">no_basis · hết vòng, không dùng được</text>
+<path class="flow slow" d="M1260,472 L1290.0,472.0 Q1298,472 1298.0,480.0 L1298.0,635.0 Q1298,643 1290.0,643.0 L1040,643" fill="none" stroke="#fbbf24" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"  marker-end="url(#mfbbf24)"/>
+<rect x="1120.75" y="637" width="96.5" height="14" rx="3" fill="#111a2e" opacity="0.92"/>
+<text x="1169" y="647" font-size="10" fill="#fbbf24" text-anchor="middle" font-weight="400" font-family="Inter, 'Segoe UI', system-ui, -apple-system, Roboto, 'Helvetica Neue', Arial, sans-serif">hết vòng, mơ hồ</text>
+<path class="flow slow" d="M970,620 L970,593" fill="none" stroke="#fbbf24" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+<rect x="916.7" y="602" width="49.300000000000004" height="14" rx="3" fill="#111a2e" opacity="0.92"/>
+<text x="962" y="612" font-size="10" fill="#fbbf24" text-anchor="end" font-weight="400" font-family="Inter, 'Segoe UI', system-ui, -apple-system, Roboto, 'Helvetica Neue', Arial, sans-serif">clarify</text>
+<path class="flow" d="M210,469 L270,469" fill="none" stroke="#38bdf8" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"  marker-end="url(#m38bdf8)"/>
+<path class="flow slow" d="M310,553 L210,553" fill="none" stroke="#38bdf8" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"  marker-end="url(#m38bdf8)"/>
+<rect x="238.3" y="537" width="43.400000000000006" height="14" rx="3" fill="#0d1526" opacity="0.92"/>
+<text x="260" y="547" font-size="10" fill="#38bdf8" text-anchor="middle" font-weight="400" font-family="Inter, 'Segoe UI', system-ui, -apple-system, Roboto, 'Helvetica Neue', Arial, sans-serif">stream</text>
 <path class="flow" d="M830,280 L830,188" fill="none" stroke="#f472b6" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"  marker-end="url(#mf472b6)" marker-start="url(#sf472b6)"/>
 <rect x="834" y="248" width="25.700000000000003" height="14" rx="3" fill="#0d1526" opacity="0.92"/>
 <text x="838" y="258" font-size="10" fill="#f472b6" text-anchor="start" font-weight="400" font-family="Inter, 'Segoe UI', system-ui, -apple-system, Roboto, 'Helvetica Neue', Arial, sans-serif">LLM</text>
@@ -298,77 +306,77 @@
 <g opacity="0">
   <circle r="2.0" fill="url(#orb)" opacity="0.0"/>
   <animateMotion begin="0.3s" dur="32.0s" repeatCount="indefinite" calcMode="linear"
-    keyPoints="0;1;1" keyTimes="0;0.9;1" path="M100,138 L100,469 L710,469 L710,406 L710,469 L1195,469 L1195,553 L625,553 L130,553 L130,138"/>
+    keyPoints="0;1;1" keyTimes="0;0.9;1" path="M100,138 L100,469 L710,469 L710,406 L710,469 L1195,469 L1195,553 L130,553 L130,138"/>
   <animate attributeName="opacity" begin="0.3s" dur="32.0s" repeatCount="indefinite"
     values="0;1;1;0;0" keyTimes="0;0.01;0.895;0.92;1"/>
 </g>
 <g opacity="0">
   <circle r="2.4499999999999997" fill="url(#orb)" opacity="0.04999999999999999"/>
   <animateMotion begin="0.27s" dur="32.0s" repeatCount="indefinite" calcMode="linear"
-    keyPoints="0;1;1" keyTimes="0;0.9;1" path="M100,138 L100,469 L710,469 L710,406 L710,469 L1195,469 L1195,553 L625,553 L130,553 L130,138"/>
+    keyPoints="0;1;1" keyTimes="0;0.9;1" path="M100,138 L100,469 L710,469 L710,406 L710,469 L1195,469 L1195,553 L130,553 L130,138"/>
   <animate attributeName="opacity" begin="0.27s" dur="32.0s" repeatCount="indefinite"
     values="0;1;1;0;0" keyTimes="0;0.01;0.895;0.92;1"/>
 </g>
 <g opacity="0">
   <circle r="2.9" fill="url(#orb)" opacity="0.09999999999999998"/>
   <animateMotion begin="0.24s" dur="32.0s" repeatCount="indefinite" calcMode="linear"
-    keyPoints="0;1;1" keyTimes="0;0.9;1" path="M100,138 L100,469 L710,469 L710,406 L710,469 L1195,469 L1195,553 L625,553 L130,553 L130,138"/>
+    keyPoints="0;1;1" keyTimes="0;0.9;1" path="M100,138 L100,469 L710,469 L710,406 L710,469 L1195,469 L1195,553 L130,553 L130,138"/>
   <animate attributeName="opacity" begin="0.24s" dur="32.0s" repeatCount="indefinite"
     values="0;1;1;0;0" keyTimes="0;0.01;0.895;0.92;1"/>
 </g>
 <g opacity="0">
   <circle r="3.35" fill="url(#orb)" opacity="0.15000000000000002"/>
   <animateMotion begin="0.21s" dur="32.0s" repeatCount="indefinite" calcMode="linear"
-    keyPoints="0;1;1" keyTimes="0;0.9;1" path="M100,138 L100,469 L710,469 L710,406 L710,469 L1195,469 L1195,553 L625,553 L130,553 L130,138"/>
+    keyPoints="0;1;1" keyTimes="0;0.9;1" path="M100,138 L100,469 L710,469 L710,406 L710,469 L1195,469 L1195,553 L130,553 L130,138"/>
   <animate attributeName="opacity" begin="0.21s" dur="32.0s" repeatCount="indefinite"
     values="0;1;1;0;0" keyTimes="0;0.01;0.895;0.92;1"/>
 </g>
 <g opacity="0">
   <circle r="3.8" fill="url(#orb)" opacity="0.2"/>
   <animateMotion begin="0.18s" dur="32.0s" repeatCount="indefinite" calcMode="linear"
-    keyPoints="0;1;1" keyTimes="0;0.9;1" path="M100,138 L100,469 L710,469 L710,406 L710,469 L1195,469 L1195,553 L625,553 L130,553 L130,138"/>
+    keyPoints="0;1;1" keyTimes="0;0.9;1" path="M100,138 L100,469 L710,469 L710,406 L710,469 L1195,469 L1195,553 L130,553 L130,138"/>
   <animate attributeName="opacity" begin="0.18s" dur="32.0s" repeatCount="indefinite"
     values="0;1;1;0;0" keyTimes="0;0.01;0.895;0.92;1"/>
 </g>
 <g opacity="0">
   <circle r="4.25" fill="url(#orb)" opacity="0.25"/>
   <animateMotion begin="0.15s" dur="32.0s" repeatCount="indefinite" calcMode="linear"
-    keyPoints="0;1;1" keyTimes="0;0.9;1" path="M100,138 L100,469 L710,469 L710,406 L710,469 L1195,469 L1195,553 L625,553 L130,553 L130,138"/>
+    keyPoints="0;1;1" keyTimes="0;0.9;1" path="M100,138 L100,469 L710,469 L710,406 L710,469 L1195,469 L1195,553 L130,553 L130,138"/>
   <animate attributeName="opacity" begin="0.15s" dur="32.0s" repeatCount="indefinite"
     values="0;1;1;0;0" keyTimes="0;0.01;0.895;0.92;1"/>
 </g>
 <g opacity="0">
   <circle r="4.699999999999999" fill="url(#orb)" opacity="0.3"/>
   <animateMotion begin="0.12s" dur="32.0s" repeatCount="indefinite" calcMode="linear"
-    keyPoints="0;1;1" keyTimes="0;0.9;1" path="M100,138 L100,469 L710,469 L710,406 L710,469 L1195,469 L1195,553 L625,553 L130,553 L130,138"/>
+    keyPoints="0;1;1" keyTimes="0;0.9;1" path="M100,138 L100,469 L710,469 L710,406 L710,469 L1195,469 L1195,553 L130,553 L130,138"/>
   <animate attributeName="opacity" begin="0.12s" dur="32.0s" repeatCount="indefinite"
     values="0;1;1;0;0" keyTimes="0;0.01;0.895;0.92;1"/>
 </g>
 <g opacity="0">
   <circle r="5.15" fill="url(#orb)" opacity="0.35"/>
   <animateMotion begin="0.09s" dur="32.0s" repeatCount="indefinite" calcMode="linear"
-    keyPoints="0;1;1" keyTimes="0;0.9;1" path="M100,138 L100,469 L710,469 L710,406 L710,469 L1195,469 L1195,553 L625,553 L130,553 L130,138"/>
+    keyPoints="0;1;1" keyTimes="0;0.9;1" path="M100,138 L100,469 L710,469 L710,406 L710,469 L1195,469 L1195,553 L130,553 L130,138"/>
   <animate attributeName="opacity" begin="0.09s" dur="32.0s" repeatCount="indefinite"
     values="0;1;1;0;0" keyTimes="0;0.01;0.895;0.92;1"/>
 </g>
 <g opacity="0">
   <circle r="5.6" fill="url(#orb)" opacity="0.4"/>
   <animateMotion begin="0.06s" dur="32.0s" repeatCount="indefinite" calcMode="linear"
-    keyPoints="0;1;1" keyTimes="0;0.9;1" path="M100,138 L100,469 L710,469 L710,406 L710,469 L1195,469 L1195,553 L625,553 L130,553 L130,138"/>
+    keyPoints="0;1;1" keyTimes="0;0.9;1" path="M100,138 L100,469 L710,469 L710,406 L710,469 L1195,469 L1195,553 L130,553 L130,138"/>
   <animate attributeName="opacity" begin="0.06s" dur="32.0s" repeatCount="indefinite"
     values="0;1;1;0;0" keyTimes="0;0.01;0.895;0.92;1"/>
 </g>
 <g opacity="0">
   <circle r="6.05" fill="url(#orb)" opacity="0.45"/>
   <animateMotion begin="0.03s" dur="32.0s" repeatCount="indefinite" calcMode="linear"
-    keyPoints="0;1;1" keyTimes="0;0.9;1" path="M100,138 L100,469 L710,469 L710,406 L710,469 L1195,469 L1195,553 L625,553 L130,553 L130,138"/>
+    keyPoints="0;1;1" keyTimes="0;0.9;1" path="M100,138 L100,469 L710,469 L710,406 L710,469 L1195,469 L1195,553 L130,553 L130,138"/>
   <animate attributeName="opacity" begin="0.03s" dur="32.0s" repeatCount="indefinite"
     values="0;1;1;0;0" keyTimes="0;0.01;0.895;0.92;1"/>
 </g>
 <g opacity="0">
   <circle r="8" fill="url(#orb)" opacity="1"/>
   <animateMotion begin="0s" dur="32.0s" repeatCount="indefinite" calcMode="linear"
-    keyPoints="0;1;1" keyTimes="0;0.9;1" path="M100,138 L100,469 L710,469 L710,406 L710,469 L1195,469 L1195,553 L625,553 L130,553 L130,138"/>
+    keyPoints="0;1;1" keyTimes="0;0.9;1" path="M100,138 L100,469 L710,469 L710,406 L710,469 L1195,469 L1195,553 L130,553 L130,138"/>
   <animate attributeName="opacity" begin="0s" dur="32.0s" repeatCount="indefinite"
     values="0;1;1;0;0" keyTimes="0;0.01;0.895;0.92;1"/>
 </g>
