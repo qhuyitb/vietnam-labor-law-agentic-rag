@@ -149,22 +149,46 @@ def card(
         t(x + 16, y + 42 + i * 15, s, 11, C["sub"])
 
 
+def rounded(pts: list[tuple[float, float]], r: float = 8) -> str:
+    """Đường gấp khúc có góc bo bán kính r (bé hơn nếu đoạn ngắn)."""
+    d = f"M{pts[0][0]},{pts[0][1]}"
+    for (x0, y0), (x1, y1), (x2, y2) in zip(pts, pts[1:], pts[2:], strict=False):
+        r1 = min(r, dist((x0, y0), (x1, y1)) / 2, dist((x1, y1), (x2, y2)) / 2)
+        a = r1 / dist((x0, y0), (x1, y1))
+        b = r1 / dist((x1, y1), (x2, y2))
+        d += f" L{x1 - (x1 - x0) * a:.1f},{y1 - (y1 - y0) * a:.1f}"
+        d += f" Q{x1},{y1} {x1 + (x2 - x1) * b:.1f},{y1 + (y2 - y1) * b:.1f}"
+    return d + f" L{pts[-1][0]},{pts[-1][1]}"
+
+
 def edge(
     pts: list[tuple[float, float]], color: str, kind: str = "flow", arrow: str = "end"
 ) -> None:
-    """Dây nhiều đoạn; kind: flow (chạy), slow (chạy chậm), dash (nét đứt đứng yên)."""
-    d = "M" + " L".join(f"{x},{y}" for x, y in pts)
-    cls = {"flow": "flow", "slow": "flow slow", "dash": ""}[kind]
-    style = 'stroke-dasharray="4 5"' if kind == "dash" else ""
+    """Dây nhiều đoạn, góc bo.
+
+    kind: flow / slow là nét liền mảnh có hạt sáng chạy dọc (nhanh / chậm); dash là nét đứt
+    đứng yên cho triển khai và quan sát. arrow: end, both hoặc none.
+    """
+    d = rounded(pts)
     mid = color.lstrip("#")
     m = ""
     if arrow in ("end", "both"):
         m += f' marker-end="url(#m{mid})"'
     if arrow == "both":
         m += f' marker-start="url(#s{mid})"'
+    if kind == "dash":
+        out.append(
+            f'<path d="{d}" fill="none" stroke="{color}" stroke-width="1.2" '
+            f'stroke-dasharray="4 4" stroke-opacity="0.8"{m}/>'
+        )
+        return
     out.append(
-        f'<path class="{cls}" d="{d}" fill="none" stroke="{color}" stroke-width="1.8" '
-        f'stroke-linecap="round" stroke-linejoin="round" {style}{m}/>'
+        f'<path d="{d}" fill="none" stroke="{color}" stroke-width="1.4" stroke-opacity="0.75"{m}/>'
+    )
+    cls = "flow slow" if kind == "slow" else "flow"
+    out.append(
+        f'<path class="{cls}" d="{d}" fill="none" stroke="{color}" stroke-width="2" '
+        f'stroke-linecap="round"/>'
     )
 
 
@@ -257,8 +281,8 @@ edge([(200, 162), (160, 162)], C["app"], "slow")
 edge([(275, 180), (275, 232)], C["app"])
 edge([(305, 232), (305, 180)], C["app"], "slow")
 label(315, 210, "SSE từng bước", anchor="start")
-edge([(290, 296), (290, 352)], C["muted"], "dash", "both")
-edge([(200, 284), (190, 284), (190, 477), (200, 477)], C["muted"], "dash", "both")
+edge([(290, 296), (290, 352)], C["muted"], "dash", "none")
+edge([(200, 270), (190, 270), (190, 477), (200, 477)], C["muted"], "dash", "none")
 
 # ---------------------------------------------------------------- khung Agent
 rect(410, 120, 680, 492, C["line"], C["panel"], rx="14")
@@ -343,16 +367,16 @@ edge([(770, 489), (800, 489)], C["app"])
 edge([(860, 512), (860, 526), (482, 526), (482, 566)], C["app"])
 
 # vào và ra khỏi graph
-edge([(380, 244), (405, 244), (405, 321), (430, 321)], C["app"])
-edge([(430, 580), (395, 580), (395, 290), (380, 290)], C["app"], "slow")
+edge([(380, 262), (470, 262), (470, 298)], C["app"])
+edge([(430, 580), (395, 580), (395, 284), (380, 284)], C["app"], "slow")
 label(395, 440, "stream", C["app"])
 
 # ---------------------------------------------------------------- kho dữ liệu (trong Docker Compose)
 card(780, 650, 140, 64, "Qdrant", ["dense + sparse"], C["store"], "qdrant", at=(800, 248))
 card(950, 650, 140, 64, "PostgreSQL", ["văn bản · hiệu lực"], C["store"], "postgresql")
-edge([(850, 612), (850, 650)], C["store"], "flow", "both")
+edge([(850, 612), (850, 650)], C["store"])
 label(850, 634, "hybrid", C["store"])
-edge([(1020, 612), (1020, 650)], C["store"], "flow", "both")
+edge([(1020, 612), (1020, 650)], C["store"])
 label(1020, 634, "tra cứu", C["store"])
 
 # ---------------------------------------------------------------- bên ngoài: GPU, Langfuse, CI/CD
@@ -366,9 +390,9 @@ t(1177, 189, "vLLM · Qwen3-14B AWQ", 12, C["text"], weight="600", mono="1")
 t(1177, 205, "tool calling · JSON schema · 16k", 10, C["sub"])
 rect(1165, 222, 230, 40, C["model"], "#1a1430", rx="8", extra='stroke-opacity="0.6"')
 t(1177, 247, "TEI · bge-reranker-v2-m3", 12, C["text"], weight="600", mono="1")
-edge([(1090, 193), (1165, 193)], C["model"], "flow", "both")
+edge([(1090, 193), (1165, 193)], C["model"])
 label(1127, 186, "LLM", C["model"])
-edge([(1090, 242), (1165, 242)], C["model"], "flow", "both")
+edge([(1090, 242), (1165, 242)], C["model"])
 label(1127, 235, "rerank", C["model"])
 
 card(
@@ -419,9 +443,9 @@ edge([(1332, 792), (1332, 734), (1020, 734), (1020, 714)], C["pipe"], "slow")
 path = [
     (90, 144),
     (275, 144),
-    (275, 244),
-    (405, 244),
-    (405, 321),
+    (275, 262),
+    (470, 262),
+    (470, 321),
     (800, 321),
     (800, 248),
     (800, 321),
@@ -437,8 +461,8 @@ path = [
     (482, 526),
     (482, 580),
     (395, 580),
-    (395, 290),
-    (305, 290),
+    (395, 284),
+    (305, 284),
     (305, 162),
     (90, 162),
 ]
@@ -484,19 +508,21 @@ packet += orb(8, 1, 0)
 rise, fade = 0.3 / PERIOD * 100, 2.2 / PERIOD * 100
 
 markers = []
-for col in dict.fromkeys(C[k] for k in ("app", "tool", "model", "store", "pipe", "muted")):
+for col in dict.fromkeys(C[k] for k in ("app", "tool", "model", "store", "pipe", "muted", "rose")):
     mid = col.lstrip("#")
+    # Mũi tên kích thước cố định 8px (userSpaceOnUse), không phóng theo độ dày nét.
+    common = 'viewBox="0 0 10 10" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse"'
     markers.append(
-        f'<marker id="m{mid}" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" '
-        f'orient="auto"><path d="M0,1 L9,5 L0,9 z" fill="{col}"/></marker>'
-        f'<marker id="s{mid}" viewBox="0 0 10 10" refX="1.5" refY="5" markerWidth="7" markerHeight="7" '
-        f'orient="auto"><path d="M10,1 L1,5 L10,9 z" fill="{col}"/></marker>'
+        f'<marker id="m{mid}" {common} refX="9" refY="5" orient="auto">'
+        f'<path d="M0,1 L10,5 L0,9 L2.5,5 z" fill="{col}"/></marker>'
+        f'<marker id="s{mid}" {common} refX="1" refY="5" orient="auto">'
+        f'<path d="M10,1 L0,5 L10,9 L7.5,5 z" fill="{col}"/></marker>'
     )
 
 style = f"""
-.flow {{ stroke-dasharray: 6 6; animation: dash 0.9s linear infinite; }}
-.slow {{ animation-duration: 1.8s; }}
-@keyframes dash {{ to {{ stroke-dashoffset: -12; }} }}
+.flow {{ stroke-dasharray: 0.1 13; opacity: 0.9; animation: dash 1.1s linear infinite; }}
+.slow {{ animation-duration: 2.2s; }}
+@keyframes dash {{ to {{ stroke-dashoffset: -13.1; }} }}
 .g {{ opacity: 0; animation: glow {PERIOD}s linear infinite; }}
 @keyframes glow {{ 0% {{ opacity: 0; }} {rise:.2f}% {{ opacity: 1; }} {fade:.2f}% {{ opacity: 0; }} 100% {{ opacity: 0; }} }}
 @media (prefers-reduced-motion: reduce) {{ .flow, .g {{ animation: none; }} }}
