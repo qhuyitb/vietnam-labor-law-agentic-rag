@@ -46,6 +46,7 @@
     when: benh_dai_ngay == 1 and so_nam_dong < 15
     formula: luong_dong / 24 * 50% * so_ngay
   drafted_by: Claude (Claude Code), 2026-11-28
+  reviewed_by: [qhuyitb]
 - id: tt12-14-mot-lan-nghi-huu
   doc_id: '179089'
   doc_num: 12/2025/TT-BNV
@@ -78,6 +79,7 @@
     when: la_nam == 0 and so_nam > 30
     formula: 0.5 * (so_nam - 30 - nam_sau_tuoi) * luong_bq + 2 * nam_sau_tuoi * luong_bq
   drafted_by: Claude (Claude Code), 2026-11-28
+  reviewed_by: [qhuyitb]
 - id: tt12-16-binh-quan-tien-luong
   doc_id: '179089'
   doc_num: 12/2025/TT-BNV
@@ -108,6 +110,7 @@
     when: thang_nha_nuoc > 0
     formula: (thang_nha_nuoc * bq_nha_nuoc + tong_tien_sdld) / tong_thang
   drafted_by: Claude (Claude Code), 2026-11-28
+  reviewed_by: [qhuyitb]
   note: Người có toàn bộ thời gian đóng theo lương Nhà nước (khoản 1) lấy bình quân của số năm cuối theo năm bắt đầu tham gia; thẻ nhận mức đó làm dữ kiện bq_nha_nuoc.
 - id: tt12-18-than-nhan-dong-tiep
   doc_id: '179089'
@@ -129,4 +132,5 @@
     when: thang_thieu <= 6
     formula: 0.22 * luong * thang_thieu
   drafted_by: Claude (Claude Code), 2026-11-28
+  reviewed_by: [qhuyitb]
   note: Thân nhân không đóng thì giải quyết trợ cấp tuất một lần.

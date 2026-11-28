@@ -26,6 +26,7 @@
     when: phan_nsdld == 1
     formula: 1% * luong
   drafted_by: Claude (Claude Code), 2026-11-28
+  reviewed_by: [qhuyitb]
 - id: nđ374-15-muc-tro-cap-that-nghiep
   doc_id: '186281'
   doc_num: 374/2025/NĐ-CP
@@ -52,6 +53,7 @@
     when: luong_toi_thieu_vung > 0
     formula: min(60% * luong_bq, 5 * luong_toi_thieu_vung)
   drafted_by: Claude (Claude Code), 2026-11-28
+  reviewed_by: [qhuyitb]
   note: Câu hỏi không nêu lương tối thiểu vùng thì không áp được mức trần; câu trả lời phải nói rõ điều này.
 - id: nđ374-5-giam-dong-nld-khuyet-tat
   doc_id: '186281'
@@ -72,6 +74,7 @@
     - không quá 12 tháng đầu kể từ khi tuyển mới người lao động khuyết tật
     formula: 0.01 * luong * min(so_thang, 12)
   drafted_by: Claude (Claude Code), 2026-11-28
+  reviewed_by: [qhuyitb]
 - id: nđ374-7-luong-thang-dong-bhtn
   doc_id: '186281'
   doc_num: 374/2025/NĐ-CP
@@ -92,6 +95,7 @@
     - tiền lương tính trong tháng bằng tiền lương theo tuần nhân với số tuần làm việc trong tháng
     formula: don_gia * so_don_vi
   drafted_by: Claude (Claude Code), 2026-11-28
+  reviewed_by: [qhuyitb]
 - id: nđ374-8-thoi-gian-bao-luu
   doc_id: '186281'
   doc_num: 374/2025/NĐ-CP
@@ -113,3 +117,4 @@
     - Thời gian bảo lưu được tính bằng tổng thời gian đóng bảo hiểm thất nghiệp trừ đi thời gian đóng đã được hưởng trợ cấp thất nghiệp theo nguyên tắc mỗi tháng đã hưởng trợ cấp thất nghiệp tương ứng 12 tháng đã đóng bảo hiểm thất nghiệp
     formula: max(tong_thang_dong - 12 * thang_da_huong - thang_le_da_bao_luu, 0)
   drafted_by: Claude (Claude Code), 2026-11-28
+  reviewed_by: [qhuyitb]

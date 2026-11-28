@@ -26,6 +26,7 @@
     when: phan_nsdld == 1
     formula: 1% * luong
   drafted_by: Claude (Claude Code), 2026-11-28
+  reviewed_by: [qhuyitb]
   note: Mức cụ thể 1% ở NĐ 374/2025 Điều 4.
 - id: vl-39-muc-tro-cap-that-nghiep
   doc_id: '179273'
@@ -53,6 +54,7 @@
     when: luong_toi_thieu_vung > 0
     formula: min(60% * luong_bq, 5 * luong_toi_thieu_vung)
   drafted_by: Claude (Claude Code), 2026-11-28
+  reviewed_by: [qhuyitb]
   note: Câu hỏi không nêu lương tối thiểu vùng thì không áp được mức trần; câu trả lời phải nói rõ điều này.
 - id: vl-39-thoi-gian-huong
   doc_id: '179273'
@@ -80,3 +82,4 @@
     when: so_thang_dong + 12 * so_nam_dong > 36
     formula: min(3 + floor((so_thang_dong + 12 * so_nam_dong - 36) / 12), 12)
   drafted_by: Claude (Claude Code), 2026-11-28
+  reviewed_by: [qhuyitb]

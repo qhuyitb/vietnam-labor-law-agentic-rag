@@ -28,4 +28,5 @@
     when: la_nam == 0
     formula: min(55 + 4 / 12 + 4 / 12 * (nam_nghi_huu - 2021), 60)
   drafted_by: Claude (Claude Code), 2026-11-28
+  reviewed_by: [qhuyitb]
   note: Chỉ dùng cho năm từ 2021 trở đi; khớp bảng lộ trình khoản 2. Tháng sinh đối chiếu theo Phụ lục I.

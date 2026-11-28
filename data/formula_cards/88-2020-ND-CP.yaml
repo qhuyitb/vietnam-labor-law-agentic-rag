@@ -21,6 +21,7 @@
     - nhưng không quá 20 tháng lương cơ sở
     formula: min(tong_luong, 20 * luong_co_so)
   drafted_by: Claude (Claude Code), 2026-11-28
+  reviewed_by: [qhuyitb]
 - id: nđ88-13-ho-tro-chuyen-nghe
   doc_id: '143470'
   doc_num: 88/2020/NĐ-CP
@@ -38,6 +39,7 @@
     - Mức hỗ trợ tối đa là 50% mức học phí, nhưng không quá 15 lần mức lương cơ sở
     formula: min(0.5 * hoc_phi, 15 * luong_co_so)
   drafted_by: Claude (Claude Code), 2026-11-28
+  reviewed_by: [qhuyitb]
   note: Tối đa hai lần mỗi người, mỗi năm một lần.
 - id: nđ88-17-ho-tro-kham-bnn
   doc_id: '143470'
@@ -55,6 +57,7 @@
     - Mức hỗ trợ bằng 50% chi phí khám bệnh nghề nghiệp tính theo biểu giá khám bệnh nghề nghiệp do Bộ trưởng Bộ Y tế ban hành tại thời điểm người lao động khám bệnh nghề nghiệp sau khi đã được bảo hiểm y tế chi trả, nhưng không quá 800 nghìn đồng/người/lần khám
     formula: min(0.5 * chi_phi, 800000)
   drafted_by: Claude (Claude Code), 2026-11-28
+  reviewed_by: [qhuyitb]
   note: Tối đa 02 lần mỗi người, mỗi năm 01 lần.
 - id: nđ88-21-ho-tro-chua-bnn
   doc_id: '143470'
@@ -72,6 +75,7 @@
     - Mức hỗ trợ bằng 50% chi phí chữa bệnh nghề nghiệp tính theo biểu giá chữa bệnh nghề nghiệp tại thời điểm người lao động chữa bệnh nghề nghiệp theo quy định của Bộ trưởng Bộ Y tế sau khi đã được bảo hiểm y tế chi trả, nhưng không quá 15 triệu đồng/người
     formula: min(0.5 * chi_phi, 15000000)
   drafted_by: Claude (Claude Code), 2026-11-28
+  reviewed_by: [qhuyitb]
   note: Tối đa 02 lần mỗi người, mỗi năm 01 lần.
 - id: nđ88-25-ho-tro-phuc-hoi-chuc-nang
   doc_id: '143470'
@@ -89,6 +93,7 @@
     - Mức hỗ trợ kinh phí phục hồi chức năng lao động tối đa bằng 50% chi phí phục hồi chức năng lao động tính theo biểu giá phục hồi chức năng lao động tại thời điểm người lao động phục hồi chức năng lao động theo quy định của Bộ trưởng Bộ Y tế sau khi đã được bảo hiểm y tế chi trả, nhưng không vượt quá 3 triệu đồng/người/lượt
     formula: min(0.5 * chi_phi, 3000000)
   drafted_by: Claude (Claude Code), 2026-11-28
+  reviewed_by: [qhuyitb]
   note: Tối đa 02 lần mỗi người, mỗi năm 01 lần.
 - id: nđ88-34-ho-tro-huan-luyen
   doc_id: '143470'
@@ -120,4 +125,5 @@
     when: dinh_ky == 1
     formula: min(0.7 * chi_phi, 0.5 * muc_tran)
   drafted_by: Claude (Claude Code), 2026-11-28
+  reviewed_by: [qhuyitb]
   note: Tối đa một lần trong vòng 24 tháng.

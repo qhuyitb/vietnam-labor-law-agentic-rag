@@ -37,6 +37,7 @@
     when: chet == 0 and muc_suy_giam >= 11 and muc_suy_giam <= 80
     formula: (1.5 + (muc_suy_giam - 10) * 0.4) * luong_thang
   drafted_by: Claude (Claude Code), 2026-11-28
+  reviewed_by: [qhuyitb]
 - id: tt28-4-tro-cap-loi-nld
   doc_id: '155991'
   doc_num: 28/2021/TT-BLĐTBXH
@@ -69,6 +70,7 @@
     extra_passages:
     - '155991:3'
   drafted_by: Claude (Claude Code), 2026-11-28
+  reviewed_by: [qhuyitb]
 - id: tt28-9-tro-cap-tnld-bnn
   doc_id: '155991'
   doc_num: 28/2021/TT-BLĐTBXH
@@ -102,6 +104,7 @@
     when: m >= 31 and m <= 100
     formula: 0.3 * lmin + (m - 31) * 0.02 * lmin + 0.005 * l + max(t - 1, 0) * 0.003 * l
   drafted_by: Claude (Claude Code), 2026-11-28
+  reviewed_by: [qhuyitb]
   note: Trợ cấp một lần tính bằng đồng; trợ cấp hằng tháng tính bằng đồng/tháng. Cùng công thức Điều 48, 49 Luật ATVSLĐ.
 - id: tt28-10-giam-dinh-lai
   doc_id: '155991'
@@ -132,6 +135,7 @@
     when: m1 >= 31
     formula: 0.3 * lmin + (m1 - 31) * 0.02 * lmin + 0.005 * l + max(t - 1, 0) * 0.003 * l
   drafted_by: Claude (Claude Code), 2026-11-28
+  reviewed_by: [qhuyitb]
   note: Giám định lại từ 31% trở lên thì hưởng hằng tháng theo mức suy giảm mới (đồng/tháng).
 - id: tt28-10-nhom-truoc-2007
   doc_id: '155991'
@@ -181,6 +185,7 @@
     when: m1 >= 91 and m1 <= 100
     formula: 1.6 * lmin
   drafted_by: Claude (Claude Code), 2026-11-28
+  reviewed_by: [qhuyitb]
   note: Giám định lại dưới 31% thì hưởng trợ cấp một lần theo bảng riêng (4 hoặc 8 tháng lương cơ sở), thẻ không tính.
 - id: tt28-11-giam-dinh-tong-hop
   doc_id: '155991'
@@ -204,4 +209,5 @@
     when: m2 >= 31
     formula: 0.3 * lmin + (m2 - 31) * 0.02 * lmin + 0.005 * l + max(t - 1, 0) * 0.003 * l
   drafted_by: Claude (Claude Code), 2026-11-28
+  reviewed_by: [qhuyitb]
   note: Giám định tổng hợp dưới 31% thì hưởng trợ cấp một lần theo khoản 2, thẻ không tính.

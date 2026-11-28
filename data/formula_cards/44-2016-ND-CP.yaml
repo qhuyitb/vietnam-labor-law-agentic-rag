@@ -18,6 +18,7 @@
     - Thời gian huấn luyện lại bằng 50% thời gian huấn luyện lần đầu
     formula: 0.5 * gio_lan_dau
   drafted_by: Claude (Claude Code), 2026-11-28
+  reviewed_by: [qhuyitb]
   note: 'Huấn luyện cập nhật ít nhất 02 năm một lần: thời gian ít nhất bằng 50% lần đầu.'
 - id: nđ44-32-ho-tro-huan-luyen
   doc_id: '117760'
@@ -37,3 +38,4 @@
     - Mức hỗ trợ theo chi phí thực tế của khóa huấn luyện an toàn, vệ sinh lao động nhưng không quá 50% mức lương cơ sở/người/khóa huấn luyện
     formula: min(chi_phi, 0.5 * luong_co_so)
   drafted_by: Claude (Claude Code), 2026-11-28
+  reviewed_by: [qhuyitb]

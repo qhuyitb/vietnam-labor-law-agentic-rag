@@ -62,6 +62,7 @@
     extra_passages:
     - '70811:38:4'
   drafted_by: Claude (Claude Code), 2026-11-28
+  reviewed_by: [qhuyitb]
 - id: atvsld-48-tro-cap-mot-lan
   doc_id: '70811'
   doc_num: 84/2015/QH13
@@ -89,6 +90,7 @@
     when: muc_suy_giam >= 5 and muc_suy_giam <= 30
     formula: 5 * luong_co_so + (muc_suy_giam - 5) * 0.5 * luong_co_so + (0.5 + 0.3 * max(so_nam_dong - 1, 0)) * luong_dong
   drafted_by: Claude (Claude Code), 2026-11-28
+  reviewed_by: [qhuyitb]
 - id: atvsld-49-tro-cap-hang-thang
   doc_id: '70811'
   doc_num: 84/2015/QH13
@@ -110,6 +112,7 @@
     when: muc_suy_giam >= 31
     formula: 30% * luong_co_so + 2% * (muc_suy_giam - 31) * luong_co_so + (0.5% + 0.3% * max(so_nam_dong - 1, 0)) * luong_dong
   drafted_by: Claude (Claude Code), 2026-11-28
+  reviewed_by: [qhuyitb]
 - id: atvsld-53-tro-cap-chet
   doc_id: '70811'
   doc_num: 84/2015/QH13
@@ -125,6 +128,7 @@
     - Thân nhân người lao động được hưởng trợ cấp một lần bằng ba mươi sáu lần mức lương cơ sở tại tháng người lao động bị chết
     formula: 36 * luong_co_so
   drafted_by: Claude (Claude Code), 2026-11-28
+  reviewed_by: [qhuyitb]
 - id: atvsld-54-duong-suc
   doc_id: '70811'
   doc_num: 84/2015/QH13
@@ -142,6 +146,7 @@
     - Người lao động quy định tại khoản 1 Điều này được hưởng 01 ngày bằng 30% mức lương cơ sở
     formula: 30% * luong_co_so * so_ngay
   drafted_by: Claude (Claude Code), 2026-11-28
+  reviewed_by: [qhuyitb]
 - id: atvsld-52-tro-cap-phuc-vu
   doc_id: '70811'
   doc_num: 84/2015/QH13
@@ -163,6 +168,7 @@
     when: du_dieu_kien == 1
     formula: luong_co_so
   drafted_by: Claude (Claude Code), 2026-11-28
+  reviewed_by: [qhuyitb]
 - id: atvsld-55-ho-tro-chuyen-nghe
   doc_id: '70811'
   doc_num: 84/2015/QH13
@@ -181,4 +187,5 @@
     - Mức hỗ trợ không quá 50% mức học phí và không quá mười lăm lần mức lương cơ sở
     formula: min(0.5 * hoc_phi, 15 * luong_co_so)
   drafted_by: Claude (Claude Code), 2026-11-28
+  reviewed_by: [qhuyitb]
   note: Tối đa hai lần mỗi người, mỗi năm một lần.

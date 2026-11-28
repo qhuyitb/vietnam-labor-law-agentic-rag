@@ -25,4 +25,5 @@
     when: ty_le_thoi_gio < 0.5
     formula: dinh_suat / 2
   drafted_by: Claude (Claude Code), 2026-11-28
+  reviewed_by: [qhuyitb]
   note: Làm thêm giờ thì định suất tăng tương ứng số giờ làm thêm theo cùng nguyên tắc.

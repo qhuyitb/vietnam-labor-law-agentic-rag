@@ -41,4 +41,5 @@
     when: si_quan_thuyen_vien == 1 and so_thang >= 36
     formula: min(1.5 * luong_thang * so_thang / 12, 3 * luong_thang)
   drafted_by: Claude (Claude Code), 2026-11-28
+  reviewed_by: [qhuyitb]
   note: Một số thị trường có mức trần thấp hơn do Bộ quy định (Phụ lục Thông tư 21/2021); gia hạn hợp đồng tối đa 0,5 tháng lương mỗi 12 tháng.

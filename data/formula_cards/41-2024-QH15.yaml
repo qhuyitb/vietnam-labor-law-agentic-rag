@@ -19,6 +19,7 @@
     - 22% tiền lương làm căn cứ đóng bảo hiểm xã hội vào quỹ hưu trí và tử tuất
     formula: 3% * luong_dong + 22% * luong_dong
   drafted_by: Claude (Claude Code), 2026-11-28
+  reviewed_by: [qhuyitb]
 - id: bhxh-33-nld-dong
   doc_id: '175027'
   doc_num: 41/2024/QH15
@@ -34,6 +35,7 @@
     - Mức đóng hằng tháng bằng 8% tiền lương làm căn cứ đóng bảo hiểm xã hội bắt buộc vào quỹ hưu trí và tử tuất
     formula: 8% * luong_dong
   drafted_by: Claude (Claude Code), 2026-11-28
+  reviewed_by: [qhuyitb]
 - id: bhxh-34-nsdld-dong
   doc_id: '175027'
   doc_num: 41/2024/QH15
@@ -50,6 +52,7 @@
     - 14% vào quỹ hưu trí và tử tuất
     formula: 3% * luong_dong + 14% * luong_dong
   drafted_by: Claude (Claude Code), 2026-11-28
+  reviewed_by: [qhuyitb]
   note: Chưa gồm quỹ tai nạn lao động, bệnh nghề nghiệp (Luật ATVSLĐ, NĐ 58/2020).
 - id: bhxh-36-tu-nguyen-dong
   doc_id: '175027'
@@ -67,6 +70,7 @@
     - hằng tháng đóng bằng 22% mức thu nhập làm căn cứ đóng bảo hiểm xã hội tự nguyện vào quỹ hưu trí và tử tuất
     formula: 22% * thu_nhap
   drafted_by: Claude (Claude Code), 2026-11-28
+  reviewed_by: [qhuyitb]
 - id: bhxh-45-tro-cap-om-dau
   doc_id: '175027'
   doc_num: 41/2024/QH15
@@ -111,6 +115,7 @@
     when: benh_dai_ngay == 1 and so_nam_dong < 15
     formula: 50% * luong_dong / 24 * so_ngay
   drafted_by: Claude (Claude Code), 2026-11-28
+  reviewed_by: [qhuyitb]
 - id: bhxh-46-duong-suc-om-dau
   doc_id: '175027'
   doc_num: 41/2024/QH15
@@ -130,6 +135,7 @@
     - Mức hưởng cho một ngày nghỉ dưỡng sức, phục hồi sức khỏe sau khi ốm đau bằng 30% mức tham chiếu
     formula: 30% * muc_tham_chieu * so_ngay
   drafted_by: Claude (Claude Code), 2026-11-28
+  reviewed_by: [qhuyitb]
 - id: bhxh-58-tro-cap-sinh-con
   doc_id: '175027'
   doc_num: 41/2024/QH15
@@ -148,6 +154,7 @@
     - Mức trợ cấp một lần cho mỗi con quy định tại các khoản 1, 2 và 3 Điều này bằng 02 lần mức tham chiếu
     formula: 2 * muc_tham_chieu * so_con
   drafted_by: Claude (Claude Code), 2026-11-28
+  reviewed_by: [qhuyitb]
 - id: bhxh-59-tro-cap-thai-san
   doc_id: '175027'
   doc_num: 41/2024/QH15
@@ -170,6 +177,7 @@
     - trường hợp có ngày lẻ hoặc trường hợp quy định tại Điều 52 và Điều 57 của Luật này thì mức trợ cấp mỗi ngày được tính bằng mức trợ cấp thai sản một tháng chia cho 30 ngày
     formula: 100% * luong_bq * so_thang + 100% * luong_bq / 30 * so_ngay_le
   drafted_by: Claude (Claude Code), 2026-11-28
+  reviewed_by: [qhuyitb]
   note: Chưa gồm trợ cấp một lần khi sinh con (thẻ bhxh-58-tro-cap-sinh-con).
 - id: bhxh-60-duong-suc-thai-san
   doc_id: '175027'
@@ -188,6 +196,7 @@
     - Mức hưởng cho một ngày nghỉ dưỡng sức, phục hồi sức khỏe sau thai sản bằng 30% mức tham chiếu
     formula: 30% * muc_tham_chieu * so_ngay
   drafted_by: Claude (Claude Code), 2026-11-28
+  reviewed_by: [qhuyitb]
 - id: bhxh-66-luong-huu
   doc_id: '175027'
   doc_num: 41/2024/QH15
@@ -221,6 +230,7 @@
     when: la_nam == 1 and so_nam >= 15 and so_nam < 20
     formula: (40% + 1% * (so_nam - 15)) * luong_bq
   drafted_by: Claude (Claude Code), 2026-11-28
+  reviewed_by: [qhuyitb]
   note: Không tính giảm do nghỉ hưu trước tuổi (khoản 3).
 - id: bhxh-68-tro-cap-mot-lan-nghi-huu
   doc_id: '175027'
@@ -250,6 +260,7 @@
     when: la_nam == 0 and so_nam > 30
     formula: 0.5 * (so_nam - 30) * luong_bq
   drafted_by: Claude (Claude Code), 2026-11-28
+  reviewed_by: [qhuyitb]
 - id: bhxh-70-mot-lan
   doc_id: '175027'
   doc_num: 41/2024/QH15
@@ -274,6 +285,7 @@
     when: nam_truoc_2014 + nam_tu_2014 >= 1
     formula: (1.5 * nam_truoc_2014 + 2 * nam_tu_2014) * luong_bq
   drafted_by: Claude (Claude Code), 2026-11-28
+  reviewed_by: [qhuyitb]
   note: Chưa đủ một năm thì bằng số tiền đã đóng (điểm c), không có thẻ.
 - id: bhxh-85-mai-tang
   doc_id: '175027'
@@ -290,6 +302,7 @@
     - Mức trợ cấp mai táng bằng 10 lần mức tham chiếu tại tháng mà người quy định tại khoản 1 Điều này chết
     formula: 10 * muc_tham_chieu
   drafted_by: Claude (Claude Code), 2026-11-28
+  reviewed_by: [qhuyitb]
 - id: bhxh-87-tuat-hang-thang
   doc_id: '175027'
   doc_num: 41/2024/QH15
@@ -318,6 +331,7 @@
     when: khong_nguoi_nuoi == 1
     formula: 70% * muc_tham_chieu * so_than_nhan
   drafted_by: Claude (Claude Code), 2026-11-28
+  reviewed_by: [qhuyitb]
 - id: bhxh-89-tuat-mot-lan
   doc_id: '175027'
   doc_num: 41/2024/QH15
@@ -341,6 +355,7 @@
     - Bằng 02 tháng mức bình quân tiền lương làm căn cứ đóng bảo hiểm xã hội cho các năm đóng bảo hiểm xã hội từ năm 2014 trở đi
     formula: max((1.5 * nam_truoc_2014 + 2 * nam_tu_2014) * luong_bq, 3 * luong_bq)
   drafted_by: Claude (Claude Code), 2026-11-28
+  reviewed_by: [qhuyitb]
 - id: bhxh-99-luong-huu-tu-nguyen
   doc_id: '175027'
   doc_num: 41/2024/QH15
@@ -373,6 +388,7 @@
     when: la_nam == 1 and so_nam >= 15 and so_nam < 20
     formula: (40% + 1% * (so_nam - 15)) * thu_nhap_bq
   drafted_by: Claude (Claude Code), 2026-11-28
+  reviewed_by: [qhuyitb]
 - id: bhxh-102-mot-lan-tu-nguyen
   doc_id: '175027'
   doc_num: 41/2024/QH15
@@ -397,6 +413,7 @@
     when: nam_truoc_2014 + nam_tu_2014 >= 1
     formula: (1.5 * nam_truoc_2014 + 2 * nam_tu_2014) * thu_nhap_bq
   drafted_by: Claude (Claude Code), 2026-11-28
+  reviewed_by: [qhuyitb]
 - id: bhxh-109-mai-tang-tu-nguyen
   doc_id: '175027'
   doc_num: 41/2024/QH15
@@ -412,6 +429,7 @@
     - Mức trợ cấp mai táng bằng 10 lần mức tham chiếu tại tháng mà người quy định tại khoản 1 Điều này chết
     formula: 10 * muc_tham_chieu
   drafted_by: Claude (Claude Code), 2026-11-28
+  reviewed_by: [qhuyitb]
 - id: bhxh-40-tien-cham-dong
   doc_id: '175027'
   doc_num: 41/2024/QH15
@@ -430,6 +448,7 @@
     - nộp số tiền bằng 0,03%/ngày tính trên số tiền bảo hiểm xã hội, bảo hiểm thất nghiệp chậm đóng và số ngày chậm đóng
     formula: 0.0003 * so_tien * so_ngay
   drafted_by: Claude (Claude Code), 2026-11-28
+  reviewed_by: [qhuyitb]
   note: Ngoài khoản này còn phải đóng đủ số tiền chậm đóng và có thể bị xử phạt hành chính.
 - id: bhxh-41-tien-tron-dong
   doc_id: '175027'
@@ -449,6 +468,7 @@
     - nộp số tiền bằng 0,03%/ngày tính trên số tiền bảo hiểm xã hội, bảo hiểm thất nghiệp trốn đóng và số ngày trốn đóng
     formula: 0.0003 * so_tien * so_ngay
   drafted_by: Claude (Claude Code), 2026-11-28
+  reviewed_by: [qhuyitb]
   note: Ngoài khoản này còn phải đóng đủ số tiền trốn đóng và bị xử phạt hoặc truy cứu trách nhiệm hình sự.
 - id: bhxh-76-mot-lan-dinh-cu
   doc_id: '175027'
@@ -485,6 +505,7 @@
     when: la_luong_huu == 0
     formula: 3 * muc_dang_huong
   drafted_by: Claude (Claude Code), 2026-11-28
+  reviewed_by: [qhuyitb]
 - id: bhxh-115-mot-lan-dinh-cu-tu-nguyen
   doc_id: '175027'
   doc_num: 41/2024/QH15
@@ -519,6 +540,7 @@
     when: la_luong_huu == 0
     formula: 3 * muc_dang_huong
   drafted_by: Claude (Claude Code), 2026-11-28
+  reviewed_by: [qhuyitb]
 - id: bhxh-100-mot-lan-nghi-huu-tu-nguyen
   doc_id: '175027'
   doc_num: 41/2024/QH15
@@ -553,6 +575,7 @@
     when: la_nam == 0 and so_nam > 30
     formula: 0.5 * (so_nam - 30 - nam_sau_tuoi) * tn_bq + 2 * nam_sau_tuoi * tn_bq
   drafted_by: Claude (Claude Code), 2026-11-28
+  reviewed_by: [qhuyitb]
 - id: bhxh-110-tuat-mot-lan-tu-nguyen
   doc_id: '175027'
   doc_num: 41/2024/QH15
@@ -611,4 +634,5 @@
     when: dang_huong_luong_huu == 1 and thang_da_huong > 2
     formula: max((48 - 0.5 * (thang_da_huong - 2)) * luong_huu, 3 * luong_huu)
   drafted_by: Claude (Claude Code), 2026-11-28
+  reviewed_by: [qhuyitb]
   note: 'Người vừa đóng bắt buộc vừa đóng tự nguyện: mức tối thiểu 03 lần bình quân tiền lương và thu nhập (khoản 3), thẻ không áp dụng.'

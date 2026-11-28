@@ -47,6 +47,7 @@
     extra_passages:
     - 139264:98
   drafted_by: Claude (Claude Code), 2026-11-28
+  reviewed_by: [qhuyitb]
   note: Mức 300% ngày lễ chưa kể tiền lương ngày lễ (khoản 1 Điều 98 BLLĐ).
 - id: nđ349-13-luong-dong-bao-hiem
   doc_id: '185777'
@@ -64,3 +65,4 @@
     - Tiền lương tháng để đóng bảo hiểm cho các đối tượng này là tiền lương ngày quy định tại các khoản 2, 3 và 4 Điều 4 hoặc khoản 1 Điều 6 Nghị định này nhân với 26 ngày
     formula: 26 * luong_ngay
   drafted_by: Claude (Claude Code), 2026-11-28
+  reviewed_by: [qhuyitb]

@@ -28,6 +28,7 @@
     when: nhieu_nld == 1
     formula: min(0.5 * chi_phi, 100000000)
   drafted_by: Claude (Claude Code), 2026-11-28
+  reviewed_by: [qhuyitb]
   note: Hỗ trợ trước 25% giá trị hợp đồng (tối đa 25 triệu, nhiều người 50 triệu); chỗ ở khi chờ giải quyết hỗ trợ 100% chi phí thực tế.
 - id: qđ34-19-ho-tro-dua-thi-hai
   doc_id: '187115'
@@ -45,4 +46,5 @@
     - được hỗ trợ 50% chi phí thực tế vận chuyển thi hài, di hài của người lao động
     formula: 0.5 * chi_phi
   drafted_by: Claude (Claude Code), 2026-11-28
+  reviewed_by: [qhuyitb]
   note: Chỉ khi người sử dụng lao động phá sản, không có khả năng thanh toán và người lao động không được bảo hiểm chi trả.
