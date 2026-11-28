@@ -69,7 +69,13 @@ export function errorFromBody(status: number, body: unknown, retryAfter: string 
     const detail = (body as { detail: unknown }).detail;
     if (typeof detail === "string") {
       const r = (body as { retry_after_s?: unknown }).retry_after_s;
-      return { status, detail, retry_after_s: typeof r === "number" ? r : retry };
+      const code = (body as { code?: unknown }).code;
+      return {
+        status,
+        detail,
+        retry_after_s: typeof r === "number" ? r : retry,
+        ...(typeof code === "string" ? { code } : {}),
+      };
     }
     if (status === 422 && Array.isArray(detail)) {
       return { status, detail: validationDetail(detail), retry_after_s: null };
@@ -464,7 +470,12 @@ export const setFeedbackStatus = (kind: "answers" | "site", id: number, status: 
 // Câu báo lỗi cho người dùng theo mã HTTP
 export function errorMessage(e: unknown): string {
   if (e instanceof ApiFailure) {
-    const { status, detail, retry_after_s } = e.error;
+    const { status, detail, retry_after_s, code } = e.error;
+    // Khách hết hạn mức (#159): mời đăng nhập, không phải "thao tác quá nhanh". Backend đã viết sẵn câu
+    // kèm số câu đang cấu hình
+    if (status === 429 && code === "guest_quota") {
+      return detail || "Bạn đã dùng hết câu hỏi miễn phí trong 24 giờ. Đăng nhập để hỏi tiếp.";
+    }
     if (status === 429) {
       return `Bạn thao tác quá nhanh, vui lòng thử lại sau ${retry_after_s ?? "ít"} giây.`;
     }
