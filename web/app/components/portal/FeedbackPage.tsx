@@ -24,7 +24,7 @@ const FAQ = [
 // Trang góp ý chung: form bên trái, câu hỏi thường gặp bên phải (bấm câu hỏi để mở câu trả lời)
 export function FeedbackPage() {
   return (
-    <div className="portal">
+    <div className="portal page-enter">
       <header className="page-head">
         <h1>Góp ý</h1>
         <p className="muted">

@@ -72,7 +72,10 @@ export function Composer({
           placeholder={
             awaiting
               ? "Nhập thông tin bổ sung…"
-              : "Nhập câu hỏi về Hợp đồng, Lương, Thử việc, Sa thải..."
+              : compact
+                ? // cửa sổ chat nhỏ: câu ngắn để không tràn sang dòng thứ hai
+                  "Hỏi về hợp đồng, lương, thử việc…"
+                : "Nhập câu hỏi về Hợp đồng, Lương, Thử việc, Sa thải..."
           }
           aria-label={awaiting ? "Thông tin bổ sung" : "Câu hỏi"}
         />
@@ -92,7 +95,7 @@ export function Composer({
         )}
       </div>
       {compact ? (
-        <p className="disclaimer" role="note">
+        <p className="disclaimer disclaimer-compact" role="note">
           Chỉ để tham khảo, không thay thế tư vấn của luật sư.
         </p>
       ) : (

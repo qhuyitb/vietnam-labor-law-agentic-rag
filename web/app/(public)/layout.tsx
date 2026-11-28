@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 
 import { AuthProvider } from "@/app/components/AuthProvider";
 import { DocumentHead } from "@/app/components/DocumentHead";
+import { RouteProgress } from "@/app/components/RouteProgress";
 
 import "../globals.css";
 
@@ -18,6 +20,10 @@ export default function PublicRootLayout({ children }: LayoutProps<"/">) {
     <html lang="vi" suppressHydrationWarning>
       <DocumentHead />
       <body>
+        {/* thanh tiến trình khi chuyển trang; đọc usePathname, useSearchParams nên cần Suspense */}
+        <Suspense fallback={null}>
+          <RouteProgress />
+        </Suspense>
         <AuthProvider>{children}</AuthProvider>
       </body>
     </html>
