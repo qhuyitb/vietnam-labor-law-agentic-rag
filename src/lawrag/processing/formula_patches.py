@@ -62,11 +62,14 @@ _BAN_NGAY = (
     "ngày nghỉ có hưởng lương"
 )
 _BRACES = "ngoặc nhọn nhiều dòng của bản gốc viết thành ngoặc tròn"
-# Bản ký số của Cổng TTĐT Chính phủ (ký 26/06/2025); datafiles.chinhphu.vn trả 404 ngày 28/11 nên
-# tải từ bản sao nguyên tệp trên hcma.vn, là bản scan không có lớp chữ, đọc từ ảnh trang
-_ND158_PDF = "https://hcma.vn/noidung/Lists/ListTinTuc/Attachments/20063/158-ndcp.signed.pdf"
+# Bản ký số trên Cổng TTĐT Chính phủ (ký 26/06/2025), bản scan không có lớp chữ, đọc từ ảnh trang.
+# vbpl trả 401 cho file gốc; bản đọc ban đầu tải từ hcma.vn trùng từng byte với bản này (md5
+# eb62df6b001c14cd23a765497ec3500d, đối chiếu 28/11)
+_ND158_PDF = "https://datafiles.chinhphu.vn/cpp/files/vbpq/2025/6/158-ndcp.signed.pdf"
 _FRACTION = "phân số của bản gốc viết thành (tử số) / mẫu số"
-_MIRROR = "nguồn là bản sao trên trang bên thứ ba, cần người duyệt đối chiếu bản Công báo"
+_MIRROR = (
+    "nguồn là bản ký trên datafiles.chinhphu.vn; công thức gõ lại từ ảnh trang, cần người duyệt"
+)
 
 PATCHES: tuple[FormulaPatch, ...] = (
     FormulaPatch(

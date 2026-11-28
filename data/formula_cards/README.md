@@ -67,7 +67,7 @@ sau mỗi lần `make process` vì chunk có thể đổi.
 
 Thẻ do Claude soạn (`drafted_by`); `reviewed_by: [qhuyitb]` trên cả 127 thẻ theo xác nhận của người dùng ngày 28/11/2026. Phép kiểm tự động chỉ chắc quote và con số
 có trong luật; việc chọn đúng trường hợp và điều kiện cần một người đọc lại. Ba thẻ NĐ 158 Điều 23, 24
-dùng công thức chép từ bản PDF ký (`processing/formula_patches.py`), nguồn là bản sao trên trang bên thứ ba. Các chỗ cần người duyệt chú ý riêng (ghi trong `note` của thẻ): `tt19-7-so-nguoi-so-cuu` (cách đếm
+dùng công thức chép từ bản PDF ký (`processing/formula_patches.py`), nguồn là bản ký trên datafiles.chinhphu.vn (vbpl trả 401 cho file gốc). Các chỗ cần người duyệt chú ý riêng (ghi trong `note` của thẻ): `tt19-7-so-nguoi-so-cuu` (cách đếm
 "tăng thêm"), `nđ39-33-ho-tro-hoc-sinh-tnld` (nguồn ghi "từ 8 % trở lên", nhiều khả năng là 81%),
 `bllđ-169-tuoi-nghi-huu` và `nđ135-4-tuoi-nghi-huu` (chỉ đúng từ năm 2021).
 

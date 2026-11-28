@@ -1,4 +1,4 @@
-.PHONY: setup lock lint format test test-all up down gateway-check discover crawl coverage delta process generate-article-metadata metadata-pull metadata-push knowledge formula-audit formula-scope formula-cards-check corpus-stats migrate migration index index-payload load-db reindex llm-check langfuse-check data-pull data-pull-raw data-push index-pull index-ensure index-push search rerank-check testset eval-retrieval eval-tune eval-plots eval-citations eval-compare eval-cv eval-answers judge-sheet judge-agree baseline-dev agent-dev testset-hitl agent-hitl api create-admin reset-password purge-old api-up api-down monitoring-up monitoring-down loadtest-api loadtest loadtest-report airflow-up airflow-down
+.PHONY: setup lock lint format test test-all up down gateway-check discover crawl coverage delta process generate-article-metadata metadata-pull metadata-push knowledge formula-audit formula-scope formula-cards-check corpus-stats migrate migration index index-payload load-db reindex llm-check langfuse-check data-pull data-pull-raw data-push index-pull index-ensure index-push search rerank-check testset eval-retrieval eval-tune eval-plots eval-citations eval-compare eval-cv eval-answers judge-sheet judge-agree baseline-dev agent-dev testset-batch4 testset-hitl agent-hitl api create-admin reset-password purge-old api-up api-down monitoring-up monitoring-down loadtest-api loadtest loadtest-report airflow-up airflow-down
 
 PY ?= .venv/bin/python
 PIP ?= .venv/bin/pip
@@ -184,6 +184,9 @@ testset-hitl:     ## Phase 6: clarify (HITL) sheet -> data/testset/questions_hit
 
 testset-batch3:   ## Phase 6: batch 3 sheet (150 questions, official test after the freeze) -> data/testset/questions_batch3.jsonl
 	SNAPSHOT_DATE=$${SNAPSHOT_DATE:-2026-01-01} $(PY) -m lawrag.eval.testset --csv data/testset/questions_batch3.csv --out data/testset/questions_batch3.jsonl $(ARGS)
+
+testset-batch4:   ## Phase 6: batch 4 sheet (47 questions so every group has 75, issue #166, all split test) -> data/testset/questions_batch4.jsonl
+	SNAPSHOT_DATE=$${SNAPSHOT_DATE:-2026-01-01} $(PY) -m lawrag.eval.testset --csv data/testset/questions_batch4.csv --out data/testset/questions_batch4.jsonl --split test $(ARGS)
 
 agent-hitl:       ## Phase 6: run the agent with HITL on, answering clarify questions from the sheet (needs vLLM, PostgreSQL)
 	INDEX_ID=$(INDEX_ID) $(PY) -m lawrag.agent.run_baseline --hitl --split all --limit 0 $(ARGS)

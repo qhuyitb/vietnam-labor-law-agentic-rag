@@ -226,6 +226,11 @@ def from_csv_row(row: dict[str, str], snapshot_date: date) -> Question:
         raise ValueError(f"{qid or '?'}: {exc}") from exc
 
 
+def force_split(questions: list[Question], split: Split) -> list[Question]:
+    """Gán cùng một split cho mọi câu (batch chỉ dùng để đo, chưa ai thấy: test)."""
+    return [q.model_copy(update={"split": split}) for q in questions]
+
+
 def read_csv(path: Path, snapshot_date: date) -> list[Question]:
     with path.open(encoding="utf-8-sig", newline="") as fh:
         return [from_csv_row(row, snapshot_date) for row in csv.DictReader(fh)]
@@ -355,12 +360,19 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--chunks", type=Path, default=settings.data_dir / "processed" / "chunks.jsonl"
     )
+    parser.add_argument(
+        "--split",
+        choices=["dev", "test"],
+        help="gán cùng một split cho mọi câu thay vì chia theo id (batch 4: test)",
+    )
     args = parser.parse_args(argv)
 
     try:
         questions = read_csv(args.csv, date.fromisoformat(settings.snapshot_date))
     except ValueError as exc:
         raise SystemExit(f"{args.csv}: {exc}") from exc
+    if args.split:
+        questions = force_split(questions, args.split)
     errors = check(questions, load_index(args.chunks))
 
     independent = [q for q in questions if not q.is_variant]

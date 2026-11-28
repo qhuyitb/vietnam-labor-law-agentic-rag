@@ -38,6 +38,8 @@ from lawrag.eval.testset import GROUP_NAMES, Question, read_questions
 K = 5
 SEED = 42
 DEFAULT_QUESTIONS = ("data/testset/questions.jsonl", "data/testset/questions_batch3.jsonl")
+# Batch 4 (#166, 47 câu cho đủ 75 câu mỗi nhóm) gộp vào mặc định khi đã sinh file
+OPTIONAL_QUESTIONS = ("data/testset/questions_batch4.jsonl",)
 DEFAULT_FOLDS = "data/testset/cv_folds.json"
 GROUPS: tuple[str, ...] = ("all", "1", "2", "3", "4", "5")
 
@@ -61,6 +63,11 @@ def make_folds(questions: list[Question], *, k: int = K, seed: int = SEED) -> di
             folds[qid] = counter % k
             counter += 1
     return folds
+
+
+def default_questions(optional: tuple[str, ...] = OPTIONAL_QUESTIONS) -> list[str]:
+    """File câu hỏi mặc định: hai file chính và các file tùy chọn đã có trên đĩa."""
+    return [*DEFAULT_QUESTIONS, *(p for p in optional if Path(p).exists())]
 
 
 def load_or_make_folds(path: Path, questions: list[Question]) -> dict[str, int]:
@@ -271,8 +278,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--questions",
         nargs="+",
-        default=list(DEFAULT_QUESTIONS),
-        help="các file câu hỏi gộp làm một tập (mặc định questions.jsonl + questions_batch3.jsonl)",
+        default=default_questions(),
+        help="các file câu hỏi gộp làm một tập (mặc định questions.jsonl + questions_batch3.jsonl, "
+        "thêm questions_batch4.jsonl nếu có)",
     )
     parser.add_argument("--folds", default=DEFAULT_FOLDS, help="file chia fold, tạo nếu chưa có")
     parser.add_argument(

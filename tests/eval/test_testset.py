@@ -227,3 +227,11 @@ def test_hitl_rows_need_h_id_detail_reply_and_gold():
             make(**bad)
     with pytest.raises(ValueError):  # id h nhưng route không phải hỏi lại
         from_csv_row(row(id="h1-02"), date(2026, 1, 1))
+
+
+def test_force_split_gan_cung_split_cho_moi_cau():
+    from lawrag.eval.testset import force_split
+
+    qs = [from_csv_row(row(id=f"q1-{i:02d}"), SNAPSHOT) for i in range(1, 30)]
+    assert {q.split for q in qs} == {"dev", "test"}  # chia theo id thì có cả hai
+    assert {q.split for q in force_split(qs, "test")} == {"test"}
