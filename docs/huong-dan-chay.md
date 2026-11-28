@@ -738,6 +738,7 @@ CALC_TABLE_ENABLED=true make agent-dev ARGS="--split test --limit 0 --workers 4"
 # Thẻ công thức (deviation #86): bảng dựng sẵn từ data/formula_cards/*.yaml, mô hình chỉ chọn thẻ và trích
 # dữ kiện; cần bật cả bảng trường hợp -> agent-calc-table-cards-<split>-<giờ>.jsonl, calc_table.source = card|llm
 make formula-cards-check                         # kiểm thẻ với chunks.jsonl: quote nguyên văn, số có trong quote, AST, tên biến
+make formula-scope                               # tầng 1 → data/formula_cards/coverage.csv, in "độ phủ nhãn A: 115/117" (giữ nhãn đã gán)
 CALC_TABLE_ENABLED=true FORMULA_CARDS_ENABLED=true make agent-dev ARGS="--split all --limit 0 --workers 4"
 # Chạy song song 4 câu (nhanh hơn; độ trễ trong jsonl không dùng để báo cáo, config.workers = 4)
 make agent-dev ARGS="--split test --limit 0 --workers 4"

@@ -1,0 +1,123 @@
+# Thẻ công thức của Nghị định 88/2020/NĐ-CP (doc_id 143470) hướng dẫn Luật ATVSLĐ về bảo hiểm TNLĐ-BNN.
+# Quote chép nguyên văn từ kho (snapshot 2026-10-01); kiểm bằng `make formula-cards-check`.
+
+- id: nđ88-11-luong-tinh-tro-cap-nhieu-hd
+  doc_id: '143470'
+  doc_num: 88/2020/NĐ-CP
+  article: '11'
+  title: Tiền lương tính trợ cấp TNLĐ-BNN khi đồng thời giao kết nhiều hợp đồng lao động (tối đa 20 tháng lương cơ sở)
+  asked: tiền lương tính hưởng trợ cấp
+  unit: đồng/tháng
+  facts:
+  - name: tong_luong
+    description: tổng các mức tiền lương làm căn cứ đóng quỹ TNLĐ-BNN của tất cả hợp đồng tại tháng liền kề trước tháng bị tai nạn hoặc bệnh
+  - &id001
+    name: luong_co_so
+    description: mức lương cơ sở
+  cases:
+  - passage_id: '143470:11:7'
+    quotes:
+    - tiền lương tính hưởng trợ cấp bằng tổng các mức tiền lương làm căn cứ đóng bảo hiểm vào Quỹ bảo hiểm tai nạn lao động, bệnh nghề nghiệp của tất cả các hợp đồng lao động
+    - nhưng không quá 20 tháng lương cơ sở
+    formula: min(tong_luong, 20 * luong_co_so)
+  drafted_by: Claude (Claude Code), 2026-11-28
+- id: nđ88-13-ho-tro-chuyen-nghe
+  doc_id: '143470'
+  doc_num: 88/2020/NĐ-CP
+  article: '13'
+  title: 'Hỗ trợ chuyển đổi nghề nghiệp: tối đa 50% học phí, không quá 15 lần mức lương cơ sở'
+  asked: mức hỗ trợ học phí tối đa một lần
+  unit: đồng
+  facts:
+  - name: hoc_phi
+    description: mức học phí tính theo giá dịch vụ đào tạo nghề
+  - *id001
+  cases:
+  - passage_id: '143470:13'
+    quotes:
+    - Mức hỗ trợ tối đa là 50% mức học phí, nhưng không quá 15 lần mức lương cơ sở
+    formula: min(0.5 * hoc_phi, 15 * luong_co_so)
+  drafted_by: Claude (Claude Code), 2026-11-28
+  note: Tối đa hai lần mỗi người, mỗi năm một lần.
+- id: nđ88-17-ho-tro-kham-bnn
+  doc_id: '143470'
+  doc_num: 88/2020/NĐ-CP
+  article: '17'
+  title: Hỗ trợ 50% chi phí khám bệnh nghề nghiệp, tối đa 800 nghìn đồng/lần
+  asked: mức hỗ trợ tối đa mỗi lần
+  unit: đồng
+  facts:
+  - name: chi_phi
+    description: chi phí theo biểu giá sau khi đã được bảo hiểm y tế chi trả
+  cases:
+  - passage_id: '143470:17'
+    quotes:
+    - Mức hỗ trợ bằng 50% chi phí khám bệnh nghề nghiệp tính theo biểu giá khám bệnh nghề nghiệp do Bộ trưởng Bộ Y tế ban hành tại thời điểm người lao động khám bệnh nghề nghiệp sau khi đã được bảo hiểm y tế chi trả, nhưng không quá 800 nghìn đồng/người/lần khám
+    formula: min(0.5 * chi_phi, 800000)
+  drafted_by: Claude (Claude Code), 2026-11-28
+  note: Tối đa 02 lần mỗi người, mỗi năm 01 lần.
+- id: nđ88-21-ho-tro-chua-bnn
+  doc_id: '143470'
+  doc_num: 88/2020/NĐ-CP
+  article: '21'
+  title: Hỗ trợ 50% chi phí chữa bệnh nghề nghiệp, tối đa 15 triệu đồng/người
+  asked: mức hỗ trợ tối đa mỗi lần
+  unit: đồng
+  facts:
+  - name: chi_phi
+    description: chi phí theo biểu giá sau khi đã được bảo hiểm y tế chi trả
+  cases:
+  - passage_id: '143470:21'
+    quotes:
+    - Mức hỗ trợ bằng 50% chi phí chữa bệnh nghề nghiệp tính theo biểu giá chữa bệnh nghề nghiệp tại thời điểm người lao động chữa bệnh nghề nghiệp theo quy định của Bộ trưởng Bộ Y tế sau khi đã được bảo hiểm y tế chi trả, nhưng không quá 15 triệu đồng/người
+    formula: min(0.5 * chi_phi, 15000000)
+  drafted_by: Claude (Claude Code), 2026-11-28
+  note: Tối đa 02 lần mỗi người, mỗi năm 01 lần.
+- id: nđ88-25-ho-tro-phuc-hoi-chuc-nang
+  doc_id: '143470'
+  doc_num: 88/2020/NĐ-CP
+  article: '25'
+  title: Hỗ trợ tối đa 50% chi phí phục hồi chức năng lao động, không quá 3 triệu đồng/lượt
+  asked: mức hỗ trợ tối đa mỗi lần
+  unit: đồng
+  facts:
+  - name: chi_phi
+    description: chi phí theo biểu giá sau khi đã được bảo hiểm y tế chi trả
+  cases:
+  - passage_id: '143470:25'
+    quotes:
+    - Mức hỗ trợ kinh phí phục hồi chức năng lao động tối đa bằng 50% chi phí phục hồi chức năng lao động tính theo biểu giá phục hồi chức năng lao động tại thời điểm người lao động phục hồi chức năng lao động theo quy định của Bộ trưởng Bộ Y tế sau khi đã được bảo hiểm y tế chi trả, nhưng không vượt quá 3 triệu đồng/người/lượt
+    formula: min(0.5 * chi_phi, 3000000)
+  drafted_by: Claude (Claude Code), 2026-11-28
+  note: Tối đa 02 lần mỗi người, mỗi năm 01 lần.
+- id: nđ88-34-ho-tro-huan-luyen
+  doc_id: '143470'
+  doc_num: 88/2020/NĐ-CP
+  article: '34'
+  title: Hỗ trợ NSDLĐ kinh phí huấn luyện an toàn, vệ sinh lao động (70% chi phí, có mức trần theo đối tượng)
+  asked: mức hỗ trợ tối đa cho một người được huấn luyện
+  unit: đồng
+  facts:
+  - name: chi_phi
+    description: chi phí huấn luyện thực tế cho một người
+  - name: muc_tran
+    description: 'mức trần huấn luyện lần đầu theo đối tượng: 150.000 an toàn vệ sinh viên; 300.000 người quản lý phụ trách ATVSLĐ, người làm công tác y tế; 600.000 người làm công việc có yêu cầu nghiêm ngặt; 700.000 người làm công tác ATVSLĐ'
+  - name: dinh_ky
+    description: huấn luyện định kỳ (0 là lần đầu)
+    kind: flag
+    default: 0
+  cases:
+  - passage_id: '143470:34'
+    quotes:
+    - với mức 70% chi phí huấn luyện thực tế cho từng đối tượng đủ điều kiện được hỗ trợ huấn luyện nhưng tối đa không quá mức dưới đây
+    - Không quá 150.000 đồng/người với đối tượng được huấn luyện là an toàn vệ sinh viên
+    when: dinh_ky == 0
+    formula: min(0.7 * chi_phi, muc_tran)
+  - passage_id: '143470:34'
+    quotes:
+    - với mức 70% chi phí huấn luyện thực tế
+    - Hỗ trợ huấn luyện định kỳ không quá 50% mức hỗ trợ huấn luyện lần đầu
+    when: dinh_ky == 1
+    formula: min(0.7 * chi_phi, 0.5 * muc_tran)
+  drafted_by: Claude (Claude Code), 2026-11-28
+  note: Tối đa một lần trong vòng 24 tháng.
