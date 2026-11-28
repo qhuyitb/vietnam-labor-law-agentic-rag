@@ -1,4 +1,4 @@
-.PHONY: setup lock lint format test test-all up down gateway-check discover crawl coverage delta process generate-article-metadata metadata-pull metadata-push knowledge formula-audit corpus-stats migrate migration index index-payload load-db reindex llm-check langfuse-check data-pull data-pull-raw data-push index-pull index-ensure index-push search rerank-check testset eval-retrieval eval-tune eval-plots eval-citations eval-compare eval-answers judge-sheet judge-agree baseline-dev agent-dev testset-hitl agent-hitl api create-admin reset-password purge-old api-up api-down monitoring-up monitoring-down loadtest-api loadtest loadtest-report airflow-up airflow-down
+.PHONY: setup lock lint format test test-all up down gateway-check discover crawl coverage delta process generate-article-metadata metadata-pull metadata-push knowledge formula-audit formula-cards-check corpus-stats migrate migration index index-payload load-db reindex llm-check langfuse-check data-pull data-pull-raw data-push index-pull index-ensure index-push search rerank-check testset eval-retrieval eval-tune eval-plots eval-citations eval-compare eval-cv eval-answers judge-sheet judge-agree baseline-dev agent-dev testset-hitl agent-hitl api create-admin reset-password purge-old api-up api-down monitoring-up monitoring-down loadtest-api loadtest loadtest-report airflow-up airflow-down
 
 PY ?= .venv/bin/python
 PIP ?= .venv/bin/pip
@@ -108,6 +108,9 @@ metadata-push:  ## Upload generated Article metadata cache to the shared HF data
 formula-audit:    ## Phase 2: list chunks/images where vbpl lost a formula; patched ones from processing/formula_patches.py
 	$(PY) -m lawrag.processing.formula_patches --audit $(ARGS)
 
+formula-cards-check: ## Phase 4: check formula cards in data/formula_cards against chunks.jsonl (quotes, numbers, AST)
+	$(PY) -m lawrag.agent.formula_cards check $(ARGS)
+
 knowledge:        ## Phase 2: relations, article-level validity and definitions -> data/processed
 	$(PY) -m lawrag.processing.knowledge
 
@@ -158,6 +161,9 @@ eval-citations:   ## Phase 6: citation, numeric-answer and baseline outcome metr
 
 eval-compare:     ## Phase 6: per-question A vs B (agent vs baseline): win/loss/tie, McNemar, bootstrap CI -> docs/results
 	$(PY) -m lawrag.eval.compare_runs $(ARGS)
+
+eval-cv:          ## Phase 6: stratified 5-fold CV over all questions: mean ± std per fold, bootstrap CI, McNemar (deviation #87)
+	$(PY) -m lawrag.eval.cv $(ARGS)
 
 eval-answers:     ## Phase 6: answer quality with TypeSafe Jev (score|summary|compare|check) -> docs/results/judge
 	$(PY) -m lawrag.eval.answer_eval $(ARGS)

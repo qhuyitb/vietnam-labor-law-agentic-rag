@@ -735,6 +735,10 @@ AGENT_RETRIEVE_THINKING=true make agent-dev ARGS="--limit 0"
 # mỗi dòng có trường calc_table (status verified/withheld/skipped, problems, bảng, phép tính)
 CALC_TABLE_ENABLED=true make agent-dev ARGS="--limit 0"
 CALC_TABLE_ENABLED=true make agent-dev ARGS="--split test --limit 0 --workers 4"
+# Thẻ công thức (deviation #86): bảng dựng sẵn từ data/formula_cards/*.yaml, mô hình chỉ chọn thẻ và trích
+# dữ kiện; cần bật cả bảng trường hợp -> agent-calc-table-cards-<split>-<giờ>.jsonl, calc_table.source = card|llm
+make formula-cards-check                         # kiểm thẻ với chunks.jsonl: quote nguyên văn, số có trong quote, AST, tên biến
+CALC_TABLE_ENABLED=true FORMULA_CARDS_ENABLED=true make agent-dev ARGS="--split all --limit 0 --workers 4"
 # Chạy song song 4 câu (nhanh hơn; độ trễ trong jsonl không dùng để báo cáo, config.workers = 4)
 make agent-dev ARGS="--split test --limit 0 --workers 4"
 # Bộ 150 câu batch 3 (đo chính thức sau đóng băng, deviation #83): kiểm nhãn với kho; các lệnh đo
@@ -746,6 +750,10 @@ make agent-hitl                                  # -> docs/results/baseline/agen
 make eval-citations ARGS="--file docs/results/baseline/agent-hitl-all-<giờ>.jsonl --questions data/testset/questions_hitl.jsonl --split all"
 # So từng câu agent (A) với bản cơ sở (B) trên cùng split: thắng/thua/hòa, McNemar, KTC bootstrap
 make eval-compare ARGS="--a docs/results/baseline/agent-test-<giờ>.jsonl --b docs/results/baseline/test-<giờ>.jsonl --split test"
+# Kiểm tra chéo 5-fold trên toàn bộ 328 câu (deviation #87): mỗi run gộp file của questions.jsonl và batch 3;
+# in trung bình ± độ lệch chuẩn của 5 fold, KTC bootstrap 95%, McNemar run đầu với từng run sau
+make eval-cv ARGS="--run agent=<agent-all>.jsonl,<b3-agent>.jsonl --run cs=<cs-all>.jsonl,<b3-cs>.jsonl --out docs/results/cv-<nhãn>.md"
+# Kiểm: "Cỡ fold: 66, 66, 66, 65, 65" và dòng "thiếu N câu" đúng bằng số câu chưa chạy của run đó
 # Bản cơ sở chạy cả câu ngoài phạm vi (không có route) để so "không trả lời câu ngoài phạm vi"
 make baseline-dev ARGS="--verify --split test --limit 0 --include-refuse"
 ```
@@ -1347,6 +1355,7 @@ Thêm hoặc sửa công thức xong, áp vào kho (CPU đủ, chỉ nhúng lạ
 ```bash
 make process && make knowledge && make load-db       # chunk và bảng PostgreSQL có công thức
 .venv/bin/python -m lawrag.processing.indexer --doc-id 152668   # nhúng lại văn bản đã vá, xóa point cũ
+make formula-cards-check                              # thẻ công thức vẫn khớp chunk đã đổi
 make testset                                          # nhãn vẫn khớp kho (chunk_id có thể đổi khi Điều bị tách)
 ```
 
