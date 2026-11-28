@@ -46,7 +46,7 @@ function SignedInNotice({ user }: { user: User }) {
         Tài khoản <strong>{user.email}</strong> ({roleLabel(user.role)}).
       </p>
       <div className="row-actions">
-        <Link href="/hoi-dap" className="button">
+        <Link href="/chat" className="button">
           Về trang hỏi đáp
         </Link>
         <button type="button" className="secondary" onClick={() => void switchAccount()} disabled={busy}>
@@ -91,7 +91,7 @@ function LoginFormInner() {
       const signedIn = await login(email, password);
       setDone(true);
       setUser(signedIn);
-      router.push(signedIn.role === "admin" ? "/admin" : "/hoi-dap");
+      router.push(signedIn.role === "admin" ? "/admin" : "/chat");
     } catch (err) {
       setError(errorMessage(err));
       setBusy(false);
@@ -157,7 +157,7 @@ function RegisterFormInner() {
       const created = await register(email, password, name);
       setDone(true);
       setUser(created);
-      router.push("/hoi-dap");
+      router.push("/chat");
     } catch (err) {
       setError(errorMessage(err));
       setBusy(false);
@@ -206,7 +206,7 @@ function RegisterFormInner() {
         required
       />
       <p className="muted small consent-notice">
-        {REGISTER_NOTICE} <Link href="/gioi-thieu#du-lieu">Xem chi tiết</Link>.
+        {REGISTER_NOTICE} <Link href="/about#data">Xem chi tiết</Link>.
       </p>
       <label className="checkbox consent">
         <input
