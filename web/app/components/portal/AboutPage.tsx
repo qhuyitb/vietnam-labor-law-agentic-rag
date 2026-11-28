@@ -59,7 +59,7 @@ export function AboutPage() {
         </p>
       </header>
 
-      <section id="cach-hoat-dong">
+      <section id="how-it-works">
         <h2>Cách hệ thống trả lời</h2>
         <ol className="about-steps">
           {STEPS.map(([title, text]) => (
@@ -75,7 +75,7 @@ export function AboutPage() {
         </p>
       </section>
 
-      <section id="ket-qua">
+      <section id="outcomes">
         <h2>Bốn loại kết quả</h2>
         <div className="table-wrap">
           <table>
@@ -93,7 +93,7 @@ export function AboutPage() {
         </div>
       </section>
 
-      <section id="kho-du-lieu">
+      <section id="corpus">
         <h2>Kho dữ liệu</h2>
         {error && <p className="error small">{error}</p>}
         <p>
@@ -108,11 +108,11 @@ export function AboutPage() {
             </>
           )}{" "}
           Văn bản ban hành sau ngày cập nhật chưa có trong kho. Tra từng văn bản ở trang{" "}
-          <Link href="/van-ban">Tra cứu văn bản</Link>.
+          <Link href="/documents">Tra cứu văn bản</Link>.
         </p>
       </section>
 
-      <section id="du-lieu">
+      <section id="data">
         <h2>Dữ liệu của bạn</h2>
         <p>
           Người hỏi về lao động hay kể chuyện riêng. Vì vậy đừng nhập họ tên, số giấy tờ hay tên công
@@ -140,7 +140,7 @@ export function AboutPage() {
             còn lại không gắn với bạn và không còn email.
           </li>
           <li>
-            Đánh giá và <Link href="/gop-y">góp ý</Link> chỉ quản trị viên xem. Khách để email trong
+            Đánh giá và <Link href="/feedback">góp ý</Link> chỉ quản trị viên xem. Khách để email trong
             góp ý thì email bị xóa sau {RETENTION_DAYS} ngày.
           </li>
           <li>

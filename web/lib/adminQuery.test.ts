@@ -62,7 +62,7 @@ test("safeAdminNext chỉ nhận đường trong khu quản trị", () => {
   assert.equal(safeAdminNext(""), "/admin");
   assert.equal(safeAdminNext("//evil.com"), "/admin");
   assert.equal(safeAdminNext("https://evil.com/admin"), "/admin");
-  assert.equal(safeAdminNext("/hoi-dap"), "/admin");
+  assert.equal(safeAdminNext("/chat"), "/admin");
   assert.equal(safeAdminNext("/administrator"), "/admin");
   assert.equal(safeAdminNext("/admin/login"), "/admin");
   assert.equal(safeAdminNext("/admin/\\evil.com"), "/admin");

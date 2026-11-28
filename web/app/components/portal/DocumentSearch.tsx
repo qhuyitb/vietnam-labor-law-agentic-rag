@@ -154,7 +154,7 @@ export function DocumentSearch() {
                     {effectLabel(d.eff_effect)}
                   </span>
                 </div>
-                <Link href={`/van-ban/${encodeURIComponent(d.doc_id)}`} className="doc-title">
+                <Link href={`/documents/${encodeURIComponent(d.doc_id)}`} className="doc-title">
                   {d.title}
                 </Link>
                 <div className="doc-meta">
