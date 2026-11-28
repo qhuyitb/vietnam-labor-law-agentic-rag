@@ -34,6 +34,7 @@
     when: chet == 1
     formula: 31.5 * lmin
   drafted_by: Claude (Claude Code), 2026-11-28
+  reviewed_by: [qhuyitb]
   note: Giám định lại có mức suy giảm tăng thì trợ cấp bổ sung = (m1 - m) x 0,3 x Lmin (khoản 4).
 - id: nđ143-11-dong-tnld-tu-nguyen
   doc_id: '173651'
@@ -59,6 +60,7 @@
     when: chu_ky_12_thang == 1
     formula: 0.12 * lmin
   drafted_by: Claude (Claude Code), 2026-11-28
+  reviewed_by: [qhuyitb]
 - id: nđ143-12-ho-tro-dong-tnld
   doc_id: '173651'
   doc_num: 143/2024/NĐ-CP
@@ -94,4 +96,5 @@
     when: ho_ngheo == 0 and ho_can_ngheo == 0
     formula: 0.1 * muc_dong
   drafted_by: Claude (Claude Code), 2026-11-28
+  reviewed_by: [qhuyitb]
   note: Người tự đóng phần còn lại = mức đóng trừ số hỗ trợ.

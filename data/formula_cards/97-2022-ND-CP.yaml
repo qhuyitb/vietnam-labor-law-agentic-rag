@@ -26,6 +26,7 @@
     when: nam_truoc_tuoi >= 1 and nam_truoc_tuoi <= 5
     formula: 3 * luong * nam_truoc_tuoi + 0.4 * ltt_bq * nam_dong
   drafted_by: Claude (Claude Code), 2026-11-28
+  reviewed_by: [qhuyitb]
   note: Không bị trừ tỷ lệ hưởng lương hưu do nghỉ hưu trước tuổi. Các nhóm dôi dư khác (khoản 2–5) có chế độ riêng.
 - id: nđ97-3-doi-du-cham-dut-hd
   doc_id: '169619'
@@ -45,4 +46,5 @@
     - Hỗ trợ một khoản tiền bằng 0,2 tháng tiền lương cho mỗi năm làm việc tại doanh nghiệp thực hiện sắp xếp lại
     formula: 0.2 * luong * so_nam
   drafted_by: Claude (Claude Code), 2026-11-28
+  reviewed_by: [qhuyitb]
   note: Ngoài khoản này còn được trợ cấp thôi việc theo Điều 46 BLLĐ (thẻ nđ145-8-tro-cap-thoi-viec).

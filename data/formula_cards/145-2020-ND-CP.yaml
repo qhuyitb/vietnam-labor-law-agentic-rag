@@ -37,6 +37,7 @@
     formula: (floor(so_nam) + 1) * luong_bq / 2
   note: Chưa đủ 12 tháng làm việc thường xuyên thì không có trợ cấp (không trường hợp nào khớp, không đưa con số).
   drafted_by: Claude (Claude Code), 2026-11-28
+  reviewed_by: [qhuyitb]
 - id: nđ145-8-tro-cap-mat-viec
   doc_id: '152668'
   doc_num: 145/2020/NĐ-CP
@@ -72,6 +73,7 @@
     when: so_nam >= 1 and so_nam - floor(so_nam) > 6 / 12
     formula: max((floor(so_nam) + 1) * luong_bq, 2 * luong_bq)
   drafted_by: Claude (Claude Code), 2026-11-28
+  reviewed_by: [qhuyitb]
 - id: nđ145-55-lam-them-gio
   doc_id: '152668'
   doc_num: 145/2020/NĐ-CP
@@ -109,6 +111,7 @@
     when: le_tet == 1
     formula: luong_gio * 300% * so_gio
   drafted_by: Claude (Claude Code), 2026-11-28
+  reviewed_by: [qhuyitb]
 - id: nđ145-55-lam-them-san-pham
   doc_id: '152668'
   doc_num: 145/2020/NĐ-CP
@@ -146,6 +149,7 @@
     when: le_tet == 1
     formula: don_gia * 300% * so_san_pham
   drafted_by: Claude (Claude Code), 2026-11-28
+  reviewed_by: [qhuyitb]
 - id: nđ145-56-lam-viec-ban-dem
   doc_id: '152668'
   doc_num: 145/2020/NĐ-CP
@@ -164,6 +168,7 @@
     - Tiền lương làm việc vào ban đêm = (Tiền lương giờ thực trả của công việc đang làm vào ngày làm việc bình thường + Tiền lương giờ thực trả của công việc đang làm vào ngày làm việc bình thường x Mức ít nhất 30%) x Số giờ làm việc vào ban đêm
     formula: (luong_gio + luong_gio * 30%) * so_gio
   drafted_by: Claude (Claude Code), 2026-11-28
+  reviewed_by: [qhuyitb]
 - id: nđ145-57-lam-them-ban-dem
   doc_id: '152668'
   doc_num: 145/2020/NĐ-CP
@@ -214,6 +219,7 @@
     when: le_tet == 1
     formula: (luong_gio * 300% + luong_gio * 30% + 20% * 300% * luong_gio) * so_gio
   drafted_by: Claude (Claude Code), 2026-11-28
+  reviewed_by: [qhuyitb]
 - id: nđ145-66-nghi-hang-nam-chua-du-nam
   doc_id: '152668'
   doc_num: 145/2020/NĐ-CP
@@ -267,6 +273,7 @@
     when: so_thang < 12 and dac_biet_nang_nhoc == 1
     formula: (16 + floor(so_nam_tham_nien / 5)) / 12 * so_thang
   drafted_by: Claude (Claude Code), 2026-11-28
+  reviewed_by: [qhuyitb]
 - id: nđ145-11-hop-dong-vo-hieu
   doc_id: '152668'
   doc_num: 145/2020/NĐ-CP
@@ -285,6 +292,7 @@
     - cứ mỗi năm làm việc ít nhất bằng một tháng lương tối thiểu vùng theo tháng áp dụng đối với địa bàn người lao động làm việc
     formula: so_nam * luong_toi_thieu_vung
   drafted_by: Claude (Claude Code), 2026-11-28
+  reviewed_by: [qhuyitb]
   note: Mức cụ thể do hai bên thỏa thuận, không thấp hơn mức này.
 - id: nđ145-54-quy-doi-luong
   doc_id: '152668'
@@ -326,6 +334,7 @@
     when: can_tuan == 0 and can_gio == 1
     formula: luong_thang / so_ngay_thang / so_gio_ngay
   drafted_by: Claude (Claude Code), 2026-11-28
+  reviewed_by: [qhuyitb]
 - id: nđ145-89-chi-phi-an-o-giup-viec
   doc_id: '152668'
   doc_num: 145/2020/NĐ-CP
@@ -342,3 +351,4 @@
     - thỏa thuận mức chi phí ăn, ở hàng tháng của người lao động (nếu có), tối đa không quá 50% mức lương theo công việc ghi trong hợp đồng lao động
     formula: 0.5 * muc_luong
   drafted_by: Claude (Claude Code), 2026-11-28
+  reviewed_by: [qhuyitb]

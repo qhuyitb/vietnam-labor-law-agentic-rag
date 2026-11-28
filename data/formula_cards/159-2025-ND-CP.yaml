@@ -58,6 +58,7 @@
     extra_passages:
     - '179149:9'
   drafted_by: Claude (Claude Code), 2026-11-28
+  reviewed_by: [qhuyitb]
   note: Thuộc nhiều nhóm thì hưởng mức cao nhất (thứ tự trường hợp đã theo mức giảm dần). Hỗ trợ tối đa 10 năm (120 tháng).
 - id: nđ159-8-hoan-tra
   doc_id: '179149'
@@ -78,6 +79,7 @@
     - được xác định bằng tổng số tiền đã đóng tương ứng với thời gian còn lại của phương thức đóng mà người tham gia bảo hiểm xã hội tự nguyện đã đóng và không bao gồm tiền hỗ trợ đóng của
     formula: so_tien_con_lai - ho_tro_con_lai
   drafted_by: Claude (Claude Code), 2026-11-28
+  reviewed_by: [qhuyitb]
   note: Đóng một lần cho nhiều năm về sau thì hoàn trả theo công thức chiết khấu ở khoản 3, công thức bị mất trong nguồn, thẻ không tính.
 - id: nđ159-9-mot-lan-tru-ho-tro
   doc_id: '179149'
@@ -103,6 +105,7 @@
     - Số tiền hỗ trợ đóng bảo hiểm xã hội tự nguyện của Nhà nước được tính bằng tổng số tiền Nhà nước hỗ trợ của từng tháng
     formula: tc - 0.22 * chuan_ngheo * k * so_thang
   drafted_by: Claude (Claude Code), 2026-11-28
+  reviewed_by: [qhuyitb]
   note: Chuẩn nghèo hoặc tỷ lệ hỗ trợ đổi giữa các tháng thì cộng từng giai đoạn.
 - id: nđ159-10-dieu-chinh-thu-nhap
   doc_id: '179149'
@@ -122,6 +125,7 @@
     - Thu nhập tháng đã đóng bảo hiểm xã hội sau điều chỉnh của từng năm bằng thu nhập tháng đã đóng bảo hiểm xã hội của từng năm nhân với hệ số điều chỉnh thu nhập tháng đã đóng bảo hiểm xã hội của năm tương ứng
     formula: thu_nhap * he_so
   drafted_by: Claude (Claude Code), 2026-11-28
+  reviewed_by: [qhuyitb]
 - id: nđ159-11-binh-quan-bat-buoc-tu-nguyen
   doc_id: '179149'
   doc_num: 159/2025/NĐ-CP
@@ -147,6 +151,7 @@
     - Tổng số tháng đóng bảo hiểm xã hội tự nguyện
     formula: (bq_bat_buoc * thang_bb + tong_thu_nhap_tn) / (thang_bb + thang_tn)
   drafted_by: Claude (Claude Code), 2026-11-28
+  reviewed_by: [qhuyitb]
   note: Lương hưu = tỷ lệ hưởng x mức bình quân này (khoản 3); tối thiểu bằng mức tham chiếu với người tham gia trước 01/7/2025 có đủ 20 năm đóng bắt buộc.
 - id: nđ159-14-thoi-gian-huong-tro-cap
   doc_id: '179149'
@@ -184,6 +189,7 @@
     when: thang_le >= 7
     formula: -floor(-(muc_bq * 2 * (so_nam + 1) / tc_htxh))
   drafted_by: Claude (Claude Code), 2026-11-28
+  reviewed_by: [qhuyitb]
   note: Làm tròn lên tháng viết thành -floor(-x).
 - id: nđ159-14-dong-mot-lan-phan-thieu
   doc_id: '179149'
@@ -206,6 +212,7 @@
     when: t_tt < t_dt
     formula: (t_dt - t_tt) * tc_htxh
   drafted_by: Claude (Claude Code), 2026-11-28
+  reviewed_by: [qhuyitb]
 - id: nđ159-14-muc-tro-cap-hang-thang
   doc_id: '179149'
   doc_num: 159/2025/NĐ-CP
@@ -232,6 +239,7 @@
     when: t_tt > t_dt
     formula: tc_htxh + (t_tt - t_dt) * tc_htxh / t_dt
   drafted_by: Claude (Claude Code), 2026-11-28
+  reviewed_by: [qhuyitb]
 - id: nđ159-15-mot-lan-than-nhan
   doc_id: '179149'
   doc_num: 159/2025/NĐ-CP
@@ -250,3 +258,4 @@
     - Mức trợ cấp một lần được tính bằng số tháng chưa nhận nhân với mức trợ cấp hằng tháng đang hưởng trước khi chết
     formula: thang_chua_nhan * muc_hang_thang
   drafted_by: Claude (Claude Code), 2026-11-28
+  reviewed_by: [qhuyitb]

@@ -26,4 +26,5 @@
     when: so_thang >= 36
     formula: min(0.5 * luong_thang * so_thang / 12, 1.5 * luong_thang)
   drafted_by: Claude (Claude Code), 2026-11-28
+  reviewed_by: [qhuyitb]
   note: Một số thị trường, ngành nghề có mức trần riêng ở Phụ lục X.

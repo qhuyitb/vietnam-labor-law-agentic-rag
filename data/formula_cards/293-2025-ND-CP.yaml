@@ -39,4 +39,5 @@
     when: can_gio == 1
     formula: muc_luong / so_gio
   drafted_by: Claude (Claude Code), 2026-11-28
+  reviewed_by: [qhuyitb]
   note: Mức quy đổi không được thấp hơn mức lương tối thiểu tháng hoặc giờ của vùng.

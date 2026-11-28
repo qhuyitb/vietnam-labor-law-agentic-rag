@@ -46,7 +46,7 @@ NĐ 158/2025 (12), NĐ 145/2020 (10), NĐ 159/2025 (9). `formula_cards list` in 
     when: hoi_tong == 0              # trống = luôn áp dụng
     formula: 0.03% * so_tien_phai_dong * so_ngay_cham
   drafted_by: ...
-  reviewed_by: []                    # người thứ hai đã đối chiếu với văn bản
+  reviewed_by: [qhuyitb]             # người đã đối chiếu thẻ với văn bản
 ```
 
 Biểu thức dùng cú pháp của tool `calculate` (+ - * / **, %, min, max, round, floor). Làm tròn lên viết
@@ -65,7 +65,7 @@ sau mỗi lần `make process` vì chunk có thể đổi.
 
 ## Người duyệt
 
-Thẻ hiện do Claude soạn (`drafted_by`), `reviewed_by` trống; mọi thẻ cần người thứ hai duyệt trước khi số liệu đánh giá được coi là chính thức. Phép kiểm tự động chỉ chắc quote và con số
+Thẻ do Claude soạn (`drafted_by`); `reviewed_by: [qhuyitb]` trên cả 127 thẻ theo xác nhận của người dùng ngày 28/11/2026. Phép kiểm tự động chỉ chắc quote và con số
 có trong luật; việc chọn đúng trường hợp và điều kiện cần một người đọc lại. Ba thẻ NĐ 158 Điều 23, 24
 dùng công thức chép từ bản PDF ký (`processing/formula_patches.py`), nguồn là bản sao trên trang bên thứ ba. Các chỗ cần người duyệt chú ý riêng (ghi trong `note` của thẻ): `tt19-7-so-nguoi-so-cuu` (cách đếm
 "tăng thêm"), `nđ39-33-ho-tro-hoc-sinh-tnld` (nguồn ghi "từ 8 % trở lên", nhiều khả năng là 81%),

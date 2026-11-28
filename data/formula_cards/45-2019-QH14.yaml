@@ -17,6 +17,7 @@
     - ít nhất phải bằng 85% mức lương của công việc đó
     formula: 85% * muc_luong
   drafted_by: Claude (Claude Code), 2026-11-28
+  reviewed_by: [qhuyitb]
 - id: bllđ-29-luong-cong-viec-moi
   doc_id: '139264'
   doc_num: 45/2019/QH14
@@ -50,6 +51,7 @@
     when: luong_moi < luong_cu and so_ngay > 30
     formula: max(luong_moi, 85% * luong_cu, luong_toi_thieu)
   drafted_by: Claude (Claude Code), 2026-11-28
+  reviewed_by: [qhuyitb]
 - id: bllđ-40-boi-thuong-nld-trai-luat
   doc_id: '139264'
   doc_num: 45/2019/QH14
@@ -77,6 +79,7 @@
     when: so_ngay_khong_bao_truoc > 0
     formula: luong_thang / 2 + luong_ngay * so_ngay_khong_bao_truoc
   drafted_by: Claude (Claude Code), 2026-11-28
+  reviewed_by: [qhuyitb]
 - id: bllđ-41-nsdld-trai-luat
   doc_id: '139264'
   doc_num: 45/2019/QH14
@@ -96,6 +99,7 @@
     - phải trả tiền lương, đóng bảo hiểm xã hội, bảo hiểm y tế, bảo hiểm thất nghiệp trong những ngày người lao động không được làm việc và phải trả thêm cho người lao động một khoản tiền ít nhất bằng 02 tháng tiền lương theo hợp đồng lao động
     formula: luong_thang * so_thang_khong_lam + 2 * luong_thang
   drafted_by: Claude (Claude Code), 2026-11-28
+  reviewed_by: [qhuyitb]
 - id: bllđ-98-lam-them-gio
   doc_id: '139264'
   doc_num: 45/2019/QH14
@@ -133,6 +137,7 @@
     when: le_tet == 1
     formula: luong_gio * 300% * so_gio
   drafted_by: Claude (Claude Code), 2026-11-28
+  reviewed_by: [qhuyitb]
 - id: bllđ-98-tra-them-ban-dem
   doc_id: '139264'
   doc_num: 45/2019/QH14
@@ -151,6 +156,7 @@
     - Người lao động làm việc vào ban đêm thì được trả thêm ít nhất bằng 30% tiền lương tính theo đơn giá tiền lương hoặc tiền lương thực trả theo công việc của ngày làm việc bình thường
     formula: 30% * luong_gio * so_gio
   drafted_by: Claude (Claude Code), 2026-11-28
+  reviewed_by: [qhuyitb]
 - id: bllđ-102-khau-tru-luong
   doc_id: '139264'
   doc_num: 45/2019/QH14
@@ -167,6 +173,7 @@
     - Mức khấu trừ tiền lương hằng tháng không được quá 30% tiền lương thực trả hằng tháng của người lao động sau khi trích nộp các khoản bảo hiểm xã hội bắt buộc, bảo hiểm y tế, bảo hiểm thất nghiệp, thuế thu nhập cá nhân
     formula: 30% * luong_thuc_tra
   drafted_by: Claude (Claude Code), 2026-11-28
+  reviewed_by: [qhuyitb]
 - id: bllđ-113-114-nghi-hang-nam
   doc_id: '139264'
   doc_num: 45/2019/QH14
@@ -216,6 +223,7 @@
     formula: 16 + floor(so_nam_tham_nien / 5)
   note: Làm chưa đủ 12 tháng tính theo tỷ lệ ở thẻ nđ145-66-nghi-hang-nam-chua-du-nam.
   drafted_by: Claude (Claude Code), 2026-11-28
+  reviewed_by: [qhuyitb]
 - id: bllđ-128-tam-ung-dinh-chi
   doc_id: '139264'
   doc_num: 45/2019/QH14
@@ -232,6 +240,7 @@
     - Trong thời gian bị tạm đình chỉ công việc, người lao động được tạm ứng 50% tiền lương trước khi bị đình chỉ công việc
     formula: 50% * luong_truoc
   drafted_by: Claude (Claude Code), 2026-11-28
+  reviewed_by: [qhuyitb]
 - id: bllđ-129-boi-thuong-so-suat
   doc_id: '139264'
   doc_num: 45/2019/QH14
@@ -254,6 +263,7 @@
     formula: min(gia_tri_thiet_hai, 3 * luong_thang)
   note: Thiệt hại trên 10 tháng lương tối thiểu vùng bồi thường theo pháp luật hoặc nội quy, không có công thức.
   drafted_by: Claude (Claude Code), 2026-11-28
+  reviewed_by: [qhuyitb]
 - id: bllđ-101-tam-ung-nghia-vu-cong-dan
   doc_id: '139264'
   doc_num: 45/2019/QH14
@@ -274,6 +284,7 @@
     - phải cho người lao động tạm ứng tiền lương tương ứng với số ngày người lao động tạm thời nghỉ việc để thực hiện nghĩa vụ công dân từ 01 tuần trở lên nhưng tối đa không quá 01 tháng tiền lương theo hợp đồng lao động
     formula: min(luong_ngay * so_ngay, luong_thang)
   drafted_by: Claude (Claude Code), 2026-11-28
+  reviewed_by: [qhuyitb]
   note: Chỉ áp dụng khi nghỉ từ 01 tuần trở lên; người nhập ngũ không được tạm ứng; người lao động phải hoàn trả số đã tạm ứng.
 - id: bllđ-114-phep-tham-nien
   doc_id: '139264'
@@ -293,6 +304,7 @@
     - Cứ đủ 05 năm làm việc cho một người sử dụng lao động thì số ngày nghỉ hằng năm của người lao động theo quy định tại khoản 1 Điều 113 của Bộ luật này được tăng thêm tương ứng 01 ngày
     formula: phep_co_ban + floor(so_nam / 5)
   drafted_by: Claude (Claude Code), 2026-11-28
+  reviewed_by: [qhuyitb]
 - id: bllđ-139-nghi-thai-san
   doc_id: '139264'
   doc_num: 45/2019/QH14
@@ -311,6 +323,7 @@
     - Trường hợp lao động nữ sinh đôi trở lên thì tính từ con thứ 02 trở đi, cứ mỗi con, người mẹ được nghỉ thêm 01 tháng
     formula: 6 + max(so_con - 1, 0)
   drafted_by: Claude (Claude Code), 2026-11-28
+  reviewed_by: [qhuyitb]
 - id: bllđ-169-tuoi-nghi-huu
   doc_id: '139264'
   doc_num: 45/2019/QH14
@@ -340,4 +353,5 @@
     when: la_nam == 0
     formula: min(55 + 4 / 12 + 4 / 12 * (nam_nghi_huu - 2021), 60)
   drafted_by: Claude (Claude Code), 2026-11-28
+  reviewed_by: [qhuyitb]
   note: Chỉ dùng cho năm từ 2021 trở đi. Nghỉ hưu sớm hoặc muộn hơn (khoản 3, 4) tối đa 05 tuổi, thẻ không tính.

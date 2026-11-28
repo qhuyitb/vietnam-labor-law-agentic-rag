@@ -39,3 +39,4 @@
     when: doi_tuong_tang_them == 1 and muc_thang_6 + 0.08 * muc_thang_6 >= 3800000
     formula: muc_thang_6 + 0.08 * muc_thang_6
   drafted_by: Claude (Claude Code), 2026-11-28
+  reviewed_by: [qhuyitb]

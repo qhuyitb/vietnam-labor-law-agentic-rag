@@ -38,4 +38,5 @@
     when: nghiem_ngat == 0 and so_nld >= 200
     formula: 2 + floor((so_nld - 200) / 150)
   drafted_by: Claude (Claude Code), 2026-11-28
+  reviewed_by: [qhuyitb]
   note: 'Cách đếm ''tăng thêm'' là cách hiểu của người soạn (100–199 người: 2 người; 200–349 người ở cơ sở khác: 2 người); cần người duyệt.'
