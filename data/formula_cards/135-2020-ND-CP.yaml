@@ -1,0 +1,31 @@
+# Thẻ công thức của Nghị định 135/2020/NĐ-CP (doc_id 152734) về tuổi nghỉ hưu.
+# Quote chép nguyên văn từ kho (snapshot 2026-10-01); kiểm bằng `make formula-cards-check`.
+
+- id: nđ135-4-tuoi-nghi-huu
+  doc_id: '152734'
+  doc_num: 135/2020/NĐ-CP
+  article: '4'
+  title: Tuổi nghỉ hưu trong điều kiện lao động bình thường theo lộ trình từ năm 2021
+  asked: tuổi nghỉ hưu (năm, phần lẻ là số tháng chia 12)
+  unit: tuổi
+  facts:
+  - name: nam_nghi_huu
+    description: năm người lao động đủ tuổi nghỉ hưu, từ 2021 trở đi
+  - name: la_nam
+    description: người lao động là nam
+    kind: flag
+  cases:
+  - passage_id: '152734:4'
+    quotes:
+    - đủ 60 tuổi 03 tháng đối với lao động nam
+    - cứ mỗi năm tăng thêm 03 tháng đối với lao động nam cho đến khi đủ 62 tuổi vào năm 2028
+    when: la_nam == 1
+    formula: min(60 + 3 / 12 + 3 / 12 * (nam_nghi_huu - 2021), 62)
+  - passage_id: '152734:4'
+    quotes:
+    - đủ 55 tuổi 04 tháng đối với lao động nữ
+    - cứ mỗi năm tăng thêm 04 tháng đối với lao động nữ cho đến khi đủ 60 tuổi vào năm 2035
+    when: la_nam == 0
+    formula: min(55 + 4 / 12 + 4 / 12 * (nam_nghi_huu - 2021), 60)
+  drafted_by: Claude (Claude Code), 2026-11-28
+  note: Chỉ dùng cho năm từ 2021 trở đi; khớp bảng lộ trình khoản 2. Tháng sinh đối chiếu theo Phụ lục I.

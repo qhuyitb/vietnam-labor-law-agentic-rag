@@ -30,6 +30,8 @@ from pathlib import Path
 
 from pydantic import BaseModel
 
+from lawrag.agent.formula_cards import FormulaCard, article_key
+
 # Sáu luật chuyên ngành lao động (lĩnh vực của đề cương): lao động, bảo hiểm xã hội, việc làm và bảo
 # hiểm thất nghiệp, an toàn vệ sinh lao động, công đoàn, người lao động đi làm việc ở nước ngoài
 CORE_LAWS = (
@@ -149,6 +151,17 @@ def _article_order(article: str) -> tuple[int, str]:
     return (int(digits.group(0)) if digits else 10**6, article)
 
 
+def carded_articles(cards: Iterable[FormulaCard]) -> dict[tuple[str, str], list[str]]:
+    """(doc_id, Điều) → id thẻ, lấy theo passage_id của từng trường hợp (thẻ NĐ có thể trỏ Điều của luật)."""
+    carded: dict[tuple[str, str], list[str]] = defaultdict(list)
+    for card in cards:
+        for case in card.cases:
+            doc_id, article = article_key(case.passage_id).split(":")
+            if card.id not in carded[(doc_id, article)]:
+                carded[(doc_id, article)].append(card.id)
+    return dict(carded)
+
+
 def merge_labels(rows: list[ScopeRow], previous: Iterable[dict]) -> list[ScopeRow]:
     """Giữ nhãn và lý do đã gán ở file cũ cho cùng (doc_id, Điều); dòng mới để trống."""
     old = {(p["doc_id"], p["article"]): p for p in previous}
@@ -172,7 +185,7 @@ def coverage(rows: list[ScopeRow]) -> dict[str, int]:
 
 
 def main(argv: list[str] | None = None) -> int:
-    from lawrag.agent.formula_cards import article_key, load_cards_from
+    from lawrag.agent.formula_cards import load_cards_from
     from lawrag.config import get_settings
 
     settings = get_settings()
@@ -184,12 +197,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--out", default=str(Path(settings.formula_cards_dir) / "coverage.csv"))
     args = parser.parse_args(argv)
 
-    carded: dict[tuple[str, str], list[str]] = defaultdict(list)
-    for card in load_cards_from(Path(args.cards).glob("*.yaml")):
-        for case in card.cases:
-            key = (card.doc_id, article_key(case.passage_id).split(":")[1])
-            if card.id not in carded[key]:
-                carded[key].append(card.id)
+    carded = carded_articles(load_cards_from(Path(args.cards).glob("*.yaml")))
     with open(args.chunks, encoding="utf-8") as fh:
         chunks = [json.loads(line) for line in fh]
     with open(args.relations, encoding="utf-8") as fh:

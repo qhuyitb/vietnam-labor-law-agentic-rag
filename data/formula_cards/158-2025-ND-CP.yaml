@@ -184,3 +184,138 @@
     formula: tc_htxh + (t_tt - t_dt) * tc_htxh / t_dt
   drafted_by: Claude (Claude Code), 2026-11-28
   note: công thức khoản 2 chép từ bản PDF ký (formula_patches, chưa duyệt)
+- id: nđ158-13-luong-huu
+  doc_id: '178757'
+  doc_num: 158/2025/NĐ-CP
+  article: '13'
+  title: Mức lương hưu hằng tháng = tỷ lệ hưởng x bình quân tiền lương; tối thiểu bằng mức tham chiếu với người tham gia trước 01/7/2025 có đủ 20 năm đóng bắt buộc
+  asked: mức lương hưu hằng tháng
+  unit: đồng/tháng
+  facts:
+  - name: ty_le
+    description: tỷ lệ hưởng lương hưu hằng tháng (số thập phân, ví dụ 0,6 cho 60%) theo Điều 66 Luật BHXH
+  - name: luong_bq
+    description: mức bình quân tiền lương làm căn cứ đóng bảo hiểm xã hội
+  - name: muc_tham_chieu
+    description: mức tham chiếu
+    default: 0
+  - name: bao_dam_toi_thieu
+    description: tham gia trước 01/7/2025 thuộc các điểm a, b, c, d, đ, g, i khoản 1 Điều 2 Luật BHXH và có từ đủ 20 năm đóng bắt buộc
+    kind: flag
+    default: 0
+  cases:
+  - passage_id: '178757:13'
+    quotes:
+    - Mức lương hưu hằng tháng của người lao động được tính bằng tỷ lệ hưởng lương hưu hằng tháng nhân với mức bình quân tiền lương làm căn cứ đóng bảo hiểm xã hội
+    when: bao_dam_toi_thieu == 0
+    formula: ty_le * luong_bq
+  - passage_id: '178757:13'
+    quotes:
+    - Mức lương hưu hằng tháng của người lao động được tính bằng tỷ lệ hưởng lương hưu hằng tháng nhân với mức bình quân tiền lương làm căn cứ đóng bảo hiểm xã hội
+    - khi tính mức lương hưu hằng tháng thấp hơn mức tham chiếu thì được tính bằng mức tham chiếu
+    when: bao_dam_toi_thieu == 1
+    formula: max(ty_le * luong_bq, muc_tham_chieu)
+  drafted_by: Claude (Claude Code), 2026-11-28
+  note: Tỷ lệ hưởng lấy từ thẻ bhxh-66-luong-huu.
+- id: nđ158-17-binh-quan-tu-nguyen-bat-buoc
+  doc_id: '178757'
+  doc_num: 158/2025/NĐ-CP
+  article: '17'
+  title: Mức bình quân thu nhập và tiền lương khi vừa đóng BHXH tự nguyện vừa đóng bắt buộc
+  asked: mức bình quân thu nhập và tiền lương làm căn cứ đóng bảo hiểm xã hội
+  unit: đồng/tháng
+  facts:
+  - name: tong_thu_nhap_tn
+    description: tổng các mức thu nhập (đã điều chỉnh) làm căn cứ đóng bảo hiểm xã hội tự nguyện
+  - name: thang_tn
+    description: tổng số tháng đóng bảo hiểm xã hội tự nguyện
+  - name: bq_bat_buoc
+    description: mức bình quân tiền lương làm căn cứ đóng bảo hiểm xã hội bắt buộc
+  - name: thang_bb
+    description: tổng số tháng đóng bảo hiểm xã hội bắt buộc
+  cases:
+  - passage_id: '178757:17'
+    quotes:
+    - Mức bình quân thu nhập và tiền lương làm căn cứ đóng bảo hiểm xã hội được tính theo công thức sau
+    - Tổng các mức thu nhập làm căn cứ đóng bảo hiểm xã hội tự nguyện
+    - Mức bình quân tiền lương làm căn cứ đóng bảo hiểm xã hội bắt buộc
+    - Tổng số tháng đóng bảo hiểm xã hội tự nguyện
+    formula: (tong_thu_nhap_tn + bq_bat_buoc * thang_bb) / (thang_tn + thang_bb)
+  drafted_by: Claude (Claude Code), 2026-11-28
+  note: Lương hưu = tỷ lệ hưởng x mức bình quân này (khoản 3); BHXH một lần tính theo khoản 3, 4 Điều 70 Luật BHXH trên mức bình quân này.
+- id: nđ158-21-than-nhan-dong-tiep
+  doc_id: '178757'
+  doc_num: 158/2025/NĐ-CP
+  article: '21'
+  title: Thân nhân đóng tiếp một lần (22%) cho số tháng còn thiếu tối đa 6 tháng để đủ 15 năm đóng bắt buộc
+  asked: số tiền thân nhân đóng tiếp một lần
+  unit: đồng
+  facts:
+  - name: luong
+    description: mức tiền lương làm căn cứ đóng bảo hiểm xã hội bắt buộc của người lao động trước khi chết
+  - name: thang_thieu
+    description: số tháng còn thiếu để đủ 15 năm đóng bắt buộc
+  cases:
+  - passage_id: '178757:21:3'
+    quotes:
+    - Trường hợp người lao động còn thiếu tối đa không quá 6 tháng để đủ 15 năm đóng bảo hiểm xã hội bắt buộc
+    - với mức đóng hằng tháng bằng 22% mức tiền lương làm căn cứ đóng bảo hiểm xã hội bắt buộc của người lao động trước khi chết
+    when: thang_thieu <= 6
+    formula: 0.22 * luong * thang_thieu
+  drafted_by: Claude (Claude Code), 2026-11-28
+- id: nđ158-25-mot-lan-than-nhan
+  doc_id: '178757'
+  doc_num: 158/2025/NĐ-CP
+  article: '25'
+  title: Trợ cấp một lần cho thân nhân khi người hưởng trợ cấp hằng tháng (Điều 23 Luật BHXH) chết trước khi hết thời hạn
+  asked: tiền trợ cấp một lần cho thân nhân
+  unit: đồng
+  facts:
+  - name: thang_chua_nhan
+    description: số tháng trợ cấp người lao động chưa nhận
+  - name: muc_hang_thang
+    description: mức trợ cấp hằng tháng đang hưởng trước khi chết
+  cases:
+  - passage_id: '178757:25'
+    quotes:
+    - Mức trợ cấp một lần được tính bằng số tháng chưa nhận nhân với mức trợ cấp hằng tháng người lao động đang hưởng trước khi chết
+    formula: thang_chua_nhan * muc_hang_thang
+  drafted_by: Claude (Claude Code), 2026-11-28
+- id: nđ158-32-phu-cap-khu-vuc
+  doc_id: '178757'
+  doc_num: 158/2025/NĐ-CP
+  article: '32'
+  title: 'Trợ cấp một lần cho thời gian đóng BHXH có phụ cấp khu vực: M = (Hi x Tj x 15%) x Lmin'
+  asked: mức trợ cấp một lần phụ cấp khu vực
+  unit: đồng
+  facts:
+  - name: hi
+    description: hệ số phụ cấp khu vực
+  - name: tj
+    description: số tháng đóng bảo hiểm xã hội có bao gồm phụ cấp khu vực hệ số Hi
+  - name: lmin
+    description: mức tham chiếu tại tháng bắt đầu hưởng lương hưu, BHXH một lần hoặc tháng người lao động chết
+  cases:
+  - passage_id: '178757:32:3'
+    quotes:
+    - M = (Hi x Tj x 15%) x Lmin
+    - '15%: tỷ lệ đóng bảo hiểm xã hội vào quỹ hưu trí và tử tuất theo tiền lương làm căn cứ đóng bảo hiểm xã hội'
+    formula: hi * tj * 0.15 * lmin
+  drafted_by: Claude (Claude Code), 2026-11-28
+  note: 'Nhiều mức Hi thì cộng từng phần. Hạ sĩ quan, chiến sĩ hưởng phụ cấp quân hàm: N = (0,4 x Hi x Tj x 15%) x Lmin, thẻ không tính.'
+- id: nđ158-35-luong-hop-tac-lao-dong
+  doc_id: '178757'
+  doc_num: 158/2025/NĐ-CP
+  article: '35'
+  title: Tiền lương làm căn cứ đóng cho thời gian đi hợp tác lao động của lao động xã hội bằng hai lần mức tham chiếu
+  asked: tiền lương làm căn cứ đóng của thời gian đi hợp tác lao động
+  unit: đồng/tháng
+  facts:
+  - name: muc_tham_chieu
+    description: mức tham chiếu tại thời điểm hưởng bảo hiểm xã hội
+  cases:
+  - passage_id: '178757:35:4'
+    quotes:
+    - tiền lương làm căn cứ đóng bảo hiểm xã hội của thời gian đi hợp tác lao động để làm căn cứ tính mức bình quân tiền lương làm căn cứ đóng bảo hiểm xã hội được tính bằng hai lần mức tham chiếu tại thời điểm hưởng bảo hiểm xã hội
+    formula: 2 * muc_tham_chieu
+  drafted_by: Claude (Claude Code), 2026-11-28

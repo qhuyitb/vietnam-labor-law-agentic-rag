@@ -142,3 +142,43 @@
     - Người lao động quy định tại khoản 1 Điều này được hưởng 01 ngày bằng 30% mức lương cơ sở
     formula: 30% * luong_co_so * so_ngay
   drafted_by: Claude (Claude Code), 2026-11-28
+- id: atvsld-52-tro-cap-phuc-vu
+  doc_id: '70811'
+  doc_num: 84/2015/QH13
+  article: '52'
+  title: Trợ cấp phục vụ hằng tháng bằng mức lương cơ sở
+  asked: tiền trợ cấp phục vụ hằng tháng
+  unit: đồng/tháng
+  facts:
+  - name: luong_co_so
+    description: mức lương cơ sở
+  - name: du_dieu_kien
+    description: suy giảm từ 81% trở lên và bị liệt cột sống, mù hai mắt, cụt hoặc liệt hai chi, hoặc bệnh tâm thần
+    kind: flag
+  cases:
+  - passage_id: '70811:52'
+    quotes:
+    - Người lao động bị suy giảm khả năng lao động từ 81% trở lên
+    - hằng tháng còn được hưởng trợ cấp phục vụ bằng mức lương cơ sở
+    when: du_dieu_kien == 1
+    formula: luong_co_so
+  drafted_by: Claude (Claude Code), 2026-11-28
+- id: atvsld-55-ho-tro-chuyen-nghe
+  doc_id: '70811'
+  doc_num: 84/2015/QH13
+  article: '55'
+  title: Hỗ trợ học phí chuyển đổi nghề nghiệp cho người bị TNLĐ-BNN
+  asked: mức hỗ trợ học phí tối đa một lần
+  unit: đồng
+  facts:
+  - name: hoc_phi
+    description: mức học phí khóa đào tạo chuyển đổi nghề
+  - name: luong_co_so
+    description: mức lương cơ sở
+  cases:
+  - passage_id: '70811:55'
+    quotes:
+    - Mức hỗ trợ không quá 50% mức học phí và không quá mười lăm lần mức lương cơ sở
+    formula: min(0.5 * hoc_phi, 15 * luong_co_so)
+  drafted_by: Claude (Claude Code), 2026-11-28
+  note: Tối đa hai lần mỗi người, mỗi năm một lần.
