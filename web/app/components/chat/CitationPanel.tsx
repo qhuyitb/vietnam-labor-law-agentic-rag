@@ -6,7 +6,7 @@ import { useEffect, useRef } from "react";
 import { validityTone, verifiedFirst } from "@/lib/labels.ts";
 import type { Citation } from "@/lib/types.ts";
 
-import { CloseIcon } from "./icons";
+import { BookIcon, CloseIcon } from "./icons";
 
 // US07: panel Căn cứ pháp lý bên phải, nơi duy nhất hiện đầy đủ trích dẫn của một câu trả lời. Mỗi
 // thẻ mang số [n] khớp số trong câu trả lời; thẻ được bấm sáng lên và cuộn vào tầm nhìn. Trích dẫn đã
@@ -34,7 +34,10 @@ export function CitationPanel({
   return (
     <aside className="citation-panel" aria-label="Căn cứ pháp lý">
       <div className="panel-head">
-        <h2>Căn cứ pháp lý</h2>
+        <h2>
+          <BookIcon />
+          Căn cứ pháp lý
+        </h2>
         <button type="button" className="icon-button" onClick={onClose} aria-label="Đóng panel">
           <CloseIcon />
         </button>

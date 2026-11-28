@@ -20,6 +20,7 @@ import { AnswerView } from "../AnswerView";
 import { StepList } from "../StepList";
 import { CitationPanel } from "./CitationPanel";
 import { Composer } from "./Composer";
+import { ConfirmDialog } from "./ConfirmDialog";
 import { FeedbackBar } from "./FeedbackBar";
 import { Avatar, BookIcon, MenuIcon, ScaleIcon } from "./icons";
 import { Sidebar } from "./Sidebar";
@@ -58,6 +59,9 @@ export function ChatApp({
   const [opening, setOpening] = useState<string | null>(null);
   const [panel, setPanel] = useState<PanelState>(CLOSED);
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  // cuộc trò chuyện đang chờ xác nhận xóa (hộp ConfirmDialog), và cờ đang gọi API xóa
+  const [pendingDelete, setPendingDelete] = useState<ConversationSummary | null>(null);
+  const [deleting, setDeleting] = useState(false);
   const bottom = useRef<HTMLDivElement>(null);
 
   const refreshList = useCallback(async () => {
@@ -175,14 +179,24 @@ export function ChatApp({
     }
   }
 
-  async function remove(c: ConversationSummary) {
-    if (!window.confirm(`Xóa cuộc trò chuyện “${c.title}”? Không khôi phục được.`)) return;
+  // Bấm thùng rác: mở hộp xác nhận; xóa thật khi bấm "Xóa" trong hộp
+  function remove(c: ConversationSummary) {
+    setPendingDelete(c);
+  }
+
+  async function confirmRemove() {
+    const c = pendingDelete;
+    if (!c) return;
+    setDeleting(true);
     try {
       await deleteConversation(c.id);
       if (c.id === sessionId) newConversation();
       setConversations((all) => all.filter((x) => x.id !== c.id));
     } catch (e) {
       setListError(errorMessage(e));
+    } finally {
+      setDeleting(false);
+      setPendingDelete(null);
     }
   }
 
@@ -207,7 +221,8 @@ export function ChatApp({
       />
       {sidebarOpen && <div className="scrim only-mobile" onClick={() => setSidebarOpen(false)} />}
 
-      <section className="chat-main">
+      {/* Chưa có tin nhắn: ô nhập nằm ngay dưới lời chào cho cân (is-empty); gửi câu đầu thì về đáy */}
+      <section className={turns.length === 0 ? "chat-main is-empty" : "chat-main"}>
         <header className="chat-header">
           <button
             type="button"
@@ -278,6 +293,21 @@ export function ChatApp({
         />
       )}
 
+      {pendingDelete && (
+        <ConfirmDialog
+          title="Xóa cuộc trò chuyện?"
+          confirmLabel="Xóa"
+          busyLabel="Đang xóa…"
+          busy={deleting}
+          onConfirm={() => void confirmRemove()}
+          onCancel={() => setPendingDelete(null)}
+        >
+          <p className="confirm-subject">“{pendingDelete.title}”</p>
+          <p className="muted">
+            Toàn bộ câu hỏi và câu trả lời trong cuộc trò chuyện này sẽ bị xóa, không khôi phục được.
+          </p>
+        </ConfirmDialog>
+      )}
     </div>
   );
 }

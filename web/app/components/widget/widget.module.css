@@ -149,7 +149,8 @@
   flex-direction: column;
   width: 380px;
   height: min(560px, calc(100dvh - 120px));
-  border: 1px solid var(--border);
+  /* viền xanh ngọc rõ để cửa sổ tách khỏi trang phía sau (cả nền sáng lẫn nền tối) */
+  border: 2px solid color-mix(in srgb, var(--accent) 75%, transparent);
   border-radius: 16px;
   background: var(--surface);
   color: var(--text);
