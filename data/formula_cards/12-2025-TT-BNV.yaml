@@ -1,0 +1,48 @@
+# Thẻ công thức của Thông tư 12/2025/TT-BNV (doc_id 179089), hướng dẫn Luật BHXH về bảo hiểm xã hội bắt buộc.
+
+- id: tt12-6-tro-cap-om-dau
+  doc_id: '179089'
+  doc_num: 12/2025/TT-BNV
+  article: '6'
+  title: Mức hưởng trợ cấp ốm đau theo số ngày nghỉ (công thức của Thông tư)
+  asked: tiền trợ cấp ốm đau cho số ngày nghỉ
+  unit: đồng
+  facts:
+  - name: luong_dong
+    description: tiền lương làm căn cứ đóng bảo hiểm xã hội của tháng gần nhất trước tháng nghỉ
+  - name: so_ngay
+    description: số ngày nghỉ việc hưởng chế độ ốm đau
+  - name: benh_dai_ngay
+    description: nghỉ do bệnh cần chữa trị dài ngày sau khi hết thời gian hưởng tối đa (khoản 2 Điều 43 Luật BHXH)
+    kind: flag
+    default: 0
+  - name: so_nam_dong
+    description: số năm đã đóng bảo hiểm xã hội bắt buộc
+  cases:
+  - passage_id: '179089:6:1'
+    quotes:
+    - '| Mức hưởng trợ cấp ốm đau | = | Tiền lương làm căn cứ đóng bảo hiểm xã hội 24 ngày | x | 75 (%) | x | Số ngày nghỉ việc được hưởng chế độ ốm đau |'
+    - bằng 75% tiền lương làm căn cứ đóng bảo hiểm xã hội quy định tại khoản 1 Điều này
+    when: benh_dai_ngay == 0
+    formula: luong_dong / 24 * 75% * so_ngay
+    extra_passages:
+    - '175027:45'
+  - passage_id: '179089:6:2'
+    quotes:
+    - '| Mức hưởng trợ cấp ốm đau | = | Tiền lương làm căn cứ đóng bảo hiểm xã hội 24 ngày | x | Tỷ lệ hưởng chế độ (%) | x | Số ngày nghỉ việc được hưởng chế độ ốm đau |'
+    - Tỷ lệ hưởng chế độ (%) được tính bằng 65% nếu đã đóng bảo hiểm xã hội bắt buộc từ đủ 30 năm trở lên; bằng 55% nếu đã đóng bảo hiểm xã hội bắt buộc từ đủ 15 năm đến dưới 30 năm; bằng 50% nếu đã đóng bảo hiểm xã hội bắt buộc dưới 15 năm
+    when: benh_dai_ngay == 1 and so_nam_dong >= 30
+    formula: luong_dong / 24 * 65% * so_ngay
+  - passage_id: '179089:6:2'
+    quotes:
+    - '| Mức hưởng trợ cấp ốm đau | = | Tiền lương làm căn cứ đóng bảo hiểm xã hội 24 ngày | x | Tỷ lệ hưởng chế độ (%) | x | Số ngày nghỉ việc được hưởng chế độ ốm đau |'
+    - Tỷ lệ hưởng chế độ (%) được tính bằng 65% nếu đã đóng bảo hiểm xã hội bắt buộc từ đủ 30 năm trở lên; bằng 55% nếu đã đóng bảo hiểm xã hội bắt buộc từ đủ 15 năm đến dưới 30 năm; bằng 50% nếu đã đóng bảo hiểm xã hội bắt buộc dưới 15 năm
+    when: benh_dai_ngay == 1 and so_nam_dong >= 15 and so_nam_dong < 30
+    formula: luong_dong / 24 * 55% * so_ngay
+  - passage_id: '179089:6:2'
+    quotes:
+    - '| Mức hưởng trợ cấp ốm đau | = | Tiền lương làm căn cứ đóng bảo hiểm xã hội 24 ngày | x | Tỷ lệ hưởng chế độ (%) | x | Số ngày nghỉ việc được hưởng chế độ ốm đau |'
+    - Tỷ lệ hưởng chế độ (%) được tính bằng 65% nếu đã đóng bảo hiểm xã hội bắt buộc từ đủ 30 năm trở lên; bằng 55% nếu đã đóng bảo hiểm xã hội bắt buộc từ đủ 15 năm đến dưới 30 năm; bằng 50% nếu đã đóng bảo hiểm xã hội bắt buộc dưới 15 năm
+    when: benh_dai_ngay == 1 and so_nam_dong < 15
+    formula: luong_dong / 24 * 50% * so_ngay
+  drafted_by: Claude (Claude Code), 2026-11-28
