@@ -1,0 +1,414 @@
+# Thẻ công thức của Luật Bảo hiểm xã hội 41/2024/QH15 (doc_id 175027). Quote chép nguyên văn từ kho
+# (snapshot 2026-10-01); kiểm bằng `make formula-cards-check`.
+
+- id: bhxh-32-tong-ty-le-dong
+  doc_id: '175027'
+  doc_num: 41/2024/QH15
+  article: '32'
+  title: Tổng tiền đóng bảo hiểm xã hội bắt buộc mỗi tháng (người lao động và người sử dụng lao động)
+  asked: tổng số tiền đóng bảo hiểm xã hội bắt buộc một tháng
+  unit: đồng/tháng
+  facts:
+  - &id001
+    name: luong_dong
+    description: tiền lương tháng làm căn cứ đóng bảo hiểm xã hội bắt buộc
+  cases:
+  - passage_id: '175027:32'
+    quotes:
+    - 3% tiền lương làm căn cứ đóng bảo hiểm xã hội vào quỹ ốm đau và thai sản
+    - 22% tiền lương làm căn cứ đóng bảo hiểm xã hội vào quỹ hưu trí và tử tuất
+    formula: 3% * luong_dong + 22% * luong_dong
+  drafted_by: Claude (Claude Code), 2026-11-28
+- id: bhxh-33-nld-dong
+  doc_id: '175027'
+  doc_num: 41/2024/QH15
+  article: '33'
+  title: Tiền người lao động đóng bảo hiểm xã hội bắt buộc mỗi tháng
+  asked: số tiền người lao động đóng bảo hiểm xã hội bắt buộc một tháng
+  unit: đồng/tháng
+  facts:
+  - *id001
+  cases:
+  - passage_id: '175027:33:1'
+    quotes:
+    - Mức đóng hằng tháng bằng 8% tiền lương làm căn cứ đóng bảo hiểm xã hội bắt buộc vào quỹ hưu trí và tử tuất
+    formula: 8% * luong_dong
+  drafted_by: Claude (Claude Code), 2026-11-28
+- id: bhxh-34-nsdld-dong
+  doc_id: '175027'
+  doc_num: 41/2024/QH15
+  article: '34'
+  title: Tiền người sử dụng lao động đóng bảo hiểm xã hội bắt buộc mỗi tháng (quỹ ốm đau thai sản và quỹ hưu trí tử tuất)
+  asked: số tiền người sử dụng lao động đóng bảo hiểm xã hội bắt buộc một tháng
+  unit: đồng/tháng
+  facts:
+  - *id001
+  cases:
+  - passage_id: '175027:34'
+    quotes:
+    - 3% vào quỹ ốm đau và thai sản
+    - 14% vào quỹ hưu trí và tử tuất
+    formula: 3% * luong_dong + 14% * luong_dong
+  drafted_by: Claude (Claude Code), 2026-11-28
+  note: Chưa gồm quỹ tai nạn lao động, bệnh nghề nghiệp (Luật ATVSLĐ, NĐ 58/2020).
+- id: bhxh-36-tu-nguyen-dong
+  doc_id: '175027'
+  doc_num: 41/2024/QH15
+  article: '36'
+  title: Tiền đóng bảo hiểm xã hội tự nguyện mỗi tháng (chưa trừ hỗ trợ của Nhà nước)
+  asked: số tiền đóng bảo hiểm xã hội tự nguyện một tháng
+  unit: đồng/tháng
+  facts:
+  - name: thu_nhap
+    description: mức thu nhập tháng làm căn cứ đóng bảo hiểm xã hội tự nguyện
+  cases:
+  - passage_id: '175027:36'
+    quotes:
+    - hằng tháng đóng bằng 22% mức thu nhập làm căn cứ đóng bảo hiểm xã hội tự nguyện vào quỹ hưu trí và tử tuất
+    formula: 22% * thu_nhap
+  drafted_by: Claude (Claude Code), 2026-11-28
+- id: bhxh-45-tro-cap-om-dau
+  doc_id: '175027'
+  doc_num: 41/2024/QH15
+  article: '45'
+  title: Trợ cấp ốm đau theo số ngày nghỉ
+  asked: tiền trợ cấp ốm đau cho số ngày nghỉ
+  unit: đồng
+  facts:
+  - name: luong_dong
+    description: tiền lương làm căn cứ đóng bảo hiểm xã hội của tháng gần nhất trước tháng nghỉ ốm
+  - name: so_ngay
+    description: số ngày nghỉ hưởng chế độ ốm đau
+  - name: benh_dai_ngay
+    description: nghỉ do mắc bệnh thuộc danh mục bệnh cần chữa trị dài ngày và đã hết thời gian hưởng tối đa 180 ngày (khoản 2 Điều 43)
+    kind: flag
+    default: 0
+  - name: so_nam_dong
+    description: số năm đã đóng bảo hiểm xã hội bắt buộc
+  cases:
+  - passage_id: '175027:45'
+    quotes:
+    - bằng 75% tiền lương làm căn cứ đóng bảo hiểm xã hội quy định tại khoản 1 Điều này
+    - Mức hưởng trợ cấp ốm đau một ngày được tính bằng mức hưởng trợ cấp ốm đau theo tháng chia cho 24 ngày
+    when: benh_dai_ngay == 0
+    formula: 75% * luong_dong / 24 * so_ngay
+  - passage_id: '175027:45'
+    quotes:
+    - Bằng 65% tiền lương làm căn cứ đóng bảo hiểm xã hội quy định tại khoản 1 Điều này nếu đã đóng bảo hiểm xã hội bắt buộc từ đủ 30 năm trở lên
+    - chia cho 24 ngày
+    when: benh_dai_ngay == 1 and so_nam_dong >= 30
+    formula: 65% * luong_dong / 24 * so_ngay
+  - passage_id: '175027:45'
+    quotes:
+    - Bằng 55% tiền lương làm căn cứ đóng bảo hiểm xã hội quy định tại khoản 1 Điều này nếu đã đóng bảo hiểm xã hội bắt buộc từ đủ 15 năm đến dưới 30 năm
+    - chia cho 24 ngày
+    when: benh_dai_ngay == 1 and so_nam_dong >= 15 and so_nam_dong < 30
+    formula: 55% * luong_dong / 24 * so_ngay
+  - passage_id: '175027:45'
+    quotes:
+    - Bằng 50% tiền lương làm căn cứ đóng bảo hiểm xã hội quy định tại khoản 1 Điều này nếu đã đóng bảo hiểm xã hội bắt buộc dưới 15 năm
+    - chia cho 24 ngày
+    when: benh_dai_ngay == 1 and so_nam_dong < 15
+    formula: 50% * luong_dong / 24 * so_ngay
+  drafted_by: Claude (Claude Code), 2026-11-28
+- id: bhxh-46-duong-suc-om-dau
+  doc_id: '175027'
+  doc_num: 41/2024/QH15
+  article: '46'
+  title: Tiền dưỡng sức, phục hồi sức khỏe sau ốm đau
+  asked: tiền dưỡng sức, phục hồi sức khỏe sau ốm đau
+  unit: đồng
+  facts:
+  - &id002
+    name: muc_tham_chieu
+    description: mức tham chiếu (tại tháng phát sinh chế độ)
+  - name: so_ngay
+    description: số ngày nghỉ dưỡng sức, phục hồi sức khỏe
+  cases:
+  - passage_id: '175027:46'
+    quotes:
+    - Mức hưởng cho một ngày nghỉ dưỡng sức, phục hồi sức khỏe sau khi ốm đau bằng 30% mức tham chiếu
+    formula: 30% * muc_tham_chieu * so_ngay
+  drafted_by: Claude (Claude Code), 2026-11-28
+- id: bhxh-58-tro-cap-sinh-con
+  doc_id: '175027'
+  doc_num: 41/2024/QH15
+  article: '58'
+  title: Trợ cấp một lần khi sinh con, nhận con nuôi dưới 06 tháng tuổi
+  asked: tiền trợ cấp một lần khi sinh con
+  unit: đồng
+  facts:
+  - *id002
+  - name: so_con
+    description: số con được sinh hoặc nhận
+    default: 1
+  cases:
+  - passage_id: '175027:58'
+    quotes:
+    - Mức trợ cấp một lần cho mỗi con quy định tại các khoản 1, 2 và 3 Điều này bằng 02 lần mức tham chiếu
+    formula: 2 * muc_tham_chieu * so_con
+  drafted_by: Claude (Claude Code), 2026-11-28
+- id: bhxh-59-tro-cap-thai-san
+  doc_id: '175027'
+  doc_num: 41/2024/QH15
+  article: '59'
+  title: Trợ cấp thai sản theo số tháng (và ngày lẻ) nghỉ
+  asked: tiền trợ cấp thai sản cho thời gian nghỉ
+  unit: đồng
+  facts:
+  - name: luong_bq
+    description: mức bình quân tiền lương làm căn cứ đóng bảo hiểm xã hội bắt buộc của 06 tháng gần nhất trước khi nghỉ thai sản
+  - name: so_thang
+    description: số tháng nghỉ hưởng chế độ thai sản
+  - name: so_ngay_le
+    description: số ngày lẻ ngoài số tháng
+    default: 0
+  cases:
+  - passage_id: '175027:59'
+    quotes:
+    - bằng 100% mức bình quân tiền lương làm căn cứ đóng bảo hiểm xã hội bắt buộc của 06 tháng gần nhất trước khi nghỉ việc hưởng chế độ thai sản
+    - trường hợp có ngày lẻ hoặc trường hợp quy định tại Điều 52 và Điều 57 của Luật này thì mức trợ cấp mỗi ngày được tính bằng mức trợ cấp thai sản một tháng chia cho 30 ngày
+    formula: 100% * luong_bq * so_thang + 100% * luong_bq / 30 * so_ngay_le
+  drafted_by: Claude (Claude Code), 2026-11-28
+  note: Chưa gồm trợ cấp một lần khi sinh con (thẻ bhxh-58-tro-cap-sinh-con).
+- id: bhxh-60-duong-suc-thai-san
+  doc_id: '175027'
+  doc_num: 41/2024/QH15
+  article: '60'
+  title: Tiền dưỡng sức, phục hồi sức khỏe sau thai sản
+  asked: tiền dưỡng sức, phục hồi sức khỏe sau thai sản
+  unit: đồng
+  facts:
+  - *id002
+  - name: so_ngay
+    description: số ngày nghỉ dưỡng sức, phục hồi sức khỏe
+  cases:
+  - passage_id: 175027:60
+    quotes:
+    - Mức hưởng cho một ngày nghỉ dưỡng sức, phục hồi sức khỏe sau thai sản bằng 30% mức tham chiếu
+    formula: 30% * muc_tham_chieu * so_ngay
+  drafted_by: Claude (Claude Code), 2026-11-28
+- id: bhxh-66-luong-huu
+  doc_id: '175027'
+  doc_num: 41/2024/QH15
+  article: '66'
+  title: Mức lương hưu hằng tháng (bảo hiểm xã hội bắt buộc, nghỉ hưu đúng tuổi)
+  asked: mức lương hưu hằng tháng
+  unit: đồng/tháng
+  facts:
+  - &id003
+    name: luong_bq
+    description: mức bình quân tiền lương làm căn cứ đóng bảo hiểm xã hội
+  - name: so_nam
+    description: số năm đóng bảo hiểm xã hội
+  - name: la_nam
+    description: người lao động là nam
+    kind: flag
+  cases:
+  - passage_id: 175027:66
+    quotes:
+    - Đối với lao động nữ bằng 45% mức bình quân tiền lương làm căn cứ đóng bảo hiểm xã hội quy định tại Điều 72 của Luật này tương ứng 15 năm đóng bảo hiểm xã hội, sau đó cứ thêm mỗi năm đóng thì tính thêm 2%, mức tối đa bằng 75%
+    when: la_nam == 0 and so_nam >= 15
+    formula: min(45% + 2% * (so_nam - 15), 75%) * luong_bq
+  - passage_id: 175027:66
+    quotes:
+    - Đối với lao động nam bằng 45% mức bình quân tiền lương làm căn cứ đóng bảo hiểm xã hội quy định tại Điều 72 của Luật này tương ứng 20 năm đóng bảo hiểm xã hội, sau đó cứ thêm mỗi năm đóng thì tính thêm 2%, mức tối đa bằng 75%
+    when: la_nam == 1 and so_nam >= 20
+    formula: min(45% + 2% * (so_nam - 20), 75%) * luong_bq
+  - passage_id: 175027:66
+    quotes:
+    - Trường hợp lao động nam có thời gian đóng bảo hiểm xã hội từ đủ 15 năm đến dưới 20 năm, mức lương hưu hằng tháng bằng 40% mức bình quân tiền lương làm căn cứ đóng bảo hiểm xã hội quy định tại Điều 72 của Luật này tương ứng 15 năm đóng bảo hiểm xã hội, sau đó cứ thêm mỗi năm đóng thì tính thêm 1%
+    when: la_nam == 1 and so_nam >= 15 and so_nam < 20
+    formula: (40% + 1% * (so_nam - 15)) * luong_bq
+  drafted_by: Claude (Claude Code), 2026-11-28
+  note: Không tính giảm do nghỉ hưu trước tuổi (khoản 3).
+- id: bhxh-68-tro-cap-mot-lan-nghi-huu
+  doc_id: '175027'
+  doc_num: 41/2024/QH15
+  article: '68'
+  title: Trợ cấp một lần khi nghỉ hưu cho số năm đóng cao hơn 35 năm (nam), 30 năm (nữ)
+  asked: tiền trợ cấp một lần khi nghỉ hưu
+  unit: đồng
+  facts:
+  - *id003
+  - name: so_nam
+    description: số năm đóng bảo hiểm xã hội
+  - name: la_nam
+    description: người lao động là nam
+    kind: flag
+  cases:
+  - passage_id: 175027:68
+    quotes:
+    - Lao động nam có thời gian đóng bảo hiểm xã hội cao hơn 35 năm
+    - bằng 0,5 lần của mức bình quân tiền lương làm căn cứ đóng bảo hiểm xã hội quy định tại Điều 72 của Luật này cho mỗi năm đóng cao hơn
+    when: la_nam == 1 and so_nam > 35
+    formula: 0.5 * (so_nam - 35) * luong_bq
+  - passage_id: 175027:68
+    quotes:
+    - lao động nữ có thời gian đóng bảo hiểm xã hội cao hơn 30 năm
+    - bằng 0,5 lần của mức bình quân tiền lương làm căn cứ đóng bảo hiểm xã hội quy định tại Điều 72 của Luật này cho mỗi năm đóng cao hơn
+    when: la_nam == 0 and so_nam > 30
+    formula: 0.5 * (so_nam - 30) * luong_bq
+  drafted_by: Claude (Claude Code), 2026-11-28
+- id: bhxh-70-mot-lan
+  doc_id: '175027'
+  doc_num: 41/2024/QH15
+  article: '70'
+  title: Bảo hiểm xã hội một lần (bắt buộc)
+  asked: mức hưởng bảo hiểm xã hội một lần
+  unit: đồng
+  facts:
+  - name: luong_bq
+    description: mức bình quân tiền lương tháng đóng bảo hiểm xã hội
+  - name: nam_truoc_2014
+    description: số năm đóng trước năm 2014
+    default: 0
+  - name: nam_tu_2014
+    description: số năm đóng từ năm 2014 trở đi
+    default: 0
+  cases:
+  - passage_id: 175027:70:3
+    quotes:
+    - Bằng 1,5 tháng mức bình quân tiền lương tháng đóng bảo hiểm xã hội đối với năm đóng trước năm 2014
+    - Bằng 02 tháng mức bình quân tiền lương tháng đóng bảo hiểm xã hội đối với năm đóng từ năm 2014 trở đi
+    when: nam_truoc_2014 + nam_tu_2014 >= 1
+    formula: (1.5 * nam_truoc_2014 + 2 * nam_tu_2014) * luong_bq
+  drafted_by: Claude (Claude Code), 2026-11-28
+  note: Chưa đủ một năm thì bằng số tiền đã đóng (điểm c), không có thẻ.
+- id: bhxh-85-mai-tang
+  doc_id: '175027'
+  doc_num: 41/2024/QH15
+  article: '85'
+  title: Trợ cấp mai táng (bảo hiểm xã hội bắt buộc)
+  asked: tiền trợ cấp mai táng
+  unit: đồng
+  facts:
+  - *id002
+  cases:
+  - passage_id: 175027:85
+    quotes:
+    - Mức trợ cấp mai táng bằng 10 lần mức tham chiếu tại tháng mà người quy định tại khoản 1 Điều này chết
+    formula: 10 * muc_tham_chieu
+  drafted_by: Claude (Claude Code), 2026-11-28
+- id: bhxh-87-tuat-hang-thang
+  doc_id: '175027'
+  doc_num: 41/2024/QH15
+  article: '87'
+  title: Trợ cấp tuất hằng tháng
+  asked: tổng trợ cấp tuất hằng tháng của các thân nhân
+  unit: đồng/tháng
+  facts:
+  - *id002
+  - name: so_than_nhan
+    description: số thân nhân được hưởng
+    default: 1
+  - name: khong_nguoi_nuoi
+    description: thân nhân không có người trực tiếp nuôi dưỡng
+    kind: flag
+    default: 0
+  cases:
+  - passage_id: 175027:87
+    quotes:
+    - Mức trợ cấp tuất hằng tháng đối với mỗi thân nhân bằng 50% mức tham chiếu
+    when: khong_nguoi_nuoi == 0
+    formula: 50% * muc_tham_chieu * so_than_nhan
+  - passage_id: 175027:87
+    quotes:
+    - trường hợp thân nhân không có người trực tiếp nuôi dưỡng thì mức trợ cấp tuất hằng tháng bằng 70% mức tham chiếu
+    when: khong_nguoi_nuoi == 1
+    formula: 70% * muc_tham_chieu * so_than_nhan
+  drafted_by: Claude (Claude Code), 2026-11-28
+- id: bhxh-89-tuat-mot-lan
+  doc_id: '175027'
+  doc_num: 41/2024/QH15
+  article: '89'
+  title: Trợ cấp tuất một lần của thân nhân người đang đóng bảo hiểm xã hội bắt buộc
+  asked: tiền trợ cấp tuất một lần
+  unit: đồng
+  facts:
+  - *id003
+  - name: nam_truoc_2014
+    description: số năm đóng trước năm 2014
+    default: 0
+  - name: nam_tu_2014
+    description: số năm đóng từ năm 2014 trở đi
+    default: 0
+  cases:
+  - passage_id: 175027:89
+    quotes:
+    - không thấp hơn 03 tháng mức bình quân tiền lương làm căn cứ đóng bảo hiểm xã hội
+    - Bằng 1,5 tháng mức bình quân tiền lương làm căn cứ đóng bảo hiểm xã hội cho những năm đóng bảo hiểm xã hội trước năm 2014
+    - Bằng 02 tháng mức bình quân tiền lương làm căn cứ đóng bảo hiểm xã hội cho các năm đóng bảo hiểm xã hội từ năm 2014 trở đi
+    formula: max((1.5 * nam_truoc_2014 + 2 * nam_tu_2014) * luong_bq, 3 * luong_bq)
+  drafted_by: Claude (Claude Code), 2026-11-28
+- id: bhxh-99-luong-huu-tu-nguyen
+  doc_id: '175027'
+  doc_num: 41/2024/QH15
+  article: '99'
+  title: Mức lương hưu hằng tháng (bảo hiểm xã hội tự nguyện)
+  asked: mức lương hưu hằng tháng
+  unit: đồng/tháng
+  facts:
+  - name: thu_nhap_bq
+    description: mức bình quân thu nhập làm căn cứ đóng bảo hiểm xã hội
+  - name: so_nam
+    description: số năm đóng bảo hiểm xã hội
+  - name: la_nam
+    description: người lao động là nam
+    kind: flag
+  cases:
+  - passage_id: 175027:99
+    quotes:
+    - Đối với lao động nữ bằng 45% mức bình quân thu nhập làm căn cứ đóng bảo hiểm xã hội quy định tại Điều 104 của Luật này tương ứng 15 năm đóng bảo hiểm xã hội, sau đó cứ thêm mỗi năm đóng thì tính thêm 2%, mức tối đa bằng 75%
+    when: la_nam == 0 and so_nam >= 15
+    formula: min(45% + 2% * (so_nam - 15), 75%) * thu_nhap_bq
+  - passage_id: 175027:99
+    quotes:
+    - Đối với lao động nam bằng 45% mức bình quân thu nhập làm căn cứ đóng bảo hiểm xã hội quy định tại Điều 104 của Luật này tương ứng 20 năm đóng bảo hiểm xã hội, sau đó cứ thêm mỗi năm đóng thì tính thêm 2%, mức tối đa bằng 75%
+    when: la_nam == 1 and so_nam >= 20
+    formula: min(45% + 2% * (so_nam - 20), 75%) * thu_nhap_bq
+  - passage_id: 175027:99
+    quotes:
+    - Trường hợp lao động nam có thời gian đóng bảo hiểm xã hội từ đủ 15 năm đến dưới 20 năm, mức lương hưu hằng tháng bằng 40% mức bình quân thu nhập làm căn cứ đóng bảo hiểm xã hội quy định tại Điều 104 của Luật này tương ứng 15 năm đóng bảo hiểm xã hội, sau đó cứ thêm mỗi năm đóng thì tính thêm 1%
+    when: la_nam == 1 and so_nam >= 15 and so_nam < 20
+    formula: (40% + 1% * (so_nam - 15)) * thu_nhap_bq
+  drafted_by: Claude (Claude Code), 2026-11-28
+- id: bhxh-102-mot-lan-tu-nguyen
+  doc_id: '175027'
+  doc_num: 41/2024/QH15
+  article: '102'
+  title: Bảo hiểm xã hội một lần (tự nguyện)
+  asked: mức hưởng bảo hiểm xã hội một lần
+  unit: đồng
+  facts:
+  - name: thu_nhap_bq
+    description: mức bình quân thu nhập tháng đóng bảo hiểm xã hội
+  - name: nam_truoc_2014
+    description: số năm đóng trước năm 2014
+    default: 0
+  - name: nam_tu_2014
+    description: số năm đóng từ năm 2014 trở đi
+    default: 0
+  cases:
+  - passage_id: 175027:102
+    quotes:
+    - Bằng 1,5 lần của mức bình quân thu nhập tháng đóng bảo hiểm xã hội đối với năm đóng trước năm 2014
+    - Bằng 02 lần của mức bình quân thu nhập tháng đóng bảo hiểm xã hội đối với năm đóng từ năm 2014 trở đi
+    when: nam_truoc_2014 + nam_tu_2014 >= 1
+    formula: (1.5 * nam_truoc_2014 + 2 * nam_tu_2014) * thu_nhap_bq
+  drafted_by: Claude (Claude Code), 2026-11-28
+- id: bhxh-109-mai-tang-tu-nguyen
+  doc_id: '175027'
+  doc_num: 41/2024/QH15
+  article: '109'
+  title: Trợ cấp mai táng (bảo hiểm xã hội tự nguyện)
+  asked: tiền trợ cấp mai táng
+  unit: đồng
+  facts:
+  - *id002
+  cases:
+  - passage_id: 175027:109
+    quotes:
+    - Mức trợ cấp mai táng bằng 10 lần mức tham chiếu tại tháng mà người quy định tại khoản 1 Điều này chết
+    formula: 10 * muc_tham_chieu
+  drafted_by: Claude (Claude Code), 2026-11-28
