@@ -42,7 +42,7 @@ export function SiteHeader() {
           </span>
           Hỏi đáp pháp luật lao động
         </Link>
-        {/* usePathname cần Suspense (trang động như /van-ban/[docId] chưa biết đường dẫn lúc build);
+        {/* usePathname cần Suspense (trang động như /documents/[docId] chưa biết đường dẫn lúc build);
             trong lúc chờ vẫn hiện đủ menu, chỉ chưa đánh dấu trang đang xem */}
         <Suspense fallback={<MainNav pathname="" />}>
           <CurrentNav />
@@ -71,17 +71,17 @@ export function SiteHeader() {
 }
 
 const NAV = [
-  ["/hoi-dap", "Hỏi đáp"],
-  ["/van-ban", "Tra cứu văn bản"],
-  ["/gop-y", "Góp ý"],
-  ["/gioi-thieu", "Giới thiệu"],
+  ["/chat", "Hỏi đáp"],
+  ["/documents", "Tra cứu văn bản"],
+  ["/feedback", "Góp ý"],
+  ["/about", "Giới thiệu"],
 ] as const;
 
 function CurrentNav() {
   return <MainNav pathname={usePathname()} />;
 }
 
-// Trang đang xem: đúng đường dẫn, hoặc trang con của nó (/van-ban/xxx thuộc "Tra cứu văn bản")
+// Trang đang xem: đúng đường dẫn, hoặc trang con của nó (/documents/xxx thuộc "Tra cứu văn bản")
 // Trang quản trị là khu riêng (/admin, có trang đăng nhập riêng), không nằm trên thanh điều hướng
 // công khai; quản trị viên vào bằng mục "Trang quản trị" trong menu tài khoản.
 function MainNav({ pathname }: { pathname: string }) {

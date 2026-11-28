@@ -92,7 +92,7 @@ function CitationCard({ c, index }: { c: Citation; index: number }) {
       <div className="panel-links">
         {/* Mở trang tra cứu ở tab mới để không mất hội thoại đang dở */}
         <Link
-          href={`/van-ban/${encodeURIComponent(c.doc_id)}${c.article_number ? `?dieu=${encodeURIComponent(c.article_number)}` : ""}`}
+          href={`/documents/${encodeURIComponent(c.doc_id)}${c.article_number ? `?article=${encodeURIComponent(c.article_number)}` : ""}`}
           target="_blank"
           onClick={(e) => e.stopPropagation()}
         >
