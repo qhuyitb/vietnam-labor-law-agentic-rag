@@ -62,6 +62,11 @@ _BAN_NGAY = (
     "ngày nghỉ có hưởng lương"
 )
 _BRACES = "ngoặc nhọn nhiều dòng của bản gốc viết thành ngoặc tròn"
+# Bản ký số của Cổng TTĐT Chính phủ (ký 26/06/2025); datafiles.chinhphu.vn trả 404 ngày 28/11 nên
+# tải từ bản sao nguyên tệp trên hcma.vn, là bản scan không có lớp chữ, đọc từ ảnh trang
+_ND158_PDF = "https://hcma.vn/noidung/Lists/ListTinTuc/Attachments/20063/158-ndcp.signed.pdf"
+_FRACTION = "phân số của bản gốc viết thành (tử số) / mẫu số"
+_MIRROR = "nguồn là bản sao trên trang bên thứ ba, cần người duyệt đối chiếu bản Công báo"
 
 PATCHES: tuple[FormulaPatch, ...] = (
     FormulaPatch(
@@ -121,6 +126,30 @@ PATCHES: tuple[FormulaPatch, ...] = (
         transcribed_by="Claude (Claude Code), 2026-11-07",
         reviewed_by="Người duyệt 1, 2026-11-22",
         note=_BRACES,
+    ),
+    FormulaPatch(
+        doc_id="178757",
+        doc_num="158/2025/NĐ-CP",
+        article="23.1",
+        anchor="Thời gian hưởng trợ cấp hằng tháng được xác định căn cứ vào thời gian đóng, căn cứ "
+        "đóng bảo hiểm xã hội của người lao động và được tính theo công thức sau:",
+        formula="Ttt = (Mbq x 2 x N) / TChtxh",
+        source_url=_ND158_PDF,
+        source_page="23",
+        transcribed_by="Claude (Claude Code), 2026-11-28",
+        note=f"{_FRACTION}; {_MIRROR}",
+    ),
+    FormulaPatch(
+        doc_id="178757",
+        doc_num="158/2025/NĐ-CP",
+        article="24.2",
+        anchor="mức trợ cấp hằng tháng cao hơn mức trợ cấp hưu trí xã hội được xác định theo "
+        "công thức sau:",
+        formula="TCtt = TChtxh + ((Ttt - Tdt) x TChtxh) / Tdt",
+        source_url=_ND158_PDF,
+        source_page="24",
+        transcribed_by="Claude (Claude Code), 2026-11-28",
+        note=f"{_FRACTION}; {_MIRROR}",
     ),
 )
 
