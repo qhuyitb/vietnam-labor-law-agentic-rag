@@ -15,6 +15,8 @@ Trả JSON đúng schema:
     là 8600000, 65 phần trăm là 0.65, 2 năm 9 tháng là 2.75 nếu thẻ tính theo năm).
   * Dữ kiện có/không: `value` 1 nếu câu hỏi nói đúng như mô tả, 0 nếu câu hỏi nói ngược lại; `quote`
     chép cụm câu hỏi nói điều đó.
+  * Dữ kiện số mà câu hỏi nói rõ là không có ("không có phụ cấp", "chưa có thâm niên") thì `value` 0,
+    `quote` chép cụm phủ định đó.
   * Câu hỏi không nêu một dữ kiện thì bỏ dữ kiện đó ra, không tự đặt giá trị; thẻ có mặc định thì code
     tự dùng mặc định.
 - Có khối LỖI CẦN SỬA thì sửa đúng các lỗi đó và trả lại cả JSON.
