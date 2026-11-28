@@ -1,5 +1,5 @@
 # Thẻ công thức của Nghị định 158/2025/NĐ-CP (doc_id 178757), hướng dẫn Luật BHXH về bảo hiểm xã hội bắt buộc.
-# Điều 23 khoản 1 mất công thức trong nguồn vbpl (chỉ còn phần "Trong đó"), chưa có thẻ.
+# Công thức Điều 23 khoản 1 và Điều 24 khoản 2 mất trong nguồn vbpl, đã vá từ bản PDF ký (processing/formula_patches.py, 28/11).
 
 - id: nđ158-7-luong-thang-quy-doi
   doc_id: '178757'
@@ -96,3 +96,91 @@
     when: muc_thap == 1
     formula: 0.3% * luong_dong
   drafted_by: Claude (Claude Code), 2026-11-28
+- id: nđ158-23-thoi-gian-huong-tro-cap
+  doc_id: '178757'
+  doc_num: 158/2025/NĐ-CP
+  article: '23'
+  title: Thời gian hưởng trợ cấp hằng tháng của người đủ tuổi nghỉ hưu nhưng chưa đủ điều kiện hưởng lương hưu (Ttt = Mbq x 2 x N / TChtxh)
+  asked: thời gian hưởng trợ cấp hằng tháng
+  unit: tháng
+  facts:
+  - name: muc_bq
+    description: 'Mbq: mức bình quân tiền lương làm căn cứ đóng bảo hiểm xã hội (đồng/tháng)'
+  - name: so_nam
+    description: số năm tròn đóng bảo hiểm xã hội
+  - name: thang_le
+    description: số tháng lẻ ngoài số năm tròn (0 đến 11)
+    default: 0
+  - name: tc_htxh
+    description: 'TChtxh: mức trợ cấp hưu trí xã hội hằng tháng tại thời điểm giải quyết (đồng/tháng)'
+  cases:
+  - passage_id: '178757:23:1'
+    quotes:
+    - Ttt = (Mbq x 2 x N) / TChtxh
+    - Trường hợp tính theo công thức nêu trên có thời gian lẻ chưa đủ tháng thì được tính làm tròn thành 01 tháng
+    when: thang_le == 0
+    formula: -floor(-(muc_bq * 2 * (so_nam) / tc_htxh))
+  - passage_id: '178757:23:1'
+    quotes:
+    - Ttt = (Mbq x 2 x N) / TChtxh
+    - Trường hợp thời gian đóng bảo hiểm xã hội có tháng lẻ từ 01 tháng đến 06 tháng được tính là nửa năm, từ 07 tháng đến 11 tháng được tính là một năm
+    - Trường hợp tính theo công thức nêu trên có thời gian lẻ chưa đủ tháng thì được tính làm tròn thành 01 tháng
+    when: thang_le >= 1 and thang_le <= 6
+    formula: -floor(-(muc_bq * 2 * (so_nam + 1 / 2) / tc_htxh))
+  - passage_id: '178757:23:1'
+    quotes:
+    - Ttt = (Mbq x 2 x N) / TChtxh
+    - Trường hợp thời gian đóng bảo hiểm xã hội có tháng lẻ từ 01 tháng đến 06 tháng được tính là nửa năm, từ 07 tháng đến 11 tháng được tính là một năm
+    - Trường hợp tính theo công thức nêu trên có thời gian lẻ chưa đủ tháng thì được tính làm tròn thành 01 tháng
+    when: thang_le >= 7 and thang_le <= 11
+    formula: -floor(-(muc_bq * 2 * (so_nam + 1) / tc_htxh))
+  drafted_by: Claude (Claude Code), 2026-11-28
+  note: công thức chép từ bản PDF ký (formula_patches, chưa duyệt); làm tròn lên tháng viết thành -floor(-x)
+- id: nđ158-23-dong-mot-lan-phan-thieu
+  doc_id: '178757'
+  doc_num: 158/2025/NĐ-CP
+  article: '23'
+  title: Số tiền đóng một lần cho phần còn thiếu để hưởng trợ cấp hằng tháng tới khi đủ tuổi hưởng trợ cấp hưu trí xã hội
+  asked: số tiền đóng một lần cho phần còn thiếu
+  unit: đồng
+  facts:
+  - name: t_dt
+    description: 'Tdt: số tháng từ tháng có văn bản đề nghị đến khi đủ tuổi hưởng trợ cấp hưu trí xã hội'
+  - name: t_tt
+    description: 'Ttt: thời gian hưởng trợ cấp hằng tháng tính theo khoản 1 (tháng)'
+  - name: tc_htxh
+    description: 'TChtxh: mức trợ cấp hưu trí xã hội hằng tháng (đồng/tháng)'
+  cases:
+  - passage_id: '178757:23:3'
+    quotes:
+    - STmlct = (Tdt - Ttt) x TChtxh
+    when: t_tt < t_dt
+    formula: (t_dt - t_tt) * tc_htxh
+  drafted_by: Claude (Claude Code), 2026-11-28
+- id: nđ158-24-muc-tro-cap-hang-thang
+  doc_id: '178757'
+  doc_num: 158/2025/NĐ-CP
+  article: '24'
+  title: Mức trợ cấp hằng tháng của người đủ tuổi nghỉ hưu nhưng chưa đủ điều kiện hưởng lương hưu
+  asked: mức trợ cấp hằng tháng
+  unit: đồng/tháng
+  facts:
+  - name: tc_htxh
+    description: 'TChtxh: mức trợ cấp hưu trí xã hội hằng tháng tại thời điểm giải quyết (đồng/tháng)'
+  - name: t_tt
+    description: 'Ttt: thời gian hưởng trợ cấp hằng tháng tính theo khoản 1 Điều 23 (tháng)'
+  - name: t_dt
+    description: 'Tdt: số tháng từ tháng có văn bản đề nghị đến khi đủ tuổi hưởng trợ cấp hưu trí xã hội'
+  cases:
+  - passage_id: '178757:24'
+    quotes:
+    - Mức trợ cấp hằng tháng được tính bằng mức trợ cấp hưu trí xã hội hằng tháng quy định tại khoản 1 Điều 22 của Luật Bảo hiểm xã hội tại thời điểm giải quyết hưởng trợ cấp hằng tháng
+    when: t_tt <= t_dt
+    formula: tc_htxh
+  - passage_id: '178757:24'
+    quotes:
+    - TCtt = TChtxh + ((Ttt - Tdt) x TChtxh) / Tdt
+    when: t_tt > t_dt
+    formula: tc_htxh + (t_tt - t_dt) * tc_htxh / t_dt
+  drafted_by: Claude (Claude Code), 2026-11-28
+  note: công thức khoản 2 chép từ bản PDF ký (formula_patches, chưa duyệt)
