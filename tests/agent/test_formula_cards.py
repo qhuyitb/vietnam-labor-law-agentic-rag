@@ -15,7 +15,7 @@ from tests.agent.fakes import ScriptedChat, make_retriever, settings
 from tests.agent.test_calc_table import K3, P29, P29_K3, QUESTION, table
 from tests.retrieval.fakes import make_chunk
 
-from lawrag.agent.calc_table import check_table, run_calc_table
+from lawrag.agent.calc_table import check_table, drop_unstated_facts, run_calc_table
 from lawrag.agent.deps import AgentDeps
 from lawrag.agent.formula_cards import (
     CardCase,
@@ -193,14 +193,14 @@ def test_doan_cua_truong_hop_duoc_chon_phai_co_trong_ngu_canh() -> None:
 # --- run_calc_table: lượt thẻ trước, không đạt thì về bảng tự chép ---
 
 
-def run_with_cards(replies, cards):
+def run_with_cards(replies, cards, question: str = QUESTION):
     llm = ScriptedChat(replies=replies)
     deps = AgentDeps(
         settings=settings(calc_table_enabled=True, formula_cards_enabled=True),
         retriever=make_retriever([]),
         llm=llm,
     )
-    return run_calc_table(QUESTION, [P29_K3], "NGỮ CẢNH GIẢ", deps, cards), llm
+    return run_calc_table(question, [P29_K3], "NGỮ CẢNH GIẢ", deps, cards), llm
 
 
 def choice(card_id: str, given: list[CalcFact]) -> AIMessage:
@@ -289,3 +289,52 @@ def test_the_trong_repo_qua_phep_kiem_offline_voi_kho() -> None:
             texts[chunk["chunk_id"]] = chunk["text"]
     failed = {c.id: p for c in repo_cards() if (p := validate_card(c, texts))}
     assert failed == {}
+
+
+# --- dữ kiện 0/1: phủ định, dữ kiện câu hỏi không nêu, mã thẻ lạ ---
+
+
+def card_with(*extra: CardFact) -> FormulaCard:
+    """Thẻ Điều 29 thêm dữ kiện không dùng trong công thức (như thâm niên, ngày lễ của thẻ khác)."""
+    base = card()
+    return base.model_copy(update={"facts": [*base.facts, *extra]})
+
+
+def test_du_kien_so_bang_0_tu_cau_phu_dinh_duoc_chap_nhan() -> None:
+    question = QUESTION.replace("Hiện nay", "Người lao động không có phụ cấp lương. Hiện nay")
+    the = card_with(CardFact(name="phu_cap", description="phụ cấp lương hằng tháng"))
+    given = [*table().facts, CalcFact(name="phu_cap", value=0, quote="không có phụ cấp lương")]
+    found, solution = check_table(card_table(the, given), question, [P29_K3], the)
+    assert found == [] and solution is not None
+    # quote phủ định nhưng giá trị khác 0 vẫn bị bắt
+    given[-1] = given[-1].model_copy(update={"value": 1})
+    found, _ = check_table(card_table(the, given), question, [P29_K3], the)
+    assert any("phu_cap" in p for p in found)
+
+
+def test_du_kien_cau_hoi_khong_neu_bang_mac_dinh_thi_bo_quote_bia() -> None:
+    the = card_with(CardFact(name="le_tet", description="làm vào ngày lễ", kind="flag", default=0))
+    given = [*table().facts, CalcFact(name="le_tet", value=0, quote="không làm vào ngày lễ")]
+    result, _ = run_with_cards([choice(the.id, given)], [the])
+    assert result.status == "verified" and result.source == "card"
+
+
+def test_du_kien_so_bang_0_quote_khong_khop_coi_nhu_cau_hoi_khong_neu() -> None:
+    the = card_with(CardFact(name="so_nam_dong", description="số năm đã đóng bảo hiểm xã hội"))
+    given = [*table().facts, CalcFact(name="so_nam_dong", value=0, quote="40 ngày làm việc")]
+    result, _ = run_with_cards([choice(the.id, given)], [the])
+    assert result.status == "verified" and result.source == "card"
+    # công thức cần dữ kiện đó thì vẫn không tính, báo thiếu dữ kiện thay vì tính với 0
+    given = [f for f in table().facts if f.name != "luong_toi_thieu"]
+    given.append(CalcFact(name="luong_toi_thieu", value=0, quote="40 ngày làm việc"))
+    kept = drop_unstated_facts(card(), given, QUESTION)
+    found, solution = check_table(card_table(card(), kept), QUESTION, [P29_K3], card())
+    assert solution is None and any("thiếu dữ kiện luong_toi_thieu" in p for p in found)
+
+
+def test_ma_the_la_thi_nhac_danh_sach_ma_hop_le() -> None:
+    result, llm = run_with_cards(
+        [choice("bllđ-99-ngung-viec", table().facts), choice(card().id, table().facts)], [card()]
+    )
+    assert result.status == "verified" and result.source == "card" and result.attempts == 2
+    assert f"mã hợp lệ: {card().id}" in str(llm.seen[1])

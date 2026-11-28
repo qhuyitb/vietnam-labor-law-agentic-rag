@@ -70,3 +70,12 @@ có trong luật; việc chọn đúng trường hợp và điều kiện cần 
 dùng công thức chép từ bản PDF ký (`processing/formula_patches.py`), nguồn là bản sao trên trang bên thứ ba. Các chỗ cần người duyệt chú ý riêng (ghi trong `note` của thẻ): `tt19-7-so-nguoi-so-cuu` (cách đếm
 "tăng thêm"), `nđ39-33-ho-tro-hoc-sinh-tnld` (nguồn ghi "từ 8 % trở lên", nhiều khả năng là 81%),
 `bllđ-169-tuoi-nghi-huu` và `nđ135-4-tuoi-nghi-huu` (chỉ đúng từ năm 2021).
+
+### Cách duyệt
+
+Với mỗi thẻ: mở Điều ở `passage_id` (vbpl.vn hoặc `data/processed/chunks.jsonl`), đối chiếu `title`, `asked`,
+từng trường hợp (`when` có đúng điều kiện của luật, `formula` có đúng phép tính), dữ kiện mặc định
+(`default`) có đúng là điều luật mặc nhiên áp dụng khi câu hỏi không nêu. Đúng thì thêm tên người duyệt vào
+`reviewed_by` của thẻ đó; sai thì ghi vào `note` và báo người soạn sửa. Chỉ ghi tên khi người đó đã đọc thẻ;
+`formula_cards list` in người duyệt của từng thẻ để biết còn bao nhiêu thẻ chưa duyệt.
+

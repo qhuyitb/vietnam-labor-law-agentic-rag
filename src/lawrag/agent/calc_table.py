@@ -56,7 +56,9 @@ Thẻ công thức (`formula_cards.py`, deviation #86): Điều trong ngữ cả
 và trích dữ kiện (`_card_attempt`); bảng dựng từ thẻ. Các phép kiểm việc chép luật (4, 8, 9, 11, 14 và
 "mọi số trong câu hỏi phải có dữ kiện") đã chạy offline trên thẻ nên bỏ; giữ phép kiểm dữ kiện (quote
 trong câu hỏi, giá trị khớp quote, đủ dữ kiện thẻ cần), chọn trường hợp (5–7) và kết quả (10, 13, 15).
-Đoạn của trường hợp được chọn phải có trong ngữ cảnh để câu trả lời trích được. Không có thẻ, mô hình
+Dữ kiện câu hỏi không nêu mà mô hình vẫn điền (giá trị bằng mặc định của thẻ, hay số 0 không có căn cứ)
+được bỏ trước khi dựng bảng (`drop_unstated_facts`); dữ kiện số bằng 0 từ câu phủ định ("không có phụ
+cấp") là hợp lệ. Đoạn của trường hợp được chọn phải có trong ngữ cảnh để câu trả lời trích được. Không có thẻ, mô hình
 báo không thẻ nào đúng, hay thẻ không đạt sau lượt làm lại thì đi bảng tự chép như trước.
 """
 
@@ -85,6 +87,7 @@ from lawrag.agent.nodes.retrieve import query_of
 from lawrag.agent.quote_match import normalize_text, quote_in_text
 from lawrag.agent.state import (
     CalcCase,
+    CalcFact,
     CalcTable,
     CalcTableResult,
     Calculation,
@@ -104,7 +107,7 @@ from lawrag.tools.calculate import (
 )
 
 if TYPE_CHECKING:
-    from lawrag.agent.formula_cards import FormulaCard
+    from lawrag.agent.formula_cards import CardFact, FormulaCard
 
 log = logging.getLogger(__name__)
 
@@ -200,6 +203,45 @@ def _allowed_values(quote: str) -> list[float]:
     if not numbers_in(quote) or any(word in lowered for word in _CONDITION_WORDS):
         allowed += [0.0, 1.0]
     return allowed
+
+
+_NEGATION_RE = re.compile(r"\b(?:không|chưa)\b", re.IGNORECASE)
+
+
+def _negated_zero(value: float, quote: str) -> bool:
+    """Dữ kiện số bằng 0 từ câu phủ định không kèm số ("không có phụ cấp", "chưa có thâm niên")."""
+    return _close(value, 0) and not numbers_in(quote) and bool(_NEGATION_RE.search(quote))
+
+
+def _card_fact_supported(fact: CalcFact, spec: CardFact, question: str) -> bool:
+    """Dữ kiện của thẻ có căn cứ trong câu hỏi: quote nằm trong câu hỏi và giá trị khớp quote (cờ là
+    0/1; dữ kiện số khớp số trong quote, hoặc bằng 0 khi quote là câu phủ định)."""
+    if not fact.quote.strip() or not quote_in_text(fact.quote, question):
+        return False
+    if spec.kind == "flag":
+        return fact.value in (0, 1)
+    return _negated_zero(fact.value, fact.quote) or any(
+        _close(fact.value, a) for a in _numeric_values(fact.quote)
+    )
+
+
+def drop_unstated_facts(card: FormulaCard, facts: list[CalcFact], question: str) -> list[CalcFact]:
+    """Bỏ dữ kiện mô hình điền cho điều câu hỏi không nêu, trước khi dựng bảng từ thẻ.
+
+    Dữ kiện không có căn cứ trong câu hỏi (quote rỗng, quote không có trong câu hỏi, hay giá trị không
+    khớp quote) mà giá trị bằng mặc định của thẻ, hoặc là dữ kiện số bằng 0, là cách mô hình nói "câu
+    hỏi không nêu": bỏ ra để dùng mặc định của thẻ, thẻ không có mặc định thì trường hợp cần dữ kiện đó
+    báo thiếu thay vì tính với 0. Dữ kiện khác không có căn cứ giữ lại để phép kiểm báo lỗi."""
+    kept = []
+    for fact in facts:
+        spec = card.fact(fact.name)
+        if spec is not None and not _card_fact_supported(fact, spec, question):
+            if spec.default is not None and _close(fact.value, spec.default):
+                continue
+            if spec.kind == "number" and _close(fact.value, 0):
+                continue
+        kept.append(fact)
+    return kept
 
 
 def _flag_with_number(value: float, quote: str) -> bool:
@@ -414,8 +456,9 @@ def _check_card_facts(table: CalcTable, card: FormulaCard, question: str) -> lis
             problems.append(f"dữ kiện {fact.name}: quote không có trong câu hỏi")
         elif spec.kind == "flag" and fact.value not in (0, 1):
             problems.append(f"dữ kiện {fact.name} là điều kiện có/không, giá trị phải là 1 hoặc 0")
-        elif spec.kind == "number" and not any(
-            _close(fact.value, a) for a in _numeric_values(fact.quote)
+        elif spec.kind == "number" and not (
+            _negated_zero(fact.value, fact.quote)
+            or any(_close(fact.value, a) for a in _numeric_values(fact.quote))
         ):
             problems.append(
                 f"dữ kiện {fact.name}: giá trị {format_vn(fact.value)} không khớp số trong quote "
@@ -770,10 +813,15 @@ def _card_attempt(
         card = by_id.get(choice.card_id.strip())
         if card is None:
             problems = [f"không có thẻ {choice.card_id} trong danh sách"]
-            feedback = "LỖI CẦN SỬA:\n- " + problems[0]
+            feedback = (
+                "LỖI CẦN SỬA:\n- "
+                + problems[0]
+                + f"; mã hợp lệ: {', '.join(by_id)}. Không thẻ nào tính đúng đại lượng câu hỏi "
+                "thì để card_id rỗng."
+            )
             continue
         card_id = card.id
-        table = card_table(card, choice.facts)
+        table = card_table(card, drop_unstated_facts(card, choice.facts, question))
         problems, solution = check_table(table, question, passages, card)
         if solution is not None:
             return CalcTableResult(
