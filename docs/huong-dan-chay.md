@@ -1073,7 +1073,7 @@ chặn), nên đừng bỏ bước `ufw`. Demo qua Cloudflare Tunnel không cầ
 Kiểm tra đúng, thử tay trên trình duyệt:
 
 1. Trang chủ `/` có ô hỏi nhanh, số liệu kho, chủ đề thường gặp; gõ câu hỏi rồi Enter thì sang
-   khung chat `/hoi-dap` và câu hỏi được gửi luôn. Khung chat `/hoi-dap` có dòng cảnh báo "không thay thế tư vấn pháp lý của luật sư". Hỏi một câu: các bước hiện
+   khung chat `/chat` và câu hỏi được gửi luôn. Khung chat `/chat` có dòng cảnh báo "không thay thế tư vấn pháp lý của luật sư". Hỏi một câu: các bước hiện
    dần (phân tích câu hỏi, tra cứu văn bản kèm tham số, lọc hiệu lực, đánh giá ngữ cảnh, sinh, kiểm
    trích dẫn), rồi câu trả lời với thẻ trích dẫn: số hiệu, Điều/Khoản, đoạn nguyên văn, nhãn hiệu lực,
    "Đã kiểm trích dẫn", link vbpl.vn.
@@ -1087,9 +1087,9 @@ Kiểm tra đúng, thử tay trên trình duyệt:
    đọc và đồng ý" thì nút "Đăng ký" bị vô hiệu. Xóa tài khoản: avatar > Thông tin cá nhân > tab "Xóa tài
    khoản" (hoặc `/profile`), nhập mật khẩu và tích xác nhận; xong là về trang chủ ở trạng thái khách, đăng
    nhập lại bằng tài khoản đó báo sai thông tin. Tài khoản admin chỉ thấy hướng dẫn thu hồi quyền trước.
-   Mở `/van-ban/999999999` (mã không có trong kho) phải ra "Không tìm thấy văn bản" với HTTP 404
-   (`curl -I http://localhost:3000/van-ban/999999999`).
-5. Lịch sử hội thoại: đã đăng nhập thì khung chat `/hoi-dap` có thanh bên. Hỏi một câu là hội thoại hiện trong
+   Mở `/documents/999999999` (mã không có trong kho) phải ra "Không tìm thấy văn bản" với HTTP 404
+   (`curl -I http://localhost:3000/documents/999999999`).
+5. Lịch sử hội thoại: đã đăng nhập thì khung chat `/chat` có thanh bên. Hỏi một câu là hội thoại hiện trong
    thanh bên; "+ Hội thoại mới" rồi bấm lại hội thoại cũ thì các lượt cũ hiện lại và hỏi tiếp được;
    nút × xóa hội thoại. Khách (chưa đăng nhập) không có thanh bên, có dòng nhắc đăng nhập để lưu.
 6. Quản trị: cấp quyền bằng `make create-admin EMAIL=ban@example.com`. `make api` truyền `INDEX_ID` (mặc

@@ -71,7 +71,7 @@ function AnswerPreview() {
 
 const n = (v: number) => v.toLocaleString("vi-VN");
 
-const askUrl = (q: string) => `/hoi-dap?q=${encodeURIComponent(q)}`;
+const askUrl = (q: string) => `/chat?q=${encodeURIComponent(q)}`;
 
 const fetchLatest = () => listPublicDocuments({ page: 1 }, 3);
 
@@ -85,7 +85,7 @@ export function HomePage() {
   function ask(e: FormEvent) {
     e.preventDefault();
     const q = question.trim();
-    router.push(q ? askUrl(q) : "/hoi-dap");
+    router.push(q ? askUrl(q) : "/chat");
   }
 
   function onKeyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
@@ -117,8 +117,8 @@ export function HomePage() {
             <button type="submit">Gửi câu hỏi</button>
           </form>
           <div className="hero-links">
-            <Link href="/van-ban">Tra cứu văn bản</Link>
-            <Link href="/gioi-thieu">Hệ thống hoạt động thế nào?</Link>
+            <Link href="/documents">Tra cứu văn bản</Link>
+            <Link href="/about">Hệ thống hoạt động thế nào?</Link>
             {!user && <Link href="/register">Tạo tài khoản để lưu lịch sử</Link>}
           </div>
           </div>
@@ -149,7 +149,7 @@ export function HomePage() {
         <section>
           <div className="section-head">
             <h2>Chủ đề thường gặp</h2>
-            <Link href="/hoi-dap" className="small">
+            <Link href="/chat" className="small">
               Mở khung hỏi đáp →
             </Link>
           </div>
@@ -168,7 +168,7 @@ export function HomePage() {
           <section className="card">
             <div className="section-head">
               <h2>Văn bản mới ban hành trong kho</h2>
-              <Link href="/van-ban" className="small">
+              <Link href="/documents" className="small">
                 Xem mọi văn bản →
               </Link>
             </div>
@@ -176,7 +176,7 @@ export function HomePage() {
             <ul className="latest-list">
               {latest?.items.map((d) => (
                 <li key={d.doc_id}>
-                  <Link href={`/van-ban/${encodeURIComponent(d.doc_id)}`}>{d.title}</Link>
+                  <Link href={`/documents/${encodeURIComponent(d.doc_id)}`}>{d.title}</Link>
                   <div className="doc-meta">
                     {d.doc_num && <span>{d.doc_num}</span>}
                     {d.issue_date && <span>{formatDate(d.issue_date)}</span>}
@@ -190,7 +190,7 @@ export function HomePage() {
             </ul>
           </section>
 
-          <section className="card" id="gioi-han">
+          <section className="card" id="limits">
             <h2>Phạm vi và giới hạn</h2>
             <ul>
               <li>Chỉ trả lời câu hỏi về pháp luật lao động; câu hỏi lĩnh vực khác bị từ chối.</li>
@@ -206,10 +206,10 @@ export function HomePage() {
               <li>Luôn mở thẻ trích dẫn để đọc đoạn luật gốc trước khi áp dụng.</li>
               <li>
                 Thấy câu trả lời chưa đúng, hãy bấm nút &ldquo;Chưa tốt&rdquo; dưới câu trả lời hoặc{" "}
-                <Link href="/gop-y">gửi góp ý</Link>.
+                <Link href="/feedback">gửi góp ý</Link>.
               </li>
             </ul>
-            <Link href="/gioi-thieu" className="small">
+            <Link href="/about" className="small">
               Hệ thống hoạt động thế nào? →
             </Link>
           </section>
