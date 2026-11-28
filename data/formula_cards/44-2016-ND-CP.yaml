@@ -1,0 +1,39 @@
+# Thẻ công thức của Nghị định 44/2016/NĐ-CP (doc_id 117760) về kiểm định, huấn luyện ATVSLĐ.
+# Quote chép nguyên văn từ kho (snapshot 2026-10-01); kiểm bằng `make formula-cards-check`.
+
+- id: nđ44-21-thoi-gian-huan-luyen-lai
+  doc_id: '117760'
+  doc_num: 44/2016/NĐ-CP
+  article: '21'
+  title: Thời gian huấn luyện định kỳ, cập nhật hoặc huấn luyện lại an toàn, vệ sinh lao động bằng 50% thời gian huấn luyện lần đầu
+  asked: thời gian huấn luyện định kỳ hoặc huấn luyện lại
+  unit: giờ
+  facts:
+  - name: gio_lan_dau
+    description: thời gian huấn luyện lần đầu (giờ)
+  cases:
+  - passage_id: '117760:21'
+    quotes:
+    - Thời gian huấn luyện định kỳ bằng 50% thời gian huấn luyện lần đầu
+    - Thời gian huấn luyện lại bằng 50% thời gian huấn luyện lần đầu
+    formula: 0.5 * gio_lan_dau
+  drafted_by: Claude (Claude Code), 2026-11-28
+  note: 'Huấn luyện cập nhật ít nhất 02 năm một lần: thời gian ít nhất bằng 50% lần đầu.'
+- id: nđ44-32-ho-tro-huan-luyen
+  doc_id: '117760'
+  doc_num: 44/2016/NĐ-CP
+  article: '32'
+  title: Hỗ trợ chi phí huấn luyện người làm công việc có yêu cầu nghiêm ngặt về ATVSLĐ, tối đa 50% mức lương cơ sở
+  asked: mức hỗ trợ cho một người mỗi khóa
+  unit: đồng
+  facts:
+  - name: chi_phi
+    description: chi phí thực tế của khóa huấn luyện cho một người
+  - name: luong_co_so
+    description: mức lương cơ sở
+  cases:
+  - passage_id: '117760:32'
+    quotes:
+    - Mức hỗ trợ theo chi phí thực tế của khóa huấn luyện an toàn, vệ sinh lao động nhưng không quá 50% mức lương cơ sở/người/khóa huấn luyện
+    formula: min(chi_phi, 0.5 * luong_co_so)
+  drafted_by: Claude (Claude Code), 2026-11-28

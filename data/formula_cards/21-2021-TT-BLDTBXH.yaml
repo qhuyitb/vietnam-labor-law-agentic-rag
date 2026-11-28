@@ -1,0 +1,29 @@
+# Thẻ công thức của Thông tư 21/2021/TT-BLĐTBXH (doc_id 162453) hướng dẫn Luật Người lao động Việt Nam đi làm việc ở nước ngoài.
+# Quote chép nguyên văn từ kho (snapshot 2026-10-01); kiểm bằng `make formula-cards-check`.
+
+- id: tt21-7-tran-thu-lao-moi-gioi
+  doc_id: '162453'
+  doc_num: 21/2021/TT-BLĐTBXH
+  article: '7'
+  title: Mức trần thù lao theo hợp đồng môi giới
+  asked: mức trần thù lao, giá dịch vụ theo hợp đồng môi giới
+  unit: đồng
+  facts:
+  - name: luong_thang
+    description: tiền lương tháng theo hợp đồng của người lao động
+  - name: so_thang
+    description: thời hạn làm việc theo hợp đồng lao động (tháng)
+  cases:
+  - passage_id: '162453:7'
+    quotes:
+    - không được vượt quá 0,5 tháng tiền lương theo hợp đồng của người lao động cho mỗi 12 tháng làm việc
+    when: so_thang < 36
+    formula: 0.5 * luong_thang * so_thang / 12
+  - passage_id: '162453:7'
+    quotes:
+    - không được vượt quá 0,5 tháng tiền lương theo hợp đồng của người lao động cho mỗi 12 tháng làm việc
+    - Trường hợp hợp đồng lao động có thời hạn làm việc từ 36 tháng trở lên thì mức trần thù lao theo hợp đồng môi giới không quá 1,5 tháng tiền lương theo hợp đồng của người lao động
+    when: so_thang >= 36
+    formula: min(0.5 * luong_thang * so_thang / 12, 1.5 * luong_thang)
+  drafted_by: Claude (Claude Code), 2026-11-28
+  note: Một số thị trường, ngành nghề có mức trần riêng ở Phụ lục X.

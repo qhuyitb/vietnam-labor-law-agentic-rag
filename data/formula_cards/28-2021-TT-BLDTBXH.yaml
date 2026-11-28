@@ -69,3 +69,139 @@
     extra_passages:
     - '155991:3'
   drafted_by: Claude (Claude Code), 2026-11-28
+- id: tt28-9-tro-cap-tnld-bnn
+  doc_id: '155991'
+  doc_num: 28/2021/TT-BLĐTBXH
+  article: '9'
+  title: Trợ cấp TNLĐ-BNN một lần (suy giảm 5–30%) và hằng tháng (từ 31%) theo công thức của Thông tư 28/2021
+  asked: mức trợ cấp TNLĐ-BNN một lần hoặc hằng tháng
+  unit: đồng
+  facts:
+  - name: m
+    description: 'm: mức suy giảm khả năng lao động (%)'
+  - &id004
+    name: lmin
+    description: 'Lmin: mức lương cơ sở tại thời điểm hưởng'
+  - &id005
+    name: l
+    description: 'L: mức tiền lương đóng vào quỹ TNLĐ-BNN theo khoản 7 Điều 11 Nghị định 88/2020'
+  - &id006
+    name: t
+    description: 't: tổng số năm đóng vào quỹ TNLĐ-BNN'
+  cases:
+  - passage_id: '155991:9:1'
+    quotes:
+    - '{5 x Lmin + (m-5) x 0,5 x Lmin} + {0,5 x L + (t-1) x 0,3 x L}'
+    - lấy số tuyệt đối 5 ≤ m ≤ 30
+    when: m >= 5 and m <= 30
+    formula: 5 * lmin + (m - 5) * 0.5 * lmin + 0.5 * l + max(t - 1, 0) * 0.3 * l
+  - passage_id: '155991:9:2'
+    quotes:
+    - '{0,3 x Lmin + (m - 31) x 0,02 x Lmin} + {0,005 x L + (t - 1) x 0,003 x L}'
+    - lấy số tuyệt đối 31 ≤ m ≤ 100
+    when: m >= 31 and m <= 100
+    formula: 0.3 * lmin + (m - 31) * 0.02 * lmin + 0.005 * l + max(t - 1, 0) * 0.003 * l
+  drafted_by: Claude (Claude Code), 2026-11-28
+  note: Trợ cấp một lần tính bằng đồng; trợ cấp hằng tháng tính bằng đồng/tháng. Cùng công thức Điều 48, 49 Luật ATVSLĐ.
+- id: tt28-10-giam-dinh-lai
+  doc_id: '155991'
+  doc_num: 28/2021/TT-BLĐTBXH
+  article: '10'
+  title: Trợ cấp TNLĐ-BNN sau khi giám định lại với người đã hưởng trợ cấp một lần từ 01/01/2007
+  asked: mức trợ cấp sau giám định lại
+  unit: đồng
+  facts:
+  - name: m
+    description: 'm: mức suy giảm khả năng lao động trước khi giám định lại (%)'
+  - name: m1
+    description: 'm1: mức suy giảm khả năng lao động sau khi giám định lại (%)'
+  - *id004
+  - *id005
+  - *id006
+  cases:
+  - passage_id: '155991:10:2'
+    quotes:
+    - '{5 x Lmin+ (m1 - 5)x 0,5 x Lmin} - {5x Lmin +(m - 5) x 0,5x Lmin}'
+    - lấy số tuyệt đối 5 ≤ m1 ≤ 30
+    when: m1 > m and m1 <= 30
+    formula: (m1 - m) * 0.5 * lmin
+  - passage_id: '155991:10:2'
+    quotes:
+    - có mức suy giảm khả năng lao động từ 31% trở lên thì được hưởng trợ cấp hàng tháng theo mức suy giảm khả năng lao động mới
+    - '{0,3 x Lmin + (m1 - 31) x 0,02 x Lmin} + {0,005 x L+ (t - 1) x 0,003 x L}'
+    when: m1 >= 31
+    formula: 0.3 * lmin + (m1 - 31) * 0.02 * lmin + 0.005 * l + max(t - 1, 0) * 0.003 * l
+  drafted_by: Claude (Claude Code), 2026-11-28
+  note: Giám định lại từ 31% trở lên thì hưởng hằng tháng theo mức suy giảm mới (đồng/tháng).
+- id: tt28-10-nhom-truoc-2007
+  doc_id: '155991'
+  doc_num: 28/2021/TT-BLĐTBXH
+  article: '10'
+  title: Trợ cấp hằng tháng sau giám định lại của người hưởng trợ cấp TNLĐ-BNN trước 01/01/2007 (theo nhóm suy giảm)
+  asked: mức trợ cấp hằng tháng
+  unit: đồng/tháng
+  facts:
+  - name: m1
+    description: mức suy giảm khả năng lao động sau khi giám định lại (%)
+  - *id004
+  cases:
+  - passage_id: '155991:10:1'
+    quotes:
+    - '| Nhóm 1: Từ 31% đến 40% | 0,4 tháng lương cơ sở |'
+    when: m1 >= 31 and m1 <= 40
+    formula: 0.4 * lmin
+  - passage_id: '155991:10:1'
+    quotes:
+    - '| Nhóm 2: Từ 41% đến 50% | 0,6 tháng lương cơ sở |'
+    when: m1 >= 41 and m1 <= 50
+    formula: 0.6 * lmin
+  - passage_id: '155991:10:1'
+    quotes:
+    - '| Nhóm 3: Từ 51% đến 60% | 0,8 tháng lương cơ sở |'
+    when: m1 >= 51 and m1 <= 60
+    formula: 0.8 * lmin
+  - passage_id: '155991:10:1'
+    quotes:
+    - '| Nhóm 4: Từ 61% đến 70% | 1,0 tháng lương cơ sở |'
+    when: m1 >= 61 and m1 <= 70
+    formula: 1 * lmin
+  - passage_id: '155991:10:1'
+    quotes:
+    - '| Nhóm 5: Từ 71% đến 80% | 1,2 tháng lương cơ sở |'
+    when: m1 >= 71 and m1 <= 80
+    formula: 1.2 * lmin
+  - passage_id: '155991:10:1'
+    quotes:
+    - '| Nhóm 6: Từ 81% đến 90% | 1,4 tháng lương cơ sở |'
+    when: m1 >= 81 and m1 <= 90
+    formula: 1.4 * lmin
+  - passage_id: '155991:10:1'
+    quotes:
+    - '| Nhóm 7: Từ 91% đến 100% | 1,6 tháng lương cơ sở |'
+    when: m1 >= 91 and m1 <= 100
+    formula: 1.6 * lmin
+  drafted_by: Claude (Claude Code), 2026-11-28
+  note: Giám định lại dưới 31% thì hưởng trợ cấp một lần theo bảng riêng (4 hoặc 8 tháng lương cơ sở), thẻ không tính.
+- id: tt28-11-giam-dinh-tong-hop
+  doc_id: '155991'
+  doc_num: 28/2021/TT-BLĐTBXH
+  article: '11'
+  title: Trợ cấp hằng tháng sau giám định tổng hợp khi bị TNLĐ-BNN mới từ 01/01/2007
+  asked: mức trợ cấp hằng tháng sau giám định tổng hợp
+  unit: đồng/tháng
+  facts:
+  - name: m2
+    description: 'm2: mức suy giảm khả năng lao động sau khi giám định tổng hợp (%)'
+  - *id004
+  - name: l
+    description: 'L: tiền lương tháng đóng vào quỹ TNLĐ-BNN của tháng liền kề trước lần bị tai nạn, bệnh sau cùng'
+  - name: t
+    description: 't: tổng số năm đóng vào quỹ TNLĐ-BNN đến lần bị tai nạn, bệnh sau cùng'
+  cases:
+  - passage_id: '155991:11:1'
+    quotes:
+    - '{0,3 x Lmin + (m2 - 31) x 0,02 x Lmin} + {0,005 x L + (t - 1) x 0,003 x L}'
+    when: m2 >= 31
+    formula: 0.3 * lmin + (m2 - 31) * 0.02 * lmin + 0.005 * l + max(t - 1, 0) * 0.003 * l
+  drafted_by: Claude (Claude Code), 2026-11-28
+  note: Giám định tổng hợp dưới 31% thì hưởng trợ cấp một lần theo khoản 2, thẻ không tính.

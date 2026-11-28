@@ -1,0 +1,28 @@
+# Thẻ công thức của Thông tư 24/2022/TT-BLĐTBXH (doc_id 159196) về bồi dưỡng bằng hiện vật.
+# Quote chép nguyên văn từ kho (snapshot 2026-10-01); kiểm bằng `make formula-cards-check`.
+
+- id: tt24-4-boi-duong-hien-vat
+  doc_id: '159196'
+  doc_num: 24/2022/TT-BLĐTBXH
+  article: '4'
+  title: Giá trị bồi dưỡng bằng hiện vật trong một ngày theo tỷ lệ thời giờ làm việc trong điều kiện độc hại
+  asked: giá trị bồi dưỡng bằng hiện vật của một ngày
+  unit: đồng
+  facts:
+  - name: dinh_suat
+    description: mức định suất theo nghề, công việc (13.000, 20.000, 26.000 hoặc 32.000 đồng)
+  - name: ty_le_thoi_gio
+    description: tỷ lệ thời giờ làm việc trong điều kiện độc hại so với thời giờ làm việc bình thường của ngày (0,5 là 50%)
+  cases:
+  - passage_id: '159196:4'
+    quotes:
+    - Nếu làm việc từ 50% thời giờ làm việc bình thường trở lên của ngày làm việc thì được hưởng cả định suất bồi dưỡng
+    when: ty_le_thoi_gio >= 0.5
+    formula: dinh_suat
+  - passage_id: '159196:4'
+    quotes:
+    - Nếu làm dưới 50% thời giờ làm việc bình thường của ngày làm việc thì được hưởng nửa định suất bồi dưỡng
+    when: ty_le_thoi_gio < 0.5
+    formula: dinh_suat / 2
+  drafted_by: Claude (Claude Code), 2026-11-28
+  note: Làm thêm giờ thì định suất tăng tương ứng số giờ làm thêm theo cùng nguyên tắc.

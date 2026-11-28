@@ -1,0 +1,48 @@
+# Thẻ công thức của Quyết định 34/2025/QĐ-TTg (doc_id 187115) về Quỹ Hỗ trợ việc làm ngoài nước.
+# Quote chép nguyên văn từ kho (snapshot 2026-10-01); kiểm bằng `make formula-cards-check`.
+
+- id: qđ34-13-ho-tro-luat-su
+  doc_id: '187115'
+  doc_num: 34/2025/QĐ-TTg
+  article: '13'
+  title: Quỹ hỗ trợ việc làm ngoài nước hỗ trợ chi phí thuê luật sư, tư vấn pháp lý, án phí cho người lao động
+  asked: mức hỗ trợ chi phí luật sư, tư vấn pháp lý, án phí
+  unit: đồng
+  facts:
+  - name: chi_phi
+    description: chi phí thuê luật sư, tư vấn pháp lý, án phí của vụ việc
+  - name: nhieu_nld
+    description: vụ việc liên quan đến nhiều người lao động
+    kind: flag
+    default: 0
+  cases:
+  - passage_id: '187115:13:1'
+    quotes:
+    - Mức hỗ trợ bằng 50% chi phí thuê luật sư, tư vấn pháp lý, án phí nhưng tối đa 50.000.000 đồng/vụ việc
+    when: nhieu_nld == 0
+    formula: min(0.5 * chi_phi, 50000000)
+  - passage_id: '187115:13:1'
+    quotes:
+    - Mức hỗ trợ bằng 50% chi phí thuê luật sư, tư vấn pháp lý, án phí
+    - trường hợp vụ việc liên quan đến nhiều người lao động, mức hỗ trợ tối đa 100.000.000 đồng/vụ việc
+    when: nhieu_nld == 1
+    formula: min(0.5 * chi_phi, 100000000)
+  drafted_by: Claude (Claude Code), 2026-11-28
+  note: Hỗ trợ trước 25% giá trị hợp đồng (tối đa 25 triệu, nhiều người 50 triệu); chỗ ở khi chờ giải quyết hỗ trợ 100% chi phí thực tế.
+- id: qđ34-19-ho-tro-dua-thi-hai
+  doc_id: '187115'
+  doc_num: 34/2025/QĐ-TTg
+  article: '19'
+  title: Hỗ trợ doanh nghiệp 50% chi phí vận chuyển thi hài, di hài người lao động chết ở nước ngoài
+  asked: mức hỗ trợ chi phí vận chuyển thi hài, di hài
+  unit: đồng
+  facts:
+  - name: chi_phi
+    description: chi phí thực tế vận chuyển thi hài, di hài về Việt Nam
+  cases:
+  - passage_id: '187115:19'
+    quotes:
+    - được hỗ trợ 50% chi phí thực tế vận chuyển thi hài, di hài của người lao động
+    formula: 0.5 * chi_phi
+  drafted_by: Claude (Claude Code), 2026-11-28
+  note: Chỉ khi người sử dụng lao động phá sản, không có khả năng thanh toán và người lao động không được bảo hiểm chi trả.
