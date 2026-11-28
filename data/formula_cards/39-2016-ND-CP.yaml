@@ -15,7 +15,7 @@
   - name: luong_co_so
     description: mức lương cơ sở
   - name: muc_cao_nhat
-    description: 'thuộc trường hợp điểm b: suy giảm nặng (nguồn ghi ''từ 8 % trở lên'') hoặc chết'
+    description: 'thuộc trường hợp điểm b: suy giảm khả năng lao động từ 81% trở lên hoặc chết do tai nạn lao động'
     kind: flag
     default: 0
   cases:
@@ -36,4 +36,4 @@
     formula: 12 * luong_co_so
   drafted_by: Claude (Claude Code), 2026-11-28
   reviewed_by: [qhuyitb]
-  note: Điểm b trong nguồn ghi 'từ 8 % trở lên', nhiều khả năng là lỗi chép của 81%; thẻ không tự suy, để cờ muc_cao_nhat. Cần đối chiếu bản gốc.
+  note: 'Điểm b trong kho (vbpl) ghi "từ 8 % trở lên"; toàn văn trên caselaw.vn ghi "từ 81% trở lên" (đối chiếu 28/11, vbpl trả 401 cho file gốc), khớp ngưỡng 11–80% của điểm a. Thẻ giữ quote nguyên văn của kho và dùng cờ muc_cao_nhat thay vì so ngưỡng 81.'

@@ -111,3 +111,12 @@ def test_cli_ghi_bao_cao(tmp_path) -> None:
     text = out.read_text(encoding="utf-8")
     assert "Kiểm tra chéo 5-fold (35 câu)" in text and "| R | tất cả |" in text
     assert json.loads(out.with_suffix(".json").read_text())["k"] == K
+
+
+def test_mac_dinh_gop_batch4_khi_co_file(tmp_path) -> None:
+    from lawrag.eval.cv import DEFAULT_QUESTIONS, default_questions
+
+    missing = str(tmp_path / "questions_batch4.jsonl")
+    assert default_questions((missing,)) == list(DEFAULT_QUESTIONS)
+    (tmp_path / "questions_batch4.jsonl").write_text("", encoding="utf-8")
+    assert default_questions((missing,)) == [*DEFAULT_QUESTIONS, missing]
