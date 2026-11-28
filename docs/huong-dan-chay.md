@@ -721,7 +721,7 @@ make baseline-dev ARGS="--graph no-rag --split test --limit 0"     # (1) Qwen3-1
 # Kiểm: dòng jsonl có config.graph đúng tên, config.reranker_backend = null; no-rag có context = []
 # và citations có doc_num/article_number nhưng passage_id rỗng
 
-# 3. Graph agentic đầy đủ (11 node, HITL tắt)
+# 3. Graph agentic đầy đủ (12 node, HITL tắt)
 make agent-dev
 make agent-dev ARGS="--limit 0"                 # cả 45 câu dev (43 retrieve + 2 refuse)
 # Cấu hình ablation (deviation #62): tắt một thành phần bằng cờ env, tên file có hậu tố no-...
