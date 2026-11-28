@@ -144,12 +144,24 @@ export function handleMessage(m: SseMessage, onStep: (s: StepEvent) => void): An
   return null;
 }
 
+// Thông tin đi kèm một lượt hỏi, đọc từ header của response
+export interface StreamMeta {
+  // Số câu khách còn hỏi được trong cửa sổ hạn mức (#159); null khi là tài khoản hoặc không đếm
+  guestQuotaRemaining: number | null;
+}
+
+export function streamMeta(headers: Headers): StreamMeta {
+  const raw = headers.get("x-guest-quota-remaining");
+  return { guestQuotaRemaining: raw !== null && /^\d{1,6}$/.test(raw) ? Number(raw) : null };
+}
+
 // Gửi một request SSE (/stream hoặc /resume/stream), gọi `onStep` theo từng bước, trả Answer cuối
 async function streamAnswer(
   path: string,
   body: unknown,
   onStep: (s: StepEvent) => void,
   signal?: AbortSignal,
+  onMeta?: (meta: StreamMeta) => void,
 ): Promise<Answer> {
   const res = await fetch(`/api/${path}`, {
     method: "POST",
@@ -158,6 +170,7 @@ async function streamAnswer(
     signal,
   });
   if (!res.ok || !res.body) throw await failure(res);
+  onMeta?.(streamMeta(res.headers));
   const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
   const parser = new SseParser();
   let answer: Answer | null = null;
@@ -182,9 +195,10 @@ export function streamQuestion(
   sessionId: string | null,
   onStep: (s: StepEvent) => void,
   signal?: AbortSignal,
+  onMeta?: (meta: StreamMeta) => void,
 ): Promise<Answer> {
   const body = sessionId ? { question, session_id: sessionId } : { question };
-  return streamAnswer("stream", body, onStep, signal);
+  return streamAnswer("stream", body, onStep, signal, onMeta);
 }
 
 // Trả lời câu hệ thống hỏi lại: graph chạy lại cả vòng truy xuất nên cũng phát từng bước như khi hỏi

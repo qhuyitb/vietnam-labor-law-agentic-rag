@@ -355,6 +355,7 @@ chữ ở đó. `RETENTION_DAYS` (mặc định 90) là thời hạn lưu chữ 
 | Hội thoại của khách và hội thoại dở | checkpoint, `sessions` | `RETENTION_DAYS` ngày | `make purge-old` |
 | Nhận xét về câu trả lời, góp ý chung | `answer_feedback`, `site_feedback` | Nội dung giữ làm số liệu, không gắn với người dùng sau khi xóa tài khoản | Xóa tài khoản bỏ `user_id` và email; email của khách bị xóa sau `RETENTION_DAYS` ngày |
 | Nhật ký quản trị | `admin_actions` | Giữ | Dòng nhắc tới tài khoản đã xóa bị che email và lý do |
+| Hội thoại đang mở của khách (giao diện, #160) | `sessionStorage` của trình duyệt (khóa `lawrag.guestChat`), không gửi đi đâu thêm | Tới khi đóng tab | Bấm "Cuộc trò chuyện mới", đăng nhập hoặc đăng xuất thì xóa; phiên khách không chuyển vào tài khoản khi đăng nhập sau |
 | Cookie khách `lawrag_guest` | Trình duyệt của khách; bộ đếm `g:<id>` ở Redis | `GUEST_QUOTA_WINDOW_S` (mặc định 24 giờ) | Hết hạn tự mất; chỉ là id ngẫu nhiên để đếm lượt hỏi, không gắn với câu hỏi, không ghi vào `query_logs` |
 | Câu hỏi gửi sang Langfuse Cloud | Dịch vụ bên thứ ba, máy chủ ở nước ngoài | Theo Langfuse (gói Hobby 30 ngày) | Chỉ khi `.env` có khóa Langfuse; không có khóa thì không gửi |
 

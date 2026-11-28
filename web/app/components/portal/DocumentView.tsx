@@ -17,6 +17,7 @@ import type {
 } from "@/lib/types.ts";
 
 import { count } from "../Pager";
+import { documentDraft, useOptionalWidget } from "../widget/WidgetProvider";
 
 interface Loaded {
   docId: string;
@@ -82,6 +83,17 @@ export function DocumentView() {
     if (willOpen && !texts[a.article_id]) void loadArticle(a.article_id);
   }
 
+  // Báo cho chatbot ở góc màn hình văn bản đang xem (#160): chip "Hỏi về văn bản này" không phải gọi
+  // API thêm. Rời trang thì xóa.
+  const widget = useOptionalWidget();
+  const setPageDocument = widget?.setPageDocument;
+  const shown = loaded?.doc && loaded.docId === docId ? loaded.doc : null;
+  useEffect(() => {
+    if (!setPageDocument || !shown) return;
+    setPageDocument({ id: shown.doc_id, docNum: shown.doc_num, title: shown.title, article: focus });
+    return () => setPageDocument(null);
+  }, [setPageDocument, shown, focus]);
+
   if (!loaded || loaded.docId !== docId) return <p className="muted">Đang tải văn bản…</p>;
   if (!loaded.doc) {
     return (
@@ -134,9 +146,17 @@ export function DocumentView() {
           </div>
         </dl>
         <div className="row-actions start">
+          {/* Mở chatbot ở góc và điền sẵn câu hỏi (#160); link /chat?q= cho trường hợp tắt JavaScript */}
           <Link
             href={`/chat?q=${encodeURIComponent(`Văn bản ${doc.doc_num ?? doc.title} quy định những nội dung chính nào?`)}`}
             className="button"
+            onClick={(e) => {
+              if (!widget) return;
+              e.preventDefault();
+              widget.openWith(
+                documentDraft({ id: doc.doc_id, docNum: doc.doc_num, title: doc.title, article: focus }),
+              );
+            }}
           >
             Hỏi về văn bản này
           </Link>
