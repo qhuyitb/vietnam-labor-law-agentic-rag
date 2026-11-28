@@ -72,3 +72,28 @@ def test_special_subject_bat_ca_bo_quoc_phong_can_bo_nha_giao() -> None:
     ):
         assert SPECIAL_SUBJECT.search(title), title
     assert not SPECIAL_SUBJECT.search("Nghị định về hợp đồng trong đơn vị sự nghiệp công lập")
+
+
+def test_carded_articles_lay_doc_id_tu_passage() -> None:
+    from lawrag.agent.formula_cards import FormulaCard
+    from lawrag.agent.formula_scope import carded_articles
+
+    card = FormulaCard.model_validate(
+        {
+            "id": "nđ-8",
+            "doc_id": "2",
+            "doc_num": "10/2030/NĐ-CP",
+            "article": "8",
+            "title": "t",
+            "asked": "a",
+            "unit": "đồng",
+            "facts": [{"name": "x", "description": "x"}],
+            "cases": [
+                {"passage_id": "1:46", "quotes": ["q"], "formula": "x"},
+                {"passage_id": "2:8:3", "quotes": ["q"], "formula": "x"},
+            ],
+            "drafted_by": "test",
+        }
+    )
+    # đoạn của luật (doc 1) được tính cho Điều của luật, không gán sang văn bản chứa thẻ
+    assert carded_articles([card]) == {("1", "46"): ["nđ-8"], ("2", "8"): ["nđ-8"]}

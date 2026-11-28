@@ -1,0 +1,42 @@
+# Thẻ công thức của Nghị định 293/2025/NĐ-CP (doc_id 183939) về mức lương tối thiểu.
+# Quote chép nguyên văn từ kho (snapshot 2026-10-01); kiểm bằng `make formula-cards-check`.
+
+- id: nđ293-4-quy-doi-luong-toi-thieu
+  doc_id: '183939'
+  doc_num: 293/2025/NĐ-CP
+  article: '4'
+  title: Quy đổi mức lương theo tuần, ngày sang tháng hoặc giờ để so với lương tối thiểu
+  asked: mức lương quy đổi
+  unit: đồng
+  facts:
+  - name: muc_luong
+    description: mức lương theo hình thức trả lương (tuần hoặc ngày)
+  - name: theo_tuan
+    description: trả lương theo tuần (0 là theo ngày)
+    kind: flag
+  - name: can_gio
+    description: cần quy đổi theo giờ (0 là theo tháng)
+    kind: flag
+    default: 0
+  - name: so_ngay_thang
+    description: số ngày làm việc bình thường trong tháng
+  - name: so_gio
+    description: số giờ làm việc bình thường trong tuần (nếu theo tuần) hoặc trong ngày (nếu theo ngày)
+  cases:
+  - passage_id: '183939:4'
+    quotes:
+    - Mức lương quy đổi theo tháng bằng mức lương theo tuần nhân với 52 tuần chia cho 12 tháng
+    when: theo_tuan == 1 and can_gio == 0
+    formula: muc_luong * 52 / 12
+  - passage_id: '183939:4'
+    quotes:
+    - hoặc mức lương theo ngày nhân với số ngày làm việc bình thường trong tháng
+    when: theo_tuan == 0 and can_gio == 0
+    formula: muc_luong * so_ngay_thang
+  - passage_id: '183939:4'
+    quotes:
+    - Mức lương quy đổi theo giờ bằng mức lương theo tuần, theo ngày chia cho số giờ làm việc bình thường trong tuần, trong ngày
+    when: can_gio == 1
+    formula: muc_luong / so_gio
+  drafted_by: Claude (Claude Code), 2026-11-28
+  note: Mức quy đổi không được thấp hơn mức lương tối thiểu tháng hoặc giờ của vùng.

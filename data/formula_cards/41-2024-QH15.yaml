@@ -412,3 +412,203 @@
     - Mức trợ cấp mai táng bằng 10 lần mức tham chiếu tại tháng mà người quy định tại khoản 1 Điều này chết
     formula: 10 * muc_tham_chieu
   drafted_by: Claude (Claude Code), 2026-11-28
+- id: bhxh-40-tien-cham-dong
+  doc_id: '175027'
+  doc_num: 41/2024/QH15
+  article: '40'
+  title: Số tiền nộp thêm 0,03%/ngày khi chậm đóng BHXH bắt buộc, BHTN
+  asked: số tiền phải nộp thêm do chậm đóng (ngoài số tiền chậm đóng)
+  unit: đồng
+  facts:
+  - name: so_tien
+    description: số tiền bảo hiểm xã hội, bảo hiểm thất nghiệp chậm đóng
+  - name: so_ngay
+    description: số ngày chậm đóng
+  cases:
+  - passage_id: '175027:40'
+    quotes:
+    - nộp số tiền bằng 0,03%/ngày tính trên số tiền bảo hiểm xã hội, bảo hiểm thất nghiệp chậm đóng và số ngày chậm đóng
+    formula: 0.0003 * so_tien * so_ngay
+  drafted_by: Claude (Claude Code), 2026-11-28
+  note: Ngoài khoản này còn phải đóng đủ số tiền chậm đóng và có thể bị xử phạt hành chính.
+- id: bhxh-41-tien-tron-dong
+  doc_id: '175027'
+  doc_num: 41/2024/QH15
+  article: '41'
+  title: Số tiền nộp thêm 0,03%/ngày khi trốn đóng BHXH bắt buộc, BHTN
+  asked: số tiền phải nộp thêm do trốn đóng (ngoài số tiền trốn đóng)
+  unit: đồng
+  facts:
+  - name: so_tien
+    description: số tiền bảo hiểm xã hội, bảo hiểm thất nghiệp trốn đóng
+  - name: so_ngay
+    description: số ngày trốn đóng
+  cases:
+  - passage_id: '175027:41'
+    quotes:
+    - nộp số tiền bằng 0,03%/ngày tính trên số tiền bảo hiểm xã hội, bảo hiểm thất nghiệp trốn đóng và số ngày trốn đóng
+    formula: 0.0003 * so_tien * so_ngay
+  drafted_by: Claude (Claude Code), 2026-11-28
+  note: Ngoài khoản này còn phải đóng đủ số tiền trốn đóng và bị xử phạt hoặc truy cứu trách nhiệm hình sự.
+- id: bhxh-76-mot-lan-dinh-cu
+  doc_id: '175027'
+  doc_num: 41/2024/QH15
+  article: '76'
+  title: Trợ cấp một lần khi người đang hưởng lương hưu, trợ cấp BHXH hằng tháng ra nước ngoài định cư
+  asked: tiền trợ cấp một lần khi ra nước ngoài để định cư
+  unit: đồng
+  facts:
+  - name: muc_dang_huong
+    description: mức lương hưu hoặc trợ cấp bảo hiểm xã hội hằng tháng đang hưởng (đồng/tháng)
+  - name: la_luong_huu
+    description: người đang hưởng lương hưu (0 nếu đang hưởng trợ cấp bảo hiểm xã hội hằng tháng)
+    kind: flag
+    default: 1
+  - name: nam_truoc_2014
+    description: số năm đóng bảo hiểm xã hội trước năm 2014
+    default: 0
+  - name: nam_tu_2014
+    description: số năm đóng bảo hiểm xã hội từ năm 2014 trở đi
+    default: 0
+  - name: thang_da_huong
+    description: số tháng đã hưởng lương hưu
+    default: 0
+  cases:
+  - passage_id: 175027:76
+    quotes: &id004
+    - mỗi năm đóng bảo hiểm xã hội trước năm 2014 được tính bằng 1,5 tháng lương hưu đang hưởng, mỗi năm đóng bảo hiểm xã hội từ năm 2014 trở đi được tính bằng 02 tháng lương hưu đang hưởng; sau đó mỗi tháng đã hưởng lương hưu thì mức trợ cấp một lần trừ 0,5 tháng lương hưu. Mức thấp nhất bằng 03 tháng lương hưu đang hưởng
+    when: la_luong_huu == 1
+    formula: max((1.5 * nam_truoc_2014 + 2 * nam_tu_2014 - 0.5 * thang_da_huong) * muc_dang_huong, 3 * muc_dang_huong)
+  - passage_id: 175027:76
+    quotes:
+    - Mức trợ cấp một lần đối với người đang hưởng trợ cấp bảo hiểm xã hội hằng tháng bằng 03 tháng trợ cấp đang hưởng
+    when: la_luong_huu == 0
+    formula: 3 * muc_dang_huong
+  drafted_by: Claude (Claude Code), 2026-11-28
+- id: bhxh-115-mot-lan-dinh-cu-tu-nguyen
+  doc_id: '175027'
+  doc_num: 41/2024/QH15
+  article: '115'
+  title: Trợ cấp một lần khi người hưởng lương hưu BHXH tự nguyện ra nước ngoài định cư
+  asked: tiền trợ cấp một lần khi ra nước ngoài để định cư
+  unit: đồng
+  facts:
+  - name: muc_dang_huong
+    description: mức lương hưu hoặc trợ cấp bảo hiểm xã hội hằng tháng đang hưởng (đồng/tháng)
+  - name: la_luong_huu
+    description: người đang hưởng lương hưu (0 nếu đang hưởng trợ cấp bảo hiểm xã hội hằng tháng)
+    kind: flag
+    default: 1
+  - name: nam_truoc_2014
+    description: số năm đóng bảo hiểm xã hội trước năm 2014
+    default: 0
+  - name: nam_tu_2014
+    description: số năm đóng bảo hiểm xã hội từ năm 2014 trở đi
+    default: 0
+  - name: thang_da_huong
+    description: số tháng đã hưởng lương hưu
+    default: 0
+  cases:
+  - passage_id: 175027:115
+    quotes: *id004
+    when: la_luong_huu == 1
+    formula: max((1.5 * nam_truoc_2014 + 2 * nam_tu_2014 - 0.5 * thang_da_huong) * muc_dang_huong, 3 * muc_dang_huong)
+  - passage_id: 175027:115
+    quotes:
+    - Mức trợ cấp một lần đối với người đang hưởng trợ cấp bảo hiểm xã hội hằng tháng bằng 03 tháng trợ cấp đang hưởng
+    when: la_luong_huu == 0
+    formula: 3 * muc_dang_huong
+  drafted_by: Claude (Claude Code), 2026-11-28
+- id: bhxh-100-mot-lan-nghi-huu-tu-nguyen
+  doc_id: '175027'
+  doc_num: 41/2024/QH15
+  article: '100'
+  title: Trợ cấp một lần khi nghỉ hưu (BHXH tự nguyện) cho số năm đóng cao hơn 35 năm (nam), 30 năm (nữ)
+  asked: tiền trợ cấp một lần khi nghỉ hưu
+  unit: đồng
+  facts:
+  - name: tn_bq
+    description: mức bình quân thu nhập làm căn cứ đóng bảo hiểm xã hội
+  - name: so_nam
+    description: số năm đóng bảo hiểm xã hội
+  - name: la_nam
+    description: người lao động là nam
+    kind: flag
+  - name: nam_sau_tuoi
+    description: số năm đóng cao hơn tính từ sau thời điểm đủ tuổi nghỉ hưu đến khi nghỉ hưu
+    default: 0
+  cases:
+  - passage_id: 175027:100
+    quotes:
+    - Lao động nam có thời gian đóng bảo hiểm xã hội cao hơn 35 năm
+    - bằng 0,5 lần của mức bình quân thu nhập làm căn cứ đóng bảo hiểm xã hội
+    - thì mức trợ cấp bằng 02 lần của mức bình quân thu nhập làm căn cứ đóng bảo hiểm xã hội
+    when: la_nam == 1 and so_nam > 35
+    formula: 0.5 * (so_nam - 35 - nam_sau_tuoi) * tn_bq + 2 * nam_sau_tuoi * tn_bq
+  - passage_id: 175027:100
+    quotes:
+    - lao động nữ có thời gian đóng bảo hiểm xã hội cao hơn 30 năm
+    - bằng 0,5 lần của mức bình quân thu nhập làm căn cứ đóng bảo hiểm xã hội
+    - thì mức trợ cấp bằng 02 lần của mức bình quân thu nhập làm căn cứ đóng bảo hiểm xã hội
+    when: la_nam == 0 and so_nam > 30
+    formula: 0.5 * (so_nam - 30 - nam_sau_tuoi) * tn_bq + 2 * nam_sau_tuoi * tn_bq
+  drafted_by: Claude (Claude Code), 2026-11-28
+- id: bhxh-110-tuat-mot-lan-tu-nguyen
+  doc_id: '175027'
+  doc_num: 41/2024/QH15
+  article: '110'
+  title: Trợ cấp tuất một lần của thân nhân người tham gia BHXH tự nguyện hoặc người đang hưởng lương hưu
+  asked: tiền trợ cấp tuất một lần
+  unit: đồng
+  facts:
+  - name: dang_huong_luong_huu
+    description: người chết đang hưởng hoặc tạm dừng hưởng lương hưu
+    kind: flag
+    default: 0
+  - name: tn_bq
+    description: mức bình quân thu nhập làm căn cứ đóng bảo hiểm xã hội
+    default: 0
+  - name: nam_truoc_2014
+    description: số năm đóng trước năm 2014
+    default: 0
+  - name: nam_tu_2014
+    description: số năm đóng từ năm 2014 trở đi
+    default: 0
+  - name: thang_dong
+    description: tổng số tháng đã đóng bảo hiểm xã hội
+    default: 60
+  - name: so_tien_da_dong
+    description: tổng số tiền đã đóng bảo hiểm xã hội
+    default: 0
+  - name: luong_huu
+    description: mức lương hưu của tháng đang hưởng
+    default: 0
+  - name: thang_da_huong
+    description: số tháng đã hưởng lương hưu
+    default: 0
+  cases:
+  - passage_id: 175027:110
+    quotes:
+    - Bằng 1,5 lần của mức bình quân thu nhập làm căn cứ đóng bảo hiểm xã hội cho những năm đóng bảo hiểm xã hội trước năm 2014
+    - Bằng 02 lần của mức bình quân thu nhập làm căn cứ đóng bảo hiểm xã hội cho các năm đóng bảo hiểm xã hội từ năm 2014 trở đi
+    - người lao động có thời gian đóng chưa đủ 60 tháng
+    when: dang_huong_luong_huu == 0 and thang_dong >= 60
+    formula: (1.5 * nam_truoc_2014 + 2 * nam_tu_2014) * tn_bq
+  - passage_id: 175027:110
+    quotes:
+    - Bằng số tiền đã đóng đối với trường hợp người lao động có thời gian đóng chưa đủ 60 tháng
+    when: dang_huong_luong_huu == 0 and thang_dong < 60
+    formula: so_tien_da_dong
+  - passage_id: 175027:110
+    quotes:
+    - Trường hợp chết trong 02 tháng đầu thì mức trợ cấp tuất một lần bằng 48 tháng lương hưu của tháng đang hưởng
+    when: dang_huong_luong_huu == 1 and thang_da_huong <= 2
+    formula: 48 * luong_huu
+  - passage_id: 175027:110
+    quotes:
+    - Trường hợp chết trong 02 tháng đầu thì mức trợ cấp tuất một lần bằng 48 tháng lương hưu của tháng đang hưởng
+    - cứ mỗi tháng mức trợ cấp tuất một lần giảm 0,5 tháng lương hưu so với mức trợ cấp quy định tại điểm a khoản này nhưng không thấp hơn 03 tháng lương hưu của tháng đang hưởng
+    when: dang_huong_luong_huu == 1 and thang_da_huong > 2
+    formula: max((48 - 0.5 * (thang_da_huong - 2)) * luong_huu, 3 * luong_huu)
+  drafted_by: Claude (Claude Code), 2026-11-28
+  note: 'Người vừa đóng bắt buộc vừa đóng tự nguyện: mức tối thiểu 03 lần bình quân tiền lương và thu nhập (khoản 3), thẻ không áp dụng.'
