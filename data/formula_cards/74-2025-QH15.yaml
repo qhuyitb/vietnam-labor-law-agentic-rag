@@ -1,0 +1,82 @@
+# Thẻ công thức của Luật Việc làm 74/2025/QH15 (doc_id 179273): bảo hiểm thất nghiệp.
+
+- id: vl-33-dong-bhtn
+  doc_id: '179273'
+  doc_num: 74/2025/QH15
+  article: '33'
+  title: Tiền đóng bảo hiểm thất nghiệp mỗi tháng (mức tối đa theo Luật)
+  asked: số tiền đóng bảo hiểm thất nghiệp một tháng
+  unit: đồng/tháng
+  facts:
+  - name: luong
+    description: tiền lương tháng của người lao động (hoặc quỹ tiền lương tháng khi hỏi phần người sử dụng lao động đóng)
+  - name: phan_nsdld
+    description: câu hỏi hỏi phần người sử dụng lao động đóng
+    kind: flag
+    default: 0
+  cases:
+  - passage_id: '179273:33'
+    quotes:
+    - Người lao động đóng tối đa bằng 1% tiền lương tháng
+    when: phan_nsdld == 0
+    formula: 1% * luong
+  - passage_id: '179273:33'
+    quotes:
+    - Người sử dụng lao động đóng tối đa bằng 1% quỹ tiền lương tháng của những người lao động đang tham gia bảo hiểm thất nghiệp
+    when: phan_nsdld == 1
+    formula: 1% * luong
+  drafted_by: Claude (Claude Code), 2026-11-28
+  note: Mức cụ thể 1% ở NĐ 374/2025 Điều 4.
+- id: vl-39-muc-tro-cap-that-nghiep
+  doc_id: '179273'
+  doc_num: 74/2025/QH15
+  article: '39'
+  title: Mức trợ cấp thất nghiệp hằng tháng
+  asked: mức trợ cấp thất nghiệp hằng tháng
+  unit: đồng/tháng
+  facts:
+  - name: luong_bq
+    description: mức bình quân tiền lương tháng đóng bảo hiểm thất nghiệp của 06 tháng gần nhất trước khi thất nghiệp
+  - name: luong_toi_thieu_vung
+    description: mức lương tối thiểu tháng theo vùng (để áp mức trần 05 lần); câu hỏi không nêu thì để trống
+    default: 0
+  cases:
+  - passage_id: '179273:39'
+    quotes:
+    - Mức hưởng trợ cấp thất nghiệp hằng tháng bằng 60% mức bình quân tiền lương tháng đóng bảo hiểm thất nghiệp của 06 tháng đã đóng bảo hiểm thất nghiệp gần nhất
+    when: luong_toi_thieu_vung == 0
+    formula: 60% * luong_bq
+  - passage_id: '179273:39'
+    quotes:
+    - Mức hưởng trợ cấp thất nghiệp hằng tháng bằng 60% mức bình quân tiền lương tháng đóng bảo hiểm thất nghiệp của 06 tháng đã đóng bảo hiểm thất nghiệp gần nhất
+    - tối đa không quá 05 lần mức lương tối thiểu tháng theo vùng
+    when: luong_toi_thieu_vung > 0
+    formula: min(60% * luong_bq, 5 * luong_toi_thieu_vung)
+  drafted_by: Claude (Claude Code), 2026-11-28
+  note: Câu hỏi không nêu lương tối thiểu vùng thì không áp được mức trần; câu trả lời phải nói rõ điều này.
+- id: vl-39-thoi-gian-huong
+  doc_id: '179273'
+  doc_num: 74/2025/QH15
+  article: '39'
+  title: Số tháng hưởng trợ cấp thất nghiệp
+  asked: số tháng hưởng trợ cấp thất nghiệp
+  unit: tháng
+  facts:
+  - name: so_thang_dong
+    description: số tháng đã đóng bảo hiểm thất nghiệp (phần tính bằng tháng)
+    default: 0
+  - name: so_nam_dong
+    description: số năm đã đóng bảo hiểm thất nghiệp (phần tính bằng năm)
+    default: 0
+  cases:
+  - passage_id: '179273:39'
+    quotes:
+    - cứ đóng đủ 12 tháng đến đủ 36 tháng thì được hưởng 03 tháng trợ cấp thất nghiệp
+    when: so_thang_dong + 12 * so_nam_dong >= 12 and so_thang_dong + 12 * so_nam_dong <= 36
+    formula: '3'
+  - passage_id: '179273:39'
+    quotes:
+    - cứ đóng đủ 12 tháng đến đủ 36 tháng thì được hưởng 03 tháng trợ cấp thất nghiệp, sau đó, cứ đóng đủ thêm 12 tháng thì được hưởng thêm 01 tháng trợ cấp thất nghiệp nhưng thời gian hưởng trợ cấp thất nghiệp tối đa 12 tháng
+    when: so_thang_dong + 12 * so_nam_dong > 36
+    formula: min(3 + floor((so_thang_dong + 12 * so_nam_dong - 36) / 12), 12)
+  drafted_by: Claude (Claude Code), 2026-11-28

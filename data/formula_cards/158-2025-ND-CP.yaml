@@ -1,0 +1,98 @@
+# Thẻ công thức của Nghị định 158/2025/NĐ-CP (doc_id 178757), hướng dẫn Luật BHXH về bảo hiểm xã hội bắt buộc.
+# Điều 23 khoản 1 mất công thức trong nguồn vbpl (chỉ còn phần "Trong đó"), chưa có thẻ.
+
+- id: nđ158-7-luong-thang-quy-doi
+  doc_id: '178757'
+  doc_num: 158/2025/NĐ-CP
+  article: '7'
+  title: Tiền lương tính trong tháng khi hợp đồng thỏa thuận lương theo giờ, ngày hoặc tuần (để đóng bảo hiểm xã hội)
+  asked: tiền lương tính trong tháng
+  unit: đồng/tháng
+  facts:
+  - name: theo_gio
+    description: hợp đồng thỏa thuận lương theo giờ
+    kind: flag
+    default: 0
+  - name: theo_ngay
+    description: hợp đồng thỏa thuận lương theo ngày
+    kind: flag
+    default: 0
+  - name: theo_tuan
+    description: hợp đồng thỏa thuận lương theo tuần
+    kind: flag
+    default: 0
+  - name: muc_luong
+    description: tiền lương theo giờ, theo ngày hoặc theo tuần ghi trong hợp đồng
+  - name: so_don_vi
+    description: số giờ, số ngày hoặc số tuần làm việc trong tháng theo hợp đồng
+  cases:
+  - passage_id: '178757:7:2'
+    quotes:
+    - Trường hợp trong hợp đồng lao động thỏa thuận lương theo giờ thì tiền lương tính trong tháng bằng tiền lương theo giờ nhân với số giờ làm việc trong tháng theo thỏa thuận trong hợp đồng lao động
+    when: theo_gio == 1
+    formula: muc_luong * so_don_vi
+  - passage_id: '178757:7:2'
+    quotes:
+    - Trường hợp trong hợp đồng lao động thỏa thuận lương theo ngày thì tiền lương tính trong tháng bằng tiền lương theo ngày nhân với số ngày làm việc trong tháng theo thỏa thuận trong hợp đồng lao động
+    when: theo_ngay == 1 and theo_gio == 0
+    formula: muc_luong * so_don_vi
+  - passage_id: '178757:7:2'
+    quotes:
+    - Trường hợp trong hợp đồng lao động thỏa thuận lương theo tuần thì tiền lương tính trong tháng bằng tiền lương theo tuần nhân với số tuần làm việc trong tháng theo thỏa thuận trong hợp đồng lao động
+    when: theo_tuan == 1 and theo_gio == 0 and theo_ngay == 0
+    formula: muc_luong * so_don_vi
+  drafted_by: Claude (Claude Code), 2026-11-28
+- id: nđ158-8-cham-dong
+  doc_id: '178757'
+  doc_num: 158/2025/NĐ-CP
+  article: '8'
+  title: Tiền tính thêm khi chậm đóng bảo hiểm xã hội bắt buộc (0,03%/ngày)
+  asked: khoản tiền tính thêm do đóng chậm (hoặc tổng số tiền truy thu nếu câu hỏi hỏi tổng)
+  unit: đồng
+  facts:
+  - name: so_tien_phai_dong
+    description: số tiền bảo hiểm xã hội bắt buộc phải đóng
+  - name: so_ngay_cham
+    description: số ngày đóng sau thời hạn đóng chậm nhất
+  - name: hoi_tong
+    description: câu hỏi hỏi tổng số tiền truy thu (gồm cả số tiền phải đóng)
+    kind: flag
+    default: 0
+  cases:
+  - passage_id: '178757:8'
+    quotes:
+    - số tiền bằng 0,03%/ngày tính trên số tiền bảo hiểm xã hội bắt buộc phải đóng và số ngày đóng sau thời hạn đóng bảo hiểm xã hội chậm nhất
+    when: hoi_tong == 0
+    formula: 0.03% * so_tien_phai_dong * so_ngay_cham
+  - passage_id: '178757:8'
+    quotes:
+    - số tiền truy thu là số tiền phải đóng bảo hiểm xã hội bắt buộc theo quy định tại điểm a khoản 4 Điều 33 của Luật Bảo hiểm xã hội và số tiền bằng 0,03%/ngày tính trên số tiền bảo hiểm xã hội bắt buộc phải đóng và số ngày đóng sau thời hạn đóng bảo hiểm xã hội chậm nhất
+    when: hoi_tong == 1
+    formula: so_tien_phai_dong + 0.03% * so_tien_phai_dong * so_ngay_cham
+  drafted_by: Claude (Claude Code), 2026-11-28
+- id: nđ158-43-dong-tnld-bnn
+  doc_id: '178757'
+  doc_num: 158/2025/NĐ-CP
+  article: '43'
+  title: Tiền người sử dụng lao động đóng vào Quỹ bảo hiểm tai nạn lao động, bệnh nghề nghiệp mỗi tháng (NĐ 58/2020 sửa đổi)
+  asked: số tiền đóng vào quỹ tai nạn lao động, bệnh nghề nghiệp một tháng
+  unit: đồng/tháng
+  facts:
+  - name: luong_dong
+    description: tiền lương làm căn cứ đóng bảo hiểm xã hội bắt buộc (một người hoặc tổng quỹ lương)
+  - name: muc_thap
+    description: doanh nghiệp được áp dụng mức đóng thấp hơn (bảo đảm điều kiện Điều 5 NĐ 58/2020)
+    kind: flag
+    default: 0
+  cases:
+  - passage_id: '178757:43:2'
+    quotes:
+    - Mức đóng bình thường bằng 0,5% tiền lương làm căn cứ đóng bảo hiểm xã hội bắt buộc
+    when: muc_thap == 0
+    formula: 0.5% * luong_dong
+  - passage_id: '178757:43:2'
+    quotes:
+    - Mức đóng bằng 0,3% tiền lương làm căn cứ đóng bảo hiểm xã hội bắt buộc được áp dụng đối với doanh nghiệp bảo đảm điều kiện theo quy định tại Điều 5 của Nghị định này
+    when: muc_thap == 1
+    formula: 0.3% * luong_dong
+  drafted_by: Claude (Claude Code), 2026-11-28
