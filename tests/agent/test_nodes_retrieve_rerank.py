@@ -155,3 +155,45 @@ def test_rerank_giu_doan_chua_cong_thuc_cua_calculate() -> None:
     ]
     ids = [p.passage_id for p in rerank(state, d)["context"]]
     assert ids == ["139264:98", "139264:105", "139264:25"]
+
+
+def _hinted(chunk) -> Passage:
+    return Passage.from_chunk(chunk).model_copy(
+        update={"validity_hint": "hướng dẫn văn bản đã hết"}
+    )
+
+
+def test_rerank_khong_as_of_day_doan_can_kiem_hieu_luc_xuong_sau() -> None:
+    # Buổi đo 29/11, q2-29 và q2-51: thông tư cũ có validity_hint lấn chỗ BLLĐ 2019 trong ngữ cảnh
+    d = deps(reranker=FakeReranker(), rerank_keep=2)
+    state = new_state("nghỉ hằng năm bao nhiêu ngày làm việc")
+    state["validated"] = [_hinted(CHUNKS[2])] + [Passage.from_chunk(c) for c in CHUNKS[:2]]
+    ids = [p.passage_id for p in rerank(state, d, source="validated")["context"]]
+    assert "139264:113" not in ids
+    assert len(ids) == 2
+
+
+def test_rerank_khong_as_of_toan_doan_can_kiem_thi_van_giu() -> None:
+    d = deps(reranker=FakeReranker(), rerank_keep=2)
+    state = new_state("nghỉ hằng năm bao nhiêu ngày làm việc")
+    state["validated"] = [_hinted(c) for c in CHUNKS]
+    ids = [p.passage_id for p in rerank(state, d, source="validated")["context"]]
+    assert ids[0] == "139264:113"
+
+
+def test_rerank_co_as_of_khong_day_doan_can_kiem_xuong() -> None:
+    from datetime import date
+
+    d = deps(reranker=FakeReranker(), rerank_keep=2)
+    state = new_state("nghỉ hằng năm bao nhiêu ngày làm việc")
+    state["as_of"] = date(2015, 1, 1)
+    state["validated"] = [_hinted(CHUNKS[2])] + [Passage.from_chunk(c) for c in CHUNKS[:2]]
+    ids = [p.passage_id for p in rerank(state, d, source="validated")["context"]]
+    assert ids[0] == "139264:113"
+
+
+def test_rerank_ban_co_so_khong_day_doan_can_kiem_xuong() -> None:
+    d = deps(reranker=FakeReranker(), rerank_keep=2)
+    state = new_state("nghỉ hằng năm bao nhiêu ngày làm việc")
+    state["retrieved"] = [_hinted(CHUNKS[2])] + [Passage.from_chunk(c) for c in CHUNKS[:2]]
+    assert rerank(state, d)["context"][0].passage_id == "139264:113"
