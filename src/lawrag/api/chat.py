@@ -10,12 +10,17 @@ from __future__ import annotations
 
 import json
 import logging
+import re
+import secrets
 import time
 from collections.abc import Iterator
+from dataclasses import dataclass
 from typing import Any
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Request, Response
 from langgraph.types import Command
+from sqlalchemy import select
+from sqlalchemy.orm import Session
 from sse_starlette import EventSourceResponse
 
 from lawrag.agent.graph import resume_question, run_config, run_question
@@ -34,6 +39,7 @@ from lawrag.api.querylog import (
     UsageCounter,
     fail_pending_query_log,
     finish_pending_query_log,
+    link_escalation,
     write_failed_query_log,
     write_query_log,
 )
@@ -46,6 +52,7 @@ from lawrag.api.schemas import (
     answer_from_state,
     new_session_id,
 )
+from lawrag.storage.models import QueryLog
 
 log = logging.getLogger(__name__)
 
@@ -54,25 +61,111 @@ SSE_PING_S = 15
 
 router = APIRouter(tags=["chat"])
 
+# Cookie khách hợp lệ: đúng dạng `secrets.token_urlsafe(24)` (32 ký tự); sai dạng thì cấp cookie mới
+GUEST_ID_RE = re.compile(r"^[A-Za-z0-9_-]{32}$")
+GUEST_QUOTA_HEADER = "X-Guest-Quota-Remaining"
 
-def check_rate(runtime: Runtime, request: Request, user: AuthUser | None) -> None:
+
+@dataclass
+class GuestQuota:
+    """Kết quả đếm hạn mức khách của một câu hỏi (#159). `key` là khóa đã trừ lượt, để hoàn khi lượt
+    đó lỗi; None khi không trừ (tài khoản, hạn mức tắt, câu trả lời cho câu hỏi lại)."""
+
+    guest_id: str | None = None
+    new_cookie: bool = False
+    key: str | None = None
+    remaining: int | None = None
+
+    def refund(self, runtime: Runtime) -> None:
+        if self.key is not None:
+            runtime.guest_limiter.refund(self.key)
+            self.key = None
+
+    def apply(self, response: Response, runtime: Runtime) -> None:
+        """Cấp cookie khách (lần đầu hoặc cookie cũ sai dạng) và header số lượt còn lại."""
+        settings = runtime.settings
+        if self.guest_id is not None and self.new_cookie:
+            response.set_cookie(
+                settings.guest_cookie_name,
+                self.guest_id,
+                max_age=settings.guest_quota_window_s,
+                httponly=True,
+                secure=settings.auth_cookie_secure,
+                samesite="lax",
+                path="/",
+            )
+        if self.remaining is not None:
+            response.headers[GUEST_QUOTA_HEADER] = str(self.remaining)
+
+
+def _guest_id(request: Request, runtime: Runtime) -> tuple[str, bool]:
+    """Id khách từ cookie; thiếu hoặc sai dạng thì sinh id mới (cần đặt cookie)."""
+    current = request.cookies.get(runtime.settings.guest_cookie_name) or ""
+    if GUEST_ID_RE.match(current):
+        return current, False
+    return secrets.token_urlsafe(24), True
+
+
+def answers_clarify(runtime: Runtime, session_id: str | None) -> bool:
+    """Câu này trả lời một câu hỏi lại: lượt gần nhất của phiên kết thúc bằng `clarify` mà không dừng
+    chờ (`awaiting_reply: false`). Lượt đó miễn hạn mức khách; mỗi lần hỏi lại miễn một câu, vì câu
+    kế tiếp ghi dòng mới làm lượt gần nhất (#159). Phiên của khách không gắn với cookie (id do client
+    sinh), nên ai biết `session_id` cũng dùng được: chấp nhận, vì muốn được miễn thì phải nhận về một
+    câu hỏi lại."""
+    if not session_id:
+        return False
+    with Session(runtime.engine) as db:
+        last = db.scalars(
+            select(QueryLog)
+            .where(QueryLog.session_id == session_id)
+            .order_by(QueryLog.id.desc())
+            .limit(1)
+        ).first()
+    return last is not None and last.outcome == "clarify" and not last.awaiting
+
+
+def check_rate(
+    runtime: Runtime, request: Request, user: AuthUser | None, session_id: str | None = None
+) -> GuestQuota:
     """Đếm một câu hỏi; vượt hạn mức thì 429 (#22).
 
-    Hai bộ đếm: mỗi tài khoản (`rate_limit_questions`) và tổng mọi câu hỏi từ một IP, của khách lẫn
-    tài khoản (`rate_limit_per_ip`, rộng hơn vì cả phòng cùng wifi hay sau proxy chung một IP công
-    khai). Tài khoản phải qua cả hai; khách chỉ có bộ đếm theo IP. Không đếm theo `session_id`: id đó
-    do khách tự gửi, mỗi câu một id ngẫu nhiên là mỗi câu một bộ đếm mới, không bao giờ bị chặn."""
+    Ba bộ đếm: mỗi tài khoản (`rate_limit_questions`), tổng mọi câu hỏi từ một IP của khách lẫn tài
+    khoản (`rate_limit_per_ip`, rộng hơn vì cả phòng cùng wifi hay sau proxy chung một IP công khai),
+    và hạn mức khách theo cookie khách (`guest_quota_questions`, #159). Không đếm theo `session_id`:
+    id đó do khách tự gửi, đổi id là có bộ đếm mới. Hết lượt ở bộ đếm riêng (tài khoản, khách) thì
+    không trừ thêm vào bộ đếm IP; bị bộ đếm IP chặn thì hoàn lượt khách vừa trừ. Khách hết hạn mức
+    nhận 429 mã `guest_quota` để giao diện mời đăng nhập, khác 429 "hỏi quá nhanh"."""
     ip = client_ip(request, trust_proxy=runtime.settings.api_trust_proxy_headers)
-    decision = runtime.limiter.hit(f"u:{user.id}") if user else None
+    quota = GuestQuota()
+    decision = None
+    if user is not None:
+        decision = runtime.limiter.hit(f"u:{user.id}")
+    else:
+        quota.guest_id, quota.new_cookie = _guest_id(request, runtime)
+        limit = runtime.settings.guest_quota_questions
+        if limit > 0 and not answers_clarify(runtime, session_id):
+            quota.key = f"g:{quota.guest_id}"
+            guest = runtime.guest_limiter.hit(quota.key)
+            quota.remaining = guest.remaining
+            if not guest.allowed:
+                raise ServiceError(
+                    429,
+                    f"Bạn đã dùng hết {limit} câu hỏi miễn phí trong 24 giờ. Đăng nhập để hỏi tiếp.",
+                    retry_after_s=guest.retry_after_s,
+                    code="guest_quota",
+                )
     # Tài khoản đã hết lượt thì không trừ thêm vào bộ đếm chung của IP
     if decision is None or decision.allowed:
         decision = runtime.ip_limiter.hit(f"ip:{ip}")
+        if not decision.allowed:
+            quota.refund(runtime)
     if not decision.allowed:
         raise ServiceError(
             429,
             f"hỏi quá nhiều, thử lại sau {decision.retry_after_s} giây",
             retry_after_s=decision.retry_after_s,
         )
+    return quota
 
 
 def _finish(
@@ -104,6 +197,7 @@ def _finish(
         log_id = finish_pending_query_log(runtime.engine, session_id, state, reply=text, **common)
     else:
         log_id = write_query_log(runtime.engine, session_id, state, **common)
+    link_escalation(runtime.engine, state, log_id)
     if not answer.awaiting_reply:
         # Mã để đánh giá câu trả lời (POST /feedback/answers); None khi không ghi được nhật ký. Câu
         # đang chờ bổ sung chưa có câu trả lời nên chưa đánh giá được.
@@ -137,13 +231,18 @@ def _log_failure(
 
 
 @router.post("/invoke", response_model=Answer)
-def invoke(body: AskRequest, request: Request) -> Answer:
+def invoke(body: AskRequest, request: Request, response: Response) -> Answer:
     """Hỏi một câu, chờ câu trả lời đầy đủ."""
     runtime = runtime_of(request)
     user = current_user(request)
-    check_rate(runtime, request, user)
+    quota = check_rate(runtime, request, user, body.session_id)
     session_id = body.session_id or new_session_id()
-    claim_session(runtime, session_id, user, create=True)
+    try:
+        claim_session(runtime, session_id, user, create=True)
+    except Exception:
+        quota.refund(runtime)
+        raise
+    quota.apply(response, runtime)
     usage = UsageCounter()
     start = time.perf_counter()
     try:
@@ -157,6 +256,8 @@ def invoke(body: AskRequest, request: Request) -> Answer:
             session_id=session_id,
         )
     except Exception as exc:
+        # Lượt lỗi (LLM sập, 503, 504...) không tính vào hạn mức khách (#159)
+        quota.refund(runtime)
         record_failed_turn(runtime.engine, user, session_id, body.question)
         _log_failure(runtime, session_id, body.question, exc, start, usage)
         raise_mapped(exc)
@@ -208,6 +309,7 @@ def _run_events(
     *,
     resumed: bool,
     tags: list[str],
+    quota: GuestQuota | None = None,
 ) -> Iterator[dict[str, str]]:
     """Chạy graph và phát SSE: `step` sau mỗi node, cuối cùng `result` (dạng `Answer`) hoặc `error`
     (dạng `ErrorOut`). Dùng chung cho `/stream` (câu hỏi mới) và `/resume/stream` (`Command(resume=…)`
@@ -233,6 +335,8 @@ def _run_events(
         state = {**graph.get_state(config).values, "__interrupt__": interrupts}
         answer = _finish(runtime, user, session_id, text, state, start, usage, resumed=resumed)
     except Exception as exc:
+        if quota is not None:
+            quota.refund(runtime)  # lượt lỗi không tính vào hạn mức khách (#159)
         record_failed_turn(runtime.engine, user, session_id, text)
         _log_failure(runtime, session_id, text, exc, start, usage, resumed=resumed)
         mapped = service_error(exc)
@@ -254,12 +358,17 @@ def stream(body: AskRequest, request: Request) -> EventSourceResponse:
     được graph) trả thẳng mã HTTP như `/invoke`."""
     runtime = runtime_of(request)
     user = current_user(request)
-    check_rate(runtime, request, user)
+    quota = check_rate(runtime, request, user, body.session_id)
     session_id = body.session_id or new_session_id()
-    claim_session(runtime, session_id, user, create=True)
+    try:
+        claim_session(runtime, session_id, user, create=True)
+    except Exception:
+        quota.refund(runtime)
+        raise
     try:
         graph = runtime.graph()
     except Exception as exc:
+        quota.refund(runtime)
         record_failed_turn(runtime.engine, user, session_id, body.question)
         _log_failure(runtime, session_id, body.question, exc, time.perf_counter(), UsageCounter())
         raise
@@ -272,8 +381,11 @@ def stream(body: AskRequest, request: Request) -> EventSourceResponse:
         new_state(body.question),
         resumed=False,
         tags=["api", "stream"],
+        quota=quota,
     )
-    return EventSourceResponse(events, ping=SSE_PING_S)
+    response = EventSourceResponse(events, ping=SSE_PING_S)
+    quota.apply(response, runtime)
+    return response
 
 
 @router.post("/resume/stream")

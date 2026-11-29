@@ -49,6 +49,16 @@ class StubRedis:
     def ttl(self, name: str) -> int:
         return 7
 
+    def get(self, name: str) -> int | None:
+        if self.fail:
+            raise redis.ConnectionError("Redis tắt")
+        return self.counts.get(name)
+
+    def decr(self, name: str) -> int:
+        # DECR của Redis không đụng tới TTL: không chạm `expires`
+        self.counts[name] = self.counts.get(name, 0) - 1
+        return self.counts[name]
+
 
 def test_redis_limiter_dat_han_o_lan_dau_va_tra_ttl_khi_vuot() -> None:
     client = StubRedis()
@@ -62,6 +72,43 @@ def test_redis_limiter_dat_han_o_lan_dau_va_tra_ttl_khi_vuot() -> None:
 
 def test_redis_loi_thi_cho_qua() -> None:
     assert RedisRateLimiter(StubRedis(fail=True), 1, 60).hit("s:x").allowed
+
+
+def test_memory_limiter_dem_luot_con_lai_va_hoan_luot() -> None:
+    """#159: `remaining` sau mỗi lượt; `refund` trả một lượt, không xuống dưới 0, không lùi cửa sổ."""
+    clock = Clock(100.0)
+    limiter = MemoryRateLimiter(2, 60, clock=clock)
+    assert limiter.hit("g").remaining == 1
+    assert limiter.hit("g").remaining == 0
+    blocked = limiter.hit("g")
+    assert not blocked.allowed and blocked.remaining == 0
+    limiter.refund("g")  # lượt bị chặn vẫn đã đếm: còn 2, chưa được hỏi
+    limiter.refund("g")
+    assert limiter.hit("g").allowed
+    for _ in range(5):
+        limiter.refund("other")  # khóa chưa đếm: không âm
+    assert limiter.hit("other").remaining == 1
+    clock.now = 125.0  # cửa sổ vẫn kết thúc ở giây 120 như cũ: sang cửa sổ mới thì đủ lượt
+    assert limiter.hit("g").remaining == 1
+
+
+def test_redis_limiter_hoan_luot_khong_am_khong_doi_ttl() -> None:
+    client = StubRedis()
+    limiter = RedisRateLimiter(client, 2, 60)
+    assert limiter.hit("g:x").remaining == 1
+    [name] = client.expires
+    limiter.refund("g:x")
+    limiter.refund("g:x")  # đã về 0: không DECR tiếp
+    assert client.counts[name] == 0 and client.expires == {name: 60}
+    limiter.refund("g:y")  # khóa không có: không tạo khóa
+    assert all(not n.startswith("lawrag:rl:g:y") for n in client.counts)
+    RedisRateLimiter(StubRedis(fail=True), 1, 60).refund("g:x")  # Redis lỗi: không ném
+
+
+def test_no_limit_khong_dem() -> None:
+    limiter = NoLimit()
+    assert limiter.hit("g").remaining is None
+    limiter.refund("g")
 
 
 def test_chon_limiter_theo_cau_hinh() -> None:

@@ -139,7 +139,7 @@ function NoBasisDocs({ related, missing }: { related: RelatedDoc[]; missing: Mis
             {related.map((d, i) => (
               <li key={d.doc_id ?? i}>
                 {d.doc_id ? (
-                  <Link href={`/van-ban/${encodeURIComponent(d.doc_id)}`}>{docName(d, d.doc_id)}</Link>
+                  <Link href={`/documents/${encodeURIComponent(d.doc_id)}`}>{docName(d, d.doc_id)}</Link>
                 ) : (
                   docName(d)
                 )}
