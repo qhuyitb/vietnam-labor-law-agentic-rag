@@ -10,6 +10,7 @@ import {
   handleMessage,
   query,
   signalsLostSession,
+  streamMeta,
 } from "./api.ts";
 import type { StepEvent } from "./types.ts";
 
@@ -51,6 +52,13 @@ test("sự kiện step, result, error", () => {
     () => handleMessage({ event: "error", data: '{"status":503,"detail":"GPU tắt","retry_after_s":null}' }, onStep),
     (e: unknown) => e instanceof ApiFailure && e.error.status === 503,
   );
+});
+
+test("đọc số câu khách còn lại từ header", () => {
+  assert.equal(streamMeta(new Headers({ "x-guest-quota-remaining": "2" })).guestQuotaRemaining, 2);
+  assert.equal(streamMeta(new Headers()).guestQuotaRemaining, null);
+  assert.equal(streamMeta(new Headers({ "x-guest-quota-remaining": "-1" })).guestQuotaRemaining, null);
+  assert.equal(streamMeta(new Headers({ "x-guest-quota-remaining": "abc" })).guestQuotaRemaining, null);
 });
 
 test("câu báo lỗi cho người dùng", () => {

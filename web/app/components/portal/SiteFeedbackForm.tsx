@@ -7,10 +7,15 @@ import { SITE_FEEDBACK_KIND_LABELS } from "@/lib/labels.ts";
 import type { SiteFeedbackKind } from "@/lib/types.ts";
 
 import { useAuth } from "../AuthProvider";
+import { SubmitButton } from "../SubmitButton";
 
 const KINDS = Object.keys(SITE_FEEDBACK_KIND_LABELS) as SiteFeedbackKind[];
+// Nội dung ngắn hơn thì nút gửi khóa lại (trước đây bấm được rồi mới báo lỗi "quá ngắn")
+const MIN_CHARS = 5;
 
 // Góp ý chung về hệ thống. Tài khoản đã đăng nhập không cần điền email.
+//
+// Nút gửi dùng SubmitButton: sẵn sàng, đang gửi, khóa khi nội dung chưa đủ (có dòng nói còn thiếu gì).
 export function SiteFeedbackForm() {
   const { user } = useAuth();
   const [kind, setKind] = useState<SiteFeedbackKind>("bug");
@@ -18,10 +23,13 @@ export function SiteFeedbackForm() {
   const [email, setEmail] = useState("");
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
+  const length = content.trim().length;
+  const ready = length >= MIN_CHARS;
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
-    if (content.trim().length < 5) {
+    if (busy) return;
+    if (!ready) {
       return setNotice({ ok: false, text: "Nội dung góp ý quá ngắn." });
     }
     setBusy(true);
@@ -69,7 +77,9 @@ export function SiteFeedbackForm() {
         required
       />
       {user ? (
-        <p className="muted small">Gửi với tài khoản {user.email}.</p>
+        <p className="account-line small">
+          Gửi với tài khoản <strong>{user.email}</strong>.
+        </p>
       ) : (
         <>
           <label htmlFor="fb-email">Email để nhận phản hồi (không bắt buộc)</label>
@@ -82,10 +92,30 @@ export function SiteFeedbackForm() {
           />
         </>
       )}
-      {notice && <p className={notice.ok ? "success" : "error"}>{notice.text}</p>}
-      <button type="submit" disabled={busy || !content.trim()}>
-        {busy ? "Đang gửi…" : "Gửi góp ý"}
-      </button>
+      {notice && (
+        // key: thông báo mới thì dựng lại để chạy lại hiệu ứng hiện ra
+        <p
+          key={notice.text}
+          className={`form-notice ${notice.ok ? "success" : "error"}`}
+          role={notice.ok ? "status" : "alert"}
+        >
+          {notice.ok && (
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <path d="M5 12.5l4.5 4.5L19 7.5" pathLength={1} />
+            </svg>
+          )}
+          <span>{notice.text}</span>
+        </p>
+      )}
+      <SubmitButton
+        busy={busy}
+        ready={ready}
+        busyLabel="Đang gửi…"
+        hint={length === 0 ? "Nhập nội dung để gửi." : `Thêm ${MIN_CHARS - length} ký tự nữa để gửi.`}
+        hintId="fb-hint"
+      >
+        Gửi góp ý
+      </SubmitButton>
     </form>
   );
 }

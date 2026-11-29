@@ -15,6 +15,19 @@ vĩnh viễn sang đường mới, giữ query string (`redirects()` trong `next
 - **Trang chủ (`/`).** Ô hỏi nhanh (gửi sang `/chat?q=`, khung chat tự gửi một lần rồi xóa
   `?q`), bản xem trước một câu trả lời, số liệu kho, sáu chủ đề thường gặp (bấm là hỏi câu mẫu),
   văn bản mới ban hành, phạm vi và giới hạn. Viết cho người dùng; phần kỹ thuật ở `/about`. Các trang trừ khung chat có header và footer chung (`app/(public)/(site)/layout.tsx`).
+- **Chatbot ở góc màn hình (#160).** Mọi trang có header và footer (trừ `/login`, `/register`) có nút
+  tròn mascot ở góc phải dưới; khoảng 3 giây sau khi vào trang nút lắc và chào một lần mỗi phiên trình
+  duyệt (trang chủ không chào). Bấm mở cửa sổ chat nhỏ (nạp lười, màn dưới 640px thành sheet toàn
+  màn hình): chip câu hỏi mẫu, một dòng trạng thái theo bước thay cho danh sách bước, câu trả lời kèm
+  chip trích dẫn dẫn sang `/documents/<id>?article=N`, nút Hữu ích / Chưa tốt. "Mở rộng" sang `/chat`
+  (tài khoản: `/chat?c=<session_id>`; khách: hội thoại chuyển qua `sessionStorage`). Ở trang văn bản có
+  chip "Hỏi về văn bản này" điền sẵn câu hỏi. Có câu trả lời mới khi cửa sổ đóng thì nút hiện chấm đỏ.
+- **Hội thoại của khách và hạn mức (#159, #160).** Hội thoại đang mở của khách giữ trong
+  `sessionStorage` (khóa `lawrag.guestChat`, không dùng `localStorage`), dùng chung giữa cửa sổ nhỏ và
+  `/chat`: reload hay chuyển trang không mất, đóng tab là mất; xóa khi bấm "Cuộc trò chuyện mới",
+  đăng nhập hoặc đăng xuất. Còn từ 2 câu miễn phí trở xuống thì hiện "Còn N/5 câu hôm nay"; hết lượt
+  (429 `guest_quota`) thì ô nhập thành thẻ Đăng nhập / Đăng ký. `/login?next=` đưa người dùng về đúng
+  trang sau khi đăng nhập (chỉ nhận đường dẫn trong trang công khai, `lib/nav.ts`).
 - **Hỏi đáp (`/chat`).** Gọi `/stream`, đọc Server-Sent Events và hiện từng bước của Agent (phân tích
   câu hỏi, tool đã gọi kèm tham số, lọc hiệu lực, chấm ngữ cảnh, sinh, kiểm trích dẫn, tự đánh giá).
   Bốn outcome hiển thị khác nhau; `no_basis` liệt kê văn bản liên quan kèm cảnh báo. Trích dẫn hiện
@@ -107,8 +120,10 @@ vĩnh viễn sang đường mới, giữ query string (`redirects()` trong `next
 | `app/(public)/chat/page.tsx`, `app/components/Home.tsx`, `chat/ChatApp.tsx` | Trang hỏi đáp: phiên (`session_id`), gửi câu hỏi qua `/stream`, câu bổ sung qua `/resume/stream`, nút dừng. `ChatApp` dựng lại khi đổi người dùng. |
 | `app/(public)/(site)/` | Nhóm trang có header chung (đăng nhập, đăng ký, hồ sơ, giới thiệu, tra cứu văn bản); trang hỏi đáp `/chat` nằm ngoài nhóm (có header chung nhưng không có footer, khung chat chiếm phần còn lại của màn hình). |
 | `app/components/portal/` | `HomePage`, `FeedbackPage`, `SiteFeedbackForm`, `DocumentSearch`, `DocumentView`; `SiteHeader`, `SiteFooter` ở `app/components/`. |
-| `app/components/chat/` | `FeedbackBar` (Hữu ích / Chưa tốt), `Sidebar` (tạo mới, lịch sử, sửa tên, xóa), `CitationPanel`, `Composer` (ô nhập tự giãn), `ProfileModal` (cửa sổ hồ sơ, mở từ menu tài khoản trên header), `icons` (SVG viết tay, avatar). |
+| `app/components/chat/` | `useChat` (hook hội thoại dùng chung cho `/chat` và cửa sổ nhỏ: gửi qua `/stream`, bổ sung qua `/resume/stream`, dừng, nạp lại, số lượt khách, giữ hội thoại khách trong `sessionStorage`), `GuestQuota` (dòng số lượt còn lại, thẻ hết lượt), `FeedbackBar` (Hữu ích / Chưa tốt), `Sidebar` (tạo mới, lịch sử, sửa tên, xóa), `CitationPanel`, `Composer` (ô nhập tự giãn; `compact` cho cửa sổ nhỏ), `ProfileModal` (cửa sổ hồ sơ, mở từ menu tài khoản trên header), `icons` (SVG viết tay, avatar). |
+| `app/components/widget/` | Chatbot ở góc màn hình (#160): `WidgetProvider` (context trong layout `(site)`: mở/đóng, hội thoại, câu đang gõ, chấm đỏ, văn bản đang xem), `ChatLauncher` (nút tròn, lắc, bong bóng chào, ẩn ở `/login`, `/register`), `ChatWidget` (cửa sổ chat nhỏ, nạp lười bằng `next/dynamic`), `Mascot` (SVG con robot), `widget.module.css`. Hiệu ứng mở/đóng dùng `motion`. |
 | `app/login`, `app/register`, `app/profile`, `app/components/AuthForms.tsx` | Đăng nhập, đăng ký, hồ sơ và đổi mật khẩu. |
+| `app/components/SubmitButton.tsx` | Nút gửi form dùng chung (góp ý, đăng nhập, đăng ký, hồ sơ): sẵn sàng, đang gửi (vòng xoay, `aria-busy`), khóa (viền đứt nét kèm dòng nói còn thiếu gì). |
 | `app/components/StepList.tsx`, `AnswerView.tsx` | Các bước của Agent; câu trả lời theo outcome, thẻ trích dẫn, cảnh báo. |
 | `app/(admin)/admin/`, `app/components/admin/` | Khu quản trị: `(panel)/<mục>/page.tsx` trong khung `AdminShell` (sidebar, chặn theo vai trò, số đếm), `login/` ngoài khung; mỗi mục một component (`AdminOverview`, `Questions`, `Unanswered`, `Feedback`, `Documents`, `Users`, `AdminLog`, `System`), `Dialog`, `Drawer`, `charts/DayCharts`, khối dựng chung `ui.tsx`. Hook `useLoad` (`app/components/`) tải theo bộ lọc, bỏ phản hồi cũ về muộn. |
 | `components/ui/`, `hooks/`, `components.json`, `lib/utils.ts` | Component shadcn/ui sinh bằng `npx shadcn@latest add <tên>` (Base UI, style nova). Giữ bản sinh ra, chỉ sửa token hoặc chữ tiếng Việt; `sonner.tsx` đọc sáng/tối từ `data-theme` thay `next-themes`. ESLint bỏ qua hai thư mục này. |
@@ -121,6 +136,7 @@ vĩnh viễn sang đường mới, giữ query string (`redirects()` trong `next
 | `lib/conversation.ts` | Chuyển tin nhắn đã lưu của một hội thoại thành các lượt hiển thị; hội thoại có đang chờ bổ sung không. |
 | `lib/sse.ts` | Bộ đọc SSE theo từng mẩu (đúng cả khi `\r\n` bị cắt giữa hai mẩu). |
 | `lib/steps.ts`, `lib/labels.ts`, `lib/format.ts` | Diễn giải sự kiện `step`, nhãn tiếng Việt, màu hiệu lực, định dạng ngày giờ. |
+| `lib/nav.ts`, `lib/guestChat.ts`, `lib/topics.ts` | `safeNext` kiểm `?next=` của `/login`; đọc/ghi hội thoại khách trong `sessionStorage`; sáu chủ đề và câu hỏi mẫu dùng ở trang chủ và cửa sổ chat. |
 | `lib/privacy.ts` | Câu chữ về dữ liệu cá nhân dùng chung cho trang Giới thiệu, form đăng ký, ô hỏi, thanh bên (hạn lưu `RETENTION_DAYS` = 90 ngày như backend). |
 | `lib/relations.ts` | Nhóm và xếp văn bản liên quan theo loại quan hệ; tách nguyên văn một Điều thành Khoản, Điểm. |
 | `lib/types.ts` | Kiểu dữ liệu khớp schema của backend (`src/lawrag/api/README.md`). |
@@ -155,7 +171,8 @@ vĩnh viễn sang đường mới, giữ query string (`redirects()` trong `next
   (branch riêng); Tailwind chỉ nạp ở root admin nên preflight không chạm trang công khai.
 - **Font Be Vietnam Pro tải lúc xem trang** (thẻ `<link>` trong `app/components/DocumentHead.tsx`), không dùng
   `next/font` để build vẫn không cần mạng; mất mạng thì rơi về Inter, Roboto, Segoe UI. Màu chủ đạo
-  xanh navy, màu phụ teal cho trích dẫn (biến CSS ở đầu `app/globals.css`, có bản tối).
+  xanh navy cho link, trích dẫn và trạng thái của Agent; teal cho logo và mọi nút hành động chính;
+  xanh lá, vàng, đỏ chỉ cho hiệu lực và cảnh báo (biến CSS ở đầu `app/globals.css`, có bản tối).
 
 ## Cách chạy
 
