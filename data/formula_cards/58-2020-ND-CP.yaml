@@ -1,0 +1,57 @@
+# Thẻ công thức của Nghị định 58/2020/NĐ-CP (doc_id 142815).
+
+- id: nđ58-4-dong-tnld-bnn
+  doc_id: '142815'
+  doc_num: 58/2020/NĐ-CP
+  article: '4'
+  title: Tiền người sử dụng lao động đóng vào Quỹ bảo hiểm tai nạn lao động, bệnh nghề nghiệp mỗi tháng
+  asked: số tiền đóng vào quỹ tai nạn lao động, bệnh nghề nghiệp một tháng
+  unit: đồng/tháng
+  facts:
+  - name: quy_luong
+    description: quỹ tiền lương (hoặc tiền lương) làm căn cứ đóng bảo hiểm xã hội
+  - name: muc_thap
+    description: doanh nghiệp được áp dụng mức đóng thấp hơn (đủ điều kiện Điều 5)
+    kind: flag
+    default: 0
+  cases:
+  - passage_id: '142815:4'
+    quotes:
+    - Mức đóng bình thường bằng 0,5% quỹ tiền lương làm căn cứ đóng bảo hiểm xã hội
+    when: muc_thap == 0
+    formula: 0.5% * quy_luong
+  - passage_id: '142815:4'
+    quotes:
+    - Mức đóng bằng 0,3% quỹ tiền lương làm căn cứ đóng bảo hiểm xã hội được áp dụng đối với doanh nghiệp bảo đảm điều kiện theo quy định tại Điều 5 của Nghị định này
+    when: muc_thap == 1
+    formula: 0.3% * quy_luong
+  drafted_by: Claude (Claude Code), 2026-11-28
+  reviewed_by: [qhuyitb]
+  note: Khoản 1 Điều 4 được NĐ 158/2025 Điều 43 sửa đổi, cùng mức.
+- id: nđ58-10-thu-hoi-muc-dong-thap
+  doc_id: '142815'
+  doc_num: 58/2020/NĐ-CP
+  article: '10'
+  title: Mức đóng quỹ TNLĐ-BNN khi quyết định áp dụng mức đóng thấp hơn bị thu hồi, hủy bỏ
+  asked: số tiền đóng quỹ TNLĐ-BNN mỗi tháng
+  unit: đồng/tháng
+  facts:
+  - name: quy_luong
+    description: quỹ tiền lương làm căn cứ đóng bảo hiểm xã hội của tháng
+  - name: gia_mao
+    description: bị thu hồi do giả mạo, khai man hồ sơ đề xuất (điểm a khoản 2)
+    kind: flag
+  cases:
+  - passage_id: '142815:10:3'
+    quotes:
+    - Thực hiện mức đóng bằng 1% quỹ tiền lương làm căn cứ đóng bảo hiểm xã hội trong thời gian 36 tháng
+    when: gia_mao == 1
+    formula: 0.01 * quy_luong
+  - passage_id: '142815:10:4'
+    quotes:
+    - có trách nhiệm thực hiện mức đóng bình thường vào Quỹ bảo hiểm tai nạn lao động, bệnh nghề nghiệp bằng 0,5% quỹ tiền lương làm căn cứ đóng bảo hiểm xã hội
+    when: gia_mao == 0
+    formula: 0.005 * quy_luong
+  drafted_by: Claude (Claude Code), 2026-11-28
+  reviewed_by: [qhuyitb]
+  note: Giả mạo, khai man còn phải hoàn trả phần chênh lệch đã được giảm; mức 1% áp dụng trong 36 tháng.

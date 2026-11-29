@@ -1,0 +1,42 @@
+# Thẻ công thức của Thông tư 19/2016/TT-BYT (doc_id 157059) về quản lý vệ sinh lao động và sức khỏe người lao động.
+# Quote chép nguyên văn từ kho (snapshot 2026-10-01); kiểm bằng `make formula-cards-check`.
+
+- id: tt19-7-so-nguoi-so-cuu
+  doc_id: '157059'
+  doc_num: 19/2016/TT-BYT
+  article: '7'
+  title: Số người lao động làm công tác sơ cứu, cấp cứu tối thiểu NSDLĐ phải bố trí
+  asked: số người làm công tác sơ cứu, cấp cứu tối thiểu
+  unit: người
+  facts:
+  - name: so_nld
+    description: tổng số người lao động của cơ sở
+  - name: nghiem_ngat
+    description: cơ sở có công việc thuộc Danh mục công việc có yêu cầu nghiêm ngặt về an toàn, vệ sinh lao động
+    kind: flag
+  cases:
+  - passage_id: '157059:7'
+    quotes:
+    - Dưới 100 người lao động phải bố trí ít nhất 01 người lao động làm công tác sơ cứu, cấp cứu
+    when: nghiem_ngat == 1 and so_nld < 100
+    formula: '1'
+  - passage_id: '157059:7'
+    quotes:
+    - Dưới 100 người lao động phải bố trí ít nhất 01 người lao động làm công tác sơ cứu, cấp cứu
+    - Cứ mỗi 100 người lao động tăng thêm phải bố trí thêm ít nhất 01 người lao động làm công tác sơ cứu, cấp cứu
+    when: nghiem_ngat == 1 and so_nld >= 100
+    formula: 1 + floor(so_nld / 100)
+  - passage_id: '157059:7'
+    quotes:
+    - Dưới 200 người lao động phải bố trí ít nhất 01 người lao động làm công tác sơ cứu, cấp cứu
+    when: nghiem_ngat == 0 and so_nld < 200
+    formula: '1'
+  - passage_id: '157059:7'
+    quotes:
+    - Dưới 200 người lao động phải bố trí ít nhất 01 người lao động làm công tác sơ cứu, cấp cứu
+    - Cứ mỗi 150 người lao động tăng thêm phải bố trí thêm ít nhất 01 người lao động làm công tác sơ cứu, cấp cứu
+    when: nghiem_ngat == 0 and so_nld >= 200
+    formula: 2 + floor((so_nld - 200) / 150)
+  drafted_by: Claude (Claude Code), 2026-11-28
+  reviewed_by: [qhuyitb]
+  note: 'Cách đếm ''tăng thêm'' là cách hiểu của người soạn (100–199 người: 2 người; 200–349 người ở cơ sở khác: 2 người); cần người duyệt.'

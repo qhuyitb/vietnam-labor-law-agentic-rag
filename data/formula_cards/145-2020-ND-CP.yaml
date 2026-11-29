@@ -1,0 +1,354 @@
+# Thẻ công thức của Nghị định 145/2020/NĐ-CP (doc_id 152668), hướng dẫn BLLĐ về điều kiện lao động
+# và quan hệ lao động. Công thức Điều 56, 57 là bản vá từ bản chính thức (`docs/notes/formula-patches.md`).
+
+- id: nđ145-8-tro-cap-thoi-viec
+  doc_id: '152668'
+  doc_num: 145/2020/NĐ-CP
+  article: '8'
+  title: Trợ cấp thôi việc (mỗi năm nửa tháng lương, làm tròn tháng lẻ)
+  asked: tiền trợ cấp thôi việc
+  unit: đồng
+  facts:
+  - name: so_nam
+    description: thời gian làm việc để tính trợ cấp thôi việc, tính bằng năm (4 năm 3 tháng là 4.25), đã trừ thời gian tham gia bảo hiểm thất nghiệp và thời gian đã được chi trả trợ cấp
+  - name: luong_bq
+    description: tiền lương bình quân của 06 tháng liền kề theo hợp đồng lao động trước khi thôi việc
+  cases:
+  - passage_id: '139264:46'
+    quotes:
+    - mỗi năm làm việc được trợ cấp một nửa tháng tiền lương
+    when: so_nam >= 1 and so_nam - floor(so_nam) == 0
+    formula: so_nam * luong_bq / 2
+  - passage_id: '152668:8:3'
+    quotes:
+    - được tính theo năm (đủ 12 tháng); trường hợp có tháng lẻ ít hơn hoặc bằng 06 tháng được tính bằng 1/2 năm
+    - mỗi năm làm việc được trợ cấp một nửa tháng tiền lương
+    extra_passages:
+    - '139264:46'
+    when: so_nam >= 1 and so_nam - floor(so_nam) > 0 and so_nam - floor(so_nam) <= 6 / 12
+    formula: (floor(so_nam) + 1 / 2) * luong_bq / 2
+  - passage_id: '152668:8:3'
+    quotes:
+    - được tính theo năm (đủ 12 tháng); trường hợp có tháng lẻ ít hơn hoặc bằng 06 tháng được tính bằng 1/2 năm, trên 06 tháng được tính bằng 01 năm làm việc
+    - mỗi năm làm việc được trợ cấp một nửa tháng tiền lương
+    extra_passages:
+    - '139264:46'
+    when: so_nam >= 1 and so_nam - floor(so_nam) > 6 / 12
+    formula: (floor(so_nam) + 1) * luong_bq / 2
+  note: Chưa đủ 12 tháng làm việc thường xuyên thì không có trợ cấp (không trường hợp nào khớp, không đưa con số).
+  drafted_by: Claude (Claude Code), 2026-11-28
+  reviewed_by: [qhuyitb]
+- id: nđ145-8-tro-cap-mat-viec
+  doc_id: '152668'
+  doc_num: 145/2020/NĐ-CP
+  article: '8'
+  title: Trợ cấp mất việc làm (mỗi năm một tháng lương, ít nhất 02 tháng)
+  asked: tiền trợ cấp mất việc làm
+  unit: đồng
+  facts:
+  - name: so_nam
+    description: thời gian làm việc để tính trợ cấp mất việc làm, tính bằng năm (4 năm 3 tháng là 4.25)
+  - name: luong_bq
+    description: tiền lương bình quân của 06 tháng liền kề theo hợp đồng lao động trước khi mất việc làm
+  cases:
+  - passage_id: '139264:47'
+    quotes:
+    - cứ mỗi năm làm việc trả 01 tháng tiền lương nhưng ít nhất bằng 02 tháng tiền lương
+    when: so_nam >= 1 and so_nam - floor(so_nam) == 0
+    formula: max(so_nam * luong_bq, 2 * luong_bq)
+  - passage_id: '152668:8:3'
+    quotes:
+    - được tính theo năm (đủ 12 tháng); trường hợp có tháng lẻ ít hơn hoặc bằng 06 tháng được tính bằng 1/2 năm
+    - cứ mỗi năm làm việc trả 01 tháng tiền lương nhưng ít nhất bằng 02 tháng tiền lương
+    extra_passages:
+    - '139264:47'
+    when: so_nam >= 1 and so_nam - floor(so_nam) > 0 and so_nam - floor(so_nam) <= 6 / 12
+    formula: max((floor(so_nam) + 1 / 2) * luong_bq, 2 * luong_bq)
+  - passage_id: '152668:8:3'
+    quotes:
+    - được tính theo năm (đủ 12 tháng); trường hợp có tháng lẻ ít hơn hoặc bằng 06 tháng được tính bằng 1/2 năm, trên 06 tháng được tính bằng 01 năm làm việc
+    - cứ mỗi năm làm việc trả 01 tháng tiền lương nhưng ít nhất bằng 02 tháng tiền lương
+    extra_passages:
+    - '139264:47'
+    when: so_nam >= 1 and so_nam - floor(so_nam) > 6 / 12
+    formula: max((floor(so_nam) + 1) * luong_bq, 2 * luong_bq)
+  drafted_by: Claude (Claude Code), 2026-11-28
+  reviewed_by: [qhuyitb]
+- id: nđ145-55-lam-them-gio
+  doc_id: '152668'
+  doc_num: 145/2020/NĐ-CP
+  article: '55'
+  title: Tiền lương làm thêm giờ của người hưởng lương theo thời gian
+  asked: tiền lương làm thêm giờ tối thiểu cho số giờ làm thêm
+  unit: đồng
+  facts:
+  - name: luong_gio
+    description: tiền lương giờ thực trả của công việc đang làm vào ngày làm việc bình thường
+  - name: so_gio
+    description: số giờ làm thêm
+  - name: nghi_tuan
+    description: làm thêm vào ngày nghỉ hằng tuần (kể cả ngày nghỉ bù khi lễ, tết trùng ngày nghỉ hằng tuần)
+    kind: flag
+    default: 0
+  - name: le_tet
+    description: làm thêm vào ngày nghỉ lễ, tết, ngày nghỉ có hưởng lương (kể cả lễ, tết trùng ngày nghỉ hằng tuần)
+    kind: flag
+    default: 0
+  cases:
+  - passage_id: '152668:55:1'
+    quotes:
+    - mức ít nhất bằng 150% so với tiền lương giờ thực trả của công việc đang làm vào ngày làm việc bình thường, áp dụng đối với giờ làm thêm vào ngày thường
+    when: nghi_tuan == 0 and le_tet == 0
+    formula: luong_gio * 150% * so_gio
+  - passage_id: '152668:55:1'
+    quotes:
+    - mức ít nhất bằng 200% so với tiền lương giờ thực trả của công việc đang làm vào ngày làm việc bình thường, áp dụng đối với giờ làm thêm vào ngày nghỉ hằng tuần
+    when: nghi_tuan == 1 and le_tet == 0
+    formula: luong_gio * 200% * so_gio
+  - passage_id: '152668:55:1'
+    quotes:
+    - mức ít nhất bằng 300% so với tiền lương giờ thực trả của công việc đang làm vào ngày làm việc bình thường, áp dụng đối với giờ làm thêm vào ngày nghỉ lễ, tết, ngày nghỉ có hưởng lương
+    when: le_tet == 1
+    formula: luong_gio * 300% * so_gio
+  drafted_by: Claude (Claude Code), 2026-11-28
+  reviewed_by: [qhuyitb]
+- id: nđ145-55-lam-them-san-pham
+  doc_id: '152668'
+  doc_num: 145/2020/NĐ-CP
+  article: '55'
+  title: Tiền lương làm thêm giờ của người hưởng lương theo sản phẩm
+  asked: tiền lương làm thêm tối thiểu cho số sản phẩm làm thêm
+  unit: đồng
+  facts:
+  - name: don_gia
+    description: đơn giá tiền lương sản phẩm của ngày làm việc bình thường
+  - name: so_san_pham
+    description: số sản phẩm làm thêm
+  - name: nghi_tuan
+    description: làm thêm vào ngày nghỉ hằng tuần
+    kind: flag
+    default: 0
+  - name: le_tet
+    description: làm thêm vào ngày nghỉ lễ, tết, ngày nghỉ có hưởng lương
+    kind: flag
+    default: 0
+  cases:
+  - passage_id: '152668:55:2'
+    quotes:
+    - Mức ít nhất bằng 150% so với đơn giá tiền lương sản phẩm của ngày làm việc bình thường, áp dụng đối với sản phẩm làm thêm vào ngày thường
+    when: nghi_tuan == 0 and le_tet == 0
+    formula: don_gia * 150% * so_san_pham
+  - passage_id: '152668:55:2'
+    quotes:
+    - mức ít nhất bằng 200% so với đơn giá tiền lương sản phẩm của ngày làm việc bình thường, áp dụng đối với sản phẩm làm thêm vào ngày nghỉ hằng tuần
+    when: nghi_tuan == 1 and le_tet == 0
+    formula: don_gia * 200% * so_san_pham
+  - passage_id: '152668:55:2'
+    quotes:
+    - mức ít nhất bằng 300% so với đơn giá tiền lương sản phẩm của ngày làm việc bình thường, áp dụng đối với sản phẩm làm thêm vào ngày nghỉ lễ, tết, ngày nghỉ có hưởng lương
+    when: le_tet == 1
+    formula: don_gia * 300% * so_san_pham
+  drafted_by: Claude (Claude Code), 2026-11-28
+  reviewed_by: [qhuyitb]
+- id: nđ145-56-lam-viec-ban-dem
+  doc_id: '152668'
+  doc_num: 145/2020/NĐ-CP
+  article: '56'
+  title: Tiền lương làm việc vào ban đêm (tổng, người hưởng lương theo thời gian)
+  asked: tiền lương tối thiểu cho số giờ làm việc vào ban đêm (gồm cả phần trả thêm)
+  unit: đồng
+  facts:
+  - name: luong_gio
+    description: tiền lương giờ thực trả của công việc đang làm vào ngày làm việc bình thường
+  - name: so_gio
+    description: số giờ làm việc vào ban đêm
+  cases:
+  - passage_id: '152668:56'
+    quotes:
+    - Tiền lương làm việc vào ban đêm = (Tiền lương giờ thực trả của công việc đang làm vào ngày làm việc bình thường + Tiền lương giờ thực trả của công việc đang làm vào ngày làm việc bình thường x Mức ít nhất 30%) x Số giờ làm việc vào ban đêm
+    formula: (luong_gio + luong_gio * 30%) * so_gio
+  drafted_by: Claude (Claude Code), 2026-11-28
+  reviewed_by: [qhuyitb]
+- id: nđ145-57-lam-them-ban-dem
+  doc_id: '152668'
+  doc_num: 145/2020/NĐ-CP
+  article: '57'
+  title: Tiền lương làm thêm giờ vào ban đêm (người hưởng lương theo thời gian)
+  asked: tiền lương tối thiểu cho số giờ làm thêm vào ban đêm
+  unit: đồng
+  facts:
+  - name: luong_gio
+    description: tiền lương giờ thực trả của công việc đang làm vào ngày làm việc bình thường
+  - name: so_gio
+    description: số giờ làm thêm vào ban đêm
+  - name: nghi_tuan
+    description: làm thêm vào ban đêm của ngày nghỉ hằng tuần
+    kind: flag
+    default: 0
+  - name: le_tet
+    description: làm thêm vào ban đêm của ngày nghỉ lễ, tết, ngày nghỉ có hưởng lương
+    kind: flag
+    default: 0
+  - name: them_ban_ngay
+    description: ngày làm việc bình thường đó người lao động có làm thêm giờ vào ban ngày (trước khi làm thêm ban đêm)
+    kind: flag
+    default: 0
+  cases:
+  - passage_id: '152668:57:1'
+    quotes:
+    - Tiền lương làm thêm giờ vào ban đêm = (Tiền lương giờ thực trả của công việc đang làm vào ngày làm việc bình thường x Mức ít nhất 150% hoặc 200% hoặc 300% + Tiền lương giờ thực trả của công việc đang làm vào ngày làm việc bình thường x Mức ít nhất 30% + 20% x Tiền lương giờ vào ban ngày
+    - được tính ít nhất bằng 100% so với tiền lương giờ thực trả của công việc đang làm vào ngày làm việc bình thường đối với trường hợp người lao động không làm thêm giờ vào ban ngày của ngày đó
+    when: nghi_tuan == 0 and le_tet == 0 and them_ban_ngay == 0
+    formula: (luong_gio * 150% + luong_gio * 30% + 20% * 100% * luong_gio) * so_gio
+  - passage_id: '152668:57:1'
+    quotes:
+    - Tiền lương làm thêm giờ vào ban đêm = (Tiền lương giờ thực trả của công việc đang làm vào ngày làm việc bình thường x Mức ít nhất 150% hoặc 200% hoặc 300% + Tiền lương giờ thực trả của công việc đang làm vào ngày làm việc bình thường x Mức ít nhất 30% + 20% x Tiền lương giờ vào ban ngày
+    - ít nhất bằng 150% so với tiền lương giờ thực trả của công việc đang làm vào ngày làm việc bình thường đối với trường hợp người lao động có làm thêm giờ vào ban ngày của ngày đó
+    when: nghi_tuan == 0 and le_tet == 0 and them_ban_ngay == 1
+    formula: (luong_gio * 150% + luong_gio * 30% + 20% * 150% * luong_gio) * so_gio
+  - passage_id: '152668:57:1'
+    quotes:
+    - Tiền lương làm thêm giờ vào ban đêm = (Tiền lương giờ thực trả của công việc đang làm vào ngày làm việc bình thường x Mức ít nhất 150% hoặc 200% hoặc 300% + Tiền lương giờ thực trả của công việc đang làm vào ngày làm việc bình thường x Mức ít nhất 30% + 20% x Tiền lương giờ vào ban ngày
+    - Tiền lương giờ vào ban ngày của ngày nghỉ hằng tuần, được tính ít nhất bằng 200% so với tiền lương giờ thực trả của công việc đang làm vào ngày làm việc bình thường
+    when: nghi_tuan == 1 and le_tet == 0
+    formula: (luong_gio * 200% + luong_gio * 30% + 20% * 200% * luong_gio) * so_gio
+  - passage_id: '152668:57:1'
+    quotes:
+    - Tiền lương làm thêm giờ vào ban đêm = (Tiền lương giờ thực trả của công việc đang làm vào ngày làm việc bình thường x Mức ít nhất 150% hoặc 200% hoặc 300% + Tiền lương giờ thực trả của công việc đang làm vào ngày làm việc bình thường x Mức ít nhất 30% + 20% x Tiền lương giờ vào ban ngày
+    - Tiền lương giờ vào ban ngày của ngày nghỉ lễ, tết, ngày nghỉ có hưởng lương, được tính ít nhất bằng 300% so với tiền lương giờ thực trả của công việc đang làm vào ngày làm việc bình thường
+    when: le_tet == 1
+    formula: (luong_gio * 300% + luong_gio * 30% + 20% * 300% * luong_gio) * so_gio
+  drafted_by: Claude (Claude Code), 2026-11-28
+  reviewed_by: [qhuyitb]
+- id: nđ145-66-nghi-hang-nam-chua-du-nam
+  doc_id: '152668'
+  doc_num: 145/2020/NĐ-CP
+  article: '66'
+  title: Số ngày nghỉ hằng năm khi làm việc chưa đủ 12 tháng
+  asked: số ngày nghỉ hằng năm khi làm việc chưa đủ 12 tháng
+  unit: ngày
+  facts:
+  - name: so_thang
+    description: số tháng làm việc thực tế trong năm (chưa đủ 12)
+  - name: nang_nhoc
+    description: là người lao động chưa thành niên, người khuyết tật, hoặc làm nghề, công việc nặng nhọc, độc hại, nguy hiểm
+    kind: flag
+    default: 0
+  - name: dac_biet_nang_nhoc
+    description: làm nghề, công việc đặc biệt nặng nhọc, độc hại, nguy hiểm
+    kind: flag
+    default: 0
+  - name: so_nam_tham_nien
+    description: số năm đã làm việc cho cùng người sử dụng lao động (thâm niên)
+    default: 0
+  cases:
+  - passage_id: 152668:66
+    quotes:
+    - lấy số ngày nghỉ hàng năm cộng với số ngày được nghỉ tăng thêm theo thâm niên (nếu có), chia cho 12 tháng, nhân với số tháng làm việc thực tế trong năm
+    - 12 ngày làm việc đối với người làm công việc trong điều kiện bình thường
+    - Cứ đủ 05 năm làm việc cho một người sử dụng lao động
+    extra_passages:
+    - 139264:113
+    - 139264:114
+    when: so_thang < 12 and nang_nhoc == 0 and dac_biet_nang_nhoc == 0
+    formula: (12 + floor(so_nam_tham_nien / 5)) / 12 * so_thang
+  - passage_id: 152668:66
+    quotes:
+    - lấy số ngày nghỉ hàng năm cộng với số ngày được nghỉ tăng thêm theo thâm niên (nếu có), chia cho 12 tháng, nhân với số tháng làm việc thực tế trong năm
+    - 14 ngày làm việc đối với người lao động chưa thành niên, lao động là người khuyết tật, người làm nghề, công việc nặng nhọc, độc hại, nguy hiểm
+    - Cứ đủ 05 năm làm việc cho một người sử dụng lao động
+    extra_passages:
+    - 139264:113
+    - 139264:114
+    when: so_thang < 12 and nang_nhoc == 1 and dac_biet_nang_nhoc == 0
+    formula: (14 + floor(so_nam_tham_nien / 5)) / 12 * so_thang
+  - passage_id: 152668:66
+    quotes:
+    - lấy số ngày nghỉ hàng năm cộng với số ngày được nghỉ tăng thêm theo thâm niên (nếu có), chia cho 12 tháng, nhân với số tháng làm việc thực tế trong năm
+    - 16 ngày làm việc đối với người làm nghề, công việc đặc biệt nặng nhọc, độc hại, nguy hiểm
+    - Cứ đủ 05 năm làm việc cho một người sử dụng lao động
+    extra_passages:
+    - 139264:113
+    - 139264:114
+    when: so_thang < 12 and dac_biet_nang_nhoc == 1
+    formula: (16 + floor(so_nam_tham_nien / 5)) / 12 * so_thang
+  drafted_by: Claude (Claude Code), 2026-11-28
+  reviewed_by: [qhuyitb]
+- id: nđ145-11-hop-dong-vo-hieu
+  doc_id: '152668'
+  doc_num: 145/2020/NĐ-CP
+  article: '11'
+  title: Khoản tiền tối thiểu NSDLĐ trả khi hợp đồng vô hiệu toàn bộ và hai bên không giao kết hợp đồng mới
+  asked: khoản tiền tối thiểu người sử dụng lao động phải trả
+  unit: đồng
+  facts:
+  - name: so_nam
+    description: thời gian làm việc thực tế theo hợp đồng bị tuyên bố vô hiệu (năm)
+  - name: luong_toi_thieu_vung
+    description: mức lương tối thiểu vùng theo tháng tại địa bàn làm việc khi tuyên bố hợp đồng vô hiệu
+  cases:
+  - passage_id: '152668:11'
+    quotes:
+    - cứ mỗi năm làm việc ít nhất bằng một tháng lương tối thiểu vùng theo tháng áp dụng đối với địa bàn người lao động làm việc
+    formula: so_nam * luong_toi_thieu_vung
+  drafted_by: Claude (Claude Code), 2026-11-28
+  reviewed_by: [qhuyitb]
+  note: Mức cụ thể do hai bên thỏa thuận, không thấp hơn mức này.
+- id: nđ145-54-quy-doi-luong
+  doc_id: '152668'
+  doc_num: 145/2020/NĐ-CP
+  article: '54'
+  title: Quy đổi tiền lương tháng ra tiền lương tuần, ngày, giờ
+  asked: tiền lương tuần, ngày hoặc giờ quy đổi từ lương tháng
+  unit: đồng
+  facts:
+  - name: luong_thang
+    description: tiền lương tháng theo hợp đồng lao động
+  - name: can_tuan
+    description: cần tiền lương tuần
+    kind: flag
+    default: 0
+  - name: can_gio
+    description: cần tiền lương giờ
+    kind: flag
+    default: 0
+  - name: so_ngay_thang
+    description: số ngày làm việc bình thường trong tháng doanh nghiệp lựa chọn
+  - name: so_gio_ngay
+    description: số giờ làm việc bình thường trong ngày
+  cases:
+  - passage_id: '152668:54'
+    quotes:
+    - tiền lương tuần được xác định bằng tiền lương tháng nhân với 12 tháng và chia cho 52 tuần
+    when: can_tuan == 1
+    formula: luong_thang * 12 / 52
+  - passage_id: '152668:54'
+    quotes:
+    - tiền lương ngày được xác định bằng tiền lương tháng chia cho số ngày làm việc bình thường trong tháng theo quy định của pháp luật mà doanh nghiệp lựa chọn
+    when: can_tuan == 0 and can_gio == 0
+    formula: luong_thang / so_ngay_thang
+  - passage_id: '152668:54'
+    quotes:
+    - tiền lương ngày được xác định bằng tiền lương tháng chia cho số ngày làm việc bình thường trong tháng
+    - tiền lương giờ được xác định bằng tiền lương ngày chia cho số giờ làm việc bình thường trong ngày
+    when: can_tuan == 0 and can_gio == 1
+    formula: luong_thang / so_ngay_thang / so_gio_ngay
+  drafted_by: Claude (Claude Code), 2026-11-28
+  reviewed_by: [qhuyitb]
+- id: nđ145-89-chi-phi-an-o-giup-viec
+  doc_id: '152668'
+  doc_num: 145/2020/NĐ-CP
+  article: '89'
+  title: Chi phí ăn, ở hằng tháng tối đa của lao động giúp việc gia đình
+  asked: mức chi phí ăn, ở tối đa hằng tháng
+  unit: đồng
+  facts:
+  - name: muc_luong
+    description: mức lương theo công việc ghi trong hợp đồng lao động
+  cases:
+  - passage_id: 152668:89:2
+    quotes:
+    - thỏa thuận mức chi phí ăn, ở hàng tháng của người lao động (nếu có), tối đa không quá 50% mức lương theo công việc ghi trong hợp đồng lao động
+    formula: 0.5 * muc_luong
+  drafted_by: Claude (Claude Code), 2026-11-28
+  reviewed_by: [qhuyitb]

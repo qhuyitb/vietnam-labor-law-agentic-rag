@@ -1,0 +1,261 @@
+# Thẻ công thức của Nghị định 159/2025/NĐ-CP (doc_id 179149) về BHXH tự nguyện. Công thức chiết khấu, lãi gộp
+# ở Điều 6, 7 và khoản 3 Điều 8 bị mất trong nguồn (chưa có bản vá), không có thẻ.
+# Quote chép nguyên văn từ kho (snapshot 2026-10-01); kiểm bằng `make formula-cards-check`.
+
+- id: nđ159-5-ho-tro-dong-tu-nguyen
+  doc_id: '179149'
+  doc_num: 159/2025/NĐ-CP
+  article: '5'
+  title: Nhà nước hỗ trợ tiền đóng BHXH tự nguyện theo tỷ lệ trên mức đóng theo chuẩn hộ nghèo nông thôn
+  asked: số tiền Nhà nước hỗ trợ mỗi tháng
+  unit: đồng/tháng
+  facts:
+  - name: chuan_ngheo
+    description: mức chuẩn hộ nghèo của khu vực nông thôn
+  - name: ho_ngheo
+    description: thuộc hộ nghèo hoặc sống tại xã đảo, đặc khu
+    kind: flag
+    default: 0
+  - name: ho_can_ngheo
+    description: thuộc hộ cận nghèo
+    kind: flag
+    default: 0
+  - name: dan_toc_thieu_so
+    description: là người dân tộc thiểu số
+    kind: flag
+    default: 0
+  cases:
+  - passage_id: '179149:5:1'
+    quotes:
+    - Bằng 50% đối với người tham gia thuộc hộ nghèo
+    - Mi = 0,22 x CN
+    when: ho_ngheo == 1
+    formula: 0.5 * 0.22 * chuan_ngheo
+    extra_passages:
+    - '179149:9'
+  - passage_id: '179149:5:1'
+    quotes:
+    - Bằng 40% đối với người tham gia thuộc hộ cận nghèo
+    - Mi = 0,22 x CN
+    when: ho_ngheo == 0 and ho_can_ngheo == 1
+    formula: 0.4 * 0.22 * chuan_ngheo
+    extra_passages:
+    - '179149:9'
+  - passage_id: '179149:5:1'
+    quotes:
+    - Bằng 30% đối với người tham gia là người dân tộc thiểu số
+    - Mi = 0,22 x CN
+    when: ho_ngheo == 0 and ho_can_ngheo == 0 and dan_toc_thieu_so == 1
+    formula: 0.3 * 0.22 * chuan_ngheo
+    extra_passages:
+    - '179149:9'
+  - passage_id: '179149:5:1'
+    quotes:
+    - Bằng 20% đối với người tham gia khác
+    - Mi = 0,22 x CN
+    when: ho_ngheo == 0 and ho_can_ngheo == 0 and dan_toc_thieu_so == 0
+    formula: 0.2 * 0.22 * chuan_ngheo
+    extra_passages:
+    - '179149:9'
+  drafted_by: Claude (Claude Code), 2026-11-28
+  reviewed_by: [qhuyitb]
+  note: Thuộc nhiều nhóm thì hưởng mức cao nhất (thứ tự trường hợp đã theo mức giảm dần). Hỗ trợ tối đa 10 năm (120 tháng).
+- id: nđ159-8-hoan-tra
+  doc_id: '179149'
+  doc_num: 159/2025/NĐ-CP
+  article: '8'
+  title: Hoàn trả một phần số tiền đã đóng BHXH tự nguyện theo phương thức 03, 06, 12 tháng
+  asked: số tiền được hoàn trả
+  unit: đồng
+  facts:
+  - name: so_tien_con_lai
+    description: tổng số tiền đã đóng tương ứng với thời gian còn lại của phương thức đóng
+  - name: ho_tro_con_lai
+    description: phần tiền Nhà nước hỗ trợ trong số đó
+    default: 0
+  cases:
+  - passage_id: '179149:8'
+    quotes:
+    - được xác định bằng tổng số tiền đã đóng tương ứng với thời gian còn lại của phương thức đóng mà người tham gia bảo hiểm xã hội tự nguyện đã đóng và không bao gồm tiền hỗ trợ đóng của
+    formula: so_tien_con_lai - ho_tro_con_lai
+  drafted_by: Claude (Claude Code), 2026-11-28
+  reviewed_by: [qhuyitb]
+  note: Đóng một lần cho nhiều năm về sau thì hoàn trả theo công thức chiết khấu ở khoản 3, công thức bị mất trong nguồn, thẻ không tính.
+- id: nđ159-9-mot-lan-tru-ho-tro
+  doc_id: '179149'
+  doc_num: 159/2025/NĐ-CP
+  article: '9'
+  title: 'BHXH một lần (tự nguyện) trừ số tiền Nhà nước đã hỗ trợ: MH = TC - M, Mi = 0,22 x CNi x k'
+  asked: mức hưởng bảo hiểm xã hội một lần
+  unit: đồng
+  facts:
+  - name: tc
+    description: mức hưởng tính theo khoản 2 Điều 102 Luật BHXH (thẻ bhxh-102)
+  - name: chuan_ngheo
+    description: chuẩn nghèo khu vực nông thôn của các tháng được hỗ trợ
+  - name: k
+    description: tỷ lệ hỗ trợ của Nhà nước (số thập phân, ví dụ 0,2)
+  - name: so_thang
+    description: số tháng Nhà nước đã hỗ trợ
+  cases:
+  - passage_id: '179149:9'
+    quotes:
+    - MH = TC - M
+    - Mi = 0,22 x CN
+    - Số tiền hỗ trợ đóng bảo hiểm xã hội tự nguyện của Nhà nước được tính bằng tổng số tiền Nhà nước hỗ trợ của từng tháng
+    formula: tc - 0.22 * chuan_ngheo * k * so_thang
+  drafted_by: Claude (Claude Code), 2026-11-28
+  reviewed_by: [qhuyitb]
+  note: Chuẩn nghèo hoặc tỷ lệ hỗ trợ đổi giữa các tháng thì cộng từng giai đoạn.
+- id: nđ159-10-dieu-chinh-thu-nhap
+  doc_id: '179149'
+  doc_num: 159/2025/NĐ-CP
+  article: '10'
+  title: Thu nhập tháng đã đóng BHXH tự nguyện sau điều chỉnh = thu nhập x hệ số điều chỉnh của năm
+  asked: thu nhập tháng đã đóng sau điều chỉnh
+  unit: đồng/tháng
+  facts:
+  - name: thu_nhap
+    description: thu nhập tháng đã đóng bảo hiểm xã hội của năm
+  - name: he_so
+    description: hệ số điều chỉnh thu nhập tháng đã đóng của năm tương ứng do cơ quan có thẩm quyền công bố
+  cases:
+  - passage_id: '179149:10'
+    quotes:
+    - Thu nhập tháng đã đóng bảo hiểm xã hội sau điều chỉnh của từng năm bằng thu nhập tháng đã đóng bảo hiểm xã hội của từng năm nhân với hệ số điều chỉnh thu nhập tháng đã đóng bảo hiểm xã hội của năm tương ứng
+    formula: thu_nhap * he_so
+  drafted_by: Claude (Claude Code), 2026-11-28
+  reviewed_by: [qhuyitb]
+- id: nđ159-11-binh-quan-bat-buoc-tu-nguyen
+  doc_id: '179149'
+  doc_num: 159/2025/NĐ-CP
+  article: '11'
+  title: Mức bình quân tiền lương và thu nhập khi vừa đóng bắt buộc vừa đóng tự nguyện (hưởng theo NĐ 159)
+  asked: mức bình quân tiền lương và thu nhập làm căn cứ đóng bảo hiểm xã hội
+  unit: đồng/tháng
+  facts:
+  - name: bq_bat_buoc
+    description: mức bình quân tiền lương làm căn cứ đóng bảo hiểm xã hội bắt buộc
+  - name: thang_bb
+    description: tổng số tháng đóng bảo hiểm xã hội bắt buộc
+  - name: tong_thu_nhap_tn
+    description: tổng các mức thu nhập (đã điều chỉnh) làm căn cứ đóng bảo hiểm xã hội tự nguyện
+  - name: thang_tn
+    description: tổng số tháng đóng bảo hiểm xã hội tự nguyện
+  cases:
+  - passage_id: '179149:11'
+    quotes:
+    - Mức bình quân tiền lương và thu nhập làm căn cứ đóng bảo hiểm xã hội được tính theo công thức sau
+    - Mức bình quân tiền lương làm căn cứ đóng bảo hiểm xã hội bắt buộc
+    - Tổng các mức thu nhập làm căn cứ đóng bảo hiểm xã hội tự nguyện
+    - Tổng số tháng đóng bảo hiểm xã hội tự nguyện
+    formula: (bq_bat_buoc * thang_bb + tong_thu_nhap_tn) / (thang_bb + thang_tn)
+  drafted_by: Claude (Claude Code), 2026-11-28
+  reviewed_by: [qhuyitb]
+  note: Lương hưu = tỷ lệ hưởng x mức bình quân này (khoản 3); tối thiểu bằng mức tham chiếu với người tham gia trước 01/7/2025 có đủ 20 năm đóng bắt buộc.
+- id: nđ159-14-thoi-gian-huong-tro-cap
+  doc_id: '179149'
+  doc_num: 159/2025/NĐ-CP
+  article: '14'
+  title: 'Thời gian hưởng trợ cấp hằng tháng của người tham gia BHXH tự nguyện chưa đủ điều kiện hưởng lương hưu: Ttt = Mbq x 2 x N / TChtxh'
+  asked: số tháng hưởng trợ cấp hằng tháng
+  unit: tháng
+  facts:
+  - name: muc_bq
+    description: 'Mbq: mức bình quân thu nhập (hoặc tiền lương và thu nhập) làm căn cứ đóng bảo hiểm xã hội (đồng/tháng)'
+  - name: so_nam
+    description: số năm tròn đóng bảo hiểm xã hội
+  - name: thang_le
+    description: số tháng lẻ ngoài số năm tròn (0 đến 11)
+    default: 0
+  - name: tc_htxh
+    description: 'TChtxh: mức trợ cấp hưu trí xã hội hằng tháng tại thời điểm giải quyết (đồng/tháng)'
+  cases:
+  - passage_id: '179149:14:3'
+    quotes:
+    - Mbq x 2 x N
+    when: thang_le == 0
+    formula: -floor(-(muc_bq * 2 * so_nam / tc_htxh))
+  - passage_id: '179149:14:3'
+    quotes:
+    - Mbq x 2 x N
+    - Trường hợp thời gian đóng bảo hiểm xã hội có tháng lẻ từ 01 tháng đến 06 tháng được tính là nửa năm, từ 07 tháng đến 12 tháng được tính là một năm
+    when: thang_le >= 1 and thang_le <= 6
+    formula: -floor(-(muc_bq * 2 * (so_nam + 1 / 2) / tc_htxh))
+  - passage_id: '179149:14:3'
+    quotes:
+    - Mbq x 2 x N
+    - Trường hợp thời gian đóng bảo hiểm xã hội có tháng lẻ từ 01 tháng đến 06 tháng được tính là nửa năm, từ 07 tháng đến 12 tháng được tính là một năm
+    when: thang_le >= 7
+    formula: -floor(-(muc_bq * 2 * (so_nam + 1) / tc_htxh))
+  drafted_by: Claude (Claude Code), 2026-11-28
+  reviewed_by: [qhuyitb]
+  note: Làm tròn lên tháng viết thành -floor(-x).
+- id: nđ159-14-dong-mot-lan-phan-thieu
+  doc_id: '179149'
+  doc_num: 159/2025/NĐ-CP
+  article: '14'
+  title: Số tiền đóng một lần cho phần còn thiếu để hưởng trợ cấp hằng tháng đến khi đủ tuổi hưởng trợ cấp hưu trí xã hội
+  asked: số tiền đóng một lần cho phần còn thiếu
+  unit: đồng
+  facts:
+  - name: t_dt
+    description: 'Tdt: số tháng từ tháng có văn bản đề nghị đến khi đủ tuổi hưởng trợ cấp hưu trí xã hội'
+  - name: t_tt
+    description: 'Ttt: thời gian hưởng trợ cấp hằng tháng tính theo khoản 3 (tháng)'
+  - name: tc_htxh
+    description: 'TChtxh: mức trợ cấp hưu trí xã hội hằng tháng (đồng/tháng)'
+  cases:
+  - passage_id: '179149:14:5'
+    quotes:
+    - (Tdt - Ttt) x TChtxh
+    when: t_tt < t_dt
+    formula: (t_dt - t_tt) * tc_htxh
+  drafted_by: Claude (Claude Code), 2026-11-28
+  reviewed_by: [qhuyitb]
+- id: nđ159-14-muc-tro-cap-hang-thang
+  doc_id: '179149'
+  doc_num: 159/2025/NĐ-CP
+  article: '14'
+  title: Mức trợ cấp hằng tháng cao hơn khi thời gian hưởng vượt quá thời gian đến khi đủ tuổi hưởng trợ cấp hưu trí xã hội
+  asked: mức trợ cấp hằng tháng
+  unit: đồng/tháng
+  facts:
+  - name: tc_htxh
+    description: 'TChtxh: mức trợ cấp hưu trí xã hội hằng tháng (đồng/tháng)'
+  - name: t_tt
+    description: 'Ttt: thời gian hưởng trợ cấp hằng tháng tính theo khoản 3 (tháng)'
+  - name: t_dt
+    description: 'Tdt: số tháng từ tháng có văn bản đề nghị đến khi đủ tuổi hưởng trợ cấp hưu trí xã hội'
+  cases:
+  - passage_id: '179149:14:7'
+    quotes:
+    - Mức trợ cấp hằng tháng tại thời điểm giải quyết được tính bằng mức trợ cấp hưu trí xã hội hằng tháng
+    when: t_tt <= t_dt
+    formula: tc_htxh
+  - passage_id: '179149:14:8'
+    quotes:
+    - (Ttt – Tdt) x TChtxh
+    when: t_tt > t_dt
+    formula: tc_htxh + (t_tt - t_dt) * tc_htxh / t_dt
+  drafted_by: Claude (Claude Code), 2026-11-28
+  reviewed_by: [qhuyitb]
+- id: nđ159-15-mot-lan-than-nhan
+  doc_id: '179149'
+  doc_num: 159/2025/NĐ-CP
+  article: '15'
+  title: Trợ cấp một lần cho thân nhân khi người hưởng trợ cấp hằng tháng (BHXH tự nguyện) chết trước khi hết thời hạn
+  asked: tiền trợ cấp một lần cho thân nhân
+  unit: đồng
+  facts:
+  - name: thang_chua_nhan
+    description: số tháng trợ cấp chưa nhận
+  - name: muc_hang_thang
+    description: mức trợ cấp hằng tháng đang hưởng trước khi chết
+  cases:
+  - passage_id: '179149:15'
+    quotes:
+    - Mức trợ cấp một lần được tính bằng số tháng chưa nhận nhân với mức trợ cấp hằng tháng đang hưởng trước khi chết
+    formula: thang_chua_nhan * muc_hang_thang
+  drafted_by: Claude (Claude Code), 2026-11-28
+  reviewed_by: [qhuyitb]

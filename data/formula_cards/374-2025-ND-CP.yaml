@@ -1,0 +1,120 @@
+# Thẻ công thức của Nghị định 374/2025/NĐ-CP (doc_id 186281): bảo hiểm thất nghiệp.
+
+- id: nđ374-4-dong-bhtn
+  doc_id: '186281'
+  doc_num: 374/2025/NĐ-CP
+  article: '4'
+  title: Tiền đóng bảo hiểm thất nghiệp mỗi tháng
+  asked: số tiền đóng bảo hiểm thất nghiệp một tháng
+  unit: đồng/tháng
+  facts:
+  - name: luong
+    description: tiền lương tháng của người lao động (hoặc quỹ tiền lương tháng khi hỏi phần người sử dụng lao động đóng)
+  - name: phan_nsdld
+    description: câu hỏi hỏi phần người sử dụng lao động đóng
+    kind: flag
+    default: 0
+  cases:
+  - passage_id: '186281:4:1'
+    quotes:
+    - Người lao động đóng bằng 1% tiền lương tháng
+    when: phan_nsdld == 0
+    formula: 1% * luong
+  - passage_id: '186281:4:2'
+    quotes:
+    - Người sử dụng lao động đóng bằng 1% quỹ tiền lương tháng của những người lao động đang tham gia bảo hiểm thất nghiệp
+    when: phan_nsdld == 1
+    formula: 1% * luong
+  drafted_by: Claude (Claude Code), 2026-11-28
+  reviewed_by: [qhuyitb]
+- id: nđ374-15-muc-tro-cap-that-nghiep
+  doc_id: '186281'
+  doc_num: 374/2025/NĐ-CP
+  article: '15'
+  title: Mức trợ cấp thất nghiệp hằng tháng
+  asked: mức trợ cấp thất nghiệp hằng tháng
+  unit: đồng/tháng
+  facts:
+  - name: luong_bq
+    description: mức bình quân tiền lương tháng đóng bảo hiểm thất nghiệp của 06 tháng gần nhất trước khi thất nghiệp
+  - name: luong_toi_thieu_vung
+    description: mức lương tối thiểu tháng theo vùng (để áp mức trần 05 lần); câu hỏi không nêu thì để trống
+    default: 0
+  cases:
+  - passage_id: '186281:15'
+    quotes:
+    - Mức hưởng trợ cấp thất nghiệp hằng tháng | = | Mức lương bình quân của 06 tháng liền kề có đóng bảo hiểm thất nghiệp trước khi thất nghiệp | x 60%
+    when: luong_toi_thieu_vung == 0
+    formula: 60% * luong_bq
+  - passage_id: '186281:15'
+    quotes:
+    - Mức hưởng trợ cấp thất nghiệp hằng tháng | = | Mức lương bình quân của 06 tháng liền kề có đóng bảo hiểm thất nghiệp trước khi thất nghiệp | x 60%
+    - Mức hưởng trợ cấp thất nghiệp hằng tháng của người lao động tối đa không quá 05 lần mức lương tối thiểu vùng
+    when: luong_toi_thieu_vung > 0
+    formula: min(60% * luong_bq, 5 * luong_toi_thieu_vung)
+  drafted_by: Claude (Claude Code), 2026-11-28
+  reviewed_by: [qhuyitb]
+  note: Câu hỏi không nêu lương tối thiểu vùng thì không áp được mức trần; câu trả lời phải nói rõ điều này.
+- id: nđ374-5-giam-dong-nld-khuyet-tat
+  doc_id: '186281'
+  doc_num: 374/2025/NĐ-CP
+  article: '5'
+  title: Giảm mức đóng BHTN của NSDLĐ từ 1% xuống 0% khi tuyển mới người lao động khuyết tật (tối đa 12 tháng đầu)
+  asked: số tiền đóng BHTN được giảm
+  unit: đồng
+  facts:
+  - name: luong
+    description: tiền lương tháng làm căn cứ đóng bảo hiểm thất nghiệp của người lao động khuyết tật
+  - name: so_thang
+    description: số tháng người lao động làm việc kể từ khi tuyển mới
+  cases:
+  - passage_id: '186281:5'
+    quotes:
+    - được giảm mức đóng bảo hiểm thất nghiệp từ 1% xuống 0% tiền đóng bảo hiểm thất nghiệp thuộc trách nhiệm của người sử dụng lao động
+    - không quá 12 tháng đầu kể từ khi tuyển mới người lao động khuyết tật
+    formula: 0.01 * luong * min(so_thang, 12)
+  drafted_by: Claude (Claude Code), 2026-11-28
+  reviewed_by: [qhuyitb]
+- id: nđ374-7-luong-thang-dong-bhtn
+  doc_id: '186281'
+  doc_num: 374/2025/NĐ-CP
+  article: '7'
+  title: Tiền lương tháng đóng BHTN khi hợp đồng thỏa thuận lương theo giờ, ngày hoặc tuần
+  asked: tiền lương tính trong tháng làm căn cứ đóng bảo hiểm thất nghiệp
+  unit: đồng/tháng
+  facts:
+  - name: don_gia
+    description: tiền lương theo giờ, theo ngày hoặc theo tuần trong hợp đồng
+  - name: so_don_vi
+    description: số giờ, số ngày hoặc số tuần làm việc trong tháng theo thỏa thuận (cùng đơn vị với don_gia)
+  cases:
+  - passage_id: '186281:7:3'
+    quotes:
+    - tiền lương tính trong tháng bằng tiền lương theo giờ nhân với số giờ làm việc trong tháng theo thỏa thuận trong hợp đồng lao động
+    - tiền lương tính trong tháng bằng tiền lương theo ngày nhân với số ngày làm việc trong tháng
+    - tiền lương tính trong tháng bằng tiền lương theo tuần nhân với số tuần làm việc trong tháng
+    formula: don_gia * so_don_vi
+  drafted_by: Claude (Claude Code), 2026-11-28
+  reviewed_by: [qhuyitb]
+- id: nđ374-8-thoi-gian-bao-luu
+  doc_id: '186281'
+  doc_num: 374/2025/NĐ-CP
+  article: '8'
+  title: 'Thời gian bảo lưu đóng BHTN: tổng thời gian đóng trừ thời gian đã hưởng (mỗi tháng hưởng tương ứng 12 tháng đóng)'
+  asked: số tháng đóng bảo hiểm thất nghiệp được bảo lưu
+  unit: tháng
+  facts:
+  - name: tong_thang_dong
+    description: tổng thời gian đóng bảo hiểm thất nghiệp (tháng)
+  - name: thang_da_huong
+    description: số tháng đã hưởng trợ cấp thất nghiệp
+  - name: thang_le_da_bao_luu
+    description: số tháng lẻ đã được bảo lưu trong quyết định hưởng
+    default: 0
+  cases:
+  - passage_id: '186281:8:6'
+    quotes:
+    - Thời gian bảo lưu được tính bằng tổng thời gian đóng bảo hiểm thất nghiệp trừ đi thời gian đóng đã được hưởng trợ cấp thất nghiệp theo nguyên tắc mỗi tháng đã hưởng trợ cấp thất nghiệp tương ứng 12 tháng đã đóng bảo hiểm thất nghiệp
+    formula: max(tong_thang_dong - 12 * thang_da_huong - thang_le_da_bao_luu, 0)
+  drafted_by: Claude (Claude Code), 2026-11-28
+  reviewed_by: [qhuyitb]
