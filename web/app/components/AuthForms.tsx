@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useState, type FormEvent } from "react";
 
 import {
@@ -14,11 +14,13 @@ import {
   updateProfile,
 } from "@/lib/api.ts";
 import { formatDateTime } from "@/lib/format.ts";
+import { safeNext } from "@/lib/nav.ts";
 import { roleLabel } from "@/lib/labels.ts";
 import { CONSENT_LABEL, REGISTER_NOTICE, RETENTION_DAYS } from "@/lib/privacy.ts";
 import type { User } from "@/lib/types.ts";
 
 import { useAuth } from "./AuthProvider";
+import { SubmitButton } from "./SubmitButton";
 
 const MIN_PASSWORD = 8;
 
@@ -46,7 +48,7 @@ function SignedInNotice({ user }: { user: User }) {
         Tài khoản <strong>{user.email}</strong> ({roleLabel(user.role)}).
       </p>
       <div className="row-actions">
-        <Link href="/hoi-dap" className="button">
+        <Link href="/chat" className="button">
           Về trang hỏi đáp
         </Link>
         <button type="button" className="secondary" onClick={() => void switchAccount()} disabled={busy}>
@@ -77,6 +79,9 @@ export function RegisterForm() {
 function LoginFormInner() {
   const { user, setUser } = useAuth();
   const router = useRouter();
+  // `/login?next=/chat` (nút đăng nhập trong cửa sổ chat nhỏ, #160): chỉ nhận đường dẫn trong trang
+  // công khai, tránh bị dùng chuyển người dùng sang trang khác
+  const next = useSearchParams().get("next");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -85,13 +90,14 @@ function LoginFormInner() {
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
+    if (busy) return;
     setBusy(true);
     setError(null);
     try {
       const signedIn = await login(email, password);
       setDone(true);
       setUser(signedIn);
-      router.push(signedIn.role === "admin" ? "/admin" : "/hoi-dap");
+      router.push(signedIn.role === "admin" ? "/admin" : safeNext(next));
     } catch (err) {
       setError(errorMessage(err));
       setBusy(false);
@@ -123,9 +129,9 @@ function LoginFormInner() {
         required
       />
       {error && <p className="error">{error}</p>}
-      <button type="submit" disabled={busy || !email || !password}>
-        {busy ? "Đang đăng nhập…" : "Đăng nhập"}
-      </button>
+      <SubmitButton busy={busy} ready={Boolean(email && password)} busyLabel="Đang đăng nhập…">
+        Đăng nhập
+      </SubmitButton>
       <p className="muted">
         Chưa có tài khoản? <Link href="/register">Đăng ký</Link>. Không đăng nhập vẫn hỏi được, nhưng
         không có lịch sử hội thoại; câu hỏi vẫn được lưu để thống kê.
@@ -148,6 +154,7 @@ function RegisterFormInner() {
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
+    if (busy) return;
     if (!agreed) return setError("Bạn cần đọc và đồng ý với cách hệ thống xử lý dữ liệu.");
     if (password.length < MIN_PASSWORD) return setError("Mật khẩu phải có ít nhất 8 ký tự.");
     if (password !== confirm) return setError("Hai lần nhập mật khẩu không khớp.");
@@ -157,7 +164,7 @@ function RegisterFormInner() {
       const created = await register(email, password, name);
       setDone(true);
       setUser(created);
-      router.push("/hoi-dap");
+      router.push("/chat");
     } catch (err) {
       setError(errorMessage(err));
       setBusy(false);
@@ -206,7 +213,7 @@ function RegisterFormInner() {
         required
       />
       <p className="muted small consent-notice">
-        {REGISTER_NOTICE} <Link href="/gioi-thieu#du-lieu">Xem chi tiết</Link>.
+        {REGISTER_NOTICE} <Link href="/about#data">Xem chi tiết</Link>.
       </p>
       <label className="checkbox consent">
         <input
@@ -217,9 +224,15 @@ function RegisterFormInner() {
         {CONSENT_LABEL}
       </label>
       {error && <p className="error">{error}</p>}
-      <button type="submit" disabled={busy || !agreed || !email || !password || !confirm}>
-        {busy ? "Đang tạo tài khoản…" : "Đăng ký"}
-      </button>
+      <SubmitButton
+        busy={busy}
+        ready={Boolean(agreed && email && password && confirm)}
+        busyLabel="Đang tạo tài khoản…"
+        hint={agreed ? undefined : "Đánh dấu đồng ý ở trên để đăng ký."}
+        hintId="register-hint"
+      >
+        Đăng ký
+      </SubmitButton>
       <p className="muted">
         Đã có tài khoản? <Link href="/login">Đăng nhập</Link>
       </p>
@@ -239,6 +252,7 @@ export function ProfileInfoForm({ user }: { user: User }) {
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
+    if (busy) return;
     setBusy(true);
     setMsg(null);
     try {
@@ -272,9 +286,13 @@ export function ProfileInfoForm({ user }: { user: User }) {
         <dd>{formatDateTime(user.created_at)}</dd>
       </dl>
       {msg && <p className={msg.ok ? "success" : "error"}>{msg.text}</p>}
-      <button type="submit" disabled={busy || !shownName.trim() || shownName === user.display_name}>
+      <SubmitButton
+        busy={busy}
+        ready={Boolean(shownName.trim()) && shownName !== user.display_name}
+        busyLabel="Đang lưu…"
+      >
         Cập nhật
-      </button>
+      </SubmitButton>
     </form>
   );
 }
@@ -289,6 +307,7 @@ export function PasswordForm() {
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
+    if (busy) return;
     if (next.length < MIN_PASSWORD) {
       return setMsg({ ok: false, text: "Mật khẩu mới phải có ít nhất 8 ký tự." });
     }
@@ -338,9 +357,9 @@ export function PasswordForm() {
         required
       />
       {msg && <p className={msg.ok ? "success" : "error"}>{msg.text}</p>}
-      <button type="submit" disabled={busy || !current || !next || !confirm}>
+      <SubmitButton busy={busy} ready={Boolean(current && next && confirm)} busyLabel="Đang lưu…">
         Lưu thay đổi
-      </button>
+      </SubmitButton>
     </form>
   );
 }
@@ -371,6 +390,7 @@ export function DeleteAccountForm({ user }: { user: User }) {
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
+    if (busy) return;
     setBusy(true);
     setError(null);
     try {
@@ -408,9 +428,14 @@ export function DeleteAccountForm({ user }: { user: User }) {
         Tôi hiểu tài khoản và hội thoại sẽ bị xóa vĩnh viễn
       </label>
       {error && <p className="error">{error}</p>}
-      <button type="submit" className="danger" disabled={busy || !password || !understood}>
-        {busy ? "Đang xóa…" : "Xóa tài khoản"}
-      </button>
+      <SubmitButton
+        busy={busy}
+        ready={Boolean(password && understood)}
+        busyLabel="Đang xóa…"
+        className="danger"
+      >
+        Xóa tài khoản
+      </SubmitButton>
     </form>
   );
 }

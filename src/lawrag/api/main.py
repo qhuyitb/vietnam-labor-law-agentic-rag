@@ -18,6 +18,8 @@ from lawrag.api import (
     admin,
     admin_documents,
     admin_feedback,
+    admin_queries,
+    admin_stats,
     admin_users,
     audit,
     auth,
@@ -36,7 +38,9 @@ from lawrag.config import get_settings
 
 async def _service_error(request: Request, exc: Exception) -> JSONResponse:
     assert isinstance(exc, ServiceError)
-    body = ErrorOut(status=exc.status, detail=exc.detail, retry_after_s=exc.retry_after_s)
+    body = ErrorOut(
+        status=exc.status, detail=exc.detail, retry_after_s=exc.retry_after_s, code=exc.code
+    )
     headers = {"Retry-After": str(exc.retry_after_s)} if exc.retry_after_s else None
     return JSONResponse(body.model_dump(), status_code=exc.status, headers=headers)
 
@@ -69,6 +73,8 @@ def create_app(runtime: Runtime | None = None) -> FastAPI:
     app.include_router(admin_users.router)
     app.include_router(admin_documents.router)
     app.include_router(admin_feedback.router)
+    app.include_router(admin_queries.router)
+    app.include_router(admin_stats.router)
     app.include_router(audit.router)
     instrument(app)
     return app
