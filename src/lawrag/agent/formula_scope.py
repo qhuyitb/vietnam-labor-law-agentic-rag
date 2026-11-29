@@ -1,4 +1,4 @@
-"""Phạm vi thẻ công thức theo quy tắc: Điều nào trong kho phải có thẻ (deviation #86).
+"""Phạm vi thẻ công thức theo quy tắc: Điều nào trong kho phải có thẻ (deviation #90).
 
 Thẻ công thức không chọn theo bộ câu hỏi (rule sampling bias, Witt và cộng sự 2024) mà theo kho, hai tầng:
 

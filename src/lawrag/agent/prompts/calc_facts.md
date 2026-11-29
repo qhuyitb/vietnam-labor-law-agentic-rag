@@ -1,4 +1,4 @@
-# Prompt bước chọn thẻ công thức trong node generate (`agent/calc_table.py`, deviation #86)
+# Prompt bước chọn thẻ công thức trong node generate (`agent/calc_table.py`, deviation #90)
 
 ## System prompt
 Bạn chọn thẻ công thức đúng với câu hỏi và trích dữ kiện từ câu hỏi để code tự tính. Thẻ công thức là

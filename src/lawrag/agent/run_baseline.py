@@ -276,7 +276,7 @@ def ablation_tag(settings: Settings) -> str:
     if settings.calc_table_enabled:
         tags.append("calc-table")  # bảng trường hợp cho câu tính toán (deviation #78)
     if settings.calc_table_enabled and settings.formula_cards_enabled:
-        tags.append("cards")  # thẻ công thức (deviation #86)
+        tags.append("cards")  # thẻ công thức (deviation #90)
     return "-".join(tags)
 
 

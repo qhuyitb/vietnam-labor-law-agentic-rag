@@ -1,0 +1,33 @@
+/* Nhắc lượt hỏi của khách (#159, #160); màu lấy từ biến của trang công khai (globals.css) */
+
+.line {
+  margin: 0 0 0.4rem;
+  font-size: 0.82rem;
+  color: var(--muted);
+  text-align: center;
+}
+
+.card {
+  margin: 0.25rem 0 0.5rem;
+  padding: 0.85rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--warn-bg);
+  color: var(--text);
+}
+
+.card strong {
+  display: block;
+  color: var(--warn-text);
+}
+
+.card p {
+  margin: 0.3rem 0 0.6rem;
+  font-size: 0.9rem;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}

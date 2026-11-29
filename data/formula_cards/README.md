@@ -1,4 +1,4 @@
-# Thẻ công thức (cơ sở tri thức công thức, deviation #86)
+# Thẻ công thức (cơ sở tri thức công thức, deviation #90)
 
 Mỗi file YAML là danh sách thẻ của một văn bản. Một thẻ là một quy tắc tính viết sẵn: các dữ kiện cần
 có, các trường hợp (đoạn căn cứ `passage_id`, quote nguyên văn, điều kiện `when`, công thức). Lúc chạy

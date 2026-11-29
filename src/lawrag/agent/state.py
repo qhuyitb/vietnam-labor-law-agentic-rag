@@ -186,7 +186,7 @@ class CalcTableResult(BaseModel):
     unit: str = ""
     # Id các đoạn ngữ cảnh lúc tính, để generate biết khi nào ngữ cảnh đổi và phải tính lại
     context_ids: list[str] = Field(default_factory=list)
-    # Nguồn của bảng: `card` là bảng dựng từ thẻ công thức (deviation #86), `llm` là mô hình tự chép
+    # Nguồn của bảng: `card` là bảng dựng từ thẻ công thức (deviation #90), `llm` là mô hình tự chép
     source: Literal["llm", "card"] = "llm"
     card_id: str | None = None  # thẻ mô hình chọn (kể cả khi thẻ không đạt và về bảng tự chép)
     card_problems: list[str] = Field(default_factory=list)  # lỗi của lượt thẻ cuối, nếu có

@@ -1,4 +1,4 @@
-"""Thẻ công thức (`agent/formula_cards.py`) và đường thẻ của bước bảng trường hợp (deviation #86).
+"""Thẻ công thức (`agent/formula_cards.py`) và đường thẻ của bước bảng trường hợp (deviation #90).
 
 Ví dụ là Điều 29 khoản 3 BLLĐ như `test_calc_table.py`, chủ đề không có trong bộ kiểm thử.
 """

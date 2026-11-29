@@ -1,4 +1,4 @@
-"""Cơ sở tri thức công thức: thẻ công thức viết sẵn cho quy tắc tính trong kho (deviation #86).
+"""Cơ sở tri thức công thức: thẻ công thức viết sẵn cho quy tắc tính trong kho (deviation #90).
 
 Bảng trường hợp (`calc_table.py`, deviation #78) bắt mô hình chép lại quy tắc từ điều luật ở mỗi câu
 hỏi; lượt đo batch 3 (22/11) có 13/40 câu nhóm 5 tìm đúng căn cứ mà bảng chép không qua phép kiểm nên
