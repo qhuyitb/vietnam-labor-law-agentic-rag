@@ -5,7 +5,6 @@ import { usePathname, useRouter } from "next/navigation";
 import { Suspense, useEffect, useRef, useState } from "react";
 
 import { logout } from "@/lib/api.ts";
-import { roleLabel } from "@/lib/labels.ts";
 import type { User } from "@/lib/types.ts";
 
 import { useAuth } from "./AuthProvider";
@@ -36,12 +35,10 @@ export function SiteHeader() {
   return (
     <>
       <header className="site-header">
-        <Link href="/" className="brand">
-          <span className="brand-mark">
-            <ScaleIcon />
-          </span>
-          Hỏi đáp pháp luật lao động
-        </Link>
+        {/* usePathname cần Suspense như menu bên dưới; lúc chờ vẫn hiện tên, chỉ chưa tô màu trang chủ */}
+        <Suspense fallback={<Brand pathname="" />}>
+          <CurrentBrand />
+        </Suspense>
         {/* usePathname cần Suspense (trang động như /documents/[docId] chưa biết đường dẫn lúc build);
             trong lúc chờ vẫn hiện đủ menu, chỉ chưa đánh dấu trang đang xem */}
         <Suspense fallback={<MainNav pathname="" />}>
@@ -76,6 +73,22 @@ const NAV = [
   ["/feedback", "Góp ý"],
   ["/about", "Giới thiệu"],
 ] as const;
+
+function CurrentBrand() {
+  return <Brand pathname={usePathname()} />;
+}
+
+// Tên hệ thống: đang ở trang chủ thì tô xanh ngọc như mục menu đang xem
+function Brand({ pathname }: { pathname: string }) {
+  return (
+    <Link href="/" className="brand" aria-current={pathname === "/" ? "page" : undefined}>
+      <span className="brand-mark">
+        <ScaleIcon />
+      </span>
+      Hỏi đáp pháp luật lao động
+    </Link>
+  );
+}
 
 function CurrentNav() {
   return <MainNav pathname={usePathname()} />;
@@ -142,10 +155,9 @@ function HeaderUserMenu({
         aria-expanded={open}
         title={user.email}
       >
-        <Avatar name={name} size={34} />
+        <Avatar name={name} size={28} />
         <span className="user-chip-text">
           <span className="user-name">{name}</span>
-          <span className="small">{roleLabel(user.role)}</span>
         </span>
         <span className="chevron" aria-hidden="true" />
       </button>

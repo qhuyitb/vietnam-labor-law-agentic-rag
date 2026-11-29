@@ -62,7 +62,7 @@ export function HomePage() {
   return (
     <div className="home">
       <section className="home-hero">
-        <div className="home-hero-inner">
+        <div className="home-hero-inner page-enter">
           <div className="hero-copy">
           {user && <p className="hero-greeting">Xin chào, {user.display_name}</p>}
           <h1>Hỏi đáp pháp luật lao động Việt Nam, mỗi ý kèm Điều và Khoản.</h1>

@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { type RefObject, useEffect, useRef, useState } from "react";
 
 import { getPublicStats } from "@/lib/api.ts";
 import { formatDate } from "@/lib/format.ts";
@@ -9,47 +10,87 @@ import { GUEST_STORAGE_NOTE, RETENTION_DAYS } from "@/lib/privacy.ts";
 import { useLoad } from "../useLoad";
 
 // Các bước hệ thống đi qua khi trả lời một câu hỏi (graph agentic trong src/lawrag/agent)
+// Mô tả viết ngắn (một, hai dòng) để đọc lướt; chi tiết từng bước xem ở "Các bước xử lý" trong khung hỏi đáp
 const STEPS = [
-  [
-    "Phân tích câu hỏi",
-    "Nhận diện câu hỏi có thuộc pháp luật lao động không, tách ý, xác định thời điểm cần áp dụng luật (ví dụ hỏi về năm 2019 thì dùng văn bản còn hiệu lực năm 2019).",
-  ],
-  [
-    "Tra cứu kho văn bản",
-    "Agent tự chọn công cụ: tìm theo nội dung, theo từ khóa, mở văn bản, tra hiệu lực, tra văn bản liên quan, tra định nghĩa, tính toán.",
-  ],
-  [
-    "Lọc hiệu lực",
-    "Bỏ đoạn của văn bản đã hết hiệu lực hoặc bị thay thế tại thời điểm áp dụng, kèm cảnh báo khi cần.",
-  ],
-  [
-    "Đánh giá ngữ cảnh",
-    "Chấm xem các đoạn tìm được đã đủ trả lời chưa; thiếu thì viết lại truy vấn và tìm thêm, câu hỏi mơ hồ thì hỏi lại người dùng.",
-  ],
-  ["Sinh câu trả lời", "Chỉ dùng các đoạn đã tìm được; mỗi ý gắn trích dẫn Điều, Khoản cụ thể."],
-  [
-    "Kiểm trích dẫn và tự đánh giá",
-    "Đối chiếu từng trích dẫn với nguyên văn đoạn luật, tự đánh giá câu trả lời có bám căn cứ không; không đủ căn cứ thì nói rõ thay vì đoán.",
-  ],
+  ["Phân tích câu hỏi", "Xác định câu hỏi có thuộc luật lao động không và thời điểm cần áp dụng."],
+  ["Tra cứu kho văn bản", "Agent tự chọn công cụ để tìm và mở văn bản trong kho."],
+  ["Lọc hiệu lực", "Bỏ văn bản đã hết hiệu lực hoặc bị thay thế."],
+  ["Đánh giá ngữ cảnh", "Thiếu thì tìm thêm, câu hỏi mơ hồ thì hỏi lại bạn."],
+  ["Sinh câu trả lời", "Chỉ dựa trên đoạn luật tìm được, mỗi ý kèm Điều, Khoản."],
+  ["Kiểm trích dẫn", "Đối chiếu với nguyên văn; không đủ căn cứ thì nói rõ, không đoán."],
 ] as const;
 
-// Bốn loại kết quả của một câu hỏi
+// Bốn loại kết quả của một câu hỏi: [tone, nhãn, mô tả]. Tone quyết định màu viền trái của thẻ (cùng bộ
+// màu với nhãn kết quả trong khung hỏi đáp)
 const OUTCOMES = [
-  ["Đã trả lời", "Có căn cứ trong kho; câu trả lời kèm trích dẫn đã kiểm."],
-  ["Cần thêm thông tin", "Câu hỏi thiếu dữ kiện; hệ thống hỏi lại, bạn bổ sung để hệ thống tìm tiếp."],
-  ["Chưa đủ căn cứ", "Kho chưa có đoạn đủ để trả lời; hệ thống liệt kê văn bản liên quan để bạn tự tra."],
-  ["Ngoài phạm vi", "Câu hỏi không thuộc pháp luật lao động; hệ thống từ chối."],
+  ["ok", "Đã trả lời", "Có căn cứ trong kho; câu trả lời kèm trích dẫn đã kiểm."],
+  ["info", "Cần thêm thông tin", "Câu hỏi thiếu dữ kiện; hệ thống hỏi lại, bạn bổ sung để hệ thống tìm tiếp."],
+  ["warn", "Chưa đủ căn cứ", "Kho chưa có đoạn đủ để trả lời; hệ thống liệt kê văn bản liên quan để bạn tự tra."],
+  ["bad", "Ngoài phạm vi", "Câu hỏi không thuộc pháp luật lao động; hệ thống từ chối."],
 ] as const;
 
 const n = (v: number) => v.toLocaleString("vi-VN");
+
+const reducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+// Báo khi khối vừa cuộn tới (một lần), để dải số bắt đầu đếm lên lúc người đọc nhìn thấy
+function useInView<T extends HTMLElement>(): [RefObject<T | null>, boolean] {
+  const ref = useRef<T>(null);
+  const [shown, setShown] = useState(false);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          setShown(true);
+          io.disconnect();
+        }
+      },
+      { threshold: 0.2 },
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
+  return [ref, shown];
+}
+
+// Số đếm từ 0 lên giá trị thật một lần (0,9 s, chậm dần) khi khối chứa nó vừa hiện
+function CountUp({ value, run }: { value: number; run: boolean }) {
+  const [shown, setShown] = useState(0);
+  // run chỉ thành true sau khi trang chạy ở trình duyệt, nên gọi matchMedia ở đây an toàn
+  const instant = run && reducedMotion();
+  useEffect(() => {
+    if (!run || reducedMotion()) return;
+    let frame = 0;
+    const start = performance.now();
+    const tick = (now: number) => {
+      const p = Math.min(1, (now - start) / 900);
+      setShown(Math.round(value * (1 - (1 - p) ** 3)));
+      if (p < 1) frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, [run, value]);
+  return <>{n(instant ? value : run ? shown : 0)}</>;
+}
+
+// Bốn con số của kho trên dải số: [khóa trong stats, nhãn]
+const STAT_ITEMS = [
+  ["documents", "văn bản"],
+  ["in_force_documents", "còn hiệu lực"],
+  ["articles", "Điều"],
+  ["clauses", "Khoản"],
+] as const;
 
 // Trang "Giới thiệu hệ thống": phần kỹ thuật tách khỏi trang chủ (review #133), dành cho người muốn
 // biết hệ thống làm việc ra sao, cũng là trang trình bày trước hội đồng
 export function AboutPage() {
   const { data: stats, error } = useLoad(0, getPublicStats);
+  const [statsRef, statsShown] = useInView<HTMLDivElement>();
 
   return (
-    <div className="portal about">
+    <div className="portal about page-enter">
       <header className="page-head">
         <h1>Giới thiệu hệ thống</h1>
         <p className="muted">
@@ -77,25 +118,29 @@ export function AboutPage() {
 
       <section id="outcomes">
         <h2>Bốn loại kết quả</h2>
-        <div className="table-wrap">
-          <table>
-            <tbody>
-              {OUTCOMES.map(([label, text]) => (
-                <tr key={label}>
-                  <th scope="row" className="nowrap">
-                    {label}
-                  </th>
-                  <td>{text}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+        <div className="outcome-cards">
+          {OUTCOMES.map(([tone, label, text]) => (
+            <div key={label} className={`outcome-card tone-${tone}`}>
+              <h3>{label}</h3>
+              <p className="muted">{text}</p>
+            </div>
+          ))}
         </div>
       </section>
 
       <section id="corpus">
         <h2>Kho dữ liệu</h2>
         {error && <p className="error small">{error}</p>}
+        {/* Bốn con số của kho, đếm lên khi cuộn tới. Trình đọc màn hình bỏ qua dải này: câu mô tả bên dưới
+            đã ghi đủ số, đọc số đang chạy chỉ gây nhiễu */}
+        <div className="about-stats" ref={statsRef} aria-hidden="true">
+          {STAT_ITEMS.map(([key, label]) => (
+            <div key={key}>
+              <strong>{stats ? <CountUp value={stats[key]} run={statsShown} /> : "–"}</strong>
+              <span>{label}</span>
+            </div>
+          ))}
+        </div>
         <p>
           Dữ liệu lấy từ Cơ sở dữ liệu quốc gia về văn bản pháp luật (vbpl.vn): Bộ luật Lao động, các
           luật liên quan và văn bản hướng dẫn, kèm thông tin hiệu lực và quan hệ sửa đổi, thay thế.
@@ -114,7 +159,7 @@ export function AboutPage() {
 
       <section id="data">
         <h2>Dữ liệu của bạn</h2>
-        <p>
+        <p className="about-quote">
           Người hỏi về lao động hay kể chuyện riêng. Vì vậy đừng nhập họ tên, số giấy tờ hay tên công
           ty vào câu hỏi.
         </p>
