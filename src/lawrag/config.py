@@ -149,6 +149,13 @@ class Settings(BaseSettings):
     # Cloudflare hay trong cùng một wifi (buổi bảo vệ) cả phòng chung một IP công khai (review #132
     # B6); 0 là tắt
     rate_limit_per_ip: int = Field(default=60, ge=0)
+    # Hạn mức riêng của khách (chưa đăng nhập), để khuyến khích đăng nhập (#159, chốt 27/11): đếm
+    # theo cookie khách `guest_cookie_name` (id ngẫu nhiên do backend cấp), không theo IP (cả phòng
+    # bảo vệ chung wifi) hay `session_id` (khách tự gửi). Cửa sổ cố định như các bộ đếm khác: 86400
+    # giây là hết lượt thì chờ tới 07:00 sáng hôm sau (giờ Việt Nam). 0 là tắt; đo tải phải tắt
+    guest_quota_questions: int = Field(default=5, ge=0)
+    guest_quota_window_s: int = Field(default=86400, ge=1)
+    guest_cookie_name: str = "lawrag_guest"
     # Thời hạn lưu chữ của câu hỏi và câu trả lời trong `query_logs`, `escalations`, checkpoint của
     # khách (review #129 vòng 2). `make purge-old` dọn các dòng quá hạn; số đo vận hành thì giữ
     retention_days: int = Field(default=90, ge=1)

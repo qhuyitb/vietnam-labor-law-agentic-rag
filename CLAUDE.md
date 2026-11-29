@@ -105,7 +105,7 @@ là chuẩn. Xem `TODO.md` để biết việc kế tiếp.
 
 ## Công nghệ
 
-Python 3.12+, LangGraph + LangChain, FastAPI, Next.js (React, giao diện; thay Streamlit từ 27/10, deviation #65), Qdrant, PostgreSQL, vLLM,
+Python 3.12+, LangGraph + LangChain, FastAPI, Next.js (React, giao diện; thay Streamlit từ 27/10, deviation #65; khu quản trị dùng shadcn/ui + Tailwind v4 + Recharts từ 27/11, trang công khai chuyển sau, deviation #85), Qdrant, PostgreSQL, vLLM,
 Langfuse Cloud, Redis, Airflow, Prometheus + Grafana, Locust, RAGAS, Docker Compose,
 GitHub Actions, Cloudflare Tunnel. Không dùng pyvi/underthesea: BGE-M3 không cần tách từ,
 chuẩn hóa tiếng Việt là NFC trong cleaner (deviation #31).
@@ -219,9 +219,12 @@ Trước khi commit phải chạy `make lint test` và pass.
 - Hình vẽ nguồn là file `.drawio`. Ảnh trong docx là PNG nhúng, người dùng tự xuất và thay.
 - `docs/Hinh1_pipeline_v2.drawio` = Hình 1, `docs/Hinh2_kien_truc_v2.drawio` = Hình 2,
   `docs/Hinh3_trien_khai_v2.drawio` = Hình 3 (kiến trúc triển khai, mục 4.5),
-  `docs/img/architecture.drawio.svg` = sơ đồ kiến trúc hệ thống trong README (SVG có nhúng
+  `docs/img/architecture.drawio.svg` = sơ đồ kiến trúc bản draw.io đánh số 15 bước (SVG có nhúng
   diagram, mở bằng draw.io để sửa; nhãn để `html=0`, không `whiteSpace=wrap` để không sinh
   `foreignObject`; nền tối vẽ sẵn, xuất với `--theme light` để khóa màu). Không xóa.
+- `docs/img/architecture.svg` = sơ đồ kiến trúc động hiện trong README (từ 27/11), SVG viết tay có
+  CSS animation, sinh bằng `python docs/img/build_architecture.py`. Không sửa tay file SVG: sửa
+  toạ độ, nhãn trong script rồi chạy lại. Đổi thành phần kiến trúc thì cập nhật cả hai sơ đồ.
 
 ## Quy trình làm việc
 

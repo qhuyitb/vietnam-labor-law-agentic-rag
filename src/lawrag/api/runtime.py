@@ -40,11 +40,16 @@ DB_CONNECT_TIMEOUT_S = 5
 class ServiceError(Exception):
     """Lỗi trả cho client với mã HTTP và lý do đọc được."""
 
-    def __init__(self, status: int, detail: str, *, retry_after_s: int | None = None) -> None:
+    def __init__(
+        self, status: int, detail: str, *, retry_after_s: int | None = None, code: str | None = None
+    ) -> None:
         super().__init__(detail)
         self.status = status
         self.detail = detail
         self.retry_after_s = retry_after_s
+        # Mã máy đọc để giao diện tách các lỗi cùng HTTP status, ví dụ `guest_quota` (khách hết lượt,
+        # #159) khác 429 "hỏi quá nhanh"
+        self.code = code
 
 
 def raise_mapped(exc: BaseException) -> NoReturn:
@@ -145,6 +150,7 @@ class Runtime:
         ip_limiter: RateLimiter | None = None,
         auth_limiter: RateLimiter | None = None,
         feedback_limiter: RateLimiter | None = None,
+        guest_limiter: RateLimiter | None = None,
         checkpointer: Any = None,
         qdrant: Callable[[], QdrantInfo | None] | None = None,
         probes: dict[str, Callable[[], Any]] | None = None,
@@ -168,6 +174,10 @@ class Runtime:
             settings.redis_url,
             settings.feedback_rate_limit_attempts,
             settings.feedback_rate_limit_window_s,
+        )
+        # Hạn mức khách theo cookie khách (khóa `g:<guest_id>`, #159)
+        self.guest_limiter = guest_limiter or make_rate_limiter(
+            settings.redis_url, settings.guest_quota_questions, settings.guest_quota_window_s
         )
         self.qdrant_info = qdrant or (lambda: qdrant_info(settings))
         # Probe của /ready (api/health.py); import ở đây vì health -> deps -> runtime

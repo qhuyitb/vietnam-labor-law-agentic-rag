@@ -38,6 +38,7 @@ def make_client(
     ip_limiter: RateLimiter | None = None,
     auth_limiter: RateLimiter | None = None,
     feedback_limiter: RateLimiter | None = None,
+    guest_limiter: RateLimiter | None = None,
     qdrant: Callable[[], QdrantInfo | None] = lambda: QdrantInfo(points=42, status="green"),
     probes: dict[str, Callable[[], Any]] | None = None,
     settings_overrides: dict[str, Any] | None = None,
@@ -60,6 +61,8 @@ def make_client(
         ip_limiter=ip_limiter or NoLimit(),
         auth_limiter=auth_limiter or NoLimit(),
         feedback_limiter=feedback_limiter or NoLimit(),
+        # Hạn mức khách (#159) mặc định tắt trong test; test_guest_quota truyền bộ đếm thật
+        guest_limiter=guest_limiter or NoLimit(),
         checkpointer=checkpointer,
         qdrant=qdrant,
         # Mặc định không probe gì ra ngoài: test /ready tự truyền probe giả
