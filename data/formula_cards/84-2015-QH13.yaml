@@ -1,0 +1,191 @@
+# Thẻ công thức của Luật An toàn, vệ sinh lao động 84/2015/QH13 (doc_id 70811). Luật ghi "mức lương cơ sở".
+
+- id: atvsld-38-boi-thuong-tnld
+  doc_id: '70811'
+  doc_num: 84/2015/QH13
+  article: '38'
+  title: Tiền người sử dụng lao động bồi thường hoặc trợ cấp cho người bị tai nạn lao động, bệnh nghề nghiệp
+  asked: mức bồi thường (hoặc trợ cấp khi lỗi của người lao động) tối thiểu
+  unit: đồng
+  facts:
+  - &id001
+    name: muc_suy_giam
+    description: mức suy giảm khả năng lao động, ghi số phần trăm (25% là 25)
+  - name: luong_thang
+    description: tiền lương tháng theo hợp đồng lao động
+  - name: chet
+    description: người lao động bị chết do tai nạn lao động, bệnh nghề nghiệp
+    kind: flag
+    default: 0
+  - name: loi_nld
+    description: tai nạn hoàn toàn do lỗi của chính người lao động
+    kind: flag
+    default: 0
+  cases:
+  - passage_id: '70811:38:4'
+    quotes:
+    - Ít nhất 30 tháng tiền lương cho người lao động bị suy giảm khả năng lao động từ 81% trở lên hoặc cho thân nhân người lao động bị chết do tai nạn lao động, bệnh nghề nghiệp
+    when: loi_nld == 0 and (chet == 1 or muc_suy_giam >= 81)
+    formula: 30 * luong_thang
+  - passage_id: '70811:38:4'
+    quotes:
+    - Ít nhất bằng 1,5 tháng tiền lương nếu bị suy giảm từ 5% đến 10% khả năng lao động; sau đó cứ tăng 1% được cộng thêm 0,4 tháng tiền lương nếu bị suy giảm khả năng lao động từ 11% đến 80%
+    when: loi_nld == 0 and chet == 0 and muc_suy_giam >= 5 and muc_suy_giam <= 10
+    formula: 1.5 * luong_thang
+  - passage_id: '70811:38:4'
+    quotes:
+    - Ít nhất bằng 1,5 tháng tiền lương nếu bị suy giảm từ 5% đến 10% khả năng lao động; sau đó cứ tăng 1% được cộng thêm 0,4 tháng tiền lương nếu bị suy giảm khả năng lao động từ 11% đến 80%
+    when: loi_nld == 0 and chet == 0 and muc_suy_giam >= 11 and muc_suy_giam <= 80
+    formula: (1.5 + (muc_suy_giam - 10) * 0.4) * luong_thang
+  - passage_id: '70811:38:5'
+    quotes:
+    - Trợ cấp cho người lao động bị tai nạn lao động mà do lỗi của chính họ gây ra một khoản tiền ít nhất bằng 40% mức quy định tại khoản 4 Điều này với mức suy giảm khả năng lao động tương ứng
+    - Ít nhất 30 tháng tiền lương cho người lao động bị suy giảm khả năng lao động từ 81% trở lên hoặc cho thân nhân người lao động bị chết do tai nạn lao động, bệnh nghề nghiệp
+    when: loi_nld == 1 and (chet == 1 or muc_suy_giam >= 81)
+    formula: 40% * 30 * luong_thang
+    extra_passages:
+    - '70811:38:4'
+  - passage_id: '70811:38:5'
+    quotes:
+    - Trợ cấp cho người lao động bị tai nạn lao động mà do lỗi của chính họ gây ra một khoản tiền ít nhất bằng 40% mức quy định tại khoản 4 Điều này với mức suy giảm khả năng lao động tương ứng
+    - Ít nhất bằng 1,5 tháng tiền lương nếu bị suy giảm từ 5% đến 10% khả năng lao động; sau đó cứ tăng 1% được cộng thêm 0,4 tháng tiền lương nếu bị suy giảm khả năng lao động từ 11% đến 80%
+    when: loi_nld == 1 and chet == 0 and muc_suy_giam >= 5 and muc_suy_giam <= 10
+    formula: 40% * 1.5 * luong_thang
+    extra_passages:
+    - '70811:38:4'
+  - passage_id: '70811:38:5'
+    quotes:
+    - Trợ cấp cho người lao động bị tai nạn lao động mà do lỗi của chính họ gây ra một khoản tiền ít nhất bằng 40% mức quy định tại khoản 4 Điều này với mức suy giảm khả năng lao động tương ứng
+    - Ít nhất bằng 1,5 tháng tiền lương nếu bị suy giảm từ 5% đến 10% khả năng lao động; sau đó cứ tăng 1% được cộng thêm 0,4 tháng tiền lương nếu bị suy giảm khả năng lao động từ 11% đến 80%
+    when: loi_nld == 1 and chet == 0 and muc_suy_giam >= 11 and muc_suy_giam <= 80
+    formula: 40% * (1.5 + (muc_suy_giam - 10) * 0.4) * luong_thang
+    extra_passages:
+    - '70811:38:4'
+  drafted_by: Claude (Claude Code), 2026-11-28
+  reviewed_by: [qhuyitb]
+- id: atvsld-48-tro-cap-mot-lan
+  doc_id: '70811'
+  doc_num: 84/2015/QH13
+  article: '48'
+  title: Trợ cấp tai nạn lao động, bệnh nghề nghiệp một lần (suy giảm 5% đến 30%) từ Quỹ
+  asked: tiền trợ cấp một lần
+  unit: đồng
+  facts:
+  - *id001
+  - &id002
+    name: luong_co_so
+    description: mức lương cơ sở
+  - &id003
+    name: so_nam_dong
+    description: số năm đã đóng vào Quỹ bảo hiểm tai nạn lao động, bệnh nghề nghiệp
+  - &id004
+    name: luong_dong
+    description: tiền lương đóng vào quỹ của tháng liền kề trước tháng bị tai nạn lao động hoặc mắc bệnh nghề nghiệp
+  cases:
+  - passage_id: '70811:48'
+    quotes:
+    - Người lao động bị suy giảm khả năng lao động từ 5% đến 30% thì được hưởng trợ cấp một lần
+    - Suy giảm 5% khả năng lao động thì được hưởng năm lần mức lương cơ sở, sau đó cứ suy giảm thêm 1% thì được hưởng thêm 0,5 lần mức lương cơ sở
+    - từ một năm trở xuống thì được tính bằng 0,5 tháng, sau đó cứ thêm mỗi năm đóng vào quỹ được tính thêm 0,3 tháng tiền lương đóng vào quỹ của tháng liền kề trước tháng bị tai nạn lao động
+    when: muc_suy_giam >= 5 and muc_suy_giam <= 30
+    formula: 5 * luong_co_so + (muc_suy_giam - 5) * 0.5 * luong_co_so + (0.5 + 0.3 * max(so_nam_dong - 1, 0)) * luong_dong
+  drafted_by: Claude (Claude Code), 2026-11-28
+  reviewed_by: [qhuyitb]
+- id: atvsld-49-tro-cap-hang-thang
+  doc_id: '70811'
+  doc_num: 84/2015/QH13
+  article: '49'
+  title: Trợ cấp tai nạn lao động, bệnh nghề nghiệp hằng tháng (suy giảm từ 31%) từ Quỹ
+  asked: tiền trợ cấp hằng tháng
+  unit: đồng/tháng
+  facts:
+  - *id001
+  - *id002
+  - *id003
+  - *id004
+  cases:
+  - passage_id: '70811:49'
+    quotes:
+    - Người lao động bị suy giảm khả năng lao động từ 31% trở lên thì được hưởng trợ cấp hằng tháng
+    - Suy giảm 31% khả năng lao động thì được hưởng bằng 30% mức lương cơ sở, sau đó cứ suy giảm thêm 1% thì được hưởng thêm 2% mức lương cơ sở
+    - từ một năm trở xuống được tính bằng 0,5%, sau đó cứ thêm mỗi năm đóng vào quỹ được tính thêm 0,3% mức tiền lương đóng vào quỹ của tháng liền kề trước tháng bị tai nạn lao động
+    when: muc_suy_giam >= 31
+    formula: 30% * luong_co_so + 2% * (muc_suy_giam - 31) * luong_co_so + (0.5% + 0.3% * max(so_nam_dong - 1, 0)) * luong_dong
+  drafted_by: Claude (Claude Code), 2026-11-28
+  reviewed_by: [qhuyitb]
+- id: atvsld-53-tro-cap-chet
+  doc_id: '70811'
+  doc_num: 84/2015/QH13
+  article: '53'
+  title: Trợ cấp một lần cho thân nhân khi người lao động chết do tai nạn lao động, bệnh nghề nghiệp
+  asked: tiền trợ cấp một lần cho thân nhân
+  unit: đồng
+  facts:
+  - *id002
+  cases:
+  - passage_id: '70811:53'
+    quotes:
+    - Thân nhân người lao động được hưởng trợ cấp một lần bằng ba mươi sáu lần mức lương cơ sở tại tháng người lao động bị chết
+    formula: 36 * luong_co_so
+  drafted_by: Claude (Claude Code), 2026-11-28
+  reviewed_by: [qhuyitb]
+- id: atvsld-54-duong-suc
+  doc_id: '70811'
+  doc_num: 84/2015/QH13
+  article: '54'
+  title: Tiền dưỡng sức, phục hồi sức khỏe sau điều trị tai nạn lao động, bệnh nghề nghiệp
+  asked: tiền dưỡng sức, phục hồi sức khỏe
+  unit: đồng
+  facts:
+  - *id002
+  - name: so_ngay
+    description: số ngày nghỉ dưỡng sức
+  cases:
+  - passage_id: '70811:54'
+    quotes:
+    - Người lao động quy định tại khoản 1 Điều này được hưởng 01 ngày bằng 30% mức lương cơ sở
+    formula: 30% * luong_co_so * so_ngay
+  drafted_by: Claude (Claude Code), 2026-11-28
+  reviewed_by: [qhuyitb]
+- id: atvsld-52-tro-cap-phuc-vu
+  doc_id: '70811'
+  doc_num: 84/2015/QH13
+  article: '52'
+  title: Trợ cấp phục vụ hằng tháng bằng mức lương cơ sở
+  asked: tiền trợ cấp phục vụ hằng tháng
+  unit: đồng/tháng
+  facts:
+  - name: luong_co_so
+    description: mức lương cơ sở
+  - name: du_dieu_kien
+    description: suy giảm từ 81% trở lên và bị liệt cột sống, mù hai mắt, cụt hoặc liệt hai chi, hoặc bệnh tâm thần
+    kind: flag
+  cases:
+  - passage_id: '70811:52'
+    quotes:
+    - Người lao động bị suy giảm khả năng lao động từ 81% trở lên
+    - hằng tháng còn được hưởng trợ cấp phục vụ bằng mức lương cơ sở
+    when: du_dieu_kien == 1
+    formula: luong_co_so
+  drafted_by: Claude (Claude Code), 2026-11-28
+  reviewed_by: [qhuyitb]
+- id: atvsld-55-ho-tro-chuyen-nghe
+  doc_id: '70811'
+  doc_num: 84/2015/QH13
+  article: '55'
+  title: Hỗ trợ học phí chuyển đổi nghề nghiệp cho người bị TNLĐ-BNN
+  asked: mức hỗ trợ học phí tối đa một lần
+  unit: đồng
+  facts:
+  - name: hoc_phi
+    description: mức học phí khóa đào tạo chuyển đổi nghề
+  - name: luong_co_so
+    description: mức lương cơ sở
+  cases:
+  - passage_id: '70811:55'
+    quotes:
+    - Mức hỗ trợ không quá 50% mức học phí và không quá mười lăm lần mức lương cơ sở
+    formula: min(0.5 * hoc_phi, 15 * luong_co_so)
+  drafted_by: Claude (Claude Code), 2026-11-28
+  reviewed_by: [qhuyitb]
+  note: Tối đa hai lần mỗi người, mỗi năm một lần.

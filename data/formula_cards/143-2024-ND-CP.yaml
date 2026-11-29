@@ -1,0 +1,100 @@
+# Thẻ công thức của Nghị định 143/2024/NĐ-CP (doc_id 173651) về bảo hiểm tai nạn lao động tự nguyện.
+# Quote chép nguyên văn từ kho (snapshot 2026-10-01); kiểm bằng `make formula-cards-check`.
+
+- id: nđ143-7-tnld-tu-nguyen-mot-lan
+  doc_id: '173651'
+  doc_num: 143/2024/NĐ-CP
+  article: '7'
+  title: Trợ cấp một lần do tai nạn lao động khi tham gia bảo hiểm TNLĐ tự nguyện
+  asked: tiền trợ cấp tai nạn lao động một lần
+  unit: đồng
+  facts:
+  - &id001
+    name: lmin
+    description: tháng lương tối thiểu vùng IV tại thời điểm hưởng trợ cấp
+  - name: m
+    description: mức suy giảm khả năng lao động (%), lấy số tuyệt đối từ 5 đến 100
+  - name: t
+    description: tổng số năm đóng vào quỹ bảo hiểm tai nạn lao động tự nguyện
+  - name: chet
+    description: người lao động chết do tai nạn lao động
+    kind: flag
+    default: 0
+  cases:
+  - passage_id: '173651:7:1'
+    quotes:
+    - Suy giảm 5% khả năng lao động thì được hưởng ba lần mức lương tối thiểu tháng tính theo vùng IV do Chính phủ quy định (sau đây gọi tắt là tháng lương tối thiểu vùng IV), sau đó cứ suy giảm thêm 1% thì được hưởng thêm 0,3 lần tháng lương tối thiểu vùng IV
+    - từ một năm trở xuống thì được tính bằng 0,5 lần tháng lương tối thiểu vùng IV, sau đó cứ thêm mỗi năm đóng vào quỹ được tính thêm 0,3 lần tháng lương tối thiểu vùng IV
+    - Người lao động bị suy giảm khả năng lao động từ 5% đến 100% do tai nạn lao động
+    when: chet == 0 and m >= 5 and m <= 100
+    formula: (3 + (m - 5) * 0.3) * lmin + (0.5 + max(t - 1, 0) * 0.3) * lmin
+  - passage_id: '173651:7:2'
+    quotes:
+    - Thân nhân người lao động bị chết do tai nạn lao động được hưởng trợ cấp một lần bằng 31,5 lần tháng lương tối thiểu vùng IV
+    when: chet == 1
+    formula: 31.5 * lmin
+  drafted_by: Claude (Claude Code), 2026-11-28
+  reviewed_by: [qhuyitb]
+  note: Giám định lại có mức suy giảm tăng thì trợ cấp bổ sung = (m1 - m) x 0,3 x Lmin (khoản 4).
+- id: nđ143-11-dong-tnld-tu-nguyen
+  doc_id: '173651'
+  doc_num: 143/2024/NĐ-CP
+  article: '11'
+  title: Mức đóng bảo hiểm TNLĐ tự nguyện theo chu kỳ 06 hoặc 12 tháng
+  asked: số tiền đóng mỗi chu kỳ
+  unit: đồng
+  facts:
+  - *id001
+  - name: chu_ky_12_thang
+    description: chọn phương thức đóng 12 tháng (0 là 06 tháng)
+    kind: flag
+  cases:
+  - passage_id: '173651:11'
+    quotes:
+    - Mức đóng 06 tháng bằng 6% tháng lương tối thiểu vùng IV
+    when: chu_ky_12_thang == 0
+    formula: 0.06 * lmin
+  - passage_id: '173651:11'
+    quotes:
+    - Mức đóng 12 tháng bằng 12% tháng lương tối thiểu vùng IV
+    when: chu_ky_12_thang == 1
+    formula: 0.12 * lmin
+  drafted_by: Claude (Claude Code), 2026-11-28
+  reviewed_by: [qhuyitb]
+- id: nđ143-12-ho-tro-dong-tnld
+  doc_id: '173651'
+  doc_num: 143/2024/NĐ-CP
+  article: '12'
+  title: Nhà nước hỗ trợ tiền đóng bảo hiểm TNLĐ tự nguyện theo đối tượng
+  asked: số tiền Nhà nước hỗ trợ trên mức đóng
+  unit: đồng
+  facts:
+  - name: muc_dong
+    description: mức đóng bảo hiểm tai nạn lao động tự nguyện của kỳ đóng
+  - name: ho_ngheo
+    description: thuộc hộ nghèo
+    kind: flag
+    default: 0
+  - name: ho_can_ngheo
+    description: thuộc hộ cận nghèo
+    kind: flag
+    default: 0
+  cases:
+  - passage_id: '173651:12'
+    quotes:
+    - Bằng 30% đối với người tham gia bảo hiểm tai nạn lao động tự nguyện thuộc hộ nghèo
+    when: ho_ngheo == 1
+    formula: 0.3 * muc_dong
+  - passage_id: '173651:12'
+    quotes:
+    - Bằng 25% đối với người tham gia bảo hiểm tai nạn lao động tự nguyện thuộc hộ cận nghèo
+    when: ho_ngheo == 0 and ho_can_ngheo == 1
+    formula: 0.25 * muc_dong
+  - passage_id: '173651:12'
+    quotes:
+    - Bằng 10% đối với người lao động khác
+    when: ho_ngheo == 0 and ho_can_ngheo == 0
+    formula: 0.1 * muc_dong
+  drafted_by: Claude (Claude Code), 2026-11-28
+  reviewed_by: [qhuyitb]
+  note: Người tự đóng phần còn lại = mức đóng trừ số hỗ trợ.

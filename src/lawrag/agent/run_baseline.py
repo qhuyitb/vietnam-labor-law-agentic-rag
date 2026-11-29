@@ -275,6 +275,8 @@ def ablation_tag(settings: Settings) -> str:
         tags.append("think-retrieve")
     if settings.calc_table_enabled:
         tags.append("calc-table")  # bảng trường hợp cho câu tính toán (deviation #78)
+    if settings.calc_table_enabled and settings.formula_cards_enabled:
+        tags.append("cards")  # thẻ công thức (deviation #90)
     return "-".join(tags)
 
 
@@ -424,6 +426,7 @@ def main(argv: list[str] | None = None, *, deps: AgentDeps | None = None) -> int
                 "multihop_enabled": settings.multihop_enabled,
                 "calculate_enabled": settings.calculate_enabled,
                 "calc_table_enabled": settings.calc_table_enabled,
+                "formula_cards_enabled": settings.formula_cards_enabled,
                 "max_iterations": settings.max_iterations,
                 "max_tool_calls_per_run": settings.max_tool_calls_per_run,
                 "max_tool_calls_total": settings.max_tool_calls_total,

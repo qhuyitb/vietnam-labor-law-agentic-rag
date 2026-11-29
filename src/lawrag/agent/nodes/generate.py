@@ -31,6 +31,7 @@ from pydantic import BaseModel, ConfigDict, ValidationError
 
 from lawrag.agent.calc_table import calc_passages, needs_calc, run_calc_table
 from lawrag.agent.deps import AgentDeps
+from lawrag.agent.formula_cards import candidate_cards, load_cards
 from lawrag.agent.llm import StructuredOutputError, invoke_structured, load_prompt
 from lawrag.agent.nodes.retrieve import query_of
 from lawrag.agent.nodes.validity import PROMPT_WARNING_PREFIXES
@@ -334,7 +335,10 @@ def _calc_table(state: State, deps: AgentDeps, kept: list[Passage]) -> CalcTable
         max_passage_tokens=deps.settings.generate_passage_max_tokens,
     )
     context_text = "\n\n".join(format_passage(p, as_of) for p in passages)
-    result = run_calc_table(query_of(state), passages, context_text, deps)
+    cards = None
+    if deps.settings.formula_cards_enabled:
+        cards = candidate_cards(load_cards(deps.settings.formula_cards_dir), passages)
+    result = run_calc_table(query_of(state), passages, context_text, deps, cards)
     return result.model_copy(update={"context_ids": ids})
 
 

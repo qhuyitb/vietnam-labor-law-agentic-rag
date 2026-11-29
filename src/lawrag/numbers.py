@@ -13,7 +13,7 @@ from lawrag.docnum import DOC_NUM_ANYCASE_RE
 
 # Số, phần thập phân, và đơn vị bằng chữ đứng ngay sau ("28 triệu", "1,5 triệu", "500 nghìn").
 _NUMBER_RE = re.compile(
-    r"(?<![\w.,])(\d{1,3}(?:[.,]\d{3})+|\d+)(?:[.,](\d+))?(?:\s*(nghìn|ngàn|triệu|tỷ|tỉ)(?!\w))?",
+    r"(?<![\w.,])([1-9]\d{0,2}(?:[.,]\d{3})+|\d+)(?:[.,](\d+))?(?:\s*(nghìn|ngàn|triệu|tỷ|tỉ)(?!\w))?",
     re.IGNORECASE,
 )
 _NUMBER_WORDS = {"nghìn": 1e3, "ngàn": 1e3, "triệu": 1e6, "tỷ": 1e9, "tỉ": 1e9}

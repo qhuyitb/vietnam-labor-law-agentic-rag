@@ -126,6 +126,11 @@ class Settings(BaseSettings):
     calc_table_enabled: bool = False
     calc_table_retries: int = Field(default=1, ge=0)
     calc_table_context_budget_tokens: int = Field(default=6_000, ge=1_000)
+    # Thẻ công thức viết sẵn (deviation #90): Điều trong ngữ cảnh có thẻ thì bước bảng dùng bảng của
+    # thẻ, mô hình chỉ chọn thẻ và trích dữ kiện; không có thẻ hay thẻ không đạt thì về bảng mô hình
+    # tự chép. Mặc định tắt để cấu hình cũ giữ nguyên số đo 22/11. Cần `calc_table_enabled`.
+    formula_cards_enabled: bool = False
+    formula_cards_dir: str = "data/formula_cards"
     # grade_context chỉ gọi LLM khi điểm rerank cao nhất nằm ở vùng xám (đề cương node 7). Điểm
     # là sigmoid của cross-encoder, trong (0, 1). Số ban đầu lấy từ lượt bản cơ sở 22/10 (24/43 câu
     # dev ≥ 0,95; câu nhóm 4 cao nhất 0,913), chỉnh lại ở buổi GPU.
