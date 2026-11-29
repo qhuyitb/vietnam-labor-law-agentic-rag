@@ -7,6 +7,8 @@ services:
     environment:
       RATE_LIMIT_QUESTIONS: "0"
       RATE_LIMIT_PER_IP: "0"
+      # Người dùng ảo của Locust đều là khách: không tắt thì sau 5 câu bị 429 guest_quota (#159)
+      GUEST_QUOTA_QUESTIONS: "0"
       HITL_ENABLED: "false"
       LANGFUSE_PUBLIC_KEY: ""
       LANGFUSE_SECRET_KEY: ""

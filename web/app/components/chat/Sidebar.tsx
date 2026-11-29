@@ -5,7 +5,7 @@ import { useState, type FormEvent } from "react";
 
 import type { HistoryGroup } from "@/lib/history.ts";
 import type { ConversationSummary, User } from "@/lib/types.ts";
-import { GUEST_NOTE } from "@/lib/privacy.ts";
+import { GUEST_HANDOFF_NOTE, GUEST_NOTE } from "@/lib/privacy.ts";
 
 import { CheckIcon, CloseIcon, PencilIcon, PlusIcon, TrashIcon } from "./icons";
 
@@ -43,7 +43,7 @@ export function Sidebar(props: Props) {
       <nav className="history">
         {!user && (
           <p className="muted small history-note">
-            {GUEST_NOTE} <Link href="/login">Đăng nhập</Link> để xem lại lịch sử.
+            {GUEST_NOTE} {GUEST_HANDOFF_NOTE} <Link href="/login?next=/chat">Đăng nhập</Link>
           </p>
         )}
         {error && <p className="error small">{error}</p>}

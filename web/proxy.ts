@@ -1,4 +1,4 @@
-// Kiểm mã văn bản TRƯỚC khi trang `/van-ban/<mã>` bắt đầu stream. Trang chạy với cacheComponents nên
+// Kiểm mã văn bản TRƯỚC khi trang `/documents/<mã>` bắt đầu stream. Trang chạy với cacheComponents nên
 // phản hồi bắt đầu bằng mã 200 từ khung tải; `notFound()` gọi sau đó chỉ đổi nội dung (và thêm
 // `noindex`), không đổi được mã (review #133). Mã nào backend báo 404 (không có trong kho, hoặc đã
 // ngừng sử dụng) thì chuyển sang trang `notFound()` tĩnh để nhận HTTP 404; vẫn hiện "Không tìm thấy
@@ -9,7 +9,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { documentIdOf, MISSING_DOCUMENT_PATH } from "@/lib/documents.ts";
 import { isValidId, targetUrl } from "@/lib/proxy.ts";
 
-export const config = { matcher: "/van-ban/:docId" };
+export const config = { matcher: "/documents/:docId" };
 
 // Chờ ngắn: kiểm tra chặn việc vẽ trang
 const CHECK_TIMEOUT_MS = 3000;

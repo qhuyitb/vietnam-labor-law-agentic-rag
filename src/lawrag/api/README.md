@@ -10,7 +10,7 @@ AD06). GĐ 5 trong `TODO.md`, issue #118.
 | Module | Việc |
 |---|---|
 | `main.py` | `create_app(runtime)` dựng FastAPI app: handler lỗi chung, lifespan đóng pool khi tắt. `app` ở cuối module là app chạy thật (`uvicorn lawrag.api.main:app`). |
-| `chat.py` | `POST /invoke`, `POST /stream` (SSE), `POST /resume`, `POST /resume/stream` (SSE); nhận người đăng nhập (nếu có), kiểm quyền sở hữu hội thoại, rate limit trước khi chạy; ghi `query_logs` và lịch sử hội thoại khi câu chạy xong. |
+| `chat.py` | `POST /invoke`, `POST /stream` (SSE), `POST /resume`, `POST /resume/stream` (SSE); nhận người đăng nhập (nếu có), kiểm quyền sở hữu hội thoại, rate limit trước khi chạy (kèm hạn mức khách theo cookie khách, hoàn lượt khi lượt đó lỗi); ghi `query_logs` và lịch sử hội thoại khi câu chạy xong. |
 | `auth.py` | `/auth/*`: đăng ký, đăng nhập, đăng xuất, xem và sửa hồ sơ, đổi mật khẩu; `current_user` đọc người đăng nhập từ cookie. |
 | `conversations.py` | `/conversations`: liệt kê, đọc, đổi tên, xóa hội thoại của tài khoản; `claim_session` (quyền sở hữu), `record_turn` (ghi lịch sử). |
 | `passwords.py` | Băm và kiểm mật khẩu bằng scrypt của thư viện chuẩn (không thêm dependency). |
@@ -20,6 +20,8 @@ AD06). GĐ 5 trong `TODO.md`, issue #118.
 | `admin_documents.py` | `/admin/documents`: danh sách, chi tiết, ngừng sử dụng và dùng lại văn bản (AD04). |
 | `feedback.py` | `/feedback/*`: đánh giá câu trả lời (👍/👎, lý do, ghi chú; khách cũng được, quyền theo `session_id`), góp ý chung. Rate limit riêng. |
 | `admin_feedback.py` | `/admin/feedback/*`: thống kê, danh sách đánh giá (kèm câu hỏi và câu trả lời người dùng đã thấy) và góp ý, đánh dấu đã xử lý. |
+| `admin_stats.py` | `GET /admin/stats?days=7|30` (số câu theo kết quả, p50/p95, đánh giá, theo ngày lịch Việt Nam, kèm kỳ trước) và `GET /admin/counts` (số đếm sidebar: câu chưa trả lời được còn mở, đánh giá xấu mới, góp ý mới). |
+| `admin_queries.py` | `GET /admin/queries` (lịch sử câu hỏi: lọc ngày giờ Việt Nam, kết quả, đánh giá, chuỗi con; phân trang) và `GET /admin/queries/{id}` (chi tiết kèm câu trả lời đã lưu, đánh giá, câu chưa trả lời được liên quan). Người hỏi chỉ hiện "Khách" hoặc "Tài khoản #id", không trả email. |
 | `audit.py` | `log_action` ghi nhật ký thao tác quản trị trong cùng phiên với thao tác; `GET /admin/actions` đọc nhật ký. |
 | `public.py` | `/public/*`: số liệu kho, tra cứu văn bản, mục lục và nguyên văn Điều cho cổng thông tin; không cần đăng nhập, ẩn văn bản đang ngừng sử dụng. |
 | `manage.py` | Lệnh trên máy cấp và thu hồi quyền admin (`make create-admin`, `revoke-admin`), đặt lại mật khẩu cho người quên mật khẩu (`make reset-password`, đăng xuất mọi phiên, không đổi vai trò, không mở khóa), dọn dữ liệu quá hạn lưu (`make purge-old`); không có endpoint nào nâng quyền. |
@@ -27,9 +29,9 @@ AD06). GĐ 5 trong `TODO.md`, issue #118.
 | `retention.py` | `purge_old`: dọn dữ liệu quá `RETENTION_DAYS` ngày (xóa chữ `query_logs` giữ số đo, xóa `escalations`, checkpoint và hội thoại của khách, email trong góp ý của khách); mặc định chỉ đếm (review #129). `purge_in_background`: API gọi lúc khởi động, dọn thật trong thread nền, lỗi chỉ log (review #129 ngày 21/11). |
 | `schemas.py` | Hợp đồng request/response: `AskRequest`, `ResumeRequest`, `Answer`, `CitationOut`, `ErrorOut`; `answer_from_state` dựng `Answer` từ state của graph. |
 | `events.py` | `step_payload`: tóm gọn phần state một node vừa ghi thành sự kiện `step` của `/stream`. |
-| `runtime.py` | `Runtime`: graph dựng lười, checkpointer `PostgresSaver` trên connection pool (tách riêng để xóa hội thoại không phải nạp mô hình), engine PostgreSQL, bốn rate limiter (câu hỏi mỗi tài khoản; tổng câu hỏi mỗi IP; đăng ký và đăng nhập; đánh giá và góp ý), callback Langfuse. `service_error` ánh xạ lỗi hạ tầng sang 502/503/504. |
+| `runtime.py` | `Runtime`: graph dựng lười, checkpointer `PostgresSaver` trên connection pool (tách riêng để xóa hội thoại không phải nạp mô hình), engine PostgreSQL, năm rate limiter (câu hỏi mỗi tài khoản; tổng câu hỏi mỗi IP; hạn mức khách theo cookie khách; đăng ký và đăng nhập; đánh giá và góp ý), callback Langfuse. `service_error` ánh xạ lỗi hạ tầng sang 502/503/504. |
 | `querylog.py` | `UsageCounter` (callback đếm lượt gọi LLM và token), `write_query_log` ghi một dòng `query_logs` kèm JSON `Answer` đã trả, trả id dòng (`Answer.answer_id`); `finish_pending_query_log` cập nhật dòng đang chờ bổ sung khi `/resume` xong; `write_failed_query_log` ghi câu chạy lỗi (mã lỗi ở `error`); `fail_pending_query_log` cho lượt bổ sung (`/resume`) chạy lỗi: cập nhật dòng đang chờ (`error`, `reply`, `awaiting=false`, cộng thời gian và token, `outcome` về NULL như mọi dòng lỗi; `clarify_question` còn nên vẫn biết câu từng hỏi lại) thay vì ghi câu bổ sung thành câu hỏi mới. |
-| `ratelimit.py` | Rate limit cửa sổ cố định: Redis (dùng chung giữa các bản sao), in-memory (test, một bản sao). |
+| `ratelimit.py` | Rate limit cửa sổ cố định: Redis (dùng chung giữa các bản sao), in-memory (test, một bản sao). `Decision.remaining` là số lượt còn lại; `refund` trả một lượt (không xuống dưới 0, không đổi hạn cửa sổ). |
 | `health.py` | `GET /health` (liveness, không gọi gì) và `GET /ready` (gọi nhẹ PostgreSQL, Redis, Qdrant, LLM `/models`, reranker `/health` song song, mỗi cái tối đa 3 giây). Probe thay được qua `Runtime(probes=...)` cho test. |
 | `metrics.py` | `GET /metrics` cho Prometheus (deviation #24): metric HTTP của `prometheus-fastapi-instrumentator` và hai metric riêng ghi ở `chat.py` khi một lượt kết thúc: `lawrag_questions_total{kind,outcome}` (`kind` = question/resume, `outcome` thêm `error` cho lượt lỗi) và histogram `lawrag_question_seconds{kind}` (chỉ lượt chạy xong). Không có trong proxy của giao diện, chỉ Prometheus trong mạng compose đọc. |
 
@@ -51,8 +53,13 @@ AD06). GĐ 5 trong `TODO.md`, issue #118.
 | `GET /conversations/{id}` | Toàn bộ lượt hỏi và trả lời của hội thoại (mỗi lượt trả lời kèm `Answer` như API đã trả). |
 | `PATCH /conversations/{id}` | Đổi tên hội thoại, body `{"title": "..."}` (1–80 ký tự, gộp khoảng trắng). Không đổi thứ tự danh sách; hỏi tiếp không ghi đè tên đã đổi. Trả `ConversationSummary`. |
 | `DELETE /conversations/{id}` | Xóa hội thoại: các lượt hỏi đáp, checkpoint của graph và dòng hội thoại. 204. |
-| `GET /admin/escalations` | Hàng đợi leo thang, mặc định gặp gần nhất trước (`coalesce(last_seen_at, created_at)`): câu trùng vừa thất bại lại nổi lên đầu. Tham số: `reason` (`missing_document` / `retrieval_miss` / `out_of_scope`), `resolved`, `sort` (`last_seen` mặc định, `occurrences` gặp nhiều nhất trước, `created` ghi nhận mới nhất trước), `page`, `page_size` (≤ 200), `format=csv` (xuất mọi dòng khớp bộ lọc theo cùng thứ tự, tối đa 10.000). Mỗi dòng có `occurrences` (câu trùng được gộp), `last_seen_at`, thông tin xử lý. |
-| `GET /admin/corpus-status` | Trạng thái dữ liệu (AD06): ngày snapshot, số văn bản, Điều, Khoản, số chunk và trạng thái chỉ mục Qdrant (`green`, `yellow`...; `null` khi không đọc được), mã index, lần nạp gần nhất, số văn bản mâu thuẫn hiệu lực, số văn bản đang ngừng sử dụng, số câu leo thang chưa xử lý, `warnings` (việc cần làm, kèm lệnh nên chạy). |
+| `GET /admin/escalations` | Hàng đợi leo thang, mặc định gặp gần nhất trước (`coalesce(last_seen_at, created_at)`): câu trùng vừa thất bại lại nổi lên đầu. Tham số: `reason` (`missing_document` / `retrieval_miss` / `out_of_scope`), `resolved`, `actionable=true` (chỉ `missing_document` và `retrieval_miss`, bỏ `out_of_scope`), `sort` (`last_seen` mặc định, `occurrences` gặp nhiều nhất trước, `created` ghi nhận mới nhất trước), `page`, `page_size` (≤ 200), `format=csv` (xuất mọi dòng khớp bộ lọc theo cùng thứ tự, tối đa 10.000). Mỗi dòng có `occurrences` (câu trùng được gộp), `last_seen_at`, thông tin xử lý, `query_log_id` (lượt hỏi gần nhất, do API nối sau khi ghi `query_logs` qua `link_escalation`; rỗng với câu chạy ngoài API như `run_baseline`). |
+| `GET /admin/escalations/{id}` | Một dòng hàng đợi theo id (404 khi không có), để mở chi tiết dù dòng không nằm trong trang hay bộ lọc hiện tại. |
+| `GET /admin/corpus-status` | Trạng thái dữ liệu (AD06): ngày snapshot, số văn bản, Điều, Khoản, số chunk và trạng thái chỉ mục Qdrant (`green`, `yellow`...; `null` khi không đọc được), mã index (`INDEX_ID`, `make api` và `make api-up` truyền vào), `llm_provider_kind`, lần nạp gần nhất, số văn bản mâu thuẫn hiệu lực, số văn bản đang ngừng sử dụng, số câu leo thang chưa xử lý, `warnings` (việc cần làm, kèm lệnh nên chạy). |
+| `GET /admin/stats` | Thống kê Tổng quan: `days` = 7 hoặc 30 (khác thì 422). Trả `current` (các ngày lịch Việt Nam của kỳ, gồm hôm nay), `previous` (`days` ngày liền trước) và `by_day` (đủ `days` phần tử, ngày trống là số 0). Mỗi khoảng có số câu theo `answered`/`clarify`/`refused`/`no_basis`/`error`, `p50_ms`/`p95_ms` (nearest-rank, bỏ dòng lỗi; `null` khi không có câu) và `up`/`down` đếm theo `updated_at` của đánh giá. |
+| `GET /admin/counts` | Số đếm sidebar: `unanswered_open` (chưa xử lý, lý do `missing_document`/`retrieval_miss`, không tính `out_of_scope`), `unanswered_by_reason`, `feedback_new_down`, `site_feedback_new`. |
+| `GET /admin/queries` | Lịch sử câu hỏi, mới nhất trước: `date_from`/`date_to` (ngày giờ Việt Nam, gồm cả hai đầu), `outcome` (`answered`/`clarify`/`refused`/`no_basis`/`error`), `rating` (`up`/`down`), `q` (chuỗi con không phân biệt hoa thường), `page`, `page_size` (≤ 100). Câu trống `question` là câu đã dọn theo hạn lưu. |
+| `GET /admin/queries/{id}` | Chi tiết một câu: số đo, `answer` (dict; `answer_unreadable=true` khi không đọc được), `feedback`, `escalation_id`/`escalation_reason` (ưu tiên `escalations.query_log_id`; dòng cũ chỉ khớp theo `question_key` khi kết quả là `no_basis`/`refused`). 404 khi không có. |
 | `GET /admin/users` | Danh sách tài khoản, mới tạo nhất trước. Tham số `q` (tìm trong email, tên), `status` (`all`, `active`, `locked`), `role`, `page`, `page_size` (≤ 100). Mỗi dòng có vai trò, trạng thái khóa, lần đăng nhập gần nhất, số hội thoại. |
 | `POST /admin/users/{id}/lock` | Khóa tài khoản, body tùy chọn `{"reason": "…"}`: đăng xuất khỏi mọi thiết bị, đăng nhập lại nhận 403. Không tự khóa mình, không khóa admin (400). |
 | `POST /admin/users/{id}/unlock` | Mở khóa; đăng nhập lại được bằng mật khẩu cũ. |
@@ -202,7 +209,7 @@ Mỗi sự kiện có `event` và `data` (JSON). Server gửi `ping` mỗi 15 gi
 ### Lỗi
 
 Mọi lỗi (trừ 422 kiểm tra đầu vào của FastAPI) có thân `ErrorOut`:
-`{"status": 503, "detail": "…", "retry_after_s": null}`.
+`{"status": 503, "detail": "…", "retry_after_s": null, "code": null}`. `code` là mã máy đọc khi cần tách lỗi cùng status; hiện chỉ có `guest_quota`.
 
 | Mã | Khi nào |
 |---|---|
@@ -213,7 +220,7 @@ Mọi lỗi (trừ 422 kiểm tra đầu vào của FastAPI) có thân `ErrorOut
 | 404 | Hội thoại không tồn tại hoặc **không thuộc người đang gọi** (không phân biệt hai trường hợp, để không lộ id nào có thật); quản trị: tài khoản hoặc văn bản không có. |
 | 409 | `/resume` cho phiên không đang chờ câu trả lời; `/auth/register` với email đã đăng ký. |
 | 422 | Request sai dạng (câu hỏi rỗng, `session_id` có ký tự lạ, `reason` lạ, email sai dạng, mật khẩu ngắn hơn 8 ký tự). |
-| 429 | Vượt rate limit (câu hỏi, hoặc đăng ký / đăng nhập); header `Retry-After` và `retry_after_s` là số giây phải chờ. |
+| 429 | Vượt rate limit (câu hỏi, hoặc đăng ký / đăng nhập); header `Retry-After` và `retry_after_s` là số giây phải chờ. Khách hết hạn mức thì `code` là `guest_quota` và `detail` mời đăng nhập (giao diện hiện khác câu "thao tác quá nhanh"). |
 | 502 | LLM trả lỗi HTTP (ví dụ sai `LLM_MODEL`). |
 | 503 | Không gọi được LLM (GPU tắt), reranker, Qdrant hoặc PostgreSQL; chưa dựng được graph. |
 | 504 | LLM quá `LLM_TIMEOUT_S`. |
@@ -237,10 +244,25 @@ Mọi lỗi (trừ 422 kiểm tra đầu vào của FastAPI) có thân `ErrorOut
 - **Rate limit có hai bộ đếm:** `RATE_LIMIT_QUESTIONS` (mặc định 10) mỗi tài khoản, và
   `RATE_LIMIT_PER_IP` (mặc định 60) là tổng mọi câu hỏi từ một IP, của khách lẫn tài khoản, rộng hơn
   vì cả phòng cùng wifi hay sau proxy chung một IP công khai (review #132 B6). Tài khoản phải qua cả
-  hai; khách chỉ có bộ đếm theo IP. `/resume` không trừ hạn mức: nó chỉ chạy khi phiên đang dừng chờ bổ sung, lượt hỏi gây ra lần
+  hai; khách qua bộ đếm theo IP và hạn mức khách (mục dưới). `/resume` không trừ hạn mức: nó chỉ chạy khi phiên đang dừng chờ bổ sung, lượt hỏi gây ra lần
   dừng đã được tính. Không đếm theo
   `session_id`: id do người gọi tự gửi, mỗi câu một id ngẫu nhiên là mỗi câu một bộ đếm mới, không
-  bao giờ bị chặn. Sau Cloudflare Tunnel, IP kết nối là của `cloudflared`, nên đặt
+  bao giờ bị chặn.
+- **Hạn mức khách** (#159, chốt 27/11): khách hỏi tối đa `GUEST_QUOTA_QUESTIONS` câu (mặc định 5)
+  mỗi `GUEST_QUOTA_WINDOW_S` giây (mặc định 86400) để khuyến khích đăng nhập. Đếm theo cookie
+  khách `lawrag_guest` (backend tự cấp: `secrets.token_urlsafe`, httpOnly, `SameSite=Lax`, Secure
+  theo `AUTH_COOKIE_SECURE`; thiếu hay sai dạng thì cấp mới), không theo IP (cả phòng bảo vệ chung
+  wifi) hay `session_id` (khách tự gửi). Xóa cookie là né được: chấp nhận, đây chỉ là lời nhắc mềm,
+  trần IP vẫn chống lạm dụng. Cửa sổ cố định như các bộ đếm khác: hết lượt thì chờ tới 07:00 sáng
+  hôm sau (giờ Việt Nam). Hết lượt trả 429 `code="guest_quota"` và không trừ thêm vào bộ đếm IP;
+  bị trần IP chặn thì hoàn lượt khách vừa trừ. `/invoke`, `/stream` của khách trả header
+  `X-Guest-Quota-Remaining`. Không tính: `/resume`; câu ngay sau một lượt `clarify` không dừng chờ
+  trong cùng phiên (câu làm rõ; mỗi lần hỏi lại miễn một câu, đọc dòng `query_logs` gần nhất của
+  phiên); lượt lỗi (exception, 5xx, sự kiện `error` của `/stream`) được hoàn bằng `refund`. Phiên
+  khách không gắn với cookie, nên ai biết `session_id` cũng hưởng được lượt miễn đó: chấp nhận, vì
+  muốn được miễn thì phải nhận về một câu hỏi lại. `refused`, `no_basis` tính như câu thường. Đo
+  tải phải tắt (`GUEST_QUOTA_QUESTIONS=0`, đã đặt trong `docker-compose.loadtest.yml`).
+- Sau Cloudflare Tunnel, IP kết nối là của `cloudflared`, nên đặt
   `API_TRUST_PROXY_HEADERS=true` để đọc `CF-Connecting-IP`; chỉ bật khi API không mở cổng ra mạng
   (`make api` nghe ở `127.0.0.1`), không thì ai cũng giả được IP. Chạy local không bật cờ này thì
   mọi người dùng qua giao diện đều mang IP của proxy Next (`127.0.0.1`), nên mọi giới hạn theo IP
@@ -333,6 +355,8 @@ chữ ở đó. `RETENTION_DAYS` (mặc định 90) là thời hạn lưu chữ 
 | Hội thoại của khách và hội thoại dở | checkpoint, `sessions` | `RETENTION_DAYS` ngày | `make purge-old` |
 | Nhận xét về câu trả lời, góp ý chung | `answer_feedback`, `site_feedback` | Nội dung giữ làm số liệu, không gắn với người dùng sau khi xóa tài khoản | Xóa tài khoản bỏ `user_id` và email; email của khách bị xóa sau `RETENTION_DAYS` ngày |
 | Nhật ký quản trị | `admin_actions` | Giữ | Dòng nhắc tới tài khoản đã xóa bị che email và lý do |
+| Hội thoại đang mở của khách (giao diện, #160) | `sessionStorage` của trình duyệt (khóa `lawrag.guestChat`), không gửi đi đâu thêm | Tới khi đóng tab | Bấm "Cuộc trò chuyện mới", đăng nhập hoặc đăng xuất thì xóa; phiên khách không chuyển vào tài khoản khi đăng nhập sau |
+| Cookie khách `lawrag_guest` | Trình duyệt của khách; bộ đếm `g:<id>` ở Redis | `GUEST_QUOTA_WINDOW_S` (mặc định 24 giờ) | Hết hạn tự mất; chỉ là id ngẫu nhiên để đếm lượt hỏi, không gắn với câu hỏi, không ghi vào `query_logs` |
 | Câu hỏi gửi sang Langfuse Cloud | Dịch vụ bên thứ ba, máy chủ ở nước ngoài | Theo Langfuse (gói Hobby 30 ngày) | Chỉ khi `.env` có khóa Langfuse; không có khóa thì không gửi |
 
 Hệ quả cần nói đúng với người dùng:

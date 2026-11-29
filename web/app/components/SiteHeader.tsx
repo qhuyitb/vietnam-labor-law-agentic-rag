@@ -5,7 +5,6 @@ import { usePathname, useRouter } from "next/navigation";
 import { Suspense, useEffect, useRef, useState } from "react";
 
 import { logout } from "@/lib/api.ts";
-import { roleLabel } from "@/lib/labels.ts";
 import type { User } from "@/lib/types.ts";
 
 import { useAuth } from "./AuthProvider";
@@ -36,16 +35,14 @@ export function SiteHeader() {
   return (
     <>
       <header className="site-header">
-        <Link href="/" className="brand">
-          <span className="brand-mark">
-            <ScaleIcon />
-          </span>
-          Hỏi đáp pháp luật lao động
-        </Link>
-        {/* usePathname cần Suspense (trang động như /van-ban/[docId] chưa biết đường dẫn lúc build);
+        {/* usePathname cần Suspense như menu bên dưới; lúc chờ vẫn hiện tên, chỉ chưa tô màu trang chủ */}
+        <Suspense fallback={<Brand pathname="" />}>
+          <CurrentBrand />
+        </Suspense>
+        {/* usePathname cần Suspense (trang động như /documents/[docId] chưa biết đường dẫn lúc build);
             trong lúc chờ vẫn hiện đủ menu, chỉ chưa đánh dấu trang đang xem */}
-        <Suspense fallback={<MainNav pathname="" admin={user?.role === "admin"} />}>
-          <CurrentNav admin={user?.role === "admin"} />
+        <Suspense fallback={<MainNav pathname="" />}>
+          <CurrentNav />
         </Suspense>
         <div className="account">
           <ThemeToggle />
@@ -71,22 +68,39 @@ export function SiteHeader() {
 }
 
 const NAV = [
-  ["/hoi-dap", "Hỏi đáp"],
-  ["/van-ban", "Tra cứu văn bản"],
-  ["/gop-y", "Góp ý"],
-  ["/gioi-thieu", "Giới thiệu"],
+  ["/chat", "Hỏi đáp"],
+  ["/documents", "Tra cứu văn bản"],
+  ["/feedback", "Góp ý"],
+  ["/about", "Giới thiệu"],
 ] as const;
 
-function CurrentNav({ admin }: { admin: boolean }) {
-  return <MainNav pathname={usePathname()} admin={admin} />;
+function CurrentBrand() {
+  return <Brand pathname={usePathname()} />;
 }
 
-// Trang đang xem: đúng đường dẫn, hoặc trang con của nó (/van-ban/xxx thuộc "Tra cứu văn bản")
-function MainNav({ pathname, admin }: { pathname: string; admin: boolean }) {
-  const items = admin ? [...NAV, ["/admin", "Quản trị"] as const] : NAV;
+// Tên hệ thống: đang ở trang chủ thì tô xanh ngọc như mục menu đang xem
+function Brand({ pathname }: { pathname: string }) {
+  return (
+    <Link href="/" className="brand" aria-current={pathname === "/" ? "page" : undefined}>
+      <span className="brand-mark">
+        <ScaleIcon />
+      </span>
+      Hỏi đáp pháp luật lao động
+    </Link>
+  );
+}
+
+function CurrentNav() {
+  return <MainNav pathname={usePathname()} />;
+}
+
+// Trang đang xem: đúng đường dẫn, hoặc trang con của nó (/documents/xxx thuộc "Tra cứu văn bản")
+// Trang quản trị là khu riêng (/admin, có trang đăng nhập riêng), không nằm trên thanh điều hướng
+// công khai; quản trị viên vào bằng mục "Trang quản trị" trong menu tài khoản.
+function MainNav({ pathname }: { pathname: string }) {
   return (
     <nav aria-label="Điều hướng chính">
-      {items.map(([href, label]) => (
+      {NAV.map(([href, label]) => (
         <Link
           key={href}
           href={href}
@@ -141,10 +155,9 @@ function HeaderUserMenu({
         aria-expanded={open}
         title={user.email}
       >
-        <Avatar name={name} size={34} />
+        <Avatar name={name} size={28} />
         <span className="user-chip-text">
           <span className="user-name">{name}</span>
-          <span className="small">{roleLabel(user.role)}</span>
         </span>
         <span className="chevron" aria-hidden="true" />
       </button>

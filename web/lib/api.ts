@@ -13,8 +13,12 @@ import type {
   ConversationDetail,
   ConversationSummary,
   CorpusStatus,
+  AdminCounts,
+  AdminStats,
   Escalation,
   EscalationSort,
+  QueryDetail,
+  QueryPage,
   FeedbackReason,
   FeedbackStats,
   FeedbackStatus,
@@ -65,7 +69,13 @@ export function errorFromBody(status: number, body: unknown, retryAfter: string 
     const detail = (body as { detail: unknown }).detail;
     if (typeof detail === "string") {
       const r = (body as { retry_after_s?: unknown }).retry_after_s;
-      return { status, detail, retry_after_s: typeof r === "number" ? r : retry };
+      const code = (body as { code?: unknown }).code;
+      return {
+        status,
+        detail,
+        retry_after_s: typeof r === "number" ? r : retry,
+        ...(typeof code === "string" ? { code } : {}),
+      };
     }
     if (status === 422 && Array.isArray(detail)) {
       return { status, detail: validationDetail(detail), retry_after_s: null };
@@ -134,12 +144,24 @@ export function handleMessage(m: SseMessage, onStep: (s: StepEvent) => void): An
   return null;
 }
 
+// Thông tin đi kèm một lượt hỏi, đọc từ header của response
+export interface StreamMeta {
+  // Số câu khách còn hỏi được trong cửa sổ hạn mức (#159); null khi là tài khoản hoặc không đếm
+  guestQuotaRemaining: number | null;
+}
+
+export function streamMeta(headers: Headers): StreamMeta {
+  const raw = headers.get("x-guest-quota-remaining");
+  return { guestQuotaRemaining: raw !== null && /^\d{1,6}$/.test(raw) ? Number(raw) : null };
+}
+
 // Gửi một request SSE (/stream hoặc /resume/stream), gọi `onStep` theo từng bước, trả Answer cuối
 async function streamAnswer(
   path: string,
   body: unknown,
   onStep: (s: StepEvent) => void,
   signal?: AbortSignal,
+  onMeta?: (meta: StreamMeta) => void,
 ): Promise<Answer> {
   const res = await fetch(`/api/${path}`, {
     method: "POST",
@@ -148,6 +170,7 @@ async function streamAnswer(
     signal,
   });
   if (!res.ok || !res.body) throw await failure(res);
+  onMeta?.(streamMeta(res.headers));
   const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
   const parser = new SseParser();
   let answer: Answer | null = null;
@@ -172,9 +195,10 @@ export function streamQuestion(
   sessionId: string | null,
   onStep: (s: StepEvent) => void,
   signal?: AbortSignal,
+  onMeta?: (meta: StreamMeta) => void,
 ): Promise<Answer> {
   const body = sessionId ? { question, session_id: sessionId } : { question };
-  return streamAnswer("stream", body, onStep, signal);
+  return streamAnswer("stream", body, onStep, signal, onMeta);
 }
 
 // Trả lời câu hệ thống hỏi lại: graph chạy lại cả vòng truy xuất nên cũng phát từng bước như khi hỏi
@@ -346,19 +370,24 @@ export const disableDocument = (docId: string, reason: string) =>
 export const enableDocument = (docId: string) =>
   request<LegalDocument>("POST", `admin/documents/${encodeURIComponent(docId)}/enable`);
 
-export function escalationsQuery(params: {
+export interface EscalationFilters {
   reason?: string;
-  // "": mọi trạng thái; "false": chưa xử lý; "true": đã xử lý
-  resolved?: "" | "true" | "false";
+  // Bỏ trống: mọi trạng thái; false: chưa xử lý; true: đã xử lý
+  resolved?: boolean;
+  // true: chỉ nhóm xử lý được (không tính out_of_scope)
+  actionable?: boolean;
+  page?: number;
   // Bỏ trống: thứ tự mặc định của backend (gặp gần nhất trước)
   sort?: EscalationSort;
-  page?: number;
-  pageSize?: number;
-  csv?: boolean;
-}): string {
+}
+
+export function escalationsQuery(
+  params: EscalationFilters & { pageSize?: number; csv?: boolean },
+): string {
   const q = new URLSearchParams();
   if (params.reason) q.set("reason", params.reason);
-  if (params.resolved) q.set("resolved", params.resolved);
+  if (params.resolved !== undefined) q.set("resolved", String(params.resolved));
+  if (params.actionable) q.set("actionable", "true");
   if (params.sort && params.sort !== "last_seen") q.set("sort", params.sort);
   if (params.csv) q.set("format", "csv");
   else {
@@ -368,24 +397,44 @@ export function escalationsQuery(params: {
   return q.toString();
 }
 
-export const listEscalations = (
-  reason: string,
-  resolved: "" | "true" | "false",
-  page: number,
-  sort: EscalationSort = "last_seen",
-  pageSize = 20,
-) =>
-  request<Page<Escalation>>(
-    "GET",
-    `admin/escalations?${escalationsQuery({ reason, resolved, sort, page, pageSize })}`,
-  );
+export const listEscalations = (f: EscalationFilters, pageSize = 20) =>
+  request<Page<Escalation>>("GET", `admin/escalations?${escalationsQuery({ ...f, pageSize })}`);
+
+export const getEscalation = (id: number) => request<Escalation>("GET", `admin/escalations/${id}`);
 
 // Đường tải CSV (cùng thứ tự với bảng): cookie phiên đi kèm vì cùng origin, nên chỉ cần một link
-export const escalationsCsvUrl = (
-  reason: string,
-  resolved: "" | "true" | "false" = "",
-  sort: EscalationSort = "last_seen",
-) => `/api/admin/escalations?${escalationsQuery({ reason, resolved, sort, csv: true })}`;
+export const escalationsCsvUrl = (f: EscalationFilters) =>
+  `/api/admin/escalations?${escalationsQuery({ ...f, csv: true })}`;
+
+export const getAdminStats = (days: 7 | 30) =>
+  request<AdminStats>("GET", `admin/stats${query({ days })}`);
+
+export const getAdminCounts = () => request<AdminCounts>("GET", "admin/counts");
+
+export interface QueryFilters {
+  date_from?: string;
+  date_to?: string;
+  outcome?: string;
+  rating?: "" | "up" | "down";
+  q?: string;
+  page?: number;
+}
+
+export const listQueries = (f: QueryFilters, pageSize = 20) =>
+  request<QueryPage>(
+    "GET",
+    `admin/queries${query({
+      date_from: f.date_from,
+      date_to: f.date_to,
+      outcome: f.outcome,
+      rating: f.rating,
+      q: f.q,
+      page: f.page,
+      page_size: pageSize,
+    })}`,
+  );
+
+export const getQuery = (id: number) => request<QueryDetail>("GET", `admin/queries/${id}`);
 
 export const resolveEscalation = (id: number, resolved: boolean, note = "") =>
   request<Escalation>("PATCH", `admin/escalations/${id}`, {
@@ -435,7 +484,12 @@ export const setFeedbackStatus = (kind: "answers" | "site", id: number, status: 
 // Câu báo lỗi cho người dùng theo mã HTTP
 export function errorMessage(e: unknown): string {
   if (e instanceof ApiFailure) {
-    const { status, detail, retry_after_s } = e.error;
+    const { status, detail, retry_after_s, code } = e.error;
+    // Khách hết hạn mức (#159): mời đăng nhập, không phải "thao tác quá nhanh". Backend đã viết sẵn câu
+    // kèm số câu đang cấu hình
+    if (status === 429 && code === "guest_quota") {
+      return detail || "Bạn đã dùng hết câu hỏi miễn phí trong 24 giờ. Đăng nhập để hỏi tiếp.";
+    }
     if (status === 429) {
       return `Bạn thao tác quá nhanh, vui lòng thử lại sau ${retry_after_s ?? "ít"} giây.`;
     }

@@ -76,6 +76,8 @@ export interface ApiError {
   status: number;
   detail: string;
   retry_after_s: number | null;
+  // Mã máy đọc của backend khi cần tách lỗi cùng status, ví dụ "guest_quota" (khách hết lượt, #159)
+  code?: string;
 }
 
 export interface ToolCall {
@@ -207,6 +209,7 @@ export interface CorpusStatus {
   last_loaded_at: string | null;
   index_status: string | null;
   index_id: string | null;
+  llm_provider_kind: string;
   collection: string;
   open_escalations: number;
   warnings: string[];
@@ -397,4 +400,86 @@ export interface AdminAction {
   target_id: string;
   target_label: string | null;
   detail: string | null;
+}
+
+// --- thống kê và câu hỏi quản trị (api/admin_stats.py, api/admin_queries.py) ---
+
+export interface PeriodTotals {
+  questions: number;
+  answered: number;
+  clarify: number;
+  refused: number;
+  no_basis: number;
+  error: number;
+  up: number;
+  down: number;
+  // Phân vị nearest-rank của latency_ms; null khi không có câu nào
+  p50_ms: number | null;
+  p95_ms: number | null;
+}
+
+export interface DayStat extends PeriodTotals {
+  // Ngày giờ Việt Nam, YYYY-MM-DD
+  day: string;
+}
+
+export interface AdminStats {
+  days: 7 | 30;
+  current: PeriodTotals;
+  previous: PeriodTotals;
+  by_day: DayStat[];
+}
+
+export interface AdminCounts {
+  unanswered_open: number;
+  unanswered_by_reason: Record<string, number>;
+  feedback_new_down: number;
+  site_feedback_new: number;
+}
+
+export interface QueryRow {
+  id: number;
+  created_at: string;
+  question: string;
+  outcome: Outcome | null;
+  error: string | null;
+  latency_ms: number;
+  citation_count: number;
+  rating: "up" | "down" | null;
+  // "Khách" hoặc "Tài khoản #<id>", không lộ email
+  asker: string;
+}
+
+export interface QueryPage {
+  items: QueryRow[];
+  total: number;
+  page: number;
+  page_size: number;
+}
+
+export interface FeedbackBrief {
+  rating: string;
+  reasons: string[];
+  comment: string | null;
+  created_at: string;
+  status: string;
+}
+
+export interface QueryDetail extends QueryRow {
+  standalone_question: string | null;
+  route_label: string | null;
+  iterations: number;
+  tool_calls: number;
+  llm_calls: number;
+  prompt_tokens: number;
+  completion_tokens: number;
+  // JSON `Answer` đã trả; null nếu trống
+  answer: Record<string, unknown> | null;
+  // true khi `answer` có nhưng không đọc được
+  answer_unreadable: boolean;
+  clarify_question: string | null;
+  reply: string | null;
+  feedback: FeedbackBrief | null;
+  escalation_id: number | null;
+  escalation_reason: string | null;
 }

@@ -7,10 +7,28 @@ gọi LLM, truy xuất hay cơ sở dữ liệu. Đặt ở `web/` ngoài `src/l
 
 ## Các trang
 
-- **Trang chủ (`/`).** Ô hỏi nhanh (gửi sang `/hoi-dap?q=`, khung chat tự gửi một lần rồi xóa
+URL công khai bằng tiếng Anh như code (`/chat`, `/documents`, `/about`, `/feedback`; #158), chữ trên
+trang vẫn tiếng Việt. Link cũ (`/hoi-dap`, `/van-ban/...`, `/gioi-thieu`, `/gop-y`) chuyển hướng
+vĩnh viễn sang đường mới, giữ query string (`redirects()` trong `next.config.ts`); trang văn bản
+đọc `?article=N`, vẫn nhận `?dieu=N` của link cũ.
+
+- **Trang chủ (`/`).** Ô hỏi nhanh (gửi sang `/chat?q=`, khung chat tự gửi một lần rồi xóa
   `?q`), bản xem trước một câu trả lời, số liệu kho, sáu chủ đề thường gặp (bấm là hỏi câu mẫu),
-  văn bản mới ban hành, phạm vi và giới hạn. Viết cho người dùng; phần kỹ thuật ở `/gioi-thieu`. Các trang trừ khung chat có header và footer chung (`app/(site)/layout.tsx`).
-- **Hỏi đáp (`/hoi-dap`).** Gọi `/stream`, đọc Server-Sent Events và hiện từng bước của Agent (phân tích
+  văn bản mới ban hành, phạm vi và giới hạn. Viết cho người dùng; phần kỹ thuật ở `/about`. Các trang trừ khung chat có header và footer chung (`app/(public)/(site)/layout.tsx`).
+- **Chatbot ở góc màn hình (#160).** Mọi trang có header và footer (trừ `/login`, `/register`) có nút
+  tròn mascot ở góc phải dưới; khoảng 3 giây sau khi vào trang nút lắc và chào một lần mỗi phiên trình
+  duyệt (trang chủ không chào). Bấm mở cửa sổ chat nhỏ (nạp lười, màn dưới 640px thành sheet toàn
+  màn hình): chip câu hỏi mẫu, một dòng trạng thái theo bước thay cho danh sách bước, câu trả lời kèm
+  chip trích dẫn dẫn sang `/documents/<id>?article=N`, nút Hữu ích / Chưa tốt. "Mở rộng" sang `/chat`
+  (tài khoản: `/chat?c=<session_id>`; khách: hội thoại chuyển qua `sessionStorage`). Ở trang văn bản có
+  chip "Hỏi về văn bản này" điền sẵn câu hỏi. Có câu trả lời mới khi cửa sổ đóng thì nút hiện chấm đỏ.
+- **Hội thoại của khách và hạn mức (#159, #160).** Hội thoại đang mở của khách giữ trong
+  `sessionStorage` (khóa `lawrag.guestChat`, không dùng `localStorage`), dùng chung giữa cửa sổ nhỏ và
+  `/chat`: reload hay chuyển trang không mất, đóng tab là mất; xóa khi bấm "Cuộc trò chuyện mới",
+  đăng nhập hoặc đăng xuất. Còn từ 2 câu miễn phí trở xuống thì hiện "Còn N/5 câu hôm nay"; hết lượt
+  (429 `guest_quota`) thì ô nhập thành thẻ Đăng nhập / Đăng ký. `/login?next=` đưa người dùng về đúng
+  trang sau khi đăng nhập (chỉ nhận đường dẫn trong trang công khai, `lib/nav.ts`).
+- **Hỏi đáp (`/chat`).** Gọi `/stream`, đọc Server-Sent Events và hiện từng bước của Agent (phân tích
   câu hỏi, tool đã gọi kèm tham số, lọc hiệu lực, chấm ngữ cảnh, sinh, kiểm trích dẫn, tự đánh giá).
   Bốn outcome hiển thị khác nhau; `no_basis` liệt kê văn bản liên quan kèm cảnh báo. Trích dẫn hiện
   số hiệu, Điều/Khoản, đoạn nguyên văn, link vbpl.vn, nhãn hiệu lực (tô màu theo
@@ -30,7 +48,7 @@ gọi LLM, truy xuất hay cơ sở dữ liệu. Đặt ở `web/` ngoài `src/l
   kèm độ chính xác: câu hỏi chỉ nêu năm thì ghi "năm 2019", không ghi 01/01/2019; câu trả lời từ backend
   cũ không có trường này thì lấy từ bước `intake`, mở lại từ lịch sử thì không hiện) và "x/y trích dẫn
   đã kiểm" (bấm mở panel); phép tính của tool `calculate` (công thức, đầu vào, kết quả, Điều chứa công
-  thức). Khi không có căn cứ (`no_basis`): văn bản liên quan trong kho dẫn sang `/van-ban/{doc_id}`, văn
+  thức). Khi không có căn cứ (`no_basis`): văn bản liên quan trong kho dẫn sang `/documents/{doc_id}`, văn
   bản chưa nạp dẫn ra vbpl.vn kèm nhãn "chưa có trong kho" (review #133 W5); nhãn kết quả chỉ hiện với `no_basis`, `refused`, `clarify`; thời gian xử lý nằm ở
   "Các bước xử lý". Panel: mỗi thẻ có số `[n]`, đoạn nguyên văn, hiệu lực, link vbpl.vn; trích dẫn chưa
   kiểm xếp sau, mờ hơn, kèm lời giải thích.
@@ -38,11 +56,11 @@ gọi LLM, truy xuất hay cơ sở dữ liệu. Đặt ở `web/` ngoài `src/l
   `POST /feedback/answers`, mã là `Answer.answer_id`). Chưa tốt mở form chọn lý do và ghi chú; bấm lại nút đang chọn là bỏ đánh
   giá. Khách cũng đánh giá được. Mở lại hội thoại cũ thì đánh giá đã gửi hiện lại.
 - **Cổng thông tin.** `/` (trang chủ): ô hỏi nhanh, chủ đề thường gặp, kho văn bản (`/public/stats`),
-  phạm vi và giới hạn. `/gioi-thieu` (Giới thiệu hệ thống, cho người muốn biết hệ thống làm việc ra
+  phạm vi và giới hạn. `/about` (Giới thiệu hệ thống, cho người muốn biết hệ thống làm việc ra
   sao và để trình bày trước hội đồng): các bước hệ thống trả lời, bốn loại kết quả, kho dữ liệu, dữ
-  liệu của người dùng được lưu thế nào (review #133). `/gop-y`: form
-  góp ý chung (`/feedback/site`) và câu hỏi thường gặp. `/van-ban`: tra cứu (`/public/documents`),
-  cột lọc loại văn bản và hiệu lực; `/van-ban/[docId]?dieu=98`: thẻ thông tin, mục lục Điều theo
+  liệu của người dùng được lưu thế nào (review #133). `/feedback`: form
+  góp ý chung (`/feedback/site`) và câu hỏi thường gặp. `/documents`: tra cứu (`/public/documents`),
+  cột lọc loại văn bản và hiệu lực; `/documents/[docId]?article=98`: thẻ thông tin, mục lục Điều theo
   Chương (bấm để đọc nguyên văn: bỏ dòng tiêu đề Điều lặp, mỗi Khoản và Điểm một dòng; trên nguyên văn là hiệu lực
   riêng của Điều và từng Khoản từ `validity_events`: phần bị tác động, ngày, văn bản tác động, ghi rõ khi
   suy từ văn bản sửa đổi; review #133 W8), văn bản liên
@@ -67,41 +85,58 @@ gọi LLM, truy xuất hay cơ sở dữ liệu. Đặt ở `web/` ngoài `src/l
   "Dữ liệu của bạn" nêu đúng lưu gì, bao lâu, xóa thế nào. Mọi câu chữ này ở `lib/privacy.ts`, khớp
   mục "Dữ liệu cá nhân" của `src/lawrag/api/README.md` (review #133). Phiên nằm trong cookie httpOnly do backend
   đặt; giao diện hỏi `/auth/me` khi mở trang để biết ai đang đăng nhập.
-- **Quản trị (`/admin`, AD01–AD04, AD06).** Chỉ tài khoản vai trò `admin` (cấp bằng
-  `make create-admin`) thấy mục này; quyền thật do backend kiểm. Bốn tab:
-  - *Tổng quan:* khối "Cần chú ý" ở đầu, rồi hai bảng hai cột (một khối thông tin, không phải
-    dashboard): *Dịch vụ* đọc `GET /ready` (PostgreSQL, Redis, Qdrant, LLM, reranker sống hay không,
-    kèm lý do) và *Kho dữ liệu* (văn bản, Điều, Khoản, đoạn trong Qdrant, mâu thuẫn hiệu lực, ngừng
-    dùng, leo thang chưa xử lý, snapshot, lần nạp, collection, tình trạng và mã chỉ mục).
-  - *Người dùng:* tìm theo email/tên, lọc trạng thái và vai trò, khóa (kèm lý do) và mở khóa. Không
-    khóa được chính mình hay quản trị viên khác.
-  - *Văn bản:* tìm theo số hiệu/tên, lọc hiệu lực, tình trạng sử dụng, mâu thuẫn hiệu lực; khung chi
-    tiết (hiệu lực, số Điều/Khoản, văn bản liên quan); ngừng dùng (kèm lý do) và dùng lại.
-  - *Hàng đợi leo thang:* lọc theo lý do và trạng thái, bấm tiêu đề cột "Gặp gần nhất" / "Số lần" để
-    sắp (`sort`), phân trang, xuất CSV cùng thứ tự.
-  - *Góp ý & đánh giá:* tỉ lệ Hữu ích / Chưa tốt, bảng lý do, danh sách đánh giá (kèm câu hỏi và câu trả lời
-    người dùng đã thấy) và góp ý chung, lọc, đánh dấu đã xử lý.
+- **Quản trị (`/admin`, AD01–AD04, AD06).** Khu riêng, không nằm trên thanh điều hướng công khai
+  (quản trị viên vào bằng mục "Trang quản trị" trong menu tài khoản hoặc gõ `/admin`). Root layout riêng
+  `app/(admin)/layout.tsx`, trang đăng nhập riêng `/admin/login` (chưa đăng nhập thì chuyển sang đó kèm
+  `?next=`, chỉ nhận đường trong `/admin`). Chỉ tài khoản vai trò `admin` (cấp bằng `make create-admin`)
+  vào được; quyền thật do backend kiểm. Sidebar trái (thu thành cột icon dưới 1280px, ngăn kéo dưới
+  768px), mỗi mục một URL, bộ lọc, trang và mục đang mở chi tiết nằm trên URL (tải lại, Back, gửi link
+  đều giữ). Bảng thành thẻ trên điện thoại; chi tiết mở ở khung trượt phải; mọi thao tác ghi lý do qua
+  hộp thoại (khóa tài khoản, ngừng văn bản bắt buộc lý do).
+  - *Tổng quan:* dải số liệu so với kỳ trước (câu hỏi, trả lời được, không có căn cứ, hữu ích, p95,
+    câu chưa trả lời được), biểu đồ kết quả theo ngày (bấm cột sang mục Câu hỏi của ngày đó), thời gian
+    trả lời p50/p95, đánh giá theo ngày, câu chưa trả lời được theo lý do, khối "Cần xử lý", dải dịch
+    vụ. Chọn 7 hoặc 30 ngày (`?days=`), ngày tính theo giờ Việt Nam.
+  - *Câu hỏi:* lịch sử lượt hỏi (`query_logs`), lọc ngày, kết quả, đánh giá, tìm chữ; chi tiết gồm câu
+    trả lời và trích dẫn người dùng đã thấy, số vòng, tool, LLM, token, đánh giá. Người hỏi chỉ hiện
+    "Khách" / "Tài khoản #id".
+  - *Câu chưa trả lời được* (bảng `escalations`, "hàng đợi leo thang" trong đề cương): mặc định chỉ
+    thiếu văn bản và truy xuất trượt, ngoài phạm vi là lựa chọn riêng; chi tiết có ngữ cảnh đã tìm,
+    chuỗi tool, link câu hỏi gốc; đánh dấu đã xử lý với ghi chú mẫu theo lý do, xử lý hàng loạt, mở
+    lại, xuất CSV.
+  - *Đánh giá & góp ý:* tỉ lệ Hữu ích / Chưa tốt, lý do Chưa tốt, danh sách đánh giá (link sang chi
+    tiết câu hỏi) và góp ý chung, đánh dấu đã xử lý.
+  - *Văn bản:* tìm, lọc hiệu lực, tình trạng sử dụng, mâu thuẫn; ngừng dùng / dùng lại chỉ trong khung chi tiết.
+  - *Người dùng:* tìm, lọc trạng thái và vai trò, khóa (bắt buộc lý do) và mở khóa; không khóa được
+    chính mình hay quản trị viên khác.
+  - *Nhật ký:* mọi thao tác quản trị, lọc theo loại đối tượng.
+  - *Hệ thống:* dịch vụ (`GET /ready`, nhãn LLM theo `llm_provider_kind`) và kho dữ liệu, mã chỉ mục.
 
 ## Module
 
 | Đường dẫn | Việc |
 |---|---|
-| `app/layout.tsx`, `app/components/AuthProvider.tsx`, `SiteHeader.tsx` | Người đang đăng nhập cho cả app (`/auth/me`), header với điều hướng và vùng tài khoản. |
-| `app/hoi-dap/page.tsx`, `app/components/Home.tsx`, `chat/ChatApp.tsx` | Trang hỏi đáp: phiên (`session_id`), gửi câu hỏi qua `/stream`, câu bổ sung qua `/resume/stream`, nút dừng. `ChatApp` dựng lại khi đổi người dùng. |
-| `app/(site)/` | Nhóm trang có header chung (đăng nhập, đăng ký, hồ sơ, quản trị, giới thiệu, tra cứu văn bản); trang hỏi đáp `/hoi-dap` nằm ngoài nhóm (có header chung nhưng không có footer, khung chat chiếm phần còn lại của màn hình). |
+| `app/(public)/layout.tsx`, `app/(admin)/layout.tsx`, `app/components/DocumentHead.tsx`, `AuthProvider.tsx`, `SiteHeader.tsx` | Hai root layout (trang công khai nạp `globals.css`, khu quản trị nạp `admin.css`; chuyển giữa hai khu là tải lại trang), phần `<head>` chung, người đang đăng nhập (`/auth/me`), header công khai. `app/global-not-found.tsx` là trang 404 chung (cờ `experimental.globalNotFound`). |
+| `app/(public)/chat/page.tsx`, `app/components/Home.tsx`, `chat/ChatApp.tsx` | Trang hỏi đáp: phiên (`session_id`), gửi câu hỏi qua `/stream`, câu bổ sung qua `/resume/stream`, nút dừng. `ChatApp` dựng lại khi đổi người dùng. |
+| `app/(public)/(site)/` | Nhóm trang có header chung (đăng nhập, đăng ký, hồ sơ, giới thiệu, tra cứu văn bản); trang hỏi đáp `/chat` nằm ngoài nhóm (có header chung nhưng không có footer, khung chat chiếm phần còn lại của màn hình). |
 | `app/components/portal/` | `HomePage`, `FeedbackPage`, `SiteFeedbackForm`, `DocumentSearch`, `DocumentView`; `SiteHeader`, `SiteFooter` ở `app/components/`. |
-| `app/components/chat/` | `FeedbackBar` (Hữu ích / Chưa tốt), `Sidebar` (tạo mới, lịch sử, sửa tên, xóa), `CitationPanel`, `Composer` (ô nhập tự giãn), `ProfileModal` (cửa sổ hồ sơ, mở từ menu tài khoản trên header), `icons` (SVG viết tay, avatar). |
+| `app/components/chat/` | `useChat` (hook hội thoại dùng chung cho `/chat` và cửa sổ nhỏ: gửi qua `/stream`, bổ sung qua `/resume/stream`, dừng, nạp lại, số lượt khách, giữ hội thoại khách trong `sessionStorage`), `GuestQuota` (dòng số lượt còn lại, thẻ hết lượt), `FeedbackBar` (Hữu ích / Chưa tốt), `Sidebar` (tạo mới, lịch sử, sửa tên, xóa), `CitationPanel`, `Composer` (ô nhập tự giãn; `compact` cho cửa sổ nhỏ), `ProfileModal` (cửa sổ hồ sơ, mở từ menu tài khoản trên header), `icons` (SVG viết tay, avatar). |
+| `app/components/widget/` | Chatbot ở góc màn hình (#160): `WidgetProvider` (context trong layout `(site)`: mở/đóng, hội thoại, câu đang gõ, chấm đỏ, văn bản đang xem), `ChatLauncher` (nút tròn, lắc, bong bóng chào, ẩn ở `/login`, `/register`), `ChatWidget` (cửa sổ chat nhỏ, nạp lười bằng `next/dynamic`), `Mascot` (SVG con robot), `widget.module.css`. Hiệu ứng mở/đóng dùng `motion`. |
 | `app/login`, `app/register`, `app/profile`, `app/components/AuthForms.tsx` | Đăng nhập, đăng ký, hồ sơ và đổi mật khẩu. |
+| `app/components/SubmitButton.tsx` | Nút gửi form dùng chung (góp ý, đăng nhập, đăng ký, hồ sơ): sẵn sàng, đang gửi (vòng xoay, `aria-busy`), khóa (viền đứt nét kèm dòng nói còn thiếu gì). |
 | `app/components/StepList.tsx`, `AnswerView.tsx` | Các bước của Agent; câu trả lời theo outcome, thẻ trích dẫn, cảnh báo. |
-| `app/admin/page.tsx`, `app/components/admin/` | Trang quản trị: `AdminApp` (chặn theo vai trò, tab), `Overview`, `Users`, `Documents`, `Escalations`, `Pager`, hook `useLoad` (tải theo bộ lọc, bỏ phản hồi cũ về muộn). |
+| `app/(admin)/admin/`, `app/components/admin/` | Khu quản trị: `(panel)/<mục>/page.tsx` trong khung `AdminShell` (sidebar, chặn theo vai trò, số đếm), `login/` ngoài khung; mỗi mục một component (`AdminOverview`, `Questions`, `Unanswered`, `Feedback`, `Documents`, `Users`, `AdminLog`, `System`), `Dialog`, `Drawer`, `charts/DayCharts`, khối dựng chung `ui.tsx`. Hook `useLoad` (`app/components/`) tải theo bộ lọc, bỏ phản hồi cũ về muộn. |
+| `components/ui/`, `hooks/`, `components.json`, `lib/utils.ts` | Component shadcn/ui sinh bằng `npx shadcn@latest add <tên>` (Base UI, style nova). Giữ bản sinh ra, chỉ sửa token hoặc chữ tiếng Việt; `sonner.tsx` đọc sáng/tối từ `data-theme` thay `next-themes`. ESLint bỏ qua hai thư mục này. |
+| `lib/adminQuery.ts`, `lib/chart.ts` | Bộ lọc trên URL (`readFilters`/`writeFilters`, `safeAdminNext`) và số liệu cho Tổng quan (`pct`, `delta`, `pointDelta`, `formatMs`). |
 | `app/api/[...path]/route.ts` | Proxy cùng origin tới backend (`API_URL`), chuyển nguyên stream SSE. |
-| `proxy.ts`, `lib/documents.ts` | Kiểm mã văn bản với backend trước khi vẽ `/van-ban/<mã>`: mã không có thì chuyển sang trang tĩnh `/van-ban/khong-tim-thay` (`notFound()`) để nhận HTTP 404; backend tắt hay chậm thì cho qua (review #133). |
+| `proxy.ts`, `lib/documents.ts` | Kiểm mã văn bản với backend trước khi vẽ `/documents/<mã>`: mã không có thì chuyển sang trang tĩnh `/documents/not-found` (`notFound()`) để nhận HTTP 404; backend tắt hay chậm thì cho qua (review #133). |
 | `lib/proxy.ts` | Danh sách endpoint được chuyển tiếp, URL đích, header đi qua (gồm IP người dùng cho rate limit). |
 | `lib/api.ts` | Hàm gọi API phía trình duyệt (hỏi đáp, tài khoản, hội thoại, quản trị), xử lý sự kiện SSE, câu báo lỗi theo mã HTTP. |
 | `lib/markdown.ts`, `lib/history.ts` | Markdown giới hạn và gắn thẻ trích dẫn; nhóm lịch sử theo thời gian. |
 | `lib/conversation.ts` | Chuyển tin nhắn đã lưu của một hội thoại thành các lượt hiển thị; hội thoại có đang chờ bổ sung không. |
 | `lib/sse.ts` | Bộ đọc SSE theo từng mẩu (đúng cả khi `\r\n` bị cắt giữa hai mẩu). |
 | `lib/steps.ts`, `lib/labels.ts`, `lib/format.ts` | Diễn giải sự kiện `step`, nhãn tiếng Việt, màu hiệu lực, định dạng ngày giờ. |
+| `lib/nav.ts`, `lib/guestChat.ts`, `lib/topics.ts` | `safeNext` kiểm `?next=` của `/login`; đọc/ghi hội thoại khách trong `sessionStorage`; sáu chủ đề và câu hỏi mẫu dùng ở trang chủ và cửa sổ chat. |
 | `lib/privacy.ts` | Câu chữ về dữ liệu cá nhân dùng chung cho trang Giới thiệu, form đăng ký, ô hỏi, thanh bên (hạn lưu `RETENTION_DAYS` = 90 ngày như backend). |
 | `lib/relations.ts` | Nhóm và xếp văn bản liên quan theo loại quan hệ; tách nguyên văn một Điều thành Khoản, Điểm. |
 | `lib/types.ts` | Kiểu dữ liệu khớp schema của backend (`src/lawrag/api/README.md`). |
@@ -129,9 +164,15 @@ gọi LLM, truy xuất hay cơ sở dữ liệu. Đặt ở `web/` ngoài `src/l
 - **Test bằng `node --test`, không dùng vitest.** Node từ 22.18 chạy thẳng file `.ts`; vitest 4 và 5
   làm npm 10.9 lỗi khi giải peer dependency (`Cannot read properties of null (reading 'edgesOut')`).
   Import giữa các file trong `lib/` ghi rõ đuôi `.ts` (`allowImportingTsExtensions`).
-- **Font Be Vietnam Pro tải lúc xem trang** (thẻ `<link>` trong `app/layout.tsx`), không dùng
+- **Hai cách làm giao diện, tách theo root layout.** Khu quản trị dùng Tailwind v4 + shadcn/ui (Base UI)
+  + Recharts (shadcn chart), token trong `app/(admin)/admin.css` (navy, màu "dấu son" vàng đồng cho việc
+  cần xử lý, `light-dark()` cho bản tối, biến thể `dark` theo `data-theme`); người dùng chốt 27/11 vì giao
+  diện CSS tay chưa đẹp. Trang công khai vẫn là CSS viết tay trong `app/globals.css` cho tới khi chuyển
+  (branch riêng); Tailwind chỉ nạp ở root admin nên preflight không chạm trang công khai.
+- **Font Be Vietnam Pro tải lúc xem trang** (thẻ `<link>` trong `app/components/DocumentHead.tsx`), không dùng
   `next/font` để build vẫn không cần mạng; mất mạng thì rơi về Inter, Roboto, Segoe UI. Màu chủ đạo
-  xanh navy, màu phụ teal cho trích dẫn (biến CSS ở đầu `app/globals.css`, có bản tối).
+  xanh navy cho link, trích dẫn và trạng thái của Agent; teal cho logo và mọi nút hành động chính;
+  xanh lá, vàng, đỏ chỉ cho hiệu lực và cảnh báo (biến CSS ở đầu `app/globals.css`, có bản tối).
 
 ## Cách chạy
 

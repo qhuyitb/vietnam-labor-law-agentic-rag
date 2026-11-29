@@ -163,3 +163,79 @@ export function verifiedFirst(citations: readonly Citation[]): { c: Citation; i:
   const all = citations.map((c, i) => ({ c, i }));
   return [...all.filter((x) => x.c.verified), ...all.filter((x) => !x.c.verified)];
 }
+
+// --- trang quản trị ---
+
+// Mục trên sidebar quản trị, theo thứ tự hiện
+export const ADMIN_SECTIONS = [
+  { href: "/admin", label: "Tổng quan" },
+  { href: "/admin/questions", label: "Câu hỏi" },
+  { href: "/admin/unanswered", label: "Câu chưa trả lời được" },
+  { href: "/admin/feedback", label: "Đánh giá & góp ý" },
+  { href: "/admin/documents", label: "Văn bản" },
+  { href: "/admin/users", label: "Người dùng" },
+  { href: "/admin/audit", label: "Nhật ký" },
+  { href: "/admin/system", label: "Hệ thống" },
+] as const;
+
+export type AdminSectionHref = (typeof ADMIN_SECTIONS)[number]["href"];
+
+// Lượt chạy lỗi (query_logs có error, không có outcome)
+export const ERROR_LABEL = "Lỗi";
+
+// Kết quả của một lượt hỏi trong admin: thêm "error" cho lượt lỗi
+export type OutcomeKey = Outcome | "error";
+
+export const OUTCOME_KEYS: readonly OutcomeKey[] = [
+  "answered",
+  "clarify",
+  "refused",
+  "no_basis",
+  "error",
+];
+
+// Trong admin, `refused` ghi rõ là Agent từ chối; lý do leo thang `out_of_scope` vẫn là "Ngoài phạm vi"
+export const ADMIN_OUTCOME_LABELS: Record<OutcomeKey, string> = {
+  ...OUTCOME_LABELS,
+  refused: "Từ chối (ngoài phạm vi)",
+  error: ERROR_LABEL,
+};
+
+// Nhãn kết quả của một dòng query_logs: không có outcome là lượt lỗi
+export function adminOutcomeLabel(outcome: Outcome | null): string {
+  return ADMIN_OUTCOME_LABELS[outcome ?? "error"];
+}
+
+// Màu chuỗi trên biểu đồ: token khai báo ở app/(admin)/admin.css (light-dark, có bản tối)
+export const OUTCOME_COLORS: Record<OutcomeKey, string> = {
+  answered: "var(--chart-1)",
+  clarify: "var(--chart-2)",
+  refused: "var(--chart-3)",
+  no_basis: "var(--chart-4)",
+  error: "var(--chart-5)",
+};
+
+export const OUTCOME_TONES: Record<OutcomeKey, Tone> = {
+  answered: "ok",
+  clarify: "unknown",
+  refused: "unknown",
+  no_basis: "warn",
+  error: "bad",
+};
+
+export const RATING_COLORS = { up: "var(--chart-1)", down: "var(--chart-4)" } as const;
+
+export const RATING_LABELS = { up: "Hữu ích", down: "Chưa tốt" } as const;
+
+// Màu nhãn lý do câu chưa trả lời được; ngoài phạm vi là trung tính vì không cần xử lý
+export const REASON_TONES: Record<EscalationReason, Tone> = {
+  missing_document: "warn",
+  retrieval_miss: "bad",
+  out_of_scope: "unknown",
+};
+
+export const REASON_COLORS: Record<EscalationReason, string> = {
+  missing_document: "var(--chart-4)",
+  retrieval_miss: "var(--chart-5)",
+  out_of_scope: "var(--chart-3)",
+};
