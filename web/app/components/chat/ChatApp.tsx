@@ -10,13 +10,11 @@ import {
   getConversation,
   listConversations,
   renameConversation,
-  resumeStream,
-  streamQuestion,
 } from "@/lib/api.ts";
-import { isAwaiting, newSessionId, turnsFromMessages, type Turn } from "@/lib/conversation.ts";
+import { isAwaiting, turnsFromMessages, type Turn } from "@/lib/conversation.ts";
 import { groupConversations } from "@/lib/history.ts";
 import { describeStep } from "@/lib/steps.ts";
-import type { AnswerFeedback, ConversationSummary, StepEvent, User } from "@/lib/types.ts";
+import type { AnswerFeedback, ConversationSummary, User } from "@/lib/types.ts";
 
 import { AnswerView } from "../AnswerView";
 import { StepList } from "../StepList";
@@ -25,6 +23,8 @@ import { Composer } from "./Composer";
 import { FeedbackBar } from "./FeedbackBar";
 import { Avatar, BookIcon, MenuIcon, ScaleIcon } from "./icons";
 import { Sidebar } from "./Sidebar";
+import { GuestQuotaCard, GuestQuotaLine } from "./GuestQuota";
+import { useChat } from "./useChat";
 
 const NEW_TITLE = "Cuộc trò chuyện mới";
 
@@ -42,26 +42,22 @@ const CLOSED: PanelState = { open: false, turnId: null, index: null };
 export function ChatApp({
   user,
   initialQuestion = null,
+  initialConversation = null,
 }: {
   user: User | null;
   // Câu hỏi gõ ở trang chủ (`/chat?q=`): gửi ngay một lần khi mở trang
   initialQuestion?: string | null;
+  // Hội thoại cần mở ngay (`/chat?c=<id>`, nút "Mở rộng" của cửa sổ chat nhỏ, #160); chỉ với tài khoản
+  initialConversation?: string | null;
 }) {
   const router = useRouter();
   const askedInitial = useRef(false);
-  const [turns, setTurns] = useState<Turn[]>([]);
   const [input, setInput] = useState("");
-  const [sessionId, setSessionId] = useState<string | null>(null);
-  // Graph đang dừng ở ask_user: tin nhắn tiếp theo là câu trả lời gửi vào /resume/stream
-  const [awaitingReply, setAwaitingReply] = useState(false);
-  const [busy, setBusy] = useState(false);
   const [conversations, setConversations] = useState<ConversationSummary[]>([]);
   const [listError, setListError] = useState<string | null>(null);
   const [opening, setOpening] = useState<string | null>(null);
   const [panel, setPanel] = useState<PanelState>(CLOSED);
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const abort = useRef<AbortController | null>(null);
-  const nextId = useRef(1);
   const bottom = useRef<HTMLDivElement>(null);
 
   const refreshList = useCallback(async () => {
@@ -75,10 +71,27 @@ export function ChatApp({
   }, [user]);
 
   useEffect(() => {
-    // setState nằm sau await nên không chạy đồng bộ trong effect
-    void refreshList();
-    return () => abort.current?.abort();
+    // Hẹn sang lượt sau: setState của refreshList không chạy đồng bộ trong thân effect
+    const timer = setTimeout(() => void refreshList(), 0);
+    return () => clearTimeout(timer);
   }, [refreshList]);
+
+  // Panel đang mở thì chuyển sang trích dẫn của câu trả lời mới. Câu hỏi lỗi của tài khoản vẫn được
+  // lưu, nên lượt nào xong (thành công hay lỗi) cũng tải lại danh sách để hội thoại hiện ra.
+  const onAnswer = useCallback(
+    () => setPanel((p) => (p.open ? { open: true, turnId: null, index: null } : p)),
+    [],
+  );
+  const onSettled = useCallback(() => void refreshList(), [refreshList]);
+  // Khách: hội thoại đang mở giữ trong sessionStorage, dùng chung với cửa sổ chat nhỏ (#160)
+  const chat = useChat({ onAnswer, onSettled, guest: !user });
+  const { turns, sessionId, awaitingReply, busy } = chat;
+  const openedInitial = useRef(false);
+
+  function send(text: string) {
+    setInput("");
+    void chat.send(text);
+  }
 
   // Gửi câu hỏi từ trang chủ. Hẹn sang lượt sau (setTimeout) để lần dựng thử của StrictMode, vốn
   // gỡ component ngay và hủy request đang chạy, không nuốt mất câu hỏi. Xóa `?q` khỏi địa chỉ để
@@ -88,11 +101,23 @@ export function ChatApp({
     const timer = setTimeout(() => {
       askedInitial.current = true;
       router.replace("/chat");
-      void send(initialQuestion);
+      send(initialQuestion);
     }, 0);
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- chỉ chạy theo câu hỏi ban đầu
   }, [initialQuestion]);
+
+  // `/chat?c=<id>`: mở đúng hội thoại của tài khoản một lần rồi xóa `?c` khỏi địa chỉ
+  useEffect(() => {
+    if (!initialConversation || !user || openedInitial.current) return;
+    const timer = setTimeout(() => {
+      openedInitial.current = true;
+      router.replace("/chat");
+      void open(initialConversation);
+    }, 0);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- chỉ chạy theo hội thoại ban đầu
+  }, [initialConversation, user]);
 
   // Cuộn xuống cuối khi có lượt mới hoặc bước mới
   useEffect(() => {
@@ -109,55 +134,8 @@ export function ChatApp({
     [...turns].reverse().find((t) => (t.answer?.citations.length ?? 0) > 0);
   const panelCitations = panelTurn?.answer?.citations ?? [];
 
-  function update(id: number, patch: (t: Turn) => Partial<Turn>) {
-    setTurns((all) => all.map((t) => (t.id === id ? { ...t, ...patch(t) } : t)));
-  }
-
-  async function send(text: string) {
-    const id = nextId.current++;
-    const kind = awaitingReply && sessionId ? "reply" : "ask";
-    // Hội thoại mới thì tự tạo id trước khi gửi: câu hỏi lỗi thì server không trả id về, có sẵn id
-    // mới hỏi lại được trong cùng hội thoại (backend vẫn lưu câu hỏi lỗi của tài khoản)
-    const sid = sessionId ?? newSessionId();
-    if (!sessionId) setSessionId(sid);
-    setTurns((all) => [...all, { id, kind, text, steps: [], running: true }]);
-    setInput("");
-    setBusy(true);
-    const controller = new AbortController();
-    abort.current = controller;
-    const onStep = (step: StepEvent) => update(id, (t) => ({ steps: [...t.steps, step] }));
-    try {
-      const answer =
-        kind === "reply" && sessionId
-          ? await resumeStream(sessionId, text, onStep, controller.signal)
-          : await streamQuestion(text, sid, onStep, controller.signal);
-      setSessionId(answer.session_id);
-      setAwaitingReply(answer.awaiting_reply);
-      update(id, () => ({ answer, running: false }));
-      // Panel đang mở thì chuyển sang trích dẫn của câu trả lời mới
-      setPanel((p) => (p.open ? { open: true, turnId: null, index: null } : p));
-      void refreshList();
-    } catch (e) {
-      if (e instanceof ApiFailure) {
-        // 409: phiên không còn chờ trả lời, tin nhắn sau là câu hỏi mới.
-        // 404: hội thoại đã bị xóa (ở tab khác chẳng hạn), câu sau mở hội thoại mới.
-        if (e.error.status === 409 || e.error.status === 404) setAwaitingReply(false);
-        if (e.error.status === 404) setSessionId(null);
-      }
-      update(id, () => ({ error: errorMessage(e), running: false }));
-      // Câu hỏi lỗi của tài khoản vẫn được lưu: tải lại danh sách để hội thoại hiện ra
-      void refreshList();
-    } finally {
-      abort.current = null;
-      setBusy(false);
-    }
-  }
-
   function newConversation() {
-    abort.current?.abort();
-    setTurns([]);
-    setSessionId(null);
-    setAwaitingReply(false);
+    chat.reset();
     setInput("");
     setPanel(CLOSED);
     setSidebarOpen(false);
@@ -168,11 +146,11 @@ export function ChatApp({
     setOpening(id);
     try {
       const detail = await getConversation(id);
-      const loaded = turnsFromMessages(detail.messages);
-      nextId.current = loaded.length + 1;
-      setTurns(loaded);
-      setSessionId(detail.id);
-      setAwaitingReply(isAwaiting(detail.messages));
+      chat.hydrate({
+        sessionId: detail.id,
+        turns: turnsFromMessages(detail.messages),
+        awaitingReply: isAwaiting(detail.messages),
+      });
       setInput("");
       setPanel((p) => ({ open: p.open, turnId: null, index: null }));
       setListError(null);
@@ -262,7 +240,7 @@ export function ChatApp({
                 key={t.id}
                 turn={t}
                 onCite={cite(t.id)}
-                onFeedback={(feedback) => update(t.id, () => ({ feedback }))}
+                onFeedback={(feedback) => chat.setFeedback(t.id, feedback)}
                 // Chỉ lượt cuối mới có thể là câu hệ thống đang chờ bổ sung
                 pending={awaitingReply && i === turns.length - 1}
                 superseded={i < turns.length - 1}
@@ -273,14 +251,21 @@ export function ChatApp({
         </div>
 
         <div className="composer-wrap">
-          <Composer
-            value={input}
-            onChange={setInput}
-            onSend={(text) => void send(text)}
-            onStop={() => abort.current?.abort()}
-            busy={busy}
-            awaiting={awaitingReply}
-          />
+          {!user && chat.guestQuotaExceeded ? (
+            <GuestQuotaCard />
+          ) : (
+            <>
+              {!user && <GuestQuotaLine remaining={chat.guestQuotaRemaining} />}
+              <Composer
+                value={input}
+                onChange={setInput}
+                onSend={send}
+                onStop={chat.stop}
+                busy={busy}
+                awaiting={awaitingReply}
+              />
+            </>
+          )}
         </div>
       </section>
 
