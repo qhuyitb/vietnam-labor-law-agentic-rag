@@ -139,6 +139,9 @@ test("SSE tắt buffer, giữ Retry-After và tên file CSV", () => {
     new Headers({ "content-type": "application/json", "retry-after": "30", server: "uvicorn" }),
   );
   assert.equal(limited.get("retry-after"), "30");
+  // Số lượt còn lại của khách (#159) phải tới được trình duyệt
+  const guest = forwardResponseHeaders(new Headers({ "x-guest-quota-remaining": "2" }));
+  assert.equal(guest.get("x-guest-quota-remaining"), "2");
   assert.equal(limited.get("server"), null);
   assert.equal(limited.get("x-accel-buffering"), null);
   const csv = forwardResponseHeaders(
@@ -164,3 +167,18 @@ test("chỉ DELETE có thân (xóa tài khoản kèm mật khẩu) mới chuyể
   assert.equal(forwardsBody("GET", json), false);
 });
 
+
+test("endpoint thống kê và câu hỏi quản trị chỉ GET", () => {
+  for (const path of [
+    "admin/stats",
+    "admin/counts",
+    "admin/queries",
+    "admin/queries/12",
+    "admin/escalations/12",
+  ]) {
+    assert.equal(isAllowed(path.split("/"), "GET"), true, path);
+    assert.equal(isAllowed(path.split("/"), "POST"), false, path);
+  }
+  assert.equal(isAllowed(["admin", "escalations", "12"], "PATCH"), true);
+  assert.equal(isAllowed(["admin", "queries", "abc"], "GET"), false);
+});

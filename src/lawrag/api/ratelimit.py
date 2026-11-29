@@ -21,6 +21,9 @@ log = logging.getLogger(__name__)
 class Decision:
     allowed: bool
     retry_after_s: int = 0
+    # Số lượt còn lại trong cửa sổ sau lượt vừa đếm; None khi không giới hạn hoặc không biết
+    # (Redis lỗi). Giao diện đọc qua header `X-Guest-Quota-Remaining` (#159)
+    remaining: int | None = None
 
 
 ALLOW = Decision(allowed=True)
@@ -31,10 +34,18 @@ class RateLimiter(Protocol):
         """Đếm một câu hỏi của `key`; trả về có được chạy không và phải chờ bao lâu."""
         ...
 
+    def refund(self, key: str) -> None:
+        """Trả lại một lượt của `key` trong cửa sổ hiện tại (lượt lỗi, #159). Không xuống dưới 0,
+        không đổi thời điểm hết cửa sổ."""
+        ...
+
 
 class NoLimit:
     def hit(self, key: str) -> Decision:
         return ALLOW
+
+    def refund(self, key: str) -> None:
+        return None
 
 
 class MemoryRateLimiter:
@@ -55,8 +66,15 @@ class MemoryRateLimiter:
             count = self._counts.get((key, window), 0) + 1
             self._counts[(key, window)] = count
         if count <= self.limit:
-            return ALLOW
-        return Decision(False, max(1, int((window + 1) * self.window_s - now)))
+            return Decision(True, remaining=self.limit - count)
+        return Decision(False, max(1, int((window + 1) * self.window_s - now)), remaining=0)
+
+    def refund(self, key: str) -> None:
+        window = int(self.clock() // self.window_s)
+        with self._lock:
+            count = self._counts.get((key, window), 0)
+            if count > 0:
+                self._counts[(key, window)] = count - 1
 
 
 class RedisRateLimiter:
@@ -78,12 +96,24 @@ class RedisRateLimiter:
             if count == 1:
                 self.client.expire(name, self.window_s)
             if count <= self.limit:
-                return ALLOW
+                return Decision(True, remaining=self.limit - count)
             ttl = int(self.client.ttl(name))
         except redis.RedisError:
             log.warning("Redis lỗi, bỏ qua rate limit", exc_info=True)
             return ALLOW
-        return Decision(False, max(1, ttl))
+        return Decision(False, max(1, ttl), remaining=0)
+
+    def refund(self, key: str) -> None:
+        """DECR khi khóa còn đếm (> 0): DECR không đổi TTL nên cửa sổ hết hạn đúng lúc cũ. Khóa đã hết
+        hạn (sang cửa sổ mới) thì thôi, không tạo khóa âm."""
+        import redis
+
+        name = f"{self.prefix}:{key}:{int(time.time() // self.window_s)}"
+        try:
+            if int(self.client.get(name) or 0) > 0:
+                self.client.decr(name)
+        except redis.RedisError:
+            log.warning("Redis lỗi, không hoàn được lượt", exc_info=True)
 
 
 def make_rate_limiter(redis_url: str, limit: int, window_s: int) -> RateLimiter:

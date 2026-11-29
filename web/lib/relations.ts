@@ -1,4 +1,4 @@
-// Trình bày văn bản liên quan và nguyên văn một Điều ở trang /van-ban/[docId] (review #133, W8)
+// Trình bày văn bản liên quan và nguyên văn một Điều ở trang /documents/[docId] (review #133, W8)
 
 import type { Relation } from "./types.ts";
 

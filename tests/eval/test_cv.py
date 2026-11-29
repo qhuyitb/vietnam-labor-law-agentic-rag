@@ -1,4 +1,4 @@
-"""Test offline cho kiểm tra chéo 5-fold (eval/cv.py, deviation #87)."""
+"""Test offline cho kiểm tra chéo 5-fold (eval/cv.py, deviation #91)."""
 
 from __future__ import annotations
 

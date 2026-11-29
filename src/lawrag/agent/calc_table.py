@@ -52,7 +52,7 @@ Phép kiểm, theo thứ tự (`check_table`):
 Phép kiểm 11–15 thêm sau buổi đo test 18/11 (deviation #83): bảng kiểm phủ dữ kiện, công thức và
 quote nhưng điều kiện chỉ kiểm cú pháp, đại lượng được hỏi và nguồn của trường hợp không kiểm gì.
 
-Thẻ công thức (`formula_cards.py`, deviation #86): Điều trong ngữ cảnh có thẻ thì mô hình chỉ chọn thẻ
+Thẻ công thức (`formula_cards.py`, deviation #90): Điều trong ngữ cảnh có thẻ thì mô hình chỉ chọn thẻ
 và trích dữ kiện (`_card_attempt`); bảng dựng từ thẻ. Các phép kiểm việc chép luật (4, 8, 9, 11, 14 và
 "mọi số trong câu hỏi phải có dữ kiện") đã chạy offline trên thẻ nên bỏ; giữ phép kiểm dữ kiện (quote
 trong câu hỏi, giá trị khớp quote, đủ dữ kiện thẻ cần), chọn trường hợp (5–7) và kết quả (10, 13, 15).
@@ -852,7 +852,7 @@ def run_calc_table(
 ) -> CalcTableResult:
     """Gọi LLM chép bảng, kiểm, làm lại tối đa `calc_table_retries` lượt kèm danh sách lỗi.
 
-    `cards`: thẻ công thức ứng viên (Điều trong ngữ cảnh có thẻ, deviation #86); có thì thử lượt thẻ
+    `cards`: thẻ công thức ứng viên (Điều trong ngữ cảnh có thẻ, deviation #90); có thì thử lượt thẻ
     trước, đạt thì dùng, không thì đi bảng tự chép và giữ `card_id`, `card_problems` để báo cáo.
 
     `verified`: đạt mọi phép kiểm, có con số. `withheld`: còn lỗi sau lượt cuối, không đưa con số.

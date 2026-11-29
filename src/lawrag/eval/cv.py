@@ -1,4 +1,4 @@
-"""Kiểm tra chéo 5-fold trên kết quả của `run_baseline` (deviation #87).
+"""Kiểm tra chéo 5-fold trên kết quả của `run_baseline` (deviation #91).
 
 Chia toàn bộ câu (mặc định `questions.jsonl` + `questions_batch3.jsonl`, bỏ biến thể viết tắt) thành
 5 fold phân tầng theo (nhóm, loại câu: có căn cứ / không căn cứ / ngoài phạm vi), seed cố định, ghi

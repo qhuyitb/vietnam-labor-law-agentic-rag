@@ -17,7 +17,9 @@ const ROUTES: readonly { pattern: RegExp; methods: readonly Method[] }[] = [
   { pattern: /^conversations$/, methods: ["GET"] },
   { pattern: new RegExp(`^conversations/${ID}$`), methods: ["GET", "PATCH", "DELETE"] },
   { pattern: /^admin\/(escalations|corpus-status|users|documents|actions)$/, methods: ["GET"] },
-  { pattern: /^admin\/escalations\/\d{1,12}$/, methods: ["PATCH"] },
+  { pattern: /^admin\/escalations\/\d{1,12}$/, methods: ["GET", "PATCH"] },
+  { pattern: /^admin\/(stats|counts|queries)$/, methods: ["GET"] },
+  { pattern: /^admin\/queries\/\d{1,12}$/, methods: ["GET"] },
   { pattern: /^admin\/users\/\d{1,12}\/(lock|unlock)$/, methods: ["POST"] },
   { pattern: new RegExp(`^admin/documents/${ID}$`), methods: ["GET"] },
   { pattern: new RegExp(`^admin/documents/${ID}/(disable|enable)$`), methods: ["POST"] },
@@ -67,7 +69,14 @@ export function targetUrl(
 // Cookie mang phiên đăng nhập (httpOnly, backend đặt); IP người dùng do Cloudflare Tunnel gắn, để
 // backend đếm rate limit theo người chứ không theo proxy
 const REQUEST_HEADERS = ["content-type", "accept", "cookie", "cf-connecting-ip", "x-forwarded-for"];
-const RESPONSE_HEADERS = ["content-type", "retry-after", "content-disposition", "cache-control"];
+// `x-guest-quota-remaining`: số câu khách còn hỏi được (#159), giao diện đọc để nhắc đăng nhập
+const RESPONSE_HEADERS = [
+  "content-type",
+  "retry-after",
+  "content-disposition",
+  "cache-control",
+  "x-guest-quota-remaining",
+];
 
 function pick(from: Headers, names: readonly string[]): Headers {
   const out = new Headers();

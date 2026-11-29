@@ -167,7 +167,7 @@ eval-citations:   ## Phase 6: citation, numeric-answer and baseline outcome metr
 eval-compare:     ## Phase 6: per-question A vs B (agent vs baseline): win/loss/tie, McNemar, bootstrap CI -> docs/results
 	$(PY) -m lawrag.eval.compare_runs $(ARGS)
 
-eval-cv:          ## Phase 6: stratified 5-fold CV over all questions: mean ± std per fold, bootstrap CI, McNemar (deviation #87)
+eval-cv:          ## Phase 6: stratified 5-fold CV over all questions: mean ± std per fold, bootstrap CI, McNemar (deviation #91)
 	$(PY) -m lawrag.eval.cv $(ARGS)
 
 eval-answers:     ## Phase 6: answer quality with TypeSafe Jev (score|summary|compare|check) -> docs/results/judge
