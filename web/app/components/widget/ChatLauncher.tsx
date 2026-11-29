@@ -88,7 +88,7 @@ export function ChatLauncher() {
   return (
     <>
       {loaded && <ChatWidget />}
-      <div className={styles.dock}>
+      <div className={styles.dock} data-chat-widget="">
         <AnimatePresence>
           {greeting && !open && (
             <motion.div

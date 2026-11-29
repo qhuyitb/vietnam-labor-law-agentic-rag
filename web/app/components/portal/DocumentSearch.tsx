@@ -23,7 +23,7 @@ export function DocumentSearch() {
   const [draft, setDraft] = useState("");
   const { data: page, error, busy } = useLoad(filters, listPublicDocuments);
   const { data: types } = useLoad(0, getDocumentTypes);
-  const top = useRef<HTMLDivElement>(null);
+  const top = useRef<HTMLElement>(null);
   const active = Boolean(filters.q || filters.doc_type || filters.eff_effect);
 
   function search(e: FormEvent) {
@@ -41,7 +41,7 @@ export function DocumentSearch() {
     setFilters((f) => ({ ...f, [key]: value, page: 1 }));
 
   return (
-    <div className="portal">
+    <div className="portal page-enter">
       <header className="page-head">
         <h1>Tra cứu văn bản</h1>
         <p className="muted">
@@ -62,6 +62,26 @@ export function DocumentSearch() {
 
       <div className="search-layout">
         <aside className="filter-panel" aria-label="Bộ lọc">
+          {/* Số kết quả đứng đầu khung bộ lọc (đổi theo bộ lọc), để cột kết quả bắt đầu ngay bằng thẻ đầu
+              tiên, thẳng hàng với khung này */}
+          <div className="results-head" aria-live="polite">
+            <span>
+              {page ? `${count(page.total)} văn bản` : "Đang tải…"}
+              {busy && page ? " · đang tải…" : ""}
+            </span>
+            {active && (
+              <button
+                type="button"
+                className="link-button small"
+                onClick={() => {
+                  setDraft("");
+                  setFilters({ page: 1 });
+                }}
+              >
+                Xóa bộ lọc
+              </button>
+            )}
+          </div>
           {/* Mỗi nhóm đóng/mở được; tên đang chọn hiện ngay trên tiêu đề nên đóng lại vẫn biết đang lọc gì */}
           <details className="filter-group">
             <summary>
@@ -124,25 +144,7 @@ export function DocumentSearch() {
           </details>
         </aside>
 
-        <section className="results">
-          <div className="results-head" ref={top}>
-            <span className="muted">
-              {page ? `${count(page.total)} văn bản` : "Đang tải…"}
-              {busy && page ? " · đang tải…" : ""}
-            </span>
-            {active && (
-              <button
-                type="button"
-                className="link-button small"
-                onClick={() => {
-                  setDraft("");
-                  setFilters({ page: 1 });
-                }}
-              >
-                Xóa bộ lọc
-              </button>
-            )}
-          </div>
+        <section className="results" ref={top}>
           {error && <p className="error">{error}</p>}
 
           <ul className="doc-list">

@@ -77,6 +77,27 @@ export default function ChatWidget() {
     return () => document.removeEventListener("keydown", onKey);
   }, [open, setOpen]);
 
+  // Thao tác ra ngoài thì tự đóng: bấm chỗ khác, hoặc focus sang ô khác (Tab vào ô tìm kiếm rồi gõ).
+  // Cửa sổ và nút robot (ChatLauncher) mang data-chat-widget nên bấm trong đó không tính. Chữ đang gõ dở
+  // vẫn giữ trong WidgetProvider, mở lại là còn.
+  useEffect(() => {
+    if (!open) return;
+    const outside = (target: EventTarget | null) =>
+      target instanceof Element && !target.closest("[data-chat-widget]");
+    const onPointer = (e: PointerEvent) => {
+      if (outside(e.target)) setOpen(false);
+    };
+    const onFocus = (e: FocusEvent) => {
+      if (outside(e.target)) setOpen(false);
+    };
+    document.addEventListener("pointerdown", onPointer);
+    document.addEventListener("focusin", onFocus);
+    return () => {
+      document.removeEventListener("pointerdown", onPointer);
+      document.removeEventListener("focusin", onFocus);
+    };
+  }, [open, setOpen]);
+
   useEffect(() => {
     if (open) bottom.current?.scrollIntoView({ block: "end" });
   }, [chat.turns, open]);
@@ -134,7 +155,13 @@ export default function ChatWidget() {
   );
 
   return (
-    <motion.div className={styles.window} role="dialog" aria-label="Trợ lý luật lao động" {...appear}>
+    <motion.div
+      className={styles.window}
+      role="dialog"
+      aria-label="Trợ lý luật lao động"
+      data-chat-widget=""
+      {...appear}
+    >
       <header className={styles.header}>
         <Mascot size={28} />
         <div className={styles.headerTitle}>

@@ -108,6 +108,7 @@ export function SiteFeedbackForm() {
         </p>
       )}
       <SubmitButton
+        className="submit-navy"
         busy={busy}
         ready={ready}
         busyLabel="Đang gửi…"
