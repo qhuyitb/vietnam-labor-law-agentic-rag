@@ -108,7 +108,7 @@ make data-pull SNAPSHOT=2026-10-01   # chọn snapshot khác
   trước khi thêm trường lọc như `superseded_by_doc_id` không có index đó); in
   `payload index tạo thêm: ...` hoặc `không có, đã đủ`.
 
-Mong đợi: `manifest: 2313 văn bản, snapshot 2026-10-01` và `index: 32729 point, green` (tag `index-2026-10-01-v10`). Sau đó
+Mong đợi: `manifest: 2313 văn bản, snapshot 2026-10-01` và `index: 32731 point, green` (tag `index-2026-10-01-v11`). Sau đó
 `make metadata-pull` (tiêu đề và tóm tắt máy sinh cho Điều không có tiêu đề, 678 dòng bản 26/10), `make migrate`,
 rồi mục 3 (`make process && make knowledge`), rồi mục 3.3 (`make load-db`). Không chạy `make index`. Đặt
 `SNAPSHOT_DATE` trong `.env` trùng ngày snapshot đã tải.
@@ -116,20 +116,20 @@ rồi mục 3 (`make process && make knowledge`), rồi mục 3.3 (`make load-db
 Thiếu `metadata-pull` thì `chunks.jsonl` và PostgreSQL không có tiêu đề máy sinh, lệch với payload của index
 (khoảng 700 chunk). Máy đã có `data/processed/generated_article_metadata.jsonl` cũ thì `metadata-pull` dừng để
 không ghi đè: dời file cũ đi rồi chạy lại. Mong đợi ở `make process`: `metadata Điều do máy sinh đã áp dụng: 664;
-cache cũ/không khớp: 0` và `chunks.jsonl` có 32.729 dòng.
+cache cũ/không khớp: 0` và `chunks.jsonl` có 32.731 dòng.
 
 **Máy đã chạy Qdrant 1.12 từ trước** (image đổi sang `v1.19.2` ngày 2026-10-23): dữ liệu trong
 volume cũ và snapshot `v6` tạo bằng 1.12 không mở thẳng được bằng 1.19 (lỗi `unknown variant on_disk`).
 Index chỉ là bản sao của HF, nên xóa volume rồi nạp lại index trên HF (từ `v7` là định dạng 1.19; `v8`
-thêm payload hiệu lực đọc từ câu chữ; `v9` đánh chỉ mục lại sau khi sửa chữ bị tách ở #100; `v10` cùng vector với v9, payload thêm ngày hết hiệu lực suy ra cho bộ lọc `as_of`):
+thêm payload hiệu lực đọc từ câu chữ; `v9` đánh chỉ mục lại sau khi sửa chữ bị tách ở #100; `v10` cùng vector với v9, payload thêm ngày hết hiệu lực suy ra cho bộ lọc `as_of`; `v11` thêm vá công thức NĐ 145/2020 và payload hiệu lực sau #135, #137):
 
 ```bash
 make down
 docker volume rm lawrag_qdrant_data      # chỉ xóa index Qdrant; PostgreSQL ở volume khác, giữ nguyên
-make up && make index-pull               # tải và nạp index-2026-10-01-v10
+make up && make index-pull               # tải và nạp index-2026-10-01-v11
 ```
 
-Mong đợi `index: 32729 point, green` và không còn cảnh báo `qdrant-client ... is incompatible with
+Mong đợi `index: 32731 point, green` và không còn cảnh báo `qdrant-client ... is incompatible with
 server version`. Đã đổi payload sau lần đẩy index gần nhất (ví dụ `make index-payload`) thì chạy lại
 bước đó sau `index-pull`. Lần sau nâng bản phụ Qdrant thì đi từng bản một (1.19 → 1.20 → …), mỗi bước
 kiểm collection còn `green` đủ point, rồi `make index-push` với `INDEX_ID` mới.
