@@ -22,7 +22,8 @@ import { CitationPanel } from "./CitationPanel";
 import { Composer } from "./Composer";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { FeedbackBar } from "./FeedbackBar";
-import { Avatar, BookIcon, MenuIcon, ScaleIcon } from "./icons";
+import { Mascot } from "../widget/Mascot";
+import { BookIcon, MenuIcon } from "./icons";
 import { Sidebar } from "./Sidebar";
 import { GuestQuotaCard, GuestQuotaLine } from "./GuestQuota";
 import { useChat } from "./useChat";
@@ -341,7 +342,7 @@ function TurnView({
       )}
       <div className="msg-bot">
         <span className="bot-avatar" aria-hidden="true">
-          <ScaleIcon />
+          <Mascot size={24} />
         </span>
         <div className="msg-bot-body">
           {thinking && (
@@ -397,8 +398,9 @@ const EXAMPLES = [
 function Welcome({ name, onPick }: { name?: string; onPick: (q: string) => void }) {
   return (
     <div className="welcome">
+      {/* Robot của trợ lý, cùng hình với nút chatbot ở góc màn hình (lời chào vẫn gọi tên người dùng) */}
       <span className="welcome-icon" aria-hidden="true">
-        {name ? <Avatar name={name} size={48} /> : <ScaleIcon />}
+        <Mascot size={38} />
       </span>
       <h2>{name ? `Xin chào, ${name}` : "Hỏi đáp pháp luật lao động"}</h2>
       <p className="muted">
