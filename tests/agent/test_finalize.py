@@ -4,7 +4,12 @@ from __future__ import annotations
 
 from tests.retrieval.fakes import make_chunk
 
-from lawrag.agent.nodes.finalize import MISSING_NOTE, NO_BASIS_NOTE, finalize
+from lawrag.agent.nodes.finalize import (
+    MAX_CHITCHAT_CHARS,
+    MISSING_NOTE,
+    NO_BASIS_NOTE,
+    finalize,
+)
 from lawrag.agent.nodes.intake import refusal_message
 from lawrag.agent.state import (
     MAX_HISTORY_TURNS,
@@ -142,3 +147,43 @@ def test_self_critique_khong_bam_thi_no_basis_bam_mot_phan_thi_canh_bao() -> Non
     out = finalize(state(citations=[OK], critique=partial), verify=True)
     assert out["outcome"] == "answered" and out["final_answer"] == "Ít nhất 150%."
     assert out["warnings"] == ["câu trả lời có thể chưa đầy đủ: Có ý ngoài ngữ cảnh."]
+
+
+def test_answered_luu_session_context_con_nhanh_khac_khong_ghi_de() -> None:
+    out = finalize(state(citations=[OK]), verify=True)
+    assert out["session_context"] == [P]
+    refuse = new_state("chào bạn")
+    refuse.update(
+        {
+            "route_label": "refuse",
+            "refuse_kind": "chitchat",
+            "chitchat_reply": "Chào bạn, mình hỗ trợ tra cứu luật lao động!",
+        }
+    )
+    out_chat = finalize(refuse, verify=True)
+    assert out_chat["final_answer"] == "Chào bạn, mình hỗ trợ tra cứu luật lao động!"
+    assert "session_context" not in out_chat
+    # out_of_scope luôn dùng mẫu cố định kể cả khi chitchat_reply lỡ có giá trị
+    oos = new_state("Chủ tịch nước tên gì?")
+    oos.update(
+        {
+            "route_label": "refuse",
+            "refuse_kind": "out_of_scope",
+            "chitchat_reply": "không được dùng",
+        }
+    )
+    assert finalize(oos, verify=True)["final_answer"] == refusal_message("out_of_scope")
+
+
+def test_chitchat_reply_qua_dai_thi_dung_cau_co_dinh() -> None:
+    chat = new_state("bạn là ai")
+    chat.update(
+        {
+            "route_label": "refuse",
+            "refuse_kind": "chitchat",
+            "chitchat_reply": "x" * (MAX_CHITCHAT_CHARS + 1),
+        }
+    )
+    assert finalize(chat, verify=True)["final_answer"] == refusal_message("chitchat")
+    chat["chitchat_reply"] = "x" * MAX_CHITCHAT_CHARS
+    assert finalize(chat, verify=True)["final_answer"] == "x" * MAX_CHITCHAT_CHARS

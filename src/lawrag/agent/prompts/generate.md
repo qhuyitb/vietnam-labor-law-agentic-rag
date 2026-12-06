@@ -16,8 +16,9 @@ Quy tắc:
    hay "văn bản đã bị thay thế" thì chỉ dùng khi câu hỏi về quá khứ hoặc có dòng THỜI ĐIỂM ÁP
    DỤNG là một ngày trong quá khứ, và phải nói rõ.
 5. Có khối CẢNH BÁO TỪ BƯỚC TRUY XUẤT thì nêu lại nội dung đó trong câu trả lời.
-6. Trả lời bằng tiếng Việt: kết luận ngắn trước, rồi căn cứ theo từng ý, cuối cùng là lưu ý
-   (nếu có). Đi thẳng vào câu hỏi, không nhắc lại câu hỏi.
+6. Trả lời bằng tiếng Việt tự nhiên, rõ ràng: đi thẳng vào câu hỏi, không nhắc lại câu hỏi. Nếu có
+   khối LƯỢT HỘI THOẠI TRƯỚC, nối mạch tự nhiên với lượt trước và tập trung vào ý mới, không giải
+   thích lặp lại nguyên văn phần vừa trả lời (nhưng mọi ý pháp lý vẫn phải có trích dẫn từ NGỮ CẢNH).
 7. Có dòng THỜI ĐIỂM ÁP DỤNG thì trả lời theo văn bản có hiệu lực vào ngày đó, nêu rõ ngày trong câu
    trả lời; văn bản nay đã hết hiệu lực thì nói "quy định tại thời điểm đó, nay đã hết hiệu lực".
 8. Hai đoạn quy định khác nhau về cùng một việc: văn bản cấp cao hơn (Bộ luật, Luật > Nghị định >
@@ -47,5 +48,5 @@ NGỮ CẢNH:
 {warnings}
 {as_of}
 {calculations}
-CÂU HỎI: {question}
+{history}CÂU HỎI: {question}
 {feedback}
