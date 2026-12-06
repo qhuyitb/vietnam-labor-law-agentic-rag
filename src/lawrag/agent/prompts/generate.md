@@ -47,5 +47,5 @@ NGỮ CẢNH:
 {warnings}
 {as_of}
 {calculations}
-CÂU HỎI: {question}
+{history}CÂU HỎI: {question}
 {feedback}
