@@ -387,6 +387,13 @@ def test_main_graph_agent_ghi_route_va_in_do_do(tmp_path, capsys) -> None:
     assert rows[0]["config"]["hitl_enabled"] is False
     assert "lượt tool/câu: trung bình 3.0, p95 3, tối đa 3" in printed
     assert "grade_context lần cuối: correct 1; bỏ qua LLM 0/1" in printed
+    # Thời gian theo node: câu truy xuất qua đủ chuỗi node, lượt LLM gán đúng node
+    timing = rows[0]["timing"]
+    assert {"intake", "agent_retrieve", "rerank", "generate", "self_critique"} <= set(timing)
+    # structured output của ScriptedChat bỏ qua callback nên chỉ đếm được lượt ReAct ở đây
+    assert timing["agent_retrieve"]["llm_calls"] == 4 and timing["rerank"]["llm_calls"] == 0
+    assert "agent_retrieve" not in rows[1]["timing"]  # câu từ chối dừng sau intake
+    assert "thời gian theo node (2 câu" in printed
 
 
 def test_record_graph_agent_ghi_query_index_cua_tung_doan() -> None:
