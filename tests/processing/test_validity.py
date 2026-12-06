@@ -365,6 +365,49 @@ def test_bai_bo_dieu_khoan_thanh_hieu_luc_cap_dieu() -> None:
     assert report.superseded_by_doc_id is None
 
 
+def test_ngay_het_hieu_luc_cap_dieu_tu_cau_chu() -> None:
+    """Câu ghi ngày cụ thể thì lấy ngày đó; "kể từ ngày Nghị định này có hiệu lực" thì lấy ngày có
+    hiệu lực của văn bản nói câu đó. Ngày suy ra nên `is_legal_date` vẫn False (review #133)."""
+    dated = text_rel(
+        "2",
+        "1",
+        "repeal_provisions",
+        (("5", None),),
+        evidence="Điều 5 Nghị định số 1/NĐ-CP hết hiệu lực kể từ ngày 01 tháng 7 năm 2025.",
+    )
+    relative = text_rel(
+        "3",
+        "1",
+        "repeal_provisions",
+        (("6", "2"),),
+        evidence="Bãi bỏ khoản 2 Điều 6 Nghị định số 1/NĐ-CP kể từ ngày Nghị định này có hiệu lực.",
+    )
+    report = build_validity(
+        doc(),
+        history(),
+        [],
+        corpus_effects={"1": "in_force", "2": "in_force", "3": "in_force"},
+        text_relations=[dated, relative],
+        eff_froms={"2": date(2025, 3, 1), "3": date(2024, 1, 15)},
+    )
+    rows = [
+        (r.article_number, r.event_date, r.is_legal_date)
+        for r in report.statuses
+        if r.source == "text"
+    ]
+    assert rows == [("5", date(2025, 7, 1), False), ("6", date(2024, 1, 15), False)]
+
+
+def test_ngay_ghi_trong_cau() -> None:
+    from lawrag.processing.validity import stated_from_date
+
+    assert stated_from_date("hết hiệu lực kể từ ngày 01/7/2025.") == date(2025, 7, 1)
+    assert stated_from_date("có hiệu lực từ ngày 15 tháng 01 nãm 2021") == date(2021, 1, 15)
+    assert stated_from_date("kể từ ngày Nghị định này có hiệu lực thi hành") is None
+    # ngày không có thật thì bỏ, không đoán
+    assert stated_from_date("kể từ ngày 31/02/2025") is None
+
+
 def corpus_doc(doc_id, title, issued, effect="in_force", **kw):
     from lawrag.processing.validity import CorpusDoc
 
