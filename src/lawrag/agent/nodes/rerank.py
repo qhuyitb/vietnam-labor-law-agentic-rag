@@ -4,6 +4,12 @@ Chấm trên `Passage.rerank_text` với câu hỏi đã mở rộng viết tắ
 tune (#57). Không có reranker (cấu hình chỉ semantic) thì giữ thứ tự RRF. Graph agentic đọc
 `validated` (đã lọc hiệu lực), bản cơ sở đọc `retrieved`. Đoạn chứa công thức của tool calculate
 luôn được giữ (thêm vào cuối nếu rerank đẩy ra ngoài), để câu trả lời trích dẫn được công thức.
+
+Graph agentic, câu hỏi không nêu thời điểm (`as_of`): đoạn có `validity_hint` (văn bản bị nghi đã
+hết hiệu lực hay đã bị thay, chưa đủ chắc để `filter_validity` loại) xếp sau mọi đoạn không bị nghi,
+giữ thứ tự điểm trong từng nhóm, rồi mới cắt `rerank_keep`; chúng chỉ lấp chỗ còn trống. Buổi đo
+29/11, q2-29 và q2-51: thông tư cũ lấn chỗ BLLĐ 2019 nên câu trả lời trích văn bản cũ. Có `as_of`
+thì không đổi (người hỏi có thể cần quy định cũ); bản cơ sở (`retrieved`) không đổi.
 """
 
 from __future__ import annotations
@@ -38,12 +44,22 @@ def rerank(
     """
     passages = unique_passages(state.get(source) or [])
     keep = deps.settings.rerank_keep
-    if deps.reranker is None or not passages:
-        return {"context": _pin_calculations(state, passages[:keep], passages)}
-    scores = deps.reranker.score(expand_query(query_of(state)), [p.rerank_text for p in passages])
-    ranked = sorted(zip(passages, scores, strict=True), key=lambda ps: (-ps[1], ps[0].passage_id))
-    scored = [p.model_copy(update={"score": s}) for p, s in ranked]
-    return {"context": _pin_calculations(state, scored[:keep], scored)}
+    if deps.reranker is not None and passages:
+        scores = deps.reranker.score(
+            expand_query(query_of(state)), [p.rerank_text for p in passages]
+        )
+        ranked = sorted(
+            zip(passages, scores, strict=True), key=lambda ps: (-ps[1], ps[0].passage_id)
+        )
+        passages = [p.model_copy(update={"score": s}) for p, s in ranked]
+    if source == "validated" and state.get("as_of") is None:
+        passages = _demote_hinted(passages)
+    return {"context": _pin_calculations(state, passages[:keep], passages)}
+
+
+def _demote_hinted(passages: list[Passage]) -> list[Passage]:
+    """Đoạn có `validity_hint` xuống sau, giữ thứ tự trong từng nhóm."""
+    return [p for p in passages if not p.validity_hint] + [p for p in passages if p.validity_hint]
 
 
 def _pin_calculations(state: State, kept: list[Passage], pool: list[Passage]) -> list[Passage]:
