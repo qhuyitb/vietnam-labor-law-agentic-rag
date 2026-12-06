@@ -419,6 +419,7 @@ Trong buổi:
 3. [ ] Đo tải: `make monitoring-up VLLM_METRICS=...`, `make loadtest-api`, `make loadtest USERS=N` có và không cache (dòng Locust và dòng Prometheus + Grafana ở GĐ 5, GĐ 6)
 4. [ ] Độ đo vận hành còn thiếu token mỗi câu (dòng "Độ đo vận hành" ở GĐ 6); p95 số lượt tool lấy từ `make agent-dev` (dòng Langfuse p95 ở GĐ 4 hoàn thiện)
 5. [ ] Dự phòng ngày demo: tắt vLLM giữa chừng, `make demo-fallback`, bấm giờ tới lúc trả lời được, `make demo-primary` (cần khóa provider thật trong `.env.demo-fallback`)
+6. [ ] Đo lại agent trên đủ 375 câu bằng code cuối, đúng bản demo (có #171 xếp đoạn `validity_hint` xuống cuối, đã áp #155, có #172 nếu đã merge; bản cơ sở không chạy lại vì không đổi). Chốt trước khi chạy (người dùng 06/12): lượt này **là số chính dù tốt hơn hay kém hơn** lượt 29/11, là vòng đo cuối; báo cáo giữ cả lượt 29/11, so cặp McNemar giữa hai lượt, ghi sửa nào rút từ câu sai trên test (#171: q2-29, q2-51). `make eval-cv` lại với `cv_folds.json` cũ
 
 Không làm nữa (đề xuất, chờ người dùng chốt): hai mục A/B cũ "(GPU) Đo trên dev như một biến thể riêng, so với lượt cùng code còn cờ" (`validity_conflict`, GĐ 3) và "Sau lượt chạy mới (A/B …): quyết có chạy thêm câu độc lập cho câu nhóm 2". Hệ thống đã đóng băng 22/11 và đo cuối 29/11, đo A/B lúc này không đổi được thiết kế.
 
