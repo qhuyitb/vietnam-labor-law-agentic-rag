@@ -8,7 +8,8 @@ Khi không còn trích dẫn nào kiểm chứng được, bản nháp không c�
 
 Các nhánh (đề cương "Kết thúc"):
 - `refuse` → `refused`: ngoài phạm vi dùng lời từ chối cố định; câu xã giao dùng `chitchat_reply` của
-  intake, rỗng hoặc dài quá `MAX_CHITCHAT_CHARS` thì quay về câu cố định. `clarify` của intake →
+  intake, rỗng, dài quá `MAX_CHITCHAT_CHARS` hay có nội dung quy định (số Điều/Khoản, số hiệu,
+  tiền, tỷ lệ) thì quay về câu cố định. `clarify` của intake →
   `clarify` (câu hỏi lại). Bản cơ sở không có `route_label` nên không đi hai nhánh này.
 - Ngữ cảnh vẫn mơ hồ sau vòng cuối mà không dừng hỏi được (HITL tắt) → `clarify` với câu hỏi lại của
   `grade_context`; đã hỏi lại một lần mà vẫn mơ hồ → `no_basis`.
@@ -26,6 +27,7 @@ trả lời cho một câu hỏi lại, có ngữ cảnh.
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
 from lawrag.agent.nodes.ask_user import clarify_text
@@ -39,6 +41,14 @@ _UNGROUNDED = "self_critique: câu trả lời không bám ngữ cảnh"
 # Câu xã giao do LLM viết không qua bước kiểm nào: dài quá mức này (câu mẫu dài nhất trong intake.md
 # khoảng 480 ký tự) thì coi là lạc đề và dùng câu cố định
 MAX_CHITCHAT_CHARS = 600
+# Dấu hiệu câu xã giao đang nêu nội dung quy định: số Điều/Khoản/Điểm, số hiệu văn bản, số tiền, tỷ
+# lệ. Có thì dùng câu cố định: không có nhánh nào trả lời luật bằng kiến thức nội tại (CLAUDE.md)
+_LEGAL_CONTENT_RE = re.compile(
+    r"(?i)\b(?:điều|khoản|điểm)\s+\d+"
+    r"|\d+/(?:\d{4}/)?[A-ZĐ]"
+    r"|\d[\d.,]*\s*(?:đồng|vnđ|vnd|triệu|nghìn|ngàn)\b"
+    r"|\d+(?:[.,]\d+)?\s*%"
+)
 
 
 def _no_basis_reason(state: State, *, verify: bool) -> str | None:
@@ -76,7 +86,7 @@ def _finish(state: State, *, verify: bool) -> dict[str, Any]:
     if route == "refuse":
         kind = state.get("refuse_kind") or "out_of_scope"
         reply = (state.get("chitchat_reply") or "").strip() if kind == "chitchat" else ""
-        if len(reply) > MAX_CHITCHAT_CHARS:
+        if len(reply) > MAX_CHITCHAT_CHARS or _LEGAL_CONTENT_RE.search(reply):
             reply = ""
         return {
             "outcome": "refused",
