@@ -138,6 +138,15 @@ def test_unknown_reference_code_stops():
         plan_update(client, items, corpus={"A", "B"}, skip=set(), **QUIET)
 
 
+def test_unknown_reference_code_outside_the_corpus_is_only_reported():
+    client = make_client()
+    client.diagrams["N1"] = diagram({10: ["A"], 17: ["X"]})
+    items = list_since(client, "2026-10-01", max_pages=5, **QUIET)
+    plan = plan_update(client, items, corpus={"A", "B"}, skip=set(), **QUIET)
+    assert plan.unknown_codes == {"17": ["N1"]}
+    assert plan.affected["A"] == {10}
+
+
 def test_apply_refreshes_and_records_processed(tmp_path):
     store = make_store(tmp_path)
     client = make_client()
