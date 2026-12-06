@@ -420,6 +420,7 @@ Trong buổi:
 3. [ ] Đo tải: `make monitoring-up VLLM_METRICS=...`, `make loadtest-api`, `make loadtest USERS=N` có và không cache (dòng Locust và dòng Prometheus + Grafana ở GĐ 5, GĐ 6)
 4. [ ] Độ đo vận hành còn thiếu token mỗi câu (dòng "Độ đo vận hành" ở GĐ 6); p95 số lượt tool lấy từ `make agent-dev` (dòng Langfuse p95 ở GĐ 4 hoàn thiện)
 5. [ ] Dự phòng ngày demo: tắt vLLM giữa chừng, `make demo-fallback`, bấm giờ tới lúc trả lời được, `make demo-primary` (cần khóa provider thật trong `.env.demo-fallback`)
+6. [ ] Kiểm #176 trên LLM thật (sau khi đã áp vào kho): hỏi "Người lao động đi làm việc ở nước ngoài theo hợp đồng thì doanh nghiệp được thu tiền ký quỹ tối đa bao nhiêu?" (không nêu thời điểm), xem ngữ cảnh có đoạn của Luật 69/2020/QH14 và câu trả lời không nói luật này có thể đã hết hiệu lực; muốn so thì chạy cùng câu trên kho trước khi áp (snapshot cũ) hoặc ghi lại từ lượt trước. Thêm một câu cho NĐ 338/2025 hoặc 352/2025 (hướng dẫn Luật Việc làm 2025)
 6. [x] ~~Đo lại agent trên đủ 375 câu bằng code demo~~ → bỏ 06/12 (người dùng chốt): số chính là lượt 29/11 (`docs/results/cv-20261129-final.md`). Lượt 30/11 có #171 trên nhóm 2+3 cho 128/150, bằng lượt 29/11 (`docs/results/baseline/*-g23-fix-20261130-v12-w4.jsonl` ở worktree `formula-kb`), nên không đo lại
 
 
