@@ -630,7 +630,18 @@ Dùng khi đổi logic parser/chunker hoặc sau một lần `make crawl` mới.
 
 **Chạy cả pipeline bằng Airflow** (deviation #26, #80). DAG `lawrag_data_pipeline`
 (`dags/lawrag_data_pipeline.py`) gọi lại đúng các lệnh `make` trên, mỗi task một lệnh:
-`discover → crawl → process → knowledge → migrate → load-db → index-sync`. Bước cuối
+`catalog_refresh → update → discover → crawl → process → knowledge → migrate → load-db → index-sync`.
+Hai task đầu chỉ chạy theo tham số Trigger `mode` (deviation #93), ở mode khác thì skip:
+
+| `mode` | Hỏi nguồn | Thời gian (đo 06/12) |
+|---|---|---|
+| `rebuild` (mặc định) | không: dựng lại kho từ `data/raw` đã có; discover dùng diagram đã cache, crawl bỏ qua văn bản đã có raw, nên **không** thấy văn bản mới ban hành | ~7 phút cả DAG |
+| `incremental` | `update` = `make update-fetch`: lật danh mục theo `publicDate` tới mốc lần trước, tải văn bản trong kho bị đăng lại hoặc bị văn bản mới sửa/bãi bỏ; văn bản lao động mới thành seed của discover | lần đầu sau snapshot 01/10 (2 tháng tồn): `update-check` 4 phút 41 giây; lần sau ngắn hơn |
+| `full_check` | `catalog_refresh` = `make coverage ARGS=--refresh` (tải lại cả danh mục, ~350 trang) rồi `update` = `make update-fetch ARGS=--full` (tải lại thêm doc, history, diagram cả kho) | ~7 nghìn request, 35–60 phút |
+
+Xem trước kho sẽ đổi gì mà không ghi `data/raw`: `make update-check` (in số văn bản lao động mới,
+văn bản trong kho đăng lại, văn bản bị tác động theo mã quan hệ, số sẽ tải lại). Chi tiết cách làm
+và bỏ sót đã biết ở `src/lawrag/vbpl/README.md`. Bước cuối
 `index-sync` (deviation #92) so `chunks.jsonl` với Qdrant: chỉ embedding trên CPU các chunk mới hoặc
 đổi chữ (~30 chunk/phút), xóa point không còn trong `chunks.jsonl`, rồi ghi lại payload; lượt chỉ
 đổi metadata thì không nạp mô hình. Quá 2.000 chunk phải embedding (thường do đổi parser/chunker)
@@ -643,7 +654,8 @@ thêm 2–3 GB khi `index-sync` nạp BGE-M3; trọng số lấy từ cache Hugg
 make metadata-pull        # một lần, trước process (tiêu đề Điều máy sinh, mục 2.0)
 make airflow-up           # build image lần đầu vài phút; tạo database `airflow` trong PostgreSQL nếu chưa có
 # mở http://localhost:8080 (không đăng nhập, chỉ nghe ở 127.0.0.1), DAG lawrag_data_pipeline,
-# Trigger, điền snapshot_date (YYYY-MM-DD) hoặc để trống để dùng SNAPSHOT_DATE trong .env
+# Trigger, chọn mode (rebuild | incremental | full_check), điền snapshot_date (YYYY-MM-DD)
+# hoặc để trống để dùng SNAPSHOT_DATE trong .env
 make airflow-down         # xong thì tắt; lịch sử lần chạy vẫn nằm trong database `airflow`
 ```
 
@@ -673,7 +685,15 @@ Kiểm DAG nạp được (khi container đang chạy):
 ```bash
 docker compose -f docker/docker-compose.yml exec airflow airflow dags list-import-errors   # "No data found"
 docker compose -f docker/docker-compose.yml exec airflow airflow tasks test lawrag_data_pipeline migrate
+docker compose -f docker/docker-compose.yml exec airflow airflow tasks test lawrag_data_pipeline update 2026-12-06
+# mode mặc định rebuild: log có "skipped in mode rebuild", "Skipping task."
 ```
+
+Kiểm một lượt `incremental` đã đúng: log task `update` có dòng `listing: ... documents` và
+`0 documents failed`; có thêm file mới trong `data/raw/catalog/updates/`; log `discover` có
+`relevant documents referenced but not discovered: 0`; log `crawl` có `fetched` bằng số văn bản mới.
+Chạy `make update-check` ngay sau đó phải báo `0 checked now` với mọi item đã xử lý (chỉ còn
+khoảng chồng 7 ngày, không tải lại gì).
 
 ### 3.5. Chạy thử truy xuất (GĐ 3)
 
