@@ -57,9 +57,11 @@ with DAG(
     catchup=False,
     max_active_runs=1,
     params={
+        # Form gửi ô bỏ trống thành None, nên phải cho phép "null", không thì ô thành bắt buộc.
         "snapshot_date": Param(
-            "",
-            type="string",
+            None,
+            type=["null", "string"],
+            format="date",
             description="Ngày snapshot YYYY-MM-DD cho discover/crawl; trống = SNAPSHOT_DATE trong .env",
         )
     },

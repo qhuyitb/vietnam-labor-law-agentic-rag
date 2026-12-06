@@ -55,6 +55,20 @@ def test_dag_runs_the_data_pipeline_in_order_and_embeds_only_the_diff() -> None:
     assert "index" not in targets and "reindex" not in targets
 
 
+def test_snapshot_date_can_be_left_empty_in_the_trigger_form() -> None:
+    # Form Airflow gửi ô trống thành None; type chỉ "string" thì không trigger được khi bỏ trống.
+    tree = ast.parse(DAG_FILE.read_text(encoding="utf-8"))
+    params = [
+        node
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Call) and getattr(node.func, "id", None) == "Param"
+    ]
+    assert params
+    for call in params:
+        kwargs = {kw.arg: ast.literal_eval(kw.value) for kw in call.keywords if kw.arg == "type"}
+        assert "null" in kwargs["type"]
+
+
 def test_task_ids_are_valid_airflow_ids() -> None:
     task_ids = [task_id for task_id, _ in _steps()]
     assert len(set(task_ids)) == len(task_ids)
