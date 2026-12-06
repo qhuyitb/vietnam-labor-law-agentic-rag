@@ -244,8 +244,11 @@ hết ngày 01/01/2017, 01/01/2019, 01/01/2020, 01/07/2022. Soát mẫu 20 văn 
 **Cảnh báo B, C** (`validity_hints`, chỉ cảnh báo, không loại): (B) có văn bản cùng loại, cùng cơ
 quan, tên gần trùng (Jaccard từ ≥ 0,8, bỏ tên văn bản sửa đổi và cùng một văn bản đăng hai id), ban
 hành sau và đang có hiệu lực; (C) văn bản hướng dẫn (cạnh mã 9) một văn bản nay đã hết hiệu lực hoặc
-đã bị thay thế. Cạnh "căn cứ ban hành" (mã 3) thử rồi bỏ vì quá nhiễu (196 cảnh báo, phần lớn văn bản
-còn dùng). Snapshot 23/10: 223 văn bản (B 75, C 173), ghi ở `data/processed/validity_hints.jsonl`,
+đã bị thay thế, trừ khi văn bản đang xét thuộc chế độ mới: có hiệu lực từ ngày văn bản kia hết hiệu
+lực trở đi, hoặc chính nó thay văn bản kia (69/2020/QH14 với 72/2006/QH11, 338/2025/NĐ-CP với Luật
+Việc làm 2013; trước 06/12 các văn bản này bị gắn cờ nhầm, `rerank` xếp chúng xuống cuối). Cạnh "căn
+cứ ban hành" (mã 3) thử rồi bỏ vì quá nhiễu (196 cảnh báo, phần lớn văn bản còn dùng). Snapshot
+23/10: 223 văn bản (B 75, C 173); sửa 06/12 trên cùng kho: 212 văn bản (B 76, C 162), ghi ở `data/processed/validity_hints.jsonl`,
 trường `validity_hint` của chunk và cột `documents.validity_hint`; `filter_validity` biến nó thành
 ghi chú "cần kiểm hiệu lực", `get_document_status` thêm dòng "CẦN KIỂM". TT 19-LĐTBXH/TT năm 1990 vẫn
 không bắt được: chỉ có cạnh "căn cứ" (mã 3) tới văn bản đã chết.
