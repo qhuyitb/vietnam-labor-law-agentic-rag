@@ -4,7 +4,12 @@ from __future__ import annotations
 
 from tests.retrieval.fakes import make_chunk
 
-from lawrag.agent.nodes.finalize import MISSING_NOTE, NO_BASIS_NOTE, finalize
+from lawrag.agent.nodes.finalize import (
+    MAX_CHITCHAT_CHARS,
+    MISSING_NOTE,
+    NO_BASIS_NOTE,
+    finalize,
+)
 from lawrag.agent.nodes.intake import refusal_message
 from lawrag.agent.state import (
     MAX_HISTORY_TURNS,
@@ -142,3 +147,67 @@ def test_self_critique_khong_bam_thi_no_basis_bam_mot_phan_thi_canh_bao() -> Non
     out = finalize(state(citations=[OK], critique=partial), verify=True)
     assert out["outcome"] == "answered" and out["final_answer"] == "Ít nhất 150%."
     assert out["warnings"] == ["câu trả lời có thể chưa đầy đủ: Có ý ngoài ngữ cảnh."]
+
+
+def test_answered_luu_session_context_con_nhanh_khac_khong_ghi_de() -> None:
+    out = finalize(state(citations=[OK]), verify=True)
+    assert out["session_context"] == [P]
+    refuse = new_state("chào bạn")
+    refuse.update(
+        {
+            "route_label": "refuse",
+            "refuse_kind": "chitchat",
+            "chitchat_reply": "Chào bạn, mình hỗ trợ tra cứu luật lao động!",
+        }
+    )
+    out_chat = finalize(refuse, verify=True)
+    assert out_chat["final_answer"] == "Chào bạn, mình hỗ trợ tra cứu luật lao động!"
+    assert "session_context" not in out_chat
+    # out_of_scope luôn dùng mẫu cố định kể cả khi chitchat_reply lỡ có giá trị
+    oos = new_state("Chủ tịch nước tên gì?")
+    oos.update(
+        {
+            "route_label": "refuse",
+            "refuse_kind": "out_of_scope",
+            "chitchat_reply": "không được dùng",
+        }
+    )
+    assert finalize(oos, verify=True)["final_answer"] == refusal_message("out_of_scope")
+
+
+def test_chitchat_reply_qua_dai_thi_dung_cau_co_dinh() -> None:
+    chat = new_state("bạn là ai")
+    chat.update(
+        {
+            "route_label": "refuse",
+            "refuse_kind": "chitchat",
+            "chitchat_reply": "x" * (MAX_CHITCHAT_CHARS + 1),
+        }
+    )
+    assert finalize(chat, verify=True)["final_answer"] == refusal_message("chitchat")
+    chat["chitchat_reply"] = "x" * MAX_CHITCHAT_CHARS
+    assert finalize(chat, verify=True)["final_answer"] == "x" * MAX_CHITCHAT_CHARS
+
+
+def test_chitchat_reply_co_noi_dung_luat_thi_dung_cau_co_dinh() -> None:
+    """chitchat_reply không qua bước kiểm nào: có dấu hiệu quy định (Điều, khoản, số hiệu, tiền, tỷ
+    lệ) thì quay về câu cố định, để không có nhánh trả lời luật bằng kiến thức nội tại."""
+    leaks = [
+        "Theo Điều 98 Bộ luật Lao động, làm thêm giờ ngày thường được trả ít nhất 150% lương.",
+        "Thời gian thử việc tối đa 180 ngày theo khoản 1 điều 25.",
+        "Mức lương tối thiểu vùng I là 4.960.000 đồng/tháng.",
+        "Bạn xem Nghị định 145/2020/NĐ-CP nhé.",
+        "Người lao động đóng 8% vào quỹ hưu trí.",
+    ]
+    chat = new_state("hỏi gì đó")
+    chat.update({"route_label": "refuse", "refuse_kind": "chitchat"})
+    for reply in leaks:
+        chat["chitchat_reply"] = reply
+        assert finalize(chat, verify=True)["final_answer"] == refusal_message("chitchat"), reply
+    # câu xã giao bình thường, kể cả nhắc "Điều/Khoản" chung chung và năm, vẫn giữ
+    ok = (
+        "Chào bạn! Mình là trợ lý tra cứu pháp luật lao động Việt Nam, dữ liệu từ vbpl.vn, trả "
+        "lời kèm trích dẫn Điều, Khoản để bạn đối chiếu."
+    )
+    chat["chitchat_reply"] = ok
+    assert finalize(chat, verify=True)["final_answer"] == ok

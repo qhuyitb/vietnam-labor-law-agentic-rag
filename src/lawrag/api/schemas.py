@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import date
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
@@ -218,6 +218,7 @@ class Answer(BaseModel):
 
     session_id: str
     outcome: Outcome | None
+    refuse_kind: Literal["out_of_scope", "chitchat"] | None = None
     awaiting_reply: bool = False
     final_answer: str | None
     clarify_question: str | None = None
@@ -273,6 +274,7 @@ def answer_from_state(
     return Answer(
         session_id=session_id,
         outcome=outcome,
+        refuse_kind=state.get("refuse_kind") if outcome == "refused" else None,
         as_of=as_of,
         as_of_precision=as_of_precision(state, as_of),
         calculations=[
