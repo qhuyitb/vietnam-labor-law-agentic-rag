@@ -23,10 +23,16 @@ lực, cờ) mà không đổi chữ đem đi embedding. Trước khi ghi, mọi
 `embedding_text` dựng lại từ payload cũ phải trùng từng ký tự; lệch một chunk thì dừng, không ghi
 gì, vì vector cũ khi đó không còn khớp chữ, phải chạy `make index` (GPU) thay vì lệnh này.
 
+`--sync` là bước cuối của DAG Airflow (deviation #92): so chunks.jsonl với collection, chỉ embedding
+chunk mới hoặc đổi chữ (CPU, ~30 chunk/phút), xóa point không còn trong chunks.jsonl, rồi ghi lại
+payload như `--payload-only`. Quá `--max-embed` chunk (mặc định 2.000, khoảng 1 giờ CPU, thường do
+đổi parser/chunker) thì dừng trước khi ghi gì, phải embedding lại trên GPU thuê bằng `make index`.
+
     make index
     make index-payload
+    make index-sync
     .venv/bin/python -m lawrag.processing.indexer [--batch-size 32] [--limit N]
-        [--recreate | --resume | --payload-only]
+        [--recreate | --resume | --payload-only | --sync [--max-embed 2000]]
 """
 
 from __future__ import annotations
@@ -35,6 +41,7 @@ import argparse
 import sys
 import time
 from collections.abc import Callable, Iterable, Iterator
+from dataclasses import dataclass
 from itertools import batched
 from pathlib import Path
 
@@ -65,6 +72,8 @@ PROGRESS_EVERY = 500
 # lặp vì point_id tất định theo chunk_id. Lỗi HTTP do server trả (UnexpectedResponse) không thử lại.
 RETRIES = 3
 RETRY_WAIT_S = 5.0
+# Ngưỡng của `--sync`: trên CPU ~30 chunk/phút (deviation #13), 2.000 chunk khoảng 1 giờ.
+SYNC_MAX_EMBED = 2000
 
 
 def with_retry[T](
@@ -164,8 +173,110 @@ def index_chunks(
     return done
 
 
+class SyncTooLargeError(RuntimeError):
+    """Phần phải embedding vượt ngưỡng `--max-embed`: để GPU làm, không chạy hàng giờ trên CPU."""
+
+
+@dataclass
+class SyncResult:
+    embedded: int
+    deleted: int
+    payloads: int
+
+
+def sync_index(
+    client: QdrantClient,
+    collection: str,
+    chunks: Iterable[Chunk],
+    load_embedder: Callable[[], Embedder],
+    *,
+    max_embed: int = SYNC_MAX_EMBED,
+    batch_size: int = DEFAULT_BATCH_SIZE,
+) -> SyncResult:
+    """Đưa collection về khớp chunks.jsonl, chỉ embedding phần chênh lệch.
+
+    Kiểm ngưỡng trước khi ghi bất cứ gì. Chỉ nạp mô hình (`load_embedder`) khi có chunk phải
+    embedding, nên lượt chỉ đổi metadata vẫn nhanh như `--payload-only`. Dừng giữa chừng thì chạy
+    lại: lần sau chỉ còn phần chưa xong.
+    """
+    chunks = list(chunks)
+    diff = diff_index(client, collection, chunks)
+    to_embed = diff.missing + diff.changed
+    print(
+        f"chênh lệch: {len(diff.missing)} chunk mới, {len(diff.changed)} chunk đổi chữ, "
+        f"{len(diff.extra)} point thừa"
+    )
+    if len(to_embed) > max_embed:
+        raise SyncTooLargeError(
+            f"cần embedding {len(to_embed)} chunk, quá ngưỡng {max_embed} (~30 chunk/phút trên "
+            "CPU); chưa ghi gì. Embedding lại trên GPU thuê bằng `make index` (runbook GPU), "
+            "rồi chạy lại bước này."
+        )
+    embedded = 0
+    if to_embed:
+        embedded = index_chunks(
+            client, collection, load_embedder(), to_embed, batch_size=batch_size
+        )
+    if diff.extra:
+        with_retry(
+            lambda: client.delete(
+                collection, points_selector=models.PointIdsList(points=diff.extra), wait=True
+            )
+        )
+    payloads = refresh_payloads(client, collection, chunks)
+    return SyncResult(embedded, len(diff.extra), payloads)
+
+
 class PayloadMismatchError(RuntimeError):
     """Collection không khớp chunks.jsonl về chữ đem đi embedding; chỉ ghi payload là sai."""
+
+
+@dataclass
+class IndexDiff:
+    """Chênh lệch giữa chunks.jsonl và collection."""
+
+    missing: list[Chunk]  # chưa có point
+    changed: list[Chunk]  # có point nhưng `embedding_text` khác bản đã nạp, vector cũ sai
+    extra: list[str]  # point_id có trong collection mà không còn chunk nào
+
+
+def diff_index(
+    client: QdrantClient,
+    collection: str,
+    chunks: list[Chunk],
+    *,
+    batch_size: int = PAYLOAD_BATCH_SIZE,
+) -> IndexDiff:
+    """So từng chunk với point cùng `point_id`, rồi tìm point thừa bằng cách duyệt hết id."""
+    missing: list[Chunk] = []
+    changed: list[Chunk] = []
+    for batch in batched(chunks, batch_size):
+        ids = [point_id(c.chunk_id) for c in batch]
+        found = with_retry(
+            lambda ids=ids: client.retrieve(
+                collection, ids=ids, with_payload=True, with_vectors=False
+            )
+        )
+        stored = {str(point.id): point.payload for point in found}
+        for chunk, pid in zip(batch, ids, strict=True):
+            if pid not in stored:
+                missing.append(chunk)
+            elif payload_to_chunk(stored[pid]).embedding_text != chunk.embedding_text:
+                changed.append(chunk)
+
+    wanted = {point_id(c.chunk_id) for c in chunks}
+    extra: list[str] = []
+    offset = None
+    while True:
+        points, offset = with_retry(
+            lambda offset=offset: client.scroll(
+                collection, limit=batch_size, offset=offset, with_payload=False
+            )
+        )
+        extra += [str(p.id) for p in points if str(p.id) not in wanted]
+        if offset is None:
+            break
+    return IndexDiff(missing, changed, extra)
 
 
 def refresh_payloads(
@@ -181,24 +292,13 @@ def refresh_payloads(
     thiếu point, thừa point, hay `embedding_text` khác bản đã nạp đều ném `PayloadMismatchError`.
     """
     chunks = list(chunks)
-    missing: list[str] = []
-    changed: list[str] = []
-    for batch in batched(chunks, batch_size):
-        ids = [point_id(c.chunk_id) for c in batch]
-        found = client.retrieve(collection, ids=ids, with_payload=True, with_vectors=False)
-        stored = {str(point.id): point.payload for point in found}
-        for chunk, pid in zip(batch, ids, strict=True):
-            if pid not in stored:
-                missing.append(chunk.chunk_id)
-            elif payload_to_chunk(stored[pid]).embedding_text != chunk.embedding_text:
-                changed.append(chunk.chunk_id)
-    points = client.get_collection(collection).points_count or 0
-    extra = points - (len(chunks) - len(missing))
-    if missing or changed or extra:
+    diff = diff_index(client, collection, chunks, batch_size=batch_size)
+    if diff.missing or diff.changed or diff.extra:
+        example = [c.chunk_id for c in diff.missing + diff.changed][:5]
         raise PayloadMismatchError(
-            f"thiếu {len(missing)} point, {len(changed)} chunk đổi chữ embedding, "
-            f"thừa {extra} point so với chunks.jsonl; ví dụ: {(missing + changed)[:5]}. "
-            "Chạy `make index` (embedding lại) thay vì chỉ ghi payload."
+            f"thiếu {len(diff.missing)} point, {len(diff.changed)} chunk đổi chữ embedding, "
+            f"thừa {len(diff.extra)} point so với chunks.jsonl; ví dụ: {example}. "
+            "Chạy `make index-sync` (embedding phần chênh lệch) thay vì chỉ ghi payload."
         )
 
     for batch in batched(chunks, batch_size):
@@ -245,6 +345,23 @@ def delete_stale_points(
     return len(stale)
 
 
+def load_embedder(batch_size: int) -> Embedder:
+    """BGE-M3 thật theo config. Import nặng (kéo theo torch) nên chỉ gọi khi thật sự embedding."""
+    from lawrag.retrieval.embedder import BGEM3Embedder
+
+    settings = get_settings()
+    print(
+        f"nạp {settings.embedding_model} trên {settings.embedding_device}, "
+        f"tối đa {settings.embedding_max_length} token…"
+    )
+    return BGEM3Embedder(
+        settings.embedding_model,
+        settings.embedding_device,
+        batch_size,
+        max_length=settings.embedding_max_length,
+    )
+
+
 def main(argv: list[str] | None = None) -> int:
     settings = get_settings()
     parser = argparse.ArgumentParser(
@@ -284,6 +401,18 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="chỉ ghi lại payload (metadata), giữ vector; dừng nếu chữ embedding đã đổi",
     )
+    mode.add_argument(
+        "--sync",
+        action="store_true",
+        help="chỉ embedding chunk mới hoặc đổi chữ, xóa point thừa, ghi lại payload; "
+        "dừng nếu phải embedding quá --max-embed chunk",
+    )
+    parser.add_argument(
+        "--max-embed",
+        type=int,
+        default=SYNC_MAX_EMBED,
+        help=f"ngưỡng của --sync (mặc định {SYNC_MAX_EMBED}, khoảng 1 giờ CPU)",
+    )
     args = parser.parse_args(argv)
 
     if not args.chunks.exists():
@@ -291,11 +420,11 @@ def main(argv: list[str] | None = None) -> int:
     if args.chunk_id and args.doc_id:
         raise SystemExit("chọn một trong --chunk-id hoặc --doc-id")
     if (args.chunk_id or args.doc_id) and (
-        args.limit or args.resume or args.recreate or args.payload_only
+        args.limit or args.resume or args.recreate or args.payload_only or args.sync
     ):
         raise SystemExit(
             "--chunk-id/--doc-id dùng riêng, không kết hợp với "
-            "--limit/--resume/--recreate/--payload-only"
+            "--limit/--resume/--recreate/--payload-only/--sync"
         )
     if settings.qdrant_url == ":memory:":
         print("chú ý: QDRANT_URL=':memory:', chỉ mục mất khi tiến trình kết thúc")
@@ -314,20 +443,31 @@ def main(argv: list[str] | None = None) -> int:
             print(f"tạo thêm payload index còn thiếu: {', '.join(added)}")
         return 0
 
-    # Import nặng (kéo theo torch), chỉ nạp khi thật sự chạy chứ không lúc import module.
-    from lawrag.retrieval.embedder import BGEM3Embedder
+    if args.sync:
+        if args.limit:
+            raise SystemExit("--sync cần cả kho để tìm point thừa, không dùng với --limit")
+        client = make_client(settings.qdrant_url, settings.qdrant_timeout_s)
+        try:
+            result = sync_index(
+                client,
+                settings.qdrant_collection,
+                iter_chunks(args.chunks),
+                lambda: load_embedder(args.batch_size),
+                max_embed=args.max_embed,
+                batch_size=args.batch_size,
+            )
+        except SyncTooLargeError as exc:
+            raise SystemExit(str(exc)) from exc
+        print(
+            f"đã embedding {result.embedded} chunk, xóa {result.deleted} point thừa, "
+            f"ghi lại payload cho {result.payloads} point <- {args.chunks}"
+        )
+        added = ensure_payload_indexes(client, settings.qdrant_collection)
+        if added:
+            print(f"tạo thêm payload index còn thiếu: {', '.join(added)}")
+        return 0
 
-    print(
-        f"nạp {settings.embedding_model} trên {settings.embedding_device}, "
-        f"tối đa {settings.embedding_max_length} token…"
-    )
-    embedder = BGEM3Embedder(
-        settings.embedding_model,
-        settings.embedding_device,
-        args.batch_size,
-        max_length=settings.embedding_max_length,
-    )
-
+    embedder = load_embedder(args.batch_size)
     client = make_client(settings.qdrant_url, settings.qdrant_timeout_s)
     chunks = iter_chunks(args.chunks, args.limit)
     if args.chunk_id:
