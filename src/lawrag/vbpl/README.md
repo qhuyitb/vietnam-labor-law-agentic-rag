@@ -148,8 +148,9 @@ doc + history + diagram của đích; mã khác (hướng dẫn, căn cứ) ch�
 thấy hàng xóm mới. Mỗi lần ghi `data/raw/catalog/updates/<thời điểm>.json` (item của cửa sổ, cặp
 (id, publicDate) đã xử lý, mốc mới); `coverage.read_catalog` đọc các file này sau các trang và bỏ
 qua file cũ hơn danh mục. Lỗi tạm thời: item đó không được đánh dấu, mốc không vượt qua nó, lệnh
-trả mã 1, chạy lại sẽ thử lại. Một văn bản lỗi 5xx mãi thì chặn mọi lần sau (task `update` đỏ):
-kiểm tay rồi vượt qua bằng `make update-fetch ARGS="--since <ngày sau publicDate của nó>"`.
+trả mã 1, chạy lại sẽ thử lại. Id lỗi ở 3 lần chạy thì bỏ cuộc: đánh dấu đã xử lý, ghi vào
+`report.gave_up` của file cập nhật và in `WARNING ... giving up`, để một văn bản nguồn trả 5xx mãi
+không chặn mọi lần sau; văn bản đó cần kiểm tay (hoặc `full_check`).
 
 Mã quan hệ lạ: trên cạnh chạm kho, hoặc ở bất kỳ chiều nào của diagram một văn bản lao động mới
 (discover sẽ đi qua nó), thì dừng và nêu id văn bản; trên cạnh khác chỉ in cảnh báo. Gặp dừng thì
