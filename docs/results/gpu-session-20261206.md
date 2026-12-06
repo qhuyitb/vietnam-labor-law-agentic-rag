@@ -10,7 +10,7 @@
 
 ## 1. Số chính: kiểm tra chéo 5-fold, 375 câu
 
-Thay lượt 29/11 (`cv-20261129-final.md`, giữ làm lịch sử). Bảng đầy đủ: `cv-20261206-final.md`.
+Thay lượt 29/11 (`cv-20261129-final.md`, xem trong lịch sử git, cách mở ở `README.md`). Bảng đầy đủ: `cv-20261206-final.md`.
 
 | Đúng tổng hợp (%) | Agent | Bản cơ sở | Agent 29/11 | Cơ sở 29/11 |
 |---|---:|---:|---:|---:|
