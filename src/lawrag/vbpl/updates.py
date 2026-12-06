@@ -22,7 +22,8 @@ Cách làm (thăm dò 06/12, docs/notes/vbpl-survey.md mục 12):
    đọc các file này, nên văn bản lao động mới thành điểm xuất phát của `discover` như danh mục.
 
 Lần chạy sau bỏ qua cặp (id, publicDate) đã xử lý. Lỗi tạm thời (mạng, 5xx) thì item đó không
-được đánh dấu, mốc mới không vượt qua nó, và lệnh trả mã 1; chạy lại sẽ thử lại. Không xóa gì
+được đánh dấu, mốc mới không vượt qua nó, và lệnh trả mã 1; chạy lại sẽ thử lại. Một văn bản lỗi
+5xx mãi thì chặn mọi lần sau: kiểm tay rồi vượt qua nó bằng `--since <ngày sau publicDate của nó>`. Không xóa gì
 trong `data/raw`; tải đè doc, history, diagram như `crawler --refresh`.
 
 Sau lệnh này chạy `make discover crawl process knowledge load-db index-sync` (DAG Airflow chế độ
@@ -203,6 +204,14 @@ def plan_update(
             plan.failed.append(doc_id)
             continue
         if is_candidate(item):
+            # Văn bản lao động mới thành seed, discover sẽ đọc diagram của nó ở cả hai chiều:
+            # mã lạ ở bất kỳ đâu thì dừng ngay tại đây, nêu rõ văn bản, thay vì để discover dừng sau
+            for key in ("documentNamesByType", "documentNamesBySource"):
+                for raw_code in diagram.get(key) or {}:
+                    try:
+                        reference_type(raw_code)
+                    except UnknownCodeError as exc:
+                        raise UnknownCodeError(f"{doc_id} (new labor document): {exc}") from exc
             plan.new_candidates.append(doc_id)
         plan.diagrams[doc_id] = diagram
         plan.checked.append(doc_id)
@@ -245,7 +254,14 @@ def apply_update(
     docs = sorted(plan.refresh_docs | (extra_docs or set()))
     for n, doc_id in enumerate(docs, start=1):
         stats = crawl(
-            client, store, [doc_id], snapshot_date=snapshot_date, refresh=True, log=lambda *_: None
+            client,
+            store,
+            [doc_id],
+            snapshot_date=snapshot_date,
+            refresh=True,
+            # id từng lỗi 4xx ở bước khác (ví dụ diagram) vẫn phải thử lại khi nguồn vừa đổi nó
+            retry_failures=True,
+            log=lambda *_: None,
         )
         if stats["failed"]:
             bad.add(doc_id)

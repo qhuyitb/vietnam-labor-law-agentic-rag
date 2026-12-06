@@ -140,11 +140,11 @@ def test_unknown_reference_code_stops():
 
 def test_unknown_reference_code_outside_the_corpus_is_only_reported():
     client = make_client()
-    client.diagrams["N1"] = diagram({10: ["A"], 17: ["X"]})
+    client.diagrams["N2"] = diagram({3: ["B"], 17: ["X"]})  # N2 ngoài lĩnh vực, không thành seed
     items = list_since(client, "2026-10-01", max_pages=5, **QUIET)
     plan = plan_update(client, items, corpus={"A", "B"}, skip=set(), **QUIET)
-    assert plan.unknown_codes == {"17": ["N1"]}
-    assert plan.affected["A"] == {10}
+    assert plan.unknown_codes == {"17": ["N2"]}
+    assert plan.affected["B"] == {3}
 
 
 def test_apply_refreshes_and_records_processed(tmp_path):
@@ -215,3 +215,19 @@ def test_full_refreshes_every_corpus_document(tmp_path):
     assert run(store, client, "--full") == 0
     assert sorted(set(calls(client, "doc"))) == ["A", "B"]
     assert {"A", "B"} <= set(calls(client, "diagram"))
+
+
+def test_unknown_code_anywhere_on_a_new_labor_document_stops_before_discover():
+    client = make_client()
+    client.diagrams["N1"] = dict(diagram({10: ["A"]}), documentNamesBySource={"18": [{"id": "Q"}]})
+    items = list_since(client, "2026-10-01", max_pages=5, **QUIET)
+    with pytest.raises(UnknownCodeError, match="N1"):
+        plan_update(client, items, corpus={"A", "B"}, skip=set(), **QUIET)
+
+
+def test_refresh_retries_documents_listed_in_failed_ids(tmp_path):
+    store = make_store(tmp_path)
+    store.record_failure("A", "diagram", "HTTP 400")
+    client = make_client()
+    assert run(store, client) == 0
+    assert "A" in calls(client, "doc")
