@@ -1,0 +1,118 @@
+# Thẻ công thức của Nghị định 338/2025/NĐ-CP (doc_id 185562) hướng dẫn Luật Việc làm về chính sách hỗ trợ việc làm.
+# Quote chép nguyên văn từ kho (snapshot 2026-10-01); kiểm bằng `make formula-cards-check`.
+
+- id: nđ338-7-lai-suat-vay-viec-lam
+  doc_id: '185562'
+  doc_num: 338/2025/NĐ-CP
+  article: '7'
+  title: 'Lãi suất vay vốn hỗ trợ tạo việc làm: 127% lãi suất cho vay hộ nghèo, nợ quá hạn 130%'
+  asked: lãi suất vay vốn
+  unit: '%/tháng'
+  facts:
+  - name: ls_ho_ngheo
+    description: lãi suất cho vay hộ nghèo do Thủ tướng Chính phủ quy định (%/tháng)
+  - name: qua_han
+    description: khoản nợ quá hạn
+    kind: flag
+    default: 0
+  cases:
+  - passage_id: '185562:7'
+    quotes:
+    - lãi suất vay vốn bằng 127% lãi suất vay vốn đối với hộ nghèo theo từng thời kỳ do Thủ tướng Chính phủ quy định
+    when: qua_han == 0
+    formula: 1.27 * ls_ho_ngheo
+  - passage_id: '185562:7'
+    quotes:
+    - lãi suất vay vốn bằng 127% lãi suất vay vốn đối với hộ nghèo
+    - Lãi suất nợ quá hạn bằng 130% lãi suất vay vốn theo quy định tại khoản 1, khoản 2 Điều này
+    when: qua_han == 1
+    formula: 1.3 * 1.27 * ls_ho_ngheo
+  drafted_by: Claude (Claude Code), 2026-11-28
+  reviewed_by: [qhuyitb]
+  note: Chỉ áp dụng cho đối tượng khoản 1 (Điều 7) hoặc khoản 2 (Điều 15) Điều 9 Luật Việc làm; đối tượng khoản 3, 4, 8 vay bằng lãi suất hộ nghèo.
+- id: nđ338-15-lai-suat-vay-di-nuoc-ngoai
+  doc_id: '185562'
+  doc_num: 338/2025/NĐ-CP
+  article: '15'
+  title: 'Lãi suất vay vốn đi làm việc ở nước ngoài: 127% lãi suất cho vay hộ nghèo, nợ quá hạn 130%'
+  asked: lãi suất vay vốn
+  unit: '%/tháng'
+  facts:
+  - name: ls_ho_ngheo
+    description: lãi suất cho vay hộ nghèo do Thủ tướng Chính phủ quy định (%/tháng)
+  - name: qua_han
+    description: khoản nợ quá hạn
+    kind: flag
+    default: 0
+  cases:
+  - passage_id: '185562:15'
+    quotes:
+    - lãi suất vay vốn bằng 127% lãi suất vay vốn đối với hộ nghèo theo từng thời kỳ do Thủ tướng Chính phủ quy định
+    when: qua_han == 0
+    formula: 1.27 * ls_ho_ngheo
+  - passage_id: '185562:15'
+    quotes:
+    - lãi suất vay vốn bằng 127% lãi suất vay vốn đối với hộ nghèo
+    - Lãi suất nợ quá hạn bằng 130% lãi suất vay vốn theo quy định tại khoản 1, khoản 2 Điều này
+    when: qua_han == 1
+    formula: 1.3 * 1.27 * ls_ho_ngheo
+  drafted_by: Claude (Claude Code), 2026-11-28
+  reviewed_by: [qhuyitb]
+  note: Chỉ áp dụng cho đối tượng khoản 1 (Điều 7) hoặc khoản 2 (Điều 15) Điều 9 Luật Việc làm; đối tượng khoản 3, 4, 8 vay bằng lãi suất hộ nghèo.
+- id: nđ338-22-tien-cong-lam-them
+  doc_id: '185562'
+  doc_num: 338/2025/NĐ-CP
+  article: '22'
+  title: Tiền công làm thêm giờ trong việc làm công theo hình thức tham gia của cộng đồng
+  asked: tiền công làm thêm giờ tối thiểu
+  unit: đồng
+  facts:
+  - name: tien_cong_gio
+    description: tiền công tính theo giờ theo khoản 2
+  - name: so_gio
+    description: số giờ làm thêm
+  - name: ngay_nghi_tuan
+    description: làm thêm vào ngày nghỉ hằng tuần
+    kind: flag
+    default: 0
+  - name: ngay_le
+    description: làm thêm vào ngày nghỉ lễ, tết
+    kind: flag
+    default: 0
+  cases:
+  - passage_id: '185562:22'
+    quotes:
+    - Vào ngày thường, ít nhất bằng 150%
+    when: ngay_nghi_tuan == 0 and ngay_le == 0
+    formula: 1.5 * tien_cong_gio * so_gio
+  - passage_id: '185562:22'
+    quotes:
+    - Vào ngày nghỉ hằng tuần, ít nhất bằng 200%
+    when: ngay_nghi_tuan == 1 and ngay_le == 0
+    formula: 2 * tien_cong_gio * so_gio
+  - passage_id: '185562:22'
+    quotes:
+    - Vào ngày nghỉ lễ, tết, ít nhất bằng 300%
+    when: ngay_le == 1
+    formula: 3 * tien_cong_gio * so_gio
+  drafted_by: Claude (Claude Code), 2026-11-28
+  reviewed_by: [qhuyitb]
+- id: nđ338-30-ho-tro-dao-tao-ky-nang
+  doc_id: '185562'
+  doc_num: 338/2025/NĐ-CP
+  article: '30'
+  title: Hỗ trợ 70% chi phí bồi dưỡng kỹ năng nghề, ngoại ngữ theo yêu cầu hợp đồng cung ứng (có mức trần)
+  asked: mức hỗ trợ chi phí đào tạo
+  unit: đồng
+  facts:
+  - name: chi_phi
+    description: chi phí đào tạo của khóa học
+  - name: muc_tran
+    description: mức hỗ trợ tối đa theo điểm a, b khoản 2 Điều 30
+  cases:
+  - passage_id: '185562:30:3'
+    quotes:
+    - mức hỗ trợ bằng 70% chi phí đào tạo của từng khóa học
+    formula: min(0.7 * chi_phi, muc_tran)
+  drafted_by: Claude (Claude Code), 2026-11-28
+  reviewed_by: [qhuyitb]

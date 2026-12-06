@@ -51,6 +51,15 @@ Phép kiểm, theo thứ tự (`check_table`):
 
 Phép kiểm 11–15 thêm sau buổi đo test 18/11 (deviation #83): bảng kiểm phủ dữ kiện, công thức và
 quote nhưng điều kiện chỉ kiểm cú pháp, đại lượng được hỏi và nguồn của trường hợp không kiểm gì.
+
+Thẻ công thức (`formula_cards.py`, deviation #90): Điều trong ngữ cảnh có thẻ thì mô hình chỉ chọn thẻ
+và trích dữ kiện (`_card_attempt`); bảng dựng từ thẻ. Các phép kiểm việc chép luật (4, 8, 9, 11, 14 và
+"mọi số trong câu hỏi phải có dữ kiện") đã chạy offline trên thẻ nên bỏ; giữ phép kiểm dữ kiện (quote
+trong câu hỏi, giá trị khớp quote, đủ dữ kiện thẻ cần), chọn trường hợp (5–7) và kết quả (10, 13, 15).
+Dữ kiện câu hỏi không nêu mà mô hình vẫn điền (giá trị bằng mặc định của thẻ, hay số 0 không có căn cứ)
+được bỏ trước khi dựng bảng (`drop_unstated_facts`); dữ kiện số bằng 0 từ câu phủ định ("không có phụ
+cấp") là hợp lệ. Đoạn của trường hợp được chọn phải có trong ngữ cảnh để câu trả lời trích được. Không có thẻ, mô hình
+báo không thẻ nào đúng, hay thẻ không đạt sau lượt làm lại thì đi bảng tự chép như trước.
 """
 
 from __future__ import annotations
@@ -61,6 +70,7 @@ import math
 import re
 from dataclasses import dataclass
 from functools import lru_cache
+from typing import TYPE_CHECKING
 
 from langchain_core.messages import HumanMessage, SystemMessage
 from pydantic import ValidationError
@@ -77,9 +87,11 @@ from lawrag.agent.nodes.retrieve import query_of
 from lawrag.agent.quote_match import normalize_text, quote_in_text
 from lawrag.agent.state import (
     CalcCase,
+    CalcFact,
     CalcTable,
     CalcTableResult,
     Calculation,
+    CardFacts,
     State,
     passage_id_prefixes,
 )
@@ -93,6 +105,9 @@ from lawrag.tools.calculate import (
     evaluate_condition,
     normalize_expression,
 )
+
+if TYPE_CHECKING:
+    from lawrag.agent.formula_cards import CardFact, FormulaCard
 
 log = logging.getLogger(__name__)
 
@@ -188,6 +203,45 @@ def _allowed_values(quote: str) -> list[float]:
     if not numbers_in(quote) or any(word in lowered for word in _CONDITION_WORDS):
         allowed += [0.0, 1.0]
     return allowed
+
+
+_NEGATION_RE = re.compile(r"\b(?:không|chưa)\b", re.IGNORECASE)
+
+
+def _negated_zero(value: float, quote: str) -> bool:
+    """Dữ kiện số bằng 0 từ câu phủ định không kèm số ("không có phụ cấp", "chưa có thâm niên")."""
+    return _close(value, 0) and not numbers_in(quote) and bool(_NEGATION_RE.search(quote))
+
+
+def _card_fact_supported(fact: CalcFact, spec: CardFact, question: str) -> bool:
+    """Dữ kiện của thẻ có căn cứ trong câu hỏi: quote nằm trong câu hỏi và giá trị khớp quote (cờ là
+    0/1; dữ kiện số khớp số trong quote, hoặc bằng 0 khi quote là câu phủ định)."""
+    if not fact.quote.strip() or not quote_in_text(fact.quote, question):
+        return False
+    if spec.kind == "flag":
+        return fact.value in (0, 1)
+    return _negated_zero(fact.value, fact.quote) or any(
+        _close(fact.value, a) for a in _numeric_values(fact.quote)
+    )
+
+
+def drop_unstated_facts(card: FormulaCard, facts: list[CalcFact], question: str) -> list[CalcFact]:
+    """Bỏ dữ kiện mô hình điền cho điều câu hỏi không nêu, trước khi dựng bảng từ thẻ.
+
+    Dữ kiện không có căn cứ trong câu hỏi (quote rỗng, quote không có trong câu hỏi, hay giá trị không
+    khớp quote) mà giá trị bằng mặc định của thẻ, hoặc là dữ kiện số bằng 0, là cách mô hình nói "câu
+    hỏi không nêu": bỏ ra để dùng mặc định của thẻ, thẻ không có mặc định thì trường hợp cần dữ kiện đó
+    báo thiếu thay vì tính với 0. Dữ kiện khác không có căn cứ giữ lại để phép kiểm báo lỗi."""
+    kept = []
+    for fact in facts:
+        spec = card.fact(fact.name)
+        if spec is not None and not _card_fact_supported(fact, spec, question):
+            if spec.default is not None and _close(fact.value, spec.default):
+                continue
+            if spec.kind == "number" and _close(fact.value, 0):
+                continue
+        kept.append(fact)
+    return kept
 
 
 def _flag_with_number(value: float, quote: str) -> bool:
@@ -377,6 +431,54 @@ def _check_facts(table: CalcTable, question: str) -> list[str]:
     return problems
 
 
+def _check_card_facts(table: CalcTable, card: FormulaCard, question: str) -> list[str]:
+    """Phép kiểm dữ kiện của bảng dựng từ thẻ: tên là dữ kiện của thẻ, không trùng, quote nằm trong
+    câu hỏi, giá trị khớp số trong quote (cờ có/không là 0/1). Dữ kiện mặc định của thẻ quote rỗng.
+
+    Không bắt mọi số của câu hỏi phải có dữ kiện: thẻ đã định đại lượng nào vào công thức, số khác
+    của câu hỏi (năm, số hiệu, chi tiết bên lề) không đổi phép tính."""
+    problems: list[str] = []
+    names = [f.name for f in table.facts]
+    problems += [f"dữ kiện bị trùng: {n}" for n in sorted({n for n in names if names.count(n) > 1})]
+    for fact in table.facts:
+        spec = card.fact(fact.name)
+        if spec is None:
+            problems.append(f"dữ kiện {fact.name} không có trong thẻ {card.id}")
+            continue
+        if not fact.quote.strip():
+            if spec.default is None or not _close(fact.value, spec.default):
+                problems.append(
+                    f"dữ kiện {fact.name} thiếu quote trong câu hỏi; chép nguyên văn cụm câu hỏi nêu "
+                    "dữ kiện này, câu hỏi không nêu thì bỏ dữ kiện ra"
+                )
+            continue
+        if not quote_in_text(fact.quote, question):
+            problems.append(f"dữ kiện {fact.name}: quote không có trong câu hỏi")
+        elif spec.kind == "flag" and fact.value not in (0, 1):
+            problems.append(f"dữ kiện {fact.name} là điều kiện có/không, giá trị phải là 1 hoặc 0")
+        elif spec.kind == "number" and not (
+            _negated_zero(fact.value, fact.quote)
+            or any(_close(fact.value, a) for a in _numeric_values(fact.quote))
+        ):
+            problems.append(
+                f"dữ kiện {fact.name}: giá trị {format_vn(fact.value)} không khớp số trong quote "
+                f"'{fact.quote}'"
+            )
+    return problems
+
+
+def _missing_card_facts(table: CalcTable, card: FormulaCard, chosen: int) -> list[str]:
+    """Dữ kiện trường hợp được chọn cần mà câu hỏi không nêu và thẻ không có mặc định."""
+    case = table.cases[chosen]
+    given = {f.name for f in table.facts}
+    needed = (_names(case.formula) or set()) | (_names(case.when) or set())
+    return [
+        f"thiếu dữ kiện {n} ({spec.description}); câu hỏi không nêu thì không tính được"
+        for n in sorted(needed - given)
+        if (spec := card.fact(n)) is not None
+    ]
+
+
 def _same_result(table: CalcTable, matched: list[int]) -> bool:
     """Mọi trường hợp khớp cho cùng một kết quả: chọn trường hợp nào cũng ra một con số.
 
@@ -396,9 +498,12 @@ def _same_result(table: CalcTable, matched: list[int]) -> bool:
     return all(_close(results[0], r) for r in results[1:])
 
 
-def _check_cases(table: CalcTable, passages: list[Passage]) -> tuple[list[str], list[int]]:
+def _check_cases(
+    table: CalcTable, passages: list[Passage], card: FormulaCard | None = None
+) -> tuple[list[str], list[int]]:
     """Phép kiểm 4–7; trả (lỗi, chỉ số các trường hợp khớp dữ kiện). Nhiều trường hợp khớp mà khác
-    kết quả là lỗi và trả danh sách rỗng."""
+    kết quả là lỗi và trả danh sách rỗng. Bảng của thẻ (`card`) bỏ phép kiểm chép luật (4, 11, 14):
+    đã kiểm offline, và trường hợp không áp dụng không cần có đoạn trong ngữ cảnh."""
     problems: list[str] = []
     values = {f.name: f.value for f in table.facts}
     matched: list[int] = []
@@ -408,6 +513,20 @@ def _check_cases(table: CalcTable, passages: list[Passage]) -> tuple[list[str], 
     table_numbers = [v for case in table.cases for q in case.quotes for v in _numeric_values(q)]
     for i, case in enumerate(table.cases):
         label = f"trường hợp {i + 1}"
+        if card is not None:
+            when_names = _names(case.when)
+            unknown = sorted(n for n in (when_names or set()) if n not in values)
+            if when_names is None or unknown:
+                # Dữ kiện câu hỏi không nêu: điều kiện không xét được, `_missing_card_facts` báo
+                all_evaluated = False
+                continue
+            try:
+                if evaluate_condition(case.when, values):
+                    matched.append(i)
+            except UnsafeExpressionError as exc:
+                all_evaluated = False
+                problems.append(f"{label}: điều kiện lỗi: {exc}")
+            continue
         own = _passage_text(case.passage_id, passages)
         grounded = table_numbers + (_numeric_values(own) if own is not None else [])
         problems += [
@@ -448,13 +567,18 @@ def _check_cases(table: CalcTable, passages: list[Passage]) -> tuple[list[str], 
         except UnsafeExpressionError as exc:
             all_evaluated = False
             problems.append(f"{label}: điều kiện lỗi: {exc}")
-    problems += [
-        f"ngữ cảnh còn công thức '{lhs} = …' ở đoạn {pid} mà bảng chỉ chép một trường hợp; chép thêm "
-        "mỗi công thức thành một trường hợp với điều kiện áp dụng của nó"
-        for lhs, pid in _uncopied_formulas(table, passages)
-    ]
+    if card is None:
+        problems += [
+            f"ngữ cảnh còn công thức '{lhs} = …' ở đoạn {pid} mà bảng chỉ chép một trường hợp; chép "
+            "thêm mỗi công thức thành một trường hợp với điều kiện áp dụng của nó"
+            for lhs, pid in _uncopied_formulas(table, passages)
+        ]
     if table.cases and not matched and all_evaluated:
-        problems.append("không trường hợp nào khớp dữ kiện; sửa điều kiện hoặc dữ kiện")
+        problems.append(
+            "không trường hợp nào khớp dữ kiện; sửa điều kiện hoặc dữ kiện"
+            if card is None
+            else "không trường hợp nào của thẻ khớp dữ kiện; kiểm lại các điều kiện có/không"
+        )
     if len(matched) > 1 and not _same_result(table, matched):
         listed = ", ".join(str(i + 1) for i in matched)
         problems.append(f"nhiều trường hợp cùng khớp ({listed}); sửa điều kiện cho loại trừ nhau")
@@ -463,9 +587,14 @@ def _check_cases(table: CalcTable, passages: list[Passage]) -> tuple[list[str], 
 
 
 def _check_chosen(
-    table: CalcTable, chosen: int, question: str, passages: list[Passage]
+    table: CalcTable,
+    chosen: int,
+    question: str,
+    passages: list[Passage],
+    card: FormulaCard | None = None,
 ) -> tuple[list[str], Calculation | None]:
-    """Phép kiểm 8–10, 13, 15 trên trường hợp được chọn; đạt thì tính."""
+    """Phép kiểm 8–10, 13, 15 trên trường hợp được chọn; đạt thì tính. Bảng của thẻ bỏ 8, 9 và phép
+    kiểm số của câu hỏi chưa dùng (thẻ đã kiểm offline), thêm: đủ dữ kiện và đoạn có trong ngữ cảnh."""
     case = table.cases[chosen]
     label = f"trường hợp {chosen + 1}"
     quotes = " ".join(case.quotes)
@@ -474,6 +603,8 @@ def _check_chosen(
     cited = _cited_id(case, passages)
     params = CalculateInput(expression=case.formula, variables=used, passage_id=cited)
     quote_numbers = numbers_in(quotes)
+    if card is not None:
+        return _check_card_chosen(table, chosen, question, passages, card, params, cited)
     problems = [
         f"{label}: tỷ lệ {format_vn(rate)}% không có trong quote của trường hợp"
         for value, rate in rates_not_in_passage(params, quotes)
@@ -550,19 +681,81 @@ def _check_chosen(
     )
 
 
+def _check_card_chosen(
+    table: CalcTable,
+    chosen: int,
+    question: str,
+    passages: list[Passage],
+    card: FormulaCard,
+    params: CalculateInput,
+    cited: str,
+) -> tuple[list[str], Calculation | None]:
+    """Phép kiểm 10, 13, 15 cho trường hợp được chọn của bảng dựng từ thẻ, thêm đủ dữ kiện và đoạn
+    của trường hợp có trong ngữ cảnh; đạt thì tính."""
+    case = table.cases[chosen]
+    label = f"trường hợp {chosen + 1} của thẻ {card.id}"
+    problems = _missing_card_facts(table, card, chosen)
+    if _passage_text(case.passage_id, passages) is None:
+        problems.append(f"{label}: đoạn {case.passage_id} chưa có trong ngữ cảnh")
+    if problems:
+        return problems, None
+    if _EXTRA_RE.search(_asking_sentence(question)) and _computes_total(params):
+        problems.append(
+            f"câu hỏi hỏi phần tăng thêm nhưng {label} tính tổng; thẻ này không đúng đại lượng hỏi"
+        )
+    hint = next((p.validity_hint for p in passages if p.passage_id == cited), None)
+    if hint:
+        problems.append(f"{label} lấy từ {cited} có ghi chú cần kiểm hiệu lực ({hint})")
+    result = calculate(None, params)
+    if result.error is not None:
+        problems.append(f"{label}: công thức lỗi: {result.error}")
+    elif result.result is None or not math.isfinite(result.result) or result.result < 0:
+        problems.append("kết quả âm hoặc không hữu hạn")
+    if problems or result.result_text is None:
+        return problems, None
+    head = (
+        f"Thẻ {card.id}, trường hợp {chosen + 1}: {case.when or 'luôn áp dụng'} — "
+        f'"{" … ".join(case.quotes)}"'
+    )
+    return [], Calculation(
+        expression=case.formula,
+        variables=params.variables,
+        passage_id=cited,
+        doc_id=result.doc_id,
+        result_text=result.result_text,
+        steps=[head, *result.steps],
+    )
+
+
 def check_table(
-    table: CalcTable, question: str, passages: list[Passage]
+    table: CalcTable,
+    question: str,
+    passages: list[Passage],
+    card: FormulaCard | None = None,
 ) -> tuple[list[str], CalcSolution | None]:
-    """Chạy mọi phép kiểm; có lỗi thì trả (lỗi, None), đạt thì trả ([], lời giải)."""
-    problems = _check_facts(table, question)
-    case_problems, matched = _check_cases(table, passages)
+    """Chạy mọi phép kiểm; có lỗi thì trả (lỗi, None), đạt thì trả ([], lời giải). `card`: bảng
+    dựng từ thẻ công thức, chạy bộ phép kiểm của thẻ."""
+    if card is None:
+        problems = _check_facts(table, question)
+    else:
+        problems = _check_card_facts(table, card, question)
+    case_problems, matched = _check_cases(table, passages, card)
     problems += case_problems
     if not matched:
+        if card is not None and not problems:
+            # Điều kiện có dữ kiện câu hỏi không nêu nên không xét được trường hợp nào
+            given = {f.name for f in table.facts}
+            needed = {n for c in table.cases for n in (_names(c.when) or set())} - given
+            problems = [
+                f"thiếu dữ kiện {n} ({spec.description}) để xét điều kiện của thẻ"
+                for n in sorted(needed)
+                if (spec := card.fact(n)) is not None
+            ] or ["không trường hợp nào của thẻ khớp dữ kiện"]
         return problems, None
     # Nhiều trường hợp khớp cùng kết quả: trường hợp đầu qua phép kiểm 8–10 là căn cứ của con số
     first_problems: list[str] = []
     for chosen in matched:
-        chosen_problems, calculation = _check_chosen(table, chosen, question, passages)
+        chosen_problems, calculation = _check_chosen(table, chosen, question, passages, card)
         if calculation is not None:
             break
         first_problems = first_problems or chosen_problems
@@ -582,16 +775,113 @@ def _feedback(table: CalcTable, problems: list[str]) -> str:
     )
 
 
+def _card_attempt(
+    question: str,
+    passages: list[Passage],
+    context_text: str,
+    cards: list[FormulaCard],
+    deps: AgentDeps,
+) -> CalcTableResult | None:
+    """Lượt thẻ công thức: mô hình chọn thẻ và trích dữ kiện, code dựng bảng từ thẻ rồi kiểm; làm lại
+    tối đa `calc_table_retries` lượt kèm lỗi. Trả kết quả `verified`, hoặc None kèm lý do trong
+    `CalcTableResult` có `status="skipped"` (mô hình báo không thẻ nào đúng, structured output hỏng,
+    hay thẻ không đạt) để generate đi bảng tự chép."""
+    from lawrag.agent.formula_cards import card_table, describe_cards
+
+    by_id = {c.id: c for c in cards}
+    system, user_template = load_prompt("calc_facts")
+    feedback = ""
+    problems: list[str] = []
+    card_id: str | None = None
+    attempts = 0
+    for _ in range(deps.settings.calc_table_retries + 1):
+        attempts += 1
+        user = user_template.format(
+            cards=describe_cards(cards), context=context_text, question=question, feedback=feedback
+        )
+        try:
+            choice = invoke_structured(
+                deps.llm, CardFacts, [SystemMessage(content=system), HumanMessage(content=user)]
+            )
+        except (StructuredOutputError, ValidationError) as exc:
+            log.warning("thẻ công thức: structured output hỏng", exc_info=True)
+            problems = [*problems, f"structured output hỏng: {type(exc).__name__}"]
+            break
+        if not choice.card_id.strip():
+            problems = [*problems, "mô hình báo không thẻ nào đúng đại lượng câu hỏi"]
+            break
+        card = by_id.get(choice.card_id.strip())
+        if card is None:
+            problems = [f"không có thẻ {choice.card_id} trong danh sách"]
+            feedback = (
+                "LỖI CẦN SỬA:\n- "
+                + problems[0]
+                + f"; mã hợp lệ: {', '.join(by_id)}. Không thẻ nào tính đúng đại lượng câu hỏi "
+                "thì để card_id rỗng."
+            )
+            continue
+        card_id = card.id
+        table = card_table(card, drop_unstated_facts(card, choice.facts, question))
+        problems, solution = check_table(table, question, passages, card)
+        if solution is not None:
+            return CalcTableResult(
+                status="verified",
+                attempts=attempts,
+                table=table,
+                chosen=solution.chosen,
+                calculation=solution.calculation,
+                unit=card.unit,
+                source="card",
+                card_id=card.id,
+            )
+        feedback = (
+            f"LƯỢT TRƯỚC: card_id={card.id}, facts={choice.model_dump_json(include={'facts'})}\n"
+            "LỖI CẦN SỬA:\n" + "\n".join(f"- {p}" for p in problems)
+        )
+    return CalcTableResult(
+        status="skipped", attempts=attempts, problems=[], card_id=card_id, card_problems=problems
+    )
+
+
 def run_calc_table(
-    question: str, passages: list[Passage], context_text: str, deps: AgentDeps
+    question: str,
+    passages: list[Passage],
+    context_text: str,
+    deps: AgentDeps,
+    cards: list[FormulaCard] | None = None,
 ) -> CalcTableResult:
     """Gọi LLM chép bảng, kiểm, làm lại tối đa `calc_table_retries` lượt kèm danh sách lỗi.
+
+    `cards`: thẻ công thức ứng viên (Điều trong ngữ cảnh có thẻ, deviation #90); có thì thử lượt thẻ
+    trước, đạt thì dùng, không thì đi bảng tự chép và giữ `card_id`, `card_problems` để báo cáo.
 
     `verified`: đạt mọi phép kiểm, có con số. `withheld`: còn lỗi sau lượt cuối, không đưa con số.
     `skipped`: mô hình báo câu không cần tính, hoặc structured output hỏng ngay lượt đầu (giữ cách cũ);
     sau một bảng không đạt thì hai trường hợp này là `withheld`.
     `context_ids` để trống; generate ghi vào.
     """
+    card_info: dict[str, object] = {}
+    card_attempts = 0
+    if cards:
+        card_result = _card_attempt(question, passages, context_text, cards, deps)
+        if card_result is not None and card_result.status == "verified":
+            return card_result
+        if card_result is not None:
+            card_attempts = card_result.attempts
+            card_info = {
+                "card_id": card_result.card_id,
+                "card_problems": card_result.card_problems,
+            }
+    result = _run_llm_table(question, passages, context_text, deps)
+    if not card_info:
+        return result
+    return result.model_copy(update={**card_info, "attempts": result.attempts + card_attempts})
+
+
+def _run_llm_table(
+    question: str, passages: list[Passage], context_text: str, deps: AgentDeps
+) -> CalcTableResult:
+    """Bảng mô hình tự chép (đường của deviation #78)."""
     system, user_template = load_prompt("calc_table")
     failed: CalcTable | None = None  # bảng lượt trước, không qua phép kiểm
     problems: list[str] = []

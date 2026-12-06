@@ -17,6 +17,7 @@ import type {
 } from "@/lib/types.ts";
 
 import { count } from "../Pager";
+import { documentDraft, useOptionalWidget } from "../widget/WidgetProvider";
 
 interface Loaded {
   docId: string;
@@ -25,10 +26,12 @@ interface Loaded {
 }
 
 // Một văn bản: thông tin, hiệu lực, mục lục Điều (bấm để đọc nguyên văn), văn bản liên quan.
-// `?dieu=98` mở sẵn Điều 98 và cuộn tới, dùng cho link từ thẻ trích dẫn trong khung chat.
+// `?article=98` mở sẵn Điều 98 và cuộn tới, dùng cho link từ thẻ trích dẫn trong khung chat; link cũ
+// `?dieu=98` (trước khi đổi URL sang tiếng Anh, #158) vẫn nhận.
 export function DocumentView() {
   const docId = decodeURIComponent(String(useParams<{ docId: string }>().docId ?? ""));
-  const focus = useSearchParams().get("dieu");
+  const params = useSearchParams();
+  const focus = params.get("article") ?? params.get("dieu");
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [texts, setTexts] = useState<Record<string, PublicArticle | string>>({});
   const [open, setOpen] = useState<Record<string, boolean>>({});
@@ -67,7 +70,7 @@ export function DocumentView() {
   // Cuộn tới Điều được nhắc trong link một lần, khi mục lục đã hiện
   useEffect(() => {
     if (!focus || scrolled.current || !loaded?.doc) return;
-    const el = document.getElementById(`dieu-${focus}`);
+    const el = document.getElementById(`article-${focus}`);
     if (el) {
       el.scrollIntoView({ block: "start" });
       scrolled.current = true;
@@ -80,12 +83,23 @@ export function DocumentView() {
     if (willOpen && !texts[a.article_id]) void loadArticle(a.article_id);
   }
 
+  // Báo cho chatbot ở góc màn hình văn bản đang xem (#160): chip "Hỏi về văn bản này" không phải gọi
+  // API thêm. Rời trang thì xóa.
+  const widget = useOptionalWidget();
+  const setPageDocument = widget?.setPageDocument;
+  const shown = loaded?.doc && loaded.docId === docId ? loaded.doc : null;
+  useEffect(() => {
+    if (!setPageDocument || !shown) return;
+    setPageDocument({ id: shown.doc_id, docNum: shown.doc_num, title: shown.title, article: focus });
+    return () => setPageDocument(null);
+  }, [setPageDocument, shown, focus]);
+
   if (!loaded || loaded.docId !== docId) return <p className="muted">Đang tải văn bản…</p>;
   if (!loaded.doc) {
     return (
       <div className="portal">
         <p className="error">{loaded.error}</p>
-        <Link href="/van-ban">← Quay lại tra cứu</Link>
+        <Link href="/documents">← Quay lại tra cứu</Link>
       </div>
     );
   }
@@ -95,7 +109,7 @@ export function DocumentView() {
   return (
     <div className="portal doc-view">
       <nav className="breadcrumb small" aria-label="Đường dẫn">
-        <Link href="/">Trang chủ</Link> / <Link href="/van-ban">Tra cứu văn bản</Link> /{" "}
+        <Link href="/">Trang chủ</Link> / <Link href="/documents">Tra cứu văn bản</Link> /{" "}
         <span>{doc.doc_num ?? doc.doc_id}</span>
       </nav>
       <header className="doc-header">
@@ -132,9 +146,17 @@ export function DocumentView() {
           </div>
         </dl>
         <div className="row-actions start">
+          {/* Mở chatbot ở góc và điền sẵn câu hỏi (#160); link /chat?q= cho trường hợp tắt JavaScript */}
           <Link
-            href={`/hoi-dap?q=${encodeURIComponent(`Văn bản ${doc.doc_num ?? doc.title} quy định những nội dung chính nào?`)}`}
+            href={`/chat?q=${encodeURIComponent(`Văn bản ${doc.doc_num ?? doc.title} quy định những nội dung chính nào?`)}`}
             className="button"
+            onClick={(e) => {
+              if (!widget) return;
+              e.preventDefault();
+              widget.openWith(
+                documentDraft({ id: doc.doc_id, docNum: doc.doc_num, title: doc.title, article: focus }),
+              );
+            }}
           >
             Hỏi về văn bản này
           </Link>
@@ -164,7 +186,7 @@ export function DocumentView() {
                   return (
                     <li
                       key={a.article_id}
-                      id={a.number ? `dieu-${a.number}` : undefined}
+                      id={a.number ? `article-${a.number}` : undefined}
                       className={a.number === focus ? "article focus" : "article"}
                     >
                       <button
@@ -237,7 +259,7 @@ function ValidityEvents({ events }: { events: ArticleValidityEvent[] }) {
                 {" "}
                 theo{" "}
                 {e.source_in_corpus && e.source_doc_id ? (
-                  <Link href={`/van-ban/${encodeURIComponent(e.source_doc_id)}`}>{e.source_doc_num}</Link>
+                  <Link href={`/documents/${encodeURIComponent(e.source_doc_id)}`}>{e.source_doc_num}</Link>
                 ) : (
                   e.source_doc_num
                 )}
@@ -311,7 +333,7 @@ function RelationItem({ r }: { r: Relation }) {
   return (
     <>
       {r.in_corpus ? (
-        <Link href={`/van-ban/${encodeURIComponent(r.other_doc_id)}`}>
+        <Link href={`/documents/${encodeURIComponent(r.other_doc_id)}`}>
           {r.other_doc_num ?? r.other_doc_id}
         </Link>
       ) : (

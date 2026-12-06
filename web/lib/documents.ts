@@ -1,13 +1,13 @@
-// Trang văn bản `/van-ban/<mã>`: tách mã từ đường dẫn để `proxy.ts` kiểm với backend.
+// Trang văn bản `/documents/<mã>`: tách mã từ đường dẫn để `proxy.ts` kiểm với backend.
 
 // Trang tĩnh gọi `notFound()`; `proxy.ts` chuyển (rewrite) mã không có sang đây để nhận HTTP 404
-export const MISSING_DOCUMENT_SLUG = "khong-tim-thay";
-export const MISSING_DOCUMENT_PATH = `/van-ban/${MISSING_DOCUMENT_SLUG}`;
+export const MISSING_DOCUMENT_SLUG = "not-found";
+export const MISSING_DOCUMENT_PATH = `/documents/${MISSING_DOCUMENT_SLUG}`;
 
-// "/van-ban/139264" -> "139264". null khi không phải trang một văn bản (danh sách `/van-ban`, trang
-// `khong-tim-thay`) hoặc mã không giải mã được; chuỗi rỗng không xảy ra vì mẫu cần một đoạn.
+// "/documents/139264" -> "139264". null khi không phải trang một văn bản (danh sách `/documents`, trang
+// `not-found`) hoặc mã không giải mã được; chuỗi rỗng không xảy ra vì mẫu cần một đoạn.
 export function documentIdOf(pathname: string): string | null {
-  const m = /^\/van-ban\/([^/]+)\/?$/.exec(pathname);
+  const m = /^\/documents\/([^/]+)\/?$/.exec(pathname);
   if (!m) return null;
   let id: string;
   try {

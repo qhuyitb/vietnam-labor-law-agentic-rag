@@ -156,7 +156,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
           Tài khoản {user.email} không có quyền quản trị. Quản trị viên được cấp bằng lệnh{" "}
           <code className="rounded bg-muted px-1 py-0.5 text-xs">make create-admin</code> trên máy chủ.
         </p>
-        <Link href="/hoi-dap" className={buttonVariants({ variant: "outline", size: "lg", className: "mt-2 w-full" })}>
+        <Link href="/chat" className={buttonVariants({ variant: "outline", size: "lg", className: "mt-2 w-full" })}>
           Về trang hỏi đáp
         </Link>
       </Gate>
@@ -249,7 +249,7 @@ function Shell({ user, children }: { user: User; children: ReactNode }) {
               <SidebarMenu>
                 <SidebarMenuItem>
                   <SidebarMenuButton
-                    render={<Link href="/hoi-dap" />}
+                    render={<Link href="/chat" />}
                     tooltip="Về trang hỏi đáp"
                     className="text-sidebar-foreground/80"
                   >

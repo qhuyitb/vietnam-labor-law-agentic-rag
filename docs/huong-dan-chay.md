@@ -108,7 +108,7 @@ make data-pull SNAPSHOT=2026-10-01   # chọn snapshot khác
   trước khi thêm trường lọc như `superseded_by_doc_id` không có index đó); in
   `payload index tạo thêm: ...` hoặc `không có, đã đủ`.
 
-Mong đợi: `manifest: 2313 văn bản, snapshot 2026-10-01` và `index: 32729 point, green` (tag `index-2026-10-01-v10`). Sau đó
+Mong đợi: `manifest: 2313 văn bản, snapshot 2026-10-01` và `index: 32731 point, green` (tag `index-2026-10-01-v11`). Sau đó
 `make metadata-pull` (tiêu đề và tóm tắt máy sinh cho Điều không có tiêu đề, 678 dòng bản 26/10), `make migrate`,
 rồi mục 3 (`make process && make knowledge`), rồi mục 3.3 (`make load-db`). Không chạy `make index`. Đặt
 `SNAPSHOT_DATE` trong `.env` trùng ngày snapshot đã tải.
@@ -116,20 +116,20 @@ rồi mục 3 (`make process && make knowledge`), rồi mục 3.3 (`make load-db
 Thiếu `metadata-pull` thì `chunks.jsonl` và PostgreSQL không có tiêu đề máy sinh, lệch với payload của index
 (khoảng 700 chunk). Máy đã có `data/processed/generated_article_metadata.jsonl` cũ thì `metadata-pull` dừng để
 không ghi đè: dời file cũ đi rồi chạy lại. Mong đợi ở `make process`: `metadata Điều do máy sinh đã áp dụng: 664;
-cache cũ/không khớp: 0` và `chunks.jsonl` có 32.729 dòng.
+cache cũ/không khớp: 0` và `chunks.jsonl` có 32.731 dòng.
 
 **Máy đã chạy Qdrant 1.12 từ trước** (image đổi sang `v1.19.2` ngày 2026-10-23): dữ liệu trong
 volume cũ và snapshot `v6` tạo bằng 1.12 không mở thẳng được bằng 1.19 (lỗi `unknown variant on_disk`).
 Index chỉ là bản sao của HF, nên xóa volume rồi nạp lại index trên HF (từ `v7` là định dạng 1.19; `v8`
-thêm payload hiệu lực đọc từ câu chữ; `v9` đánh chỉ mục lại sau khi sửa chữ bị tách ở #100; `v10` cùng vector với v9, payload thêm ngày hết hiệu lực suy ra cho bộ lọc `as_of`):
+thêm payload hiệu lực đọc từ câu chữ; `v9` đánh chỉ mục lại sau khi sửa chữ bị tách ở #100; `v10` cùng vector với v9, payload thêm ngày hết hiệu lực suy ra cho bộ lọc `as_of`; `v11` thêm vá công thức NĐ 145/2020 và payload hiệu lực sau #135, #137):
 
 ```bash
 make down
 docker volume rm lawrag_qdrant_data      # chỉ xóa index Qdrant; PostgreSQL ở volume khác, giữ nguyên
-make up && make index-pull               # tải và nạp index-2026-10-01-v10
+make up && make index-pull               # tải và nạp index-2026-10-01-v11
 ```
 
-Mong đợi `index: 32729 point, green` và không còn cảnh báo `qdrant-client ... is incompatible with
+Mong đợi `index: 32731 point, green` và không còn cảnh báo `qdrant-client ... is incompatible with
 server version`. Đã đổi payload sau lần đẩy index gần nhất (ví dụ `make index-payload`) thì chạy lại
 bước đó sau `index-pull`. Lần sau nâng bản phụ Qdrant thì đi từng bản một (1.19 → 1.20 → …), mỗi bước
 kiểm collection còn `green` đủ point, rồi `make index-push` với `INDEX_ID` mới.
@@ -735,17 +735,27 @@ AGENT_RETRIEVE_THINKING=true make agent-dev ARGS="--limit 0"
 # mỗi dòng có trường calc_table (status verified/withheld/skipped, problems, bảng, phép tính)
 CALC_TABLE_ENABLED=true make agent-dev ARGS="--limit 0"
 CALC_TABLE_ENABLED=true make agent-dev ARGS="--split test --limit 0 --workers 4"
+# Thẻ công thức (deviation #90): bảng dựng sẵn từ data/formula_cards/*.yaml, mô hình chỉ chọn thẻ và trích
+# dữ kiện; cần bật cả bảng trường hợp -> agent-calc-table-cards-<split>-<giờ>.jsonl, calc_table.source = card|llm
+make formula-cards-check                         # kiểm thẻ với chunks.jsonl: quote nguyên văn, số có trong quote, AST, tên biến
+make formula-scope                               # tầng 1 → data/formula_cards/coverage.csv, in "độ phủ nhãn A: 115/117" (giữ nhãn đã gán)
+CALC_TABLE_ENABLED=true FORMULA_CARDS_ENABLED=true make agent-dev ARGS="--split all --limit 0 --workers 4"
 # Chạy song song 4 câu (nhanh hơn; độ trễ trong jsonl không dùng để báo cáo, config.workers = 4)
 make agent-dev ARGS="--split test --limit 0 --workers 4"
 # Bộ 150 câu batch 3 (đo chính thức sau đóng băng, deviation #83): kiểm nhãn với kho; các lệnh đo
 # thêm --file/--questions data/testset/questions_batch3.jsonl --split all
 make testset-batch3                              # questions_batch3.csv -> questions_batch3.jsonl (150 câu, 111 test + 39 dev)
+make testset-batch4                              # questions_batch4.csv -> questions_batch4.jsonl (47 câu, issue #166, tất cả split test); sau đó xóa data/testset/cv_folds.json rồi make eval-cv để chia lại 5 fold trên 375 câu
 # Bộ câu hỏi lại (HITL): HITL bật, tự trả lời câu hỏi lại bằng cột tra_loi_bo_sung
 make testset-hitl                                # questions_hitl.csv -> questions_hitl.jsonl
 make agent-hitl                                  # -> docs/results/baseline/agent-hitl-all-<giờ>.jsonl
 make eval-citations ARGS="--file docs/results/baseline/agent-hitl-all-<giờ>.jsonl --questions data/testset/questions_hitl.jsonl --split all"
 # So từng câu agent (A) với bản cơ sở (B) trên cùng split: thắng/thua/hòa, McNemar, KTC bootstrap
 make eval-compare ARGS="--a docs/results/baseline/agent-test-<giờ>.jsonl --b docs/results/baseline/test-<giờ>.jsonl --split test"
+# Kiểm tra chéo 5-fold trên toàn bộ 328 câu (deviation #91): mỗi run gộp file của questions.jsonl và batch 3;
+# in trung bình ± độ lệch chuẩn của 5 fold, KTC bootstrap 95%, McNemar run đầu với từng run sau
+make eval-cv ARGS="--run agent=<agent-all>.jsonl,<b3-agent>.jsonl --run cs=<cs-all>.jsonl,<b3-cs>.jsonl --out docs/results/cv-<nhãn>.md"
+# Kiểm: "Cỡ fold: 66, 66, 66, 65, 65" và dòng "thiếu N câu" đúng bằng số câu chưa chạy của run đó
 # Bản cơ sở chạy cả câu ngoài phạm vi (không có route) để so "không trả lời câu ngoài phạm vi"
 make baseline-dev ARGS="--verify --split test --limit 0 --include-refuse"
 ```
@@ -1073,7 +1083,7 @@ chặn), nên đừng bỏ bước `ufw`. Demo qua Cloudflare Tunnel không cầ
 Kiểm tra đúng, thử tay trên trình duyệt:
 
 1. Trang chủ `/` có ô hỏi nhanh, số liệu kho, chủ đề thường gặp; gõ câu hỏi rồi Enter thì sang
-   khung chat `/hoi-dap` và câu hỏi được gửi luôn. Khung chat `/hoi-dap` có dòng cảnh báo "không thay thế tư vấn pháp lý của luật sư". Hỏi một câu: các bước hiện
+   khung chat `/chat` và câu hỏi được gửi luôn. Khung chat `/chat` có dòng cảnh báo "không thay thế tư vấn pháp lý của luật sư". Hỏi một câu: các bước hiện
    dần (phân tích câu hỏi, tra cứu văn bản kèm tham số, lọc hiệu lực, đánh giá ngữ cảnh, sinh, kiểm
    trích dẫn), rồi câu trả lời với thẻ trích dẫn: số hiệu, Điều/Khoản, đoạn nguyên văn, nhãn hiệu lực,
    "Đã kiểm trích dẫn", link vbpl.vn.
@@ -1087,9 +1097,9 @@ Kiểm tra đúng, thử tay trên trình duyệt:
    đọc và đồng ý" thì nút "Đăng ký" bị vô hiệu. Xóa tài khoản: avatar > Thông tin cá nhân > tab "Xóa tài
    khoản" (hoặc `/profile`), nhập mật khẩu và tích xác nhận; xong là về trang chủ ở trạng thái khách, đăng
    nhập lại bằng tài khoản đó báo sai thông tin. Tài khoản admin chỉ thấy hướng dẫn thu hồi quyền trước.
-   Mở `/van-ban/999999999` (mã không có trong kho) phải ra "Không tìm thấy văn bản" với HTTP 404
-   (`curl -I http://localhost:3000/van-ban/999999999`).
-5. Lịch sử hội thoại: đã đăng nhập thì khung chat `/hoi-dap` có thanh bên. Hỏi một câu là hội thoại hiện trong
+   Mở `/documents/999999999` (mã không có trong kho) phải ra "Không tìm thấy văn bản" với HTTP 404
+   (`curl -I http://localhost:3000/documents/999999999`).
+5. Lịch sử hội thoại: đã đăng nhập thì khung chat `/chat` có thanh bên. Hỏi một câu là hội thoại hiện trong
    thanh bên; "+ Hội thoại mới" rồi bấm lại hội thoại cũ thì các lượt cũ hiện lại và hỏi tiếp được;
    nút × xóa hội thoại. Khách (chưa đăng nhập) không có thanh bên, có dòng nhắc đăng nhập để lưu.
 6. Quản trị: cấp quyền bằng `make create-admin EMAIL=ban@example.com`. `make api` truyền `INDEX_ID` (mặc
@@ -1357,6 +1367,7 @@ Thêm hoặc sửa công thức xong, áp vào kho (CPU đủ, chỉ nhúng lạ
 ```bash
 make process && make knowledge && make load-db       # chunk và bảng PostgreSQL có công thức
 .venv/bin/python -m lawrag.processing.indexer --doc-id 152668   # nhúng lại văn bản đã vá, xóa point cũ
+make formula-cards-check                              # thẻ công thức vẫn khớp chunk đã đổi
 make testset                                          # nhãn vẫn khớp kho (chunk_id có thể đổi khi Điều bị tách)
 ```
 

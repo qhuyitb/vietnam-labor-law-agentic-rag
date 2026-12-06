@@ -1,0 +1,42 @@
+# Thẻ công thức của Nghị định 162/2026/NĐ-CP (doc_id 2d2f4fe0-59a4-11f1-88ec-354c1d3c22f4) điều chỉnh lương hưu, trợ cấp.
+# Quote chép nguyên văn từ kho (snapshot 2026-10-01); kiểm bằng `make formula-cards-check`.
+
+- id: nđ162-2-dieu-chinh-luong-huu
+  doc_id: 2d2f4fe0-59a4-11f1-88ec-354c1d3c22f4
+  doc_num: 162/2026/NĐ-CP
+  article: '2'
+  title: Điều chỉnh lương hưu, trợ cấp BHXH và trợ cấp hằng tháng từ 01/7/2026 (tăng 8%, mức thấp được tăng thêm)
+  asked: mức lương hưu, trợ cấp từ tháng 7 năm 2026
+  unit: đồng/tháng
+  facts:
+  - name: muc_thang_6
+    description: mức lương hưu, trợ cấp bảo hiểm xã hội, trợ cấp hằng tháng của tháng 6 năm 2026
+  - name: doi_tuong_tang_them
+    description: thuộc nhóm được điều chỉnh tăng thêm khi mức hưởng thấp (khoản 2 Điều 1 Nghị định 162/2026)
+    kind: flag
+    default: 0
+  cases:
+  - passage_id: 2d2f4fe0-59a4-11f1-88ec-354c1d3c22f4:2
+    quotes:
+    - điều chỉnh tăng thêm 8% trên mức lương hưu, trợ cấp bảo hiểm xã hội và trợ cấp hằng tháng của tháng 6 năm 2026
+    when: doi_tuong_tang_them == 0
+    formula: muc_thang_6 + 0.08 * muc_thang_6
+  - passage_id: 2d2f4fe0-59a4-11f1-88ec-354c1d3c22f4:2
+    quotes:
+    - điều chỉnh tăng thêm 8% trên mức lương hưu, trợ cấp bảo hiểm xã hội và trợ cấp hằng tháng của tháng 6 năm 2026
+    - Tăng thêm 300.000 đồng/người/tháng đối với những người có mức hưởng bằng hoặc thấp hơn 3.500.000 đồng/người/tháng
+    when: doi_tuong_tang_them == 1 and muc_thang_6 + 0.08 * muc_thang_6 <= 3500000
+    formula: muc_thang_6 + 0.08 * muc_thang_6 + 300000
+  - passage_id: 2d2f4fe0-59a4-11f1-88ec-354c1d3c22f4:2
+    quotes:
+    - điều chỉnh tăng thêm 8% trên mức lương hưu, trợ cấp bảo hiểm xã hội và trợ cấp hằng tháng của tháng 6 năm 2026
+    - Tăng lên bằng 3.800.000 đồng/người/tháng đối với những người có mức hưởng cao hơn 3.500.000 đồng/người/tháng nhưng thấp hơn 3.800.000 đồng/người/tháng
+    when: doi_tuong_tang_them == 1 and muc_thang_6 + 0.08 * muc_thang_6 > 3500000 and muc_thang_6 + 0.08 * muc_thang_6 < 3800000
+    formula: '3800000'
+  - passage_id: 2d2f4fe0-59a4-11f1-88ec-354c1d3c22f4:2
+    quotes:
+    - điều chỉnh tăng thêm 8% trên mức lương hưu, trợ cấp bảo hiểm xã hội và trợ cấp hằng tháng của tháng 6 năm 2026
+    when: doi_tuong_tang_them == 1 and muc_thang_6 + 0.08 * muc_thang_6 >= 3800000
+    formula: muc_thang_6 + 0.08 * muc_thang_6
+  drafted_by: Claude (Claude Code), 2026-11-28
+  reviewed_by: [qhuyitb]

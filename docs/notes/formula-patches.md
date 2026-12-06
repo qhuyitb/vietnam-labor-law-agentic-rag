@@ -2,7 +2,7 @@
 
 Sinh bằng `make formula-audit` (`processing/formula_patches.py`). Mỗi dòng chưa vá: mở link vbpl, tải bản gốc (PDF/DOC đính kèm, hoặc bản đã ký trên datafiles.chinhphu.vn, Công báo), gõ lại công thức thành một `FormulaPatch` (câu neo, công thức, nguồn, trang, người gõ), người khác đối chiếu rồi điền `reviewed_by`. Ảnh nhúng có thể là logo, chữ ký, bảng: chỉ vá ảnh là công thức.
 
-## Đã vá (4)
+## Đã vá (6)
 
 | Văn bản | Điều.Khoản | Nguồn | Trang | Người gõ | Người duyệt |
 |---|---|---|---|---|---|
@@ -10,8 +10,10 @@ Sinh bằng `make formula-audit` (`processing/formula_patches.py`). Mỗi dòng 
 | 145/2020/NĐ-CP | 56.2 | https://datafiles.chinhphu.vn/cpp/files/vbpq/2020/12/145.signed.pdf | 42 | Claude (Claude Code), 2026-11-07 | Người duyệt 1, 2026-11-22 |
 | 145/2020/NĐ-CP | 57.1 | https://datafiles.chinhphu.vn/cpp/files/vbpq/2020/12/145.signed.pdf | 42 | Claude (Claude Code), 2026-11-07 | Người duyệt 1, 2026-11-22 |
 | 145/2020/NĐ-CP | 57.2 | https://datafiles.chinhphu.vn/cpp/files/vbpq/2020/12/145.signed.pdf | 43 | Claude (Claude Code), 2026-11-07 | Người duyệt 1, 2026-11-22 |
+| 158/2025/NĐ-CP | 23.1 | https://datafiles.chinhphu.vn/cpp/files/vbpq/2025/6/158-ndcp.signed.pdf | 23 | Claude (Claude Code), 2026-11-28 | **chưa duyệt** |
+| 158/2025/NĐ-CP | 24.2 | https://datafiles.chinhphu.vn/cpp/files/vbpq/2025/6/158-ndcp.signed.pdf | 24 | Claude (Claude Code), 2026-11-28 | **chưa duyệt** |
 
-## Còn nghi mất công thức (370 chỗ, 290 chỗ thuộc văn bản còn hiệu lực toàn bộ hoặc một phần)
+## Còn nghi mất công thức (367 chỗ, 287 chỗ thuộc văn bản còn hiệu lực toàn bộ hoặc một phần)
 
 | Văn bản | Hiệu lực | Loại | Vị trí (chunk, hoặc chữ ngay trước ảnh) | vbpl |
 |---|---|---|---|---|
@@ -114,10 +116,6 @@ Sinh bằng `make formula-audit` (`processing/formula_patches.py`). Mỗi dòng 
 | 138/2026/NĐ-CP | in_force | ảnh nhúng | ; CHỨNG CHỈ KỸ NĂNG NGHỀ QUỐC GIA NATIONAL OCCUPATIONAL SKILLS CERTIFICATE CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM THE SOCIALIST REPUBLIC OF VIETNAM | https://vbpl.vn/van-ban/chi-tiet/x--c471f060-8c80-11f1-aa25-0b4610036912 |
 | 157/2025/NĐ-CP | in_force | mất chữ | 179780:17 | https://vbpl.vn/van-ban/chi-tiet/x--179780 |
 | 157/2025/NĐ-CP | in_force | ảnh nhúng |  này. 3. Mức bình quân thu nhập và tiền lương làm căn cứ đóng bảo hiểm xã hội bắt buộc để tính lương hưu và chế độ trợ cấp một lần được tính theo công thức sau: | https://vbpl.vn/van-ban/chi-tiet/x--179780 |
-| 158/2025/NĐ-CP | in_force | mất chữ | 178757:23:1 | https://vbpl.vn/van-ban/chi-tiet/x--178757 |
-| 158/2025/NĐ-CP | in_force | mất chữ | 178757:24 | https://vbpl.vn/van-ban/chi-tiet/x--178757 |
-| 158/2025/NĐ-CP | in_force | ảnh nhúng | g 1. Thời gian hưởng trợ cấp hằng tháng được xác định căn cứ vào thời gian đóng, căn cứ đóng bảo hiểm xã hội của người lao động và được tính theo công thức sau: | https://vbpl.vn/van-ban/chi-tiet/x--178757 |
-| 158/2025/NĐ-CP | in_force | ảnh nhúng | với mức cao hơn mức trợ cấp hưu trí xã hội tại thời điểm giải quyết, mức trợ cấp hằng tháng cao hơn mức trợ cấp hưu trí xã hội được xác định theo công thức sau: | https://vbpl.vn/van-ban/chi-tiet/x--178757 |
 | 159/2025/NĐ-CP | in_force | mất chữ | 179149:6 | https://vbpl.vn/van-ban/chi-tiet/x--179149 |
 | 159/2025/NĐ-CP | in_force | mất chữ | 179149:7 | https://vbpl.vn/van-ban/chi-tiet/x--179149 |
 | 159/2025/NĐ-CP | in_force | mất chữ | 179149:8 | https://vbpl.vn/van-ban/chi-tiet/x--179149 |
@@ -267,6 +265,7 @@ Sinh bằng `make formula-audit` (`processing/formula_patches.py`). Mỗi dòng 
 | 104/2024/TT-BQP | expired_partial | ảnh nhúng | Nơi nhận: - Như Điều 2; - BHXH tỉnh; - BHXHVN. GIÁM ĐỐC Phụ lục VII (Kèm theo Thông tư số 104/2024/TT-BQP ngày 27 tháng 11 năm 2024 của Bộ trưởng Bộ Quốc phòng) | https://vbpl.vn/van-ban/chi-tiet/x--175483 |
 | 104/2024/TT-BQP | expired_partial | ảnh nhúng |  trợ cấp một lần theo Quyết định số 49/2015/QĐ-TTg ngày 14/10/2015 của Thủ tướng Chính phủ (Kèm theo Công văn đề nghị số….. ngày....tháng....năm 20.....của…………) | https://vbpl.vn/van-ban/chi-tiet/x--175483 |
 | 104/2024/TT-BQP | expired_partial | ảnh nhúng | ---- DANH SÁCH ĐỐI TƯỢNG TỪ TRẦN ĐỀ NGHỊ TRỢ CẤP MAI TÁNG PHÍ theo Quyết định số 49/2015/QĐ-TTg (Kèm theo Công văn đề nghị số….ngày ….tháng …. năm 20….. của………) | https://vbpl.vn/van-ban/chi-tiet/x--175483 |
+| 145/2020/NĐ-CP | expired_partial | mất chữ | 152668:57:dau | https://vbpl.vn/van-ban/chi-tiet/x--152668 |
 | 21/2021/TT-BLĐTBXH | expired_partial | ảnh nhúng |  định của pháp luật về người lao động Việt Nam đi làm việc ở nước ngoài theo hợp đồng./. ……, ngày… tháng… năm….. Người đăng ký (Ký tên, ghi rõ họ tên) Mẫu số 06 | https://vbpl.vn/van-ban/chi-tiet/x--162453 |
 | 22/2018/TT-BNNPTNT | expired_partial | ảnh nhúng | g tư số 22/2018/TT-BNNPTNT ngày 15/11/2018 của Bộ trưởng Bộ Nông nghiệp và Phát triển nông thôn) 1. Mẫu chứng chỉ thuyền trưởng tàu cá - Mẫu chứng chỉ mặt trước | https://vbpl.vn/van-ban/chi-tiet/x--133904 |
 | 23/2015/TT-BLĐTBXH | expired_partial | mất chữ | 69532:6 | https://vbpl.vn/van-ban/chi-tiet/x--69532 |

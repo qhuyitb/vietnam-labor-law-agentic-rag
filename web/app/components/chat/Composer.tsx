@@ -1,7 +1,7 @@
 "use client";
 
 import { COMPOSER_PRIVACY } from "@/lib/privacy.ts";
-import { useLayoutEffect, useRef, type FormEvent, type KeyboardEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, type FormEvent, type KeyboardEvent } from "react";
 
 import { SendIcon, StopIcon } from "./icons";
 
@@ -16,6 +16,8 @@ export function Composer({
   onStop,
   busy,
   awaiting,
+  compact = false,
+  focusKey,
 }: {
   value: string;
   onChange: (v: string) => void;
@@ -23,8 +25,19 @@ export function Composer({
   onStop: () => void;
   busy: boolean;
   awaiting: boolean;
+  // Cửa sổ chat nhỏ (#160): chỉ một dòng cảnh báo ngắn ở chân
+  compact?: boolean;
+  // Đổi giá trị thì focus vào ô nhập, con trỏ ở cuối (mở cửa sổ, điền sẵn câu hỏi)
+  focusKey?: number;
 }) {
   const area = useRef<HTMLTextAreaElement>(null);
+
+  useEffect(() => {
+    const el = area.current;
+    if (focusKey === undefined || !el) return;
+    el.focus();
+    el.setSelectionRange(el.value.length, el.value.length);
+  }, [focusKey]);
 
   useLayoutEffect(() => {
     const el = area.current;
@@ -59,7 +72,10 @@ export function Composer({
           placeholder={
             awaiting
               ? "Nhập thông tin bổ sung…"
-              : "Nhập câu hỏi về Hợp đồng, Lương, Thử việc, Sa thải..."
+              : compact
+                ? // cửa sổ chat nhỏ: câu ngắn để không tràn sang dòng thứ hai
+                  "Hỏi về hợp đồng, lương, thử việc…"
+                : "Nhập câu hỏi về Hợp đồng, Lương, Thử việc, Sa thải..."
           }
           aria-label={awaiting ? "Thông tin bổ sung" : "Câu hỏi"}
         />
@@ -78,10 +94,16 @@ export function Composer({
           </button>
         )}
       </div>
-      <p className="disclaimer" role="note">
-        Hệ thống chỉ tra cứu và tóm tắt văn bản pháp luật có trong kho, có thể sai hoặc thiếu; không
-        thay thế tư vấn pháp lý của luật sư. {COMPOSER_PRIVACY}
-      </p>
+      {compact ? (
+        <p className="disclaimer disclaimer-compact" role="note">
+          Chỉ để tham khảo, không thay thế tư vấn của luật sư.
+        </p>
+      ) : (
+        <p className="disclaimer" role="note">
+          Hệ thống chỉ tra cứu và tóm tắt văn bản pháp luật có trong kho, có thể sai hoặc thiếu; không
+          thay thế tư vấn pháp lý của luật sư. {COMPOSER_PRIVACY}
+        </p>
+      )}
     </form>
   );
 }
