@@ -237,3 +237,34 @@ def test_tu_don_loi_thi_chi_log_khong_chan_khoi_dong(caplog) -> None:
     thread.join(timeout=10)
     assert not thread.is_alive()
     assert "tự dọn dữ liệu quá hạn lúc khởi động lỗi" in caplog.text
+
+
+def _roll_runtime(**overrides) -> Runtime:
+    return Runtime(
+        settings(redis_url="", qdrant_url=":memory:", **overrides),
+        graph_factory=lambda: None,
+        engine=memory_engine(),
+        limiter=NoLimit(),
+        ip_limiter=NoLimit(),
+        auth_limiter=NoLimit(),
+        feedback_limiter=NoLimit(),
+        checkpointer=FakeSaver(),
+        probes={},
+    )
+
+
+def test_api_khong_roll_hieu_luc_khi_tat_co() -> None:
+    """VALIDITY_ROLL_ENABLED=false (đo trên kho cố định): không có thread roll (deviation #94)."""
+    app = create_app(_roll_runtime(validity_roll_enabled=False))
+    with TestClient(app):
+        assert app.state.validity_roll_thread is None
+
+
+def test_api_bat_co_thi_roll_nen_va_dung_khi_tat_api() -> None:
+    app = create_app(_roll_runtime(validity_roll_enabled=True))
+    with TestClient(app) as client:
+        assert client.get("/health").status_code == 200
+        thread = app.state.validity_roll_thread
+        assert thread is not None
+    thread.join(timeout=10)
+    assert not thread.is_alive()

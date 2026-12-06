@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+from datetime import datetime
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal
+from zoneinfo import ZoneInfo
 
-from pydantic import Field
+from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -115,6 +117,10 @@ class Settings(BaseSettings):
     # `filter_validity`. Bật cho API; `run_baseline` tắt mặc định để một cú bấm trên trang quản trị
     # không lặng lẽ đổi số đo (giống `hitl_enabled`, review #132 B5).
     disabled_docs_enabled: bool = True
+    # Nhãn hiệu lực cấp văn bản tự cập nhật theo ngày thật (processing/validity_roll.py, deviation #94):
+    # API roll lúc khởi động và mỗi ngày 00:01 giờ VN. Đặt false khi đo trên kho cố định mà API
+    # chạy chung kho đó, để nhãn của snapshot không bị đổi giữa các lượt đo.
+    validity_roll_enabled: bool = True
 
     # Cấu hình ablation của graph agent (deviation #62), đổi qua env, không sửa code giữa các lượt:
     # 5a tắt CRAG (bỏ grade_context và expand_or_rewrite, một vòng truy xuất rồi sinh); 5b tắt
@@ -187,7 +193,10 @@ class Settings(BaseSettings):
     api_trust_proxy_headers: bool = False
 
     # Kho dữ liệu
-    snapshot_date: str = "2026-01-01"
+    # Ngày snapshot: ngày tải (ghi vào manifest, metadata chunk) và mốc "hôm nay" khi process/knowledge
+    # suy hiệu lực. Để trống (hoặc không đặt) thì là hôm nay theo giờ Việt Nam, như DAG Airflow; đặt
+    # một ngày cụ thể để khóa kho, ví dụ SNAPSHOT_DATE=2026-10-01 khi dựng lại kho của lượt đo cũ.
+    snapshot_date: str = Field(default="", validate_default=True)
     domain: str = "labor"
     data_dir: Path = Path("data")
     # Lọc phạm vi kho lúc đọc (processing/scope.py, deviation #14)
@@ -202,6 +211,13 @@ class Settings(BaseSettings):
     check_source_timeout_s: int = Field(default=10, ge=1)
     check_source_max_retries: int = Field(default=2, ge=1)
     check_source_max_pages: int = Field(default=5, ge=1)
+
+    @field_validator("snapshot_date")
+    @classmethod
+    def _snapshot_today_when_empty(cls, value: str) -> str:
+        """Trống thì lấy ngày hôm nay theo giờ Việt Nam (UTC+7), dạng YYYY-MM-DD."""
+        value = value.strip()
+        return value or datetime.now(ZoneInfo("Asia/Ho_Chi_Minh")).date().isoformat()
 
     @property
     def raw_dir(self) -> Path:
