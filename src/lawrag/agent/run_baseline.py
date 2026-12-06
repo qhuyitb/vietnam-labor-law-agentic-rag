@@ -50,6 +50,7 @@ from lawrag.agent.graph import (
     run_question,
 )
 from lawrag.agent.state import Citation, State
+from lawrag.agent.timing import NodeTimer, aggregate
 from lawrag.config import Settings, get_settings
 from lawrag.eval.testset import Question, norm_doc_num, read_questions
 from lawrag.tools.base import Passage
@@ -155,8 +156,9 @@ def record(
     error: str | None,
     config: dict[str, Any],
     hitl: dict[str, Any] | None = None,
+    timing: dict[str, dict[str, float]] | None = None,
 ) -> dict[str, Any]:
-    """Một dòng jsonl kết quả của một câu."""
+    """Một dòng jsonl kết quả của một câu; `timing` là bảng theo node của `NodeTimer`."""
     state = state or {}
     citations = state.get("citations") or []
     context_ids = {p.passage_id for p in state.get("context") or []}
@@ -192,6 +194,7 @@ def record(
         ),
         "gold_hit": gold_hit(question, citations, state.get("context") or []),
         "latency_s": round(latency_s, 2),
+        "timing": timing or {},
         "error": error,
         "config": config,
     }
@@ -470,13 +473,15 @@ def main(argv: list[str] | None = None, *, deps: AgentDeps | None = None) -> int
             start = time.perf_counter()
             state, error, hitl_info = None, None, None
             thread_id = f"{args.graph}-{stamp}-{question.id}"
+            timer = NodeTimer()  # mỗi câu một bộ đo, chạy song song không lẫn nhau
+            run_callbacks = [*callbacks, timer]
             try:
                 if args.hitl:
                     state, hitl_info = run_with_reply(
                         graph,
                         question,
                         thread_id=thread_id,
-                        callbacks=callbacks,
+                        callbacks=run_callbacks,
                         tags=tags,
                         session_id=f"{args.graph}-{stamp}",
                     )
@@ -485,7 +490,7 @@ def main(argv: list[str] | None = None, *, deps: AgentDeps | None = None) -> int
                         graph,
                         question.question,
                         thread_id=thread_id,
-                        callbacks=callbacks,
+                        callbacks=run_callbacks,
                         tags=tags,
                         session_id=f"{args.graph}-{stamp}",
                     )
@@ -502,6 +507,7 @@ def main(argv: list[str] | None = None, *, deps: AgentDeps | None = None) -> int
                 error=error,
                 config=config,
                 hitl=hitl_info,
+                timing=timer.summary(),
             )
 
         def write(row: dict[str, Any]) -> None:
@@ -583,6 +589,31 @@ def _print_table(rows: list[dict[str, Any]]) -> None:
         from_sub = sum(i is not None and i >= 1 for i in indexes)
         print(f"đoạn từ câu con trong ngữ cảnh: {from_sub}/{len(indexes)}")
         _print_loop_stats([r for r in routed if r.get("route_label") == "retrieve"])
+    _print_timing(rows)
+
+
+def _print_timing(rows: list[dict[str, Any]]) -> None:
+    """Thời gian theo node cộng trên mọi câu: phần trăm, giây trung bình mỗi câu, phần của LLM.
+
+    Chỉ đúng nghĩa với lượt `--workers 1`; chạy song song thì các câu tranh GPU nên thời gian
+    LLM bị đội lên.
+    """
+    timings = [r["timing"] for r in rows if r.get("timing")]
+    if not timings:
+        return
+    total = aggregate(timings)
+    node_s = sum(e["s"] for e in total.values())
+    llm_s = sum(e["llm_s"] for e in total.values())
+    n = len(timings)
+    print(f"thời gian theo node ({n} câu, trung bình {node_s / n:.1f} s/câu, LLM {llm_s / n:.1f}):")
+    print(f"  {'node':<20} {'%':>5} {'s/câu':>7} {'LLM %':>6} {'LLM/câu':>8} {'token ra/câu':>12}")
+    for node, e in sorted(total.items(), key=lambda kv: -kv[1]["s"]):
+        share = e["s"] / node_s * 100 if node_s else 0.0
+        llm_share = e["llm_s"] / e["s"] * 100 if e["s"] else 0.0
+        print(
+            f"  {node:<20} {share:>5.1f} {e['s'] / n:>7.2f} {llm_share:>6.0f} "
+            f"{e['llm_calls'] / n:>8.1f} {e['completion_tokens'] / n:>12.0f}"
+        )
 
 
 def percentile(values: list[int], q: float) -> int:
