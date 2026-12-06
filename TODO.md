@@ -441,4 +441,5 @@ Phụ trách phần ứng dụng (`api/` và giao diện): **Nguyễn Văn Quang
 - [ ] Slide bảo vệ + kịch bản demo (chuẩn bị câu hỏi mỗi nhóm, có câu tính toán)
 - [ ] Thuê GPU trước ngày demo 30 phút, chạy một câu warm-up; chuẩn bị pod dự phòng ở datacenter khác
 - [ ] Dự phòng khẩn cấp (chỗ duy nhất dùng API host sẵn, deviation #38): đăng ký provider host Qwen3-14B (OpenRouter / DeepInfra / tương đương), nạp vài USD, chạy `make llm-check` qua 4/4; `.env.demo-fallback` trỏ sang endpoint đó (gồm cả biến chọn kiểu backend để tắt thinking đúng cách); lệnh `make demo-fallback` copy env rồi restart riêng API; ưu tiên pod dự phòng, provider là đường cuối; test đổi qua lại và bấm giờ trước ngày demo (deviations #23)
+  - 2026-12-06: `make demo-fallback` / `make demo-primary` (chép `.env.demo-fallback` thành `.env.override`, `config.py` và compose đọc sau `.env`; tạo lại container `api`, in `/ready`), mẫu `.env.demo-fallback.example`, test `tests/test_config.py`. Còn lại: đăng ký provider và nạp tiền, `make llm-check` 4/4 qua provider, bấm giờ đổi qua lại trước ngày demo
 - [ ] Dọn repo: README, hướng dẫn chạy, license dữ liệu
