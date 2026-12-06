@@ -22,8 +22,9 @@ Cách làm (thăm dò 06/12, docs/notes/vbpl-survey.md mục 12):
    đọc các file này, nên văn bản lao động mới thành điểm xuất phát của `discover` như danh mục.
 
 Lần chạy sau bỏ qua cặp (id, publicDate) đã xử lý. Lỗi tạm thời (mạng, 5xx) thì item đó không
-được đánh dấu, mốc mới không vượt qua nó, và lệnh trả mã 1; chạy lại sẽ thử lại. Một văn bản lỗi
-5xx mãi thì chặn mọi lần sau: kiểm tay rồi vượt qua nó bằng `--since <ngày sau publicDate của nó>`. Không xóa gì
+được đánh dấu, mốc mới không vượt qua nó, và lệnh trả mã 1; chạy lại sẽ thử lại. Id lỗi ở 3 lần
+chạy (`GIVE_UP_AFTER`) thì bỏ cuộc: đánh dấu đã xử lý, ghi vào `report.gave_up`, in cảnh báo, để
+một văn bản nguồn trả 5xx mãi không chặn mọi lần cập nhật sau. Không xóa gì
 trong `data/raw`; tải đè doc, history, diagram như `crawler --refresh`.
 
 Sau lệnh này chạy `make discover crawl process knowledge load-db index-sync` (DAG Airflow chế độ
@@ -44,7 +45,6 @@ from __future__ import annotations
 
 import argparse
 import sys
-import time
 from collections import Counter
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
@@ -70,6 +70,8 @@ PAGE_SIZE = 500
 DEFAULT_OVERLAP_DAYS = 7
 # 40 trang × 500 = 20 nghìn lượt đăng; hai tháng 10–12/2026 mới có 11 trang
 DEFAULT_MAX_PAGES = 40
+# Một id lỗi tạm thời ở chừng này lần chạy thì bỏ cuộc (đánh dấu đã xử lý, in cảnh báo)
+GIVE_UP_AFTER = 3
 
 __all__ = [
     "UpdatePlan",
@@ -281,20 +283,38 @@ def apply_update(
         if n % 100 == 0:
             log(f"  refreshed {n}/{len(diagrams)} diagrams")
 
+    # Lỗi lặp lại ở GIVE_UP_AFTER lần chạy (tính cả lần này) thì bỏ cuộc, để một văn bản nguồn trả
+    # 5xx mãi không chặn mọi lần cập nhật sau; id bỏ cuộc được ghi lại và in cảnh báo
+    errors = set(plan.failed) | bad
+    history = Counter(
+        doc_id
+        for update in _update_files(store)
+        for doc_id in (update.get("report") or {}).get("errors") or []
+    )
+    gave_up = {doc_id for doc_id in errors if history[doc_id] + 1 >= GIVE_UP_AFTER}
+    for doc_id in sorted(gave_up):
+        log(
+            f"  WARNING [{doc_id}] failed {GIVE_UP_AFTER} runs in a row, giving up; check it by hand"
+        )
     # Item chưa xong: lỗi diagram, văn bản đăng lại tải lỗi, hoặc tác động lên đích tải lỗi
-    unfinished = set(plan.failed) | bad
-    for target in bad:
+    still_bad = bad - gave_up
+    unfinished = (set(plan.failed) - gave_up) | still_bad
+    for target in still_bad:
         unfinished |= plan.sources.get(target, set())
     by_id = {str(i["id"]): i for i in plan.items}
     processed = [
-        [doc_id, _pub(by_id[doc_id])] for doc_id in plan.checked if doc_id not in unfinished
+        [doc_id, _pub(by_id[doc_id])]
+        for doc_id in plan.checked + sorted(gave_up & set(plan.failed))
+        if doc_id not in unfinished
     ]
     pending = [_pub(i) for i in plan.items if str(i["id"]) in unfinished]
     # Mốc mới không vượt qua item chưa xong, để lần sau còn lật tới nó
     mark = min(pending) if pending else max((_pub(i) for i in plan.items), default=since)
-    checked_at = time.strftime("%Y-%m-%dT%H:%M:%S")
+    now = datetime.now()
+    checked_at = now.isoformat(timespec="seconds")
     store.write_json(
-        updates_dir(store) / f"{checked_at.replace('-', '').replace(':', '')}.json",
+        # micro giây trong tên để hai lần chạy cùng một giây không ghi đè nhau; tên sắp theo thời gian
+        updates_dir(store) / f"{now.strftime('%Y%m%dT%H%M%S%f')}.json",
         {
             "checked_at": checked_at,
             "since": since,
@@ -306,6 +326,8 @@ def apply_update(
                 "republished": plan.republished,
                 "affected": {k: sorted(v) for k, v in sorted(plan.affected.items())},
                 "failed": sorted(unfinished),
+                "errors": sorted(errors),
+                "gave_up": sorted(gave_up),
             },
         },
     )

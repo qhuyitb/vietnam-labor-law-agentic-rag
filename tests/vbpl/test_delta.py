@@ -6,7 +6,7 @@ from tests.vbpl.fakes import FakeClient, doc_payload, history_payload
 
 from lawrag.storage.raw import RawStore
 from lawrag.vbpl.crawler import manifest_row
-from lawrag.vbpl.delta import compare, format_report, probe
+from lawrag.vbpl.delta import compare, format_report, latest_rows, probe
 
 SNAP = "2026-09-15"
 
@@ -124,3 +124,8 @@ def test_probe_limit_does_not_mark_unvisited_documents_as_gone():
 
     assert report.gone == []
     assert report.unchanged == 1
+
+
+def test_latest_rows_keeps_one_row_per_id_the_last_one():
+    rows = [{"id": "1", "v": 1}, {"id": "2", "v": 1}, {"id": "1", "v": 2}]
+    assert latest_rows(rows) == [{"id": "1", "v": 2}, {"id": "2", "v": 1}]

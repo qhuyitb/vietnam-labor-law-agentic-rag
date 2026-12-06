@@ -231,3 +231,15 @@ def test_refresh_retries_documents_listed_in_failed_ids(tmp_path):
     client = make_client()
     assert run(store, client) == 0
     assert "A" in calls(client, "doc")
+
+
+def test_document_failing_three_runs_is_given_up(tmp_path):
+    store = make_store(tmp_path)
+    client = make_client()
+    client.flaky = {"N2"}
+    assert run(store, client) == 1
+    assert run(store, client) == 1
+    # lần thứ ba vẫn lỗi: bỏ cuộc, mốc đi tiếp, lệnh trả 0 để pipeline chạy tiếp
+    assert run(store, client) == 0
+    assert ("N2", "2026-11-10T09:00:00") in seen(store)
+    assert checkpoint(store) == "2026-11-20T10:00:00.5"
