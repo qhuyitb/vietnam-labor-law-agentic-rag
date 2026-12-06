@@ -20,9 +20,12 @@ RUN pip install --no-cache-dir "apache-airflow[postgres]==3.3.2" \
 # phụ thuộc mới phải build lại. Có extra `models` (torch bản CPU, như Dockerfile.api) vì bước
 # `index-sync` embedding chunk mới trên CPU (deviation #92); trọng số BGE-M3 lấy từ cache Hugging Face
 # của máy, bind-mount vào HF_HOME (docker-compose.yml).
+# Không chép `src`: chỉ một package rỗng để `pip install -e` cài phụ thuộc và ghi đường dẫn editable
+# tới /opt/lawrag/src; code thật đến từ bind-mount. Chép `src` vào đây thì đổi một file code cũng làm
+# lớp cài torch và phụ thuộc chạy lại từ đầu, `make airflow-up` mất vài phút (06/12).
 COPY --chown=airflow:0 pyproject.toml constraints.txt README.md /opt/lawrag/
-COPY --chown=airflow:0 src /opt/lawrag/src
-RUN python -m venv /opt/lawrag-venv \
+RUN mkdir -p /opt/lawrag/src/lawrag && touch /opt/lawrag/src/lawrag/__init__.py \
+    && python -m venv /opt/lawrag-venv \
     && /opt/lawrag-venv/bin/pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cpu \
         "torch==$(grep -E '^torch==' /opt/lawrag/constraints.txt | cut -d= -f3)" \
     && /opt/lawrag-venv/bin/pip install --no-cache-dir -c /opt/lawrag/constraints.txt -e "/opt/lawrag[models]"
