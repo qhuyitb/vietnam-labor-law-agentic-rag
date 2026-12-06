@@ -1177,6 +1177,30 @@ make monitoring-down && make api-down # xong buổi; `make api-up` lại nếu c
   lại từ cache trống thì `docker compose -f docker/docker-compose.yml restart redis` (Redis không lưu đĩa).
   Bộ dev chỉ 61 câu nên chạy vài phút là các câu lặp lại: số "có cache" là trường hợp câu hỏi lặp.
 
+### 3.11. Dữ liệu thật cho trang quản trị (GĐ 6)
+
+Hỏi thật qua API để các trang `/admin` có dữ liệu chụp màn hình cho báo cáo; script chỉ gọi endpoint
+công khai, không ghi thẳng vào database. Cần GPU đang chạy vLLM và API **bình thường** (`make api` hoặc
+`make api-up`): HITL bật để có câu hỏi lại, không dùng `make loadtest-api` (nó tắt HITL).
+
+```bash
+make admin-traffic ARGS=--dry-run     # in 48 phiên / 50 câu sẽ hỏi, không gọi API
+curl -s localhost:8090/ready          # llm phải ok
+make admin-traffic                    # khoảng 25 s mỗi câu; ARGS="--seed 1" để chọn bộ câu khác
+```
+
+- Đăng ký 3 tài khoản `nguoidung<N>.<YYYYMMDDHHMM>@example.com`, mật khẩu ngẫu nhiên in ở cuối (không
+  lưu vào file); vài câu hỏi với tư cách khách (tối đa 4, dưới hạn mức khách 5 câu một ngày).
+- 50 câu: 28 câu có căn cứ (7 câu mỗi nhóm 1, 2, 3, 5), 6 câu ngoài phạm vi, 6 câu không căn cứ trong
+  kho, 6 câu hỏi lại của `questions_hitl.jsonl` (5 câu bổ sung qua `/resume`, 1 câu bỏ dở), 2 cặp
+  câu nối tiếp trên cùng phiên. Mỗi câu trả lời được đánh giá 👍/👎 theo nhãn bộ kiểm thử; mỗi người
+  gửi một góp ý chung. Câu không trả lời được do graph tự ghi vào hàng đợi leo thang.
+- Đầu ra: `data/admin_traffic/<YYYYMMDDHHMM>.jsonl` (mỗi lượt hỏi, bổ sung, đánh giá, góp ý một
+  dòng) và bảng loại câu × outcome thực tế in ra màn hình. Đúng là khi bảng có đủ bốn outcome
+  (`answered`, `clarify`, `refused`, `no_basis`) và dòng "Lỗi: 0"; lệnh thoát 1 nếu có lượt lỗi.
+- Sau đó bấm từng trang `/admin` (tổng quan, câu hỏi, câu chưa trả lời được, phản hồi, văn bản, tài
+  khoản và khóa/mở khóa một tài khoản thử, nhật ký, hệ thống).
+
 ---
 
 ### 3.8. Chấm chất lượng câu trả lời bằng Jev (GĐ 6, deviation #79)

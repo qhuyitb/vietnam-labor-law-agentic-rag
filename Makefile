@@ -1,4 +1,4 @@
-.PHONY: setup lock lint format test test-all up down gateway-check discover crawl coverage delta process generate-article-metadata metadata-pull metadata-push knowledge formula-audit formula-scope formula-cards-check corpus-stats migrate migration index index-payload load-db reindex llm-check langfuse-check data-pull data-pull-raw data-push index-pull index-ensure index-push search rerank-check testset eval-retrieval eval-tune eval-plots eval-citations eval-compare eval-cv eval-answers judge-sheet judge-agree baseline-dev agent-dev testset-batch4 testset-hitl agent-hitl api demo-fallback demo-primary create-admin reset-password purge-old api-up api-down monitoring-up monitoring-down loadtest-api loadtest loadtest-report airflow-up airflow-down
+.PHONY: setup lock lint format test test-all up down gateway-check discover crawl coverage delta process generate-article-metadata metadata-pull metadata-push knowledge formula-audit formula-scope formula-cards-check corpus-stats migrate migration index index-payload load-db reindex llm-check langfuse-check data-pull data-pull-raw data-push index-pull index-ensure index-push search rerank-check testset eval-retrieval eval-tune eval-plots eval-citations eval-compare eval-cv eval-answers judge-sheet judge-agree baseline-dev agent-dev testset-batch4 testset-hitl agent-hitl api demo-fallback demo-primary create-admin reset-password purge-old api-up api-down monitoring-up monitoring-down loadtest-api loadtest loadtest-report admin-trafficairflow-up airflow-down
 
 PY ?= .venv/bin/python
 PIP ?= .venv/bin/pip
@@ -311,6 +311,9 @@ loadtest:         ## Phase 6: Locust headless against the API container: make lo
 
 loadtest-report:  ## Phase 6: table of p50/p95/throughput per run from docs/results/loadtest/*_stats.csv -> summary.md
 	$(PY) -m lawrag.eval.loadtest_report
+
+admin-traffic:    ## Phase 6: ask ~50 testset questions through the running API (HITL on) so /admin has real data -> data/admin_traffic; ARGS=--dry-run prints the plan
+	$(PY) -m lawrag.eval.admin_traffic --api http://$(API_HOST):$(API_PORT) $(ARGS)
 
 index-ensure:     ## Create payload indexes the running Qdrant collection is missing (after index-pull)
 	$(PY) -m lawrag.storage.qdrant
