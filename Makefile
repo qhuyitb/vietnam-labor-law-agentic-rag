@@ -25,12 +25,15 @@ SNAPSHOT ?= 2026-10-01
 # + payload hiệu lực sau #135 (bỏ cờ mâu thuẫn khi history đã sửa) và #137 (bãi bỏ một phần), 2026-11-22.
 # `2026-10-01-v12` = v11 + vá công thức NĐ 158/2025 Điều 23.1, 24.2 (văn bản 178757 embedding lại trên CPU 28/11,
 # 32.731 chunk, chỉ đổi `178757:23:1` và `178757:24`).
+# `2026-10-01-v13` = v12 vector, payload hiệu lực sau #155 (bỏ câu "tiếp tục ... đến khi hết hiệu lực", ngày cho
+# trạng thái suy từ câu chữ) và #176 (cờ C không gắn cho văn bản chế độ mới), 2026-12-06. v10, v11 đã xóa;
+# v12 giữ lại vì là kho của lượt đo chính thức 29/11.
 # COLLECTION là collection nhận index khi restore (đổi được để thử vào collection tạm).
 QDRANT_URL ?= http://localhost:6333
 COLLECTION ?= labor_law
 INDEX_DIR ?= data/index
 INDEX_NAME ?= labor_law
-INDEX_ID ?= $(SNAPSHOT)-v12
+INDEX_ID ?= $(SNAPSHOT)-v13
 INDEX_FILE = $(INDEX_NAME)-$(INDEX_ID).snapshot
 # Backend FastAPI (make api); 127.0.0.1 vì demo ra ngoài đi qua Cloudflare Tunnel, không mở cổng LAN
 API_HOST ?= 127.0.0.1
