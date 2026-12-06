@@ -75,15 +75,25 @@ class FakeClient:
             return self.histories[doc_id]
         return history_payload(doc_id)
 
-    def list_documents(self, *, page_size: int = 100, page_number: int = 1, **_: Any) -> JsonDict:
-        """POST /doc/all giả: phân trang trên `self.catalog`."""
+    def list_documents(
+        self,
+        *,
+        page_size: int = 100,
+        page_number: int = 1,
+        sort_by: str = "issueDate",
+        **_: Any,
+    ) -> JsonDict:
+        """POST /doc/all giả: phân trang trên `self.catalog`; sortBy=publicDate thì sắp giảm dần."""
         self.calls.append(("list", str(page_number)))
+        rows = self.catalog
+        if sort_by == "publicDate":
+            rows = sorted(rows, key=lambda r: str(r.get("publicDate") or ""), reverse=True)
         start = (page_number - 1) * page_size
         return {
-            "total": len(self.catalog),
+            "total": len(rows),
             "pageNumber": page_number,
             "pageSize": page_size,
-            "items": self.catalog[start : start + page_size],
+            "items": rows[start : start + page_size],
         }
 
     def get_diagram(self, doc_id: str) -> JsonDict:

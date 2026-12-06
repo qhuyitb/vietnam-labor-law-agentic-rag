@@ -372,6 +372,9 @@ Hệ quả cần nói đúng với người dùng:
 - API tự dọn dữ liệu quá hạn mỗi lần khởi động (chạy nền, không chặn khởi động; PostgreSQL chưa lên
   thì chỉ log cảnh báo). API chạy liền nhiều ngày thì dữ liệu vừa quá hạn nằm tới lần khởi động sau,
   hoặc dọn tay bằng `make purge-old ARGS=--apply` (không có `--apply` thì chỉ đếm).
+- API tự cập nhật nhãn hiệu lực cấp văn bản theo ngày thật lúc khởi động và 00:01 giờ Việt Nam mỗi ngày
+  (`processing/validity_roll.py`, deviation #94; thread nền, lỗi chỉ log). Tắt bằng
+  `VALIDITY_ROLL_ENABLED=false` khi API chạy chung kho cố định dùng để đo.
 
 ## Cách chạy
 
