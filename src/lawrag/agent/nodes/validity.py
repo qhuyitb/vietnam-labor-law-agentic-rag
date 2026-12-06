@@ -17,7 +17,8 @@ văn bản thay thế; văn bản mâu thuẫn thì ưu tiên cấp cao hơn, c�
   đầu ra (đoạn của văn bản thay thế tìm thêm), kèm cảnh báo; nên chúng không bao giờ vào ngữ
   cảnh hay trích dẫn.
 - `validity_hint` (văn bản cùng tên ban hành sau; hướng dẫn văn bản nay đã hết hiệu lực, suy ở
-  `processing/validity.validity_hints`) thành ghi chú "cần kiểm", không loại đoạn.
+  `processing/validity.validity_hints`) thành ghi chú "cần kiểm", không loại đoạn; không có `as_of`
+  thì `rerank` xếp các đoạn này sau đoạn không bị nghi.
 
 Hai loại cảnh báo:
 - Ghi chú cấp đoạn (`validity_notes`): gắn với văn bản (khóa `doc_id`) hoặc Điều (khóa
