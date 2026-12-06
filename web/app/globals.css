@@ -1209,9 +1209,16 @@ button.link-button.meta-cites:hover:not(:disabled) {
   color: var(--warn-text);
 }
 
-.outcome-no_basis {
-  border-left: 3px solid var(--warn-text);
-  padding-left: 0.75rem;
+/* "Chưa đủ căn cứ": nhãn màu vàng đã đánh dấu, thêm chấm tròn cạnh nhãn thay cho vạch viền trái */
+.outcome-no_basis .answer-label::before {
+  content: "";
+  display: inline-block;
+  width: 0.5rem;
+  height: 0.5rem;
+  margin-right: 0.35rem;
+  border-radius: 50%;
+  background: var(--warn-text);
+  vertical-align: 0.05em;
 }
 
 .answer-text p {
@@ -1510,7 +1517,6 @@ button.send-button {
 
 .panel-card {
   border: 1px solid var(--border);
-  border-left: 3px solid var(--border);
   border-radius: 8px;
   padding: 0.65rem 0.8rem;
   cursor: pointer;
@@ -1521,12 +1527,11 @@ button.send-button {
 }
 
 .panel-card:hover {
-  border-left-color: var(--primary);
+  border-color: var(--primary);
 }
 
 .panel-card.active {
   border-color: var(--primary);
-  border-left-color: var(--primary);
   background: var(--primary-soft);
 }
 
@@ -2462,14 +2467,15 @@ button.article-head:hover:not(:disabled) {
     box-shadow 0.35s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-/* Rê chuột vào thẻ ví dụ: phóng to khoảng 20% để đọc rõ, mượt; chỉ máy có chuột (điện thoại bỏ qua) */
+/* Rê chuột vào thẻ ví dụ: phóng to 10% để đọc rõ (review: 20% là quá), mượt; chỉ máy có chuột (điện
+   thoại bỏ qua) */
 @media (hover: hover) and (prefers-reduced-motion: no-preference) {
   .hero-preview:hover {
     z-index: 2;
     /* phóng từ mép phải sang trái: thẻ sát mép hero, phóng từ giữa sẽ bị hero (overflow: hidden) cắt */
     transform-origin: right center;
-    transform: scale(1.2);
-    box-shadow: 0 18px 48px rgb(0 0 0 / 0.35);
+    transform: scale(1.1);
+    box-shadow: 0 14px 36px rgb(0 0 0 / 0.3);
   }
 }
 
@@ -3240,7 +3246,8 @@ button.filter-item.active {
   }
 }
 
-/* "Bốn loại kết quả": thẻ có viền trái theo màu loại kết quả, rê chuột nhấc nhẹ */
+/* "Bốn loại kết quả": thẻ viền mảnh đều bốn cạnh, màu loại kết quả nằm ở chấm tròn cạnh tiêu đề
+   (review: bỏ kiểu viền trái đậm), rê chuột nhấc nhẹ */
 .outcome-cards {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -3258,7 +3265,6 @@ button.filter-item.active {
   padding: 0.85rem 1rem;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-left: 4px solid var(--tone);
   border-radius: 8px;
   transition:
     transform 0.25s cubic-bezier(0.22, 1, 0.36, 1),
@@ -3278,9 +3284,21 @@ button.filter-item.active {
 }
 
 .outcome-card h3 {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
   margin: 0 0 0.25rem;
   font-size: 1rem;
   color: var(--tone);
+}
+
+.outcome-card h3::before {
+  content: "";
+  flex: none;
+  width: 0.55rem;
+  height: 0.55rem;
+  border-radius: 50%;
+  background: var(--tone);
 }
 
 .outcome-card p {
@@ -3289,8 +3307,8 @@ button.filter-item.active {
 
 @media (hover: hover) and (prefers-reduced-motion: no-preference) {
   .outcome-card:hover {
-    transform: translateY(-3px);
-    box-shadow: 0 10px 24px rgb(15 23 42 / 0.12);
+    transform: translateY(-2px);
+    box-shadow: 0 6px 16px rgb(15 23 42 / 0.08);
   }
 }
 
@@ -3331,12 +3349,12 @@ button.filter-item.active {
   font-size: 0.85rem;
 }
 
-/* "Dữ liệu của bạn": câu mở đầu là lời dặn, đặt trong khung viền trái navy kiểu trích dẫn tài liệu */
+/* "Dữ liệu của bạn": câu mở đầu là lời dặn, đặt trong khung nền navy nhạt viền mảnh đều bốn cạnh */
 .about-quote {
   margin: 0 0 1rem;
   padding: 0.75rem 1rem;
-  border-left: 4px solid var(--primary);
-  border-radius: 0 8px 8px 0;
+  border: 1px solid var(--border);
+  border-radius: 8px;
   background: var(--primary-soft);
   color: var(--text);
 }
