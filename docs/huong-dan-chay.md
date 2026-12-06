@@ -89,11 +89,11 @@ Cả nhóm dùng cùng một snapshot thì số liệu đánh giá mới so đư
 | Trong dataset | Tag | Nội dung |
 |---|---|---|
 | `raw/` | `snapshot-YYYY-MM-DD` | `data/raw` đúng như lúc crawl (khoảng 440 MB, 7.299 file) |
-| `qdrant/labor_law-<INDEX_ID>.snapshot` | `index-<INDEX_ID>` | snapshot collection Qdrant đánh chỉ mục từ raw đó với một phiên bản code xử lý; `INDEX_ID` trong Makefile, ví dụ `2026-10-01` (bản đầu, bỏ bảng) và `2026-10-01-v2` (giữ bảng), `2026-10-01-v3` (cùng vector với v2, payload đã sửa hiệu lực cấp Điều), `2026-10-01-v4` (cùng vector, payload thêm văn bản bị thay thế), `2026-10-01-v5` (cùng vector, payload không còn coi Điều chỉ chết một Điểm là chết cả Điều). Từ 2026-10-07 trên HF chỉ còn v5, các bản trước đã xóa (lịch sử đầy đủ trong comment của Makefile). Mỗi snapshot raw mới đánh số index lại từ v1: `2026-12-06-v1` là kho sau lượt DAG `mode=incremental` 06/12 |
+| `qdrant/labor_law-<INDEX_ID>.snapshot` | `index-<INDEX_ID>` | snapshot collection Qdrant đánh chỉ mục từ raw đó với một phiên bản code xử lý; `INDEX_ID` trong Makefile, ví dụ `2026-10-01` (bản đầu, bỏ bảng) và `2026-10-01-v2` (giữ bảng), `2026-10-01-v3` (cùng vector với v2, payload đã sửa hiệu lực cấp Điều), `2026-10-01-v4` (cùng vector, payload thêm văn bản bị thay thế), `2026-10-01-v5` (cùng vector, payload không còn coi Điều chỉ chết một Điểm là chết cả Điều). Từ 2026-10-07 trên HF chỉ còn v5, các bản trước đã xóa (lịch sử đầy đủ trong comment của Makefile). Mỗi snapshot raw mới đánh số index lại từ v1: `2026-12-06-v1` là kho sau lượt DAG `mode=incremental` 06/12, `2026-12-06-v2` là kho sau lượt `rebuild` cùng ngày (bỏ 3 cờ hiệu lực gắn nhầm), dùng cho demo và lượt đo chính 06/12 |
 
 ```bash
 make data-pull                       # raw + make up + nạp index vào Qdrant, snapshot ghi trong Makefile
-make data-pull SNAPSHOT=2026-10-01 INDEX_ID=2026-10-01-v12   # snapshot gốc, kho của lượt đo chính 29/11
+make data-pull-raw SNAPSHOT=2026-10-01   # chỉ raw của snapshot gốc; index v12, v13 của snapshot này không còn trên HF
 ```
 
 `data-pull` gọi lần lượt ba lệnh, chạy riêng từng lệnh cũng được:
@@ -667,7 +667,7 @@ make validity-roll                                     # ghi PostgreSQL + Qdrant
 
 Đầu ra: dòng tổng (số văn bản có nhãn khác nhãn gốc, số vừa đổi ở PostgreSQL), số theo từng chiều đổi
 (`not_yet_in_force -> in_force`...) và tối đa 20 số hiệu. Kiểm: chạy lại ngay phải in `đã đổi 0`; đo trên
-kho cố định (v12) thì đặt `VALIDITY_ROLL_ENABLED=false` cho API chạy chung kho đó. Lượt 06/12 trên kho
+kho cố định thì đặt `VALIDITY_ROLL_ENABLED=false` cho API chạy chung kho đó. Lượt 06/12 trên kho
 2026-12-06-v1: hôm nay 0 văn bản; `--today 2026-12-20` ra 6 (177/2026/TT-BQP, 158/2026/TT-BTC,
 166/2026/TT-BTC thành còn hiệu lực; 68/2016/TT-BTC, 70/2008/TTLT-BTC-BTNMT, 136/2020/TT-BQP hết hiệu lực).
 

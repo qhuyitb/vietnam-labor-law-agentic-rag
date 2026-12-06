@@ -374,7 +374,7 @@ Hệ quả cần nói đúng với người dùng:
   hoặc dọn tay bằng `make purge-old ARGS=--apply` (không có `--apply` thì chỉ đếm).
 - API tự cập nhật nhãn hiệu lực cấp văn bản theo ngày thật lúc khởi động và 00:01 giờ Việt Nam mỗi ngày
   (`processing/validity_roll.py`, deviation #94; thread nền, lỗi chỉ log). Tắt bằng
-  `VALIDITY_ROLL_ENABLED=false` khi API chạy chung kho cố định dùng để đo (v12).
+  `VALIDITY_ROLL_ENABLED=false` khi API chạy chung kho cố định dùng để đo.
 
 ## Cách chạy
 

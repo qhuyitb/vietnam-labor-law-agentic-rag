@@ -118,7 +118,7 @@ class Settings(BaseSettings):
     # không lặng lẽ đổi số đo (giống `hitl_enabled`, review #132 B5).
     disabled_docs_enabled: bool = True
     # Nhãn hiệu lực cấp văn bản tự cập nhật theo ngày thật (processing/validity_roll.py, deviation #94):
-    # API roll lúc khởi động và mỗi ngày 00:01 giờ VN. Đặt false khi đo trên kho cố định (v12) mà API
+    # API roll lúc khởi động và mỗi ngày 00:01 giờ VN. Đặt false khi đo trên kho cố định mà API
     # chạy chung kho đó, để nhãn của snapshot không bị đổi giữa các lượt đo.
     validity_roll_enabled: bool = True
 
