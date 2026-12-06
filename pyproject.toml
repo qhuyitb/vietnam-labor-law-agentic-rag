@@ -50,6 +50,8 @@ dev = [
     "pytest-asyncio>=0.24",
     "pytest-cov>=5.0",
     "pre-commit>=3.8",
+    # tests/test_dags.py dựng template của DAG như Airflow, không cần cài Airflow
+    "jinja2>=3.1",
 ]
 
 [build-system]
