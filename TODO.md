@@ -420,7 +420,7 @@ Trong buổi:
 3. [ ] Đo tải: `make monitoring-up VLLM_METRICS=...`, `make loadtest-api`, `make loadtest USERS=N` có và không cache (dòng Locust và dòng Prometheus + Grafana ở GĐ 5, GĐ 6)
 4. [ ] Độ đo vận hành còn thiếu token mỗi câu (dòng "Độ đo vận hành" ở GĐ 6); p95 số lượt tool lấy từ `make agent-dev` (dòng Langfuse p95 ở GĐ 4 hoàn thiện)
 5. [ ] Dự phòng ngày demo: tắt vLLM giữa chừng, `make demo-fallback`, bấm giờ tới lúc trả lời được, `make demo-primary` (cần khóa provider thật trong `.env.demo-fallback`)
-6. [ ] Đo lại agent trên đủ 375 câu bằng code cuối, đúng bản demo (có #171 xếp đoạn `validity_hint` xuống cuối, kho đã áp #155 và #176, có #172 nếu đã merge; bản cơ sở không chạy lại vì không đổi). Chốt trước khi chạy (người dùng 06/12): lượt này **là số chính dù tốt hơn hay kém hơn** lượt 29/11, là vòng đo cuối; báo cáo giữ cả lượt 29/11, so cặp McNemar giữa hai lượt, ghi sửa nào rút từ câu sai trên test (#171: q2-29, q2-51). `make eval-cv` lại với `cv_folds.json` cũ; ghi thêm vào hạn chế: bộ test không có câu nào mà đáp án là văn bản bị gắn cờ, nên số đo không thấy được trường hợp cờ gắn nhầm. Chạy sau bước 1–2 (đã quyết merge #172 hay chưa)
+6. [x] ~~Đo lại agent trên đủ 375 câu bằng code demo~~ → bỏ 06/12 (người dùng chốt): số chính là lượt 29/11 (`docs/results/cv-20261129-final.md`). Lượt 30/11 có #171 trên nhóm 2+3 cho 128/150, bằng lượt 29/11 (`docs/results/baseline/*-g23-fix-20261130-v12-w4.jsonl` ở worktree `formula-kb`), nên không đo lại
 
 
 ### Đánh giá
