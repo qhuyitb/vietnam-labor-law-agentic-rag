@@ -17,11 +17,16 @@ RUN pip install --no-cache-dir "apache-airflow[postgres]==3.3.2" \
 
 # lawrag cài vào venv riêng để phụ thuộc của dự án không đụng phụ thuộc của Airflow. Cài editable:
 # lúc chạy repo được bind-mount đè lên /opt/lawrag, nên sửa code không phải build lại image, chỉ đổi
-# phụ thuộc mới phải build lại. Không cài extra `models` (torch): DAG không embedding lại.
+# phụ thuộc mới phải build lại. Có extra `models` (torch bản CPU, như Dockerfile.api) vì bước
+# `index-sync` embedding chunk mới trên CPU (deviation #92); trọng số BGE-M3 lấy từ cache Hugging Face
+# của máy, bind-mount vào HF_HOME (docker-compose.yml).
 COPY --chown=airflow:0 pyproject.toml constraints.txt README.md /opt/lawrag/
 COPY --chown=airflow:0 src /opt/lawrag/src
 RUN python -m venv /opt/lawrag-venv \
-    && /opt/lawrag-venv/bin/pip install --no-cache-dir -c /opt/lawrag/constraints.txt -e /opt/lawrag
+    && /opt/lawrag-venv/bin/pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cpu \
+        "torch==$(grep -E '^torch==' /opt/lawrag/constraints.txt | cut -d= -f3)" \
+    && /opt/lawrag-venv/bin/pip install --no-cache-dir -c /opt/lawrag/constraints.txt -e "/opt/lawrag[models]"
 
 # Makefile đọc PY từ biến môi trường (`PY ?=`), nên `make <target>` trong container chạy venv này.
-ENV PY=/opt/lawrag-venv/bin/python
+ENV PY=/opt/lawrag-venv/bin/python \
+    HF_HOME=/cache/hf

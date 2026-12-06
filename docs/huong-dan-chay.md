@@ -467,6 +467,12 @@ make process && make knowledge && make load-db
 make index-payload        # ghi lại payload Qdrant, giữ vector, chạy CPU vài phút
 ```
 
+Có văn bản mới hoặc vài văn bản đổi chữ (sau `make crawl` lần mới) thì dùng `make index-sync` thay
+cho `index-payload`: chỉ embedding phần chênh lệch trên CPU, xóa point thừa, rồi ghi lại payload.
+Kiểm tra: dòng `chênh lệch: N chunk mới, M chunk đổi chữ, K point thừa` khớp với thay đổi mong đợi,
+và số point trong Qdrant bằng số dòng `chunks.jsonl`. Quá 2.000 chunk (`ARGS="--max-embed N"` để
+đổi ngưỡng) thì lệnh dừng mà không ghi gì, dùng `make index` trên GPU.
+
 Đổi ngày 2026-10-23 (hiệu lực đọc từ câu chữ và cảnh báo B, C, deviation #50) thêm cột
 `documents.validity_hint`, nên chạy theo thứ tự: `make migrate` → `make process` (in thêm dòng `quan
 hệ đọc từ câu chữ: 546 (...)`, `văn bản có cảnh báo hiệu lực (B, C): 223`, và `văn bản bị thay thế ...:
@@ -624,10 +630,14 @@ Dùng khi đổi logic parser/chunker hoặc sau một lần `make crawl` mới.
 
 **Chạy cả pipeline bằng Airflow** (deviation #26, #80). DAG `lawrag_data_pipeline`
 (`dags/lawrag_data_pipeline.py`) gọi lại đúng các lệnh `make` trên, mỗi task một lệnh:
-`discover → crawl → process → knowledge → migrate → load-db → index-payload`. DAG dừng ở
-`index-payload`: có chunk mới hoặc chữ embedding đổi thì task này dừng báo `thiếu … point` mà không
-ghi gì, khi đó chạy `make index` trên GPU thuê như mục 3.2 (CPU mất hơn 9 giờ). Airflow chỉ bật khi
-chạy pipeline, ăn khoảng 1 GB RAM.
+`discover → crawl → process → knowledge → migrate → load-db → index-sync`. Bước cuối
+`index-sync` (deviation #92) so `chunks.jsonl` với Qdrant: chỉ embedding trên CPU các chunk mới hoặc
+đổi chữ (~30 chunk/phút), xóa point không còn trong `chunks.jsonl`, rồi ghi lại payload; lượt chỉ
+đổi metadata thì không nạp mô hình. Quá 2.000 chunk phải embedding (thường do đổi parser/chunker)
+thì task dừng mà không ghi gì; khi đó chạy `make index` trên GPU thuê như mục 3.2 (cả kho trên CPU
+mất hơn 9 giờ) rồi Clear task `index_sync`. Airflow chỉ bật khi chạy pipeline, ăn khoảng 1 GB RAM,
+thêm 2–3 GB khi `index-sync` nạp BGE-M3; trọng số lấy từ cache Hugging Face của máy
+(`HF_CACHE_DIR`, mặc định `~/.cache/huggingface`), không tải lại.
 
 ```bash
 make metadata-pull        # một lần, trước process (tiêu đề Điều máy sinh, mục 2.0)
@@ -643,6 +653,20 @@ code đang có trong checkout, sửa code không phải build lại (đổi ph�
 thì `make airflow-up` tự build lại). Trong container, Qdrant và PostgreSQL gọi theo tên service
 (compose ghi đè `QDRANT_URL`, `POSTGRES_DSN` của `.env`). Task lỗi thì sửa nguyên nhân rồi Clear
 đúng task đó trên giao diện: mọi bước đều chạy lại được (crawl resume, các bước sau ghi đè).
+
+Đổi sang code có Dockerfile hoặc DAG mới (ví dụ từ bản dừng ở `index-payload` lên bản `index-sync`,
+deviation #92) thì hủy container và image cũ trước rồi bật lại; lịch sử chạy trong database `airflow`
+vẫn giữ:
+
+```bash
+make airflow-down                                  # dừng và xóa container cũ
+docker image rm lawrag-airflow:3.3.2               # xóa image cũ (lỗi "No such image" thì bỏ qua)
+docker image prune -f                              # dọn layer mồ côi của các lần build trước
+make airflow-up                                    # build image mới rồi bật
+docker compose -f docker/docker-compose.yml exec airflow airflow dags list-import-errors   # "No data found"
+```
+
+Trên giao diện, DAG `lawrag_data_pipeline` phải có task cuối là `index_sync`.
 
 Kiểm DAG nạp được (khi container đang chạy):
 
