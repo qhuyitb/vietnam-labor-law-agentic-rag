@@ -164,12 +164,14 @@ def test_new_state_reset_truong_intake() -> None:
 
 def test_new_state_ghi_de_moi_truong_tru_lich_su() -> None:
     """Câu sau trên cùng thread không được đọc kết quả câu trước: `new_state` phải có mọi khóa của
-    State, trừ `chat_history` (của cả phiên). Thiếu `calc_table` thì câu sau dùng lại bảng trường hợp
-    của câu trước khi ngữ cảnh trùng id đoạn."""
+    State, trừ `chat_history` và `session_context` (của cả phiên). Thiếu `calc_table` thì câu sau
+    dùng lại bảng trường hợp của câu trước khi ngữ cảnh trùng id đoạn."""
     from lawrag.agent.state import State
 
-    assert set(State.__annotations__) - set(new_state("q")) == {"chat_history"}
+    assert set(State.__annotations__) - set(new_state("q")) == {"chat_history", "session_context"}
     assert new_state("q")["calc_table"] is None
+    assert new_state("q")["is_followup"] is False
+    assert new_state("q")["chitchat_reply"] is None
 
 
 def test_new_state_khong_ghi_lich_su_khi_khong_truyen() -> None:
