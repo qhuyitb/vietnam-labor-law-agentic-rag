@@ -27,7 +27,9 @@ phần của văn bản thay vì số hiệu ("c) Khoản 2 Điều 3; các kho�
 135/2020/NĐ-CP", NĐ 158/2025): đọc như trên, không bỏ qua mục đó.
 
 "Hết hiệu lực ..., trừ ..." hay "thay thế ... trừ Phụ lục IV" là chết gần hết nhưng không trọn, ghi
-`whole_except` để báo cáo chứ không dùng để loại văn bản. Số hiệu đứng sau "và" chỉ được nhận là vế
+`whole_except` để báo cáo chứ không dùng để loại văn bản. Số hiệu được giữ tới một mốc ("Điều 4
+Nghị định số X tiếp tục thực hiện cho đến khi Luật Y hết hiệu lực") không nhận: có "tiếp tục" hay
+"(cho) đến khi" giữa số hiệu và "hết hiệu lực" thì cụm đó là của văn bản khác. Số hiệu đứng sau "và" chỉ được nhận là vế
 mới khi phần mô tả của văn bản đứng trước không nhắc văn bản nào khác ("Thông tư số A hướng dẫn Luật
 X và Nghị định số B": B thuộc phần mô tả của A, không nhận). Câu "thay thế" kèm Điều/Khoản là thay
 nội dung điều khoản (sửa đổi), chỉ ghi `partial`.
@@ -103,6 +105,9 @@ _PART_LINK_END_RE = re.compile(r"(?i)\b(?:tại|của|kèm\s+theo|thuộc)\s*$")
 _PART_OF_ATTACHED_RE = re.compile(r"(?i)\btrong\b.*\bkèm\s+theo\s*$")
 # Vế nói văn bản vẫn còn hiệu lực: không dùng chung "hết hiệu lực" của vế sau (`_shared_expire`)
 _STILL_VALID_RE = re.compile(r"(?i)hiệu\s+lực|tiếp\s+tục|giữ\s+nguyên|\bvẫn\b")
+# Văn bản được giữ tới một mốc: "Điều 4 Nghị định số X tiếp tục thực hiện cho đến khi Luật Y hết
+# hiệu lực". "Hết hiệu lực" sau mốc đó là của văn bản khác, số hiệu X vẫn còn hiệu lực
+_UNTIL_RE = re.compile(r"(?i)\btiếp\s+tục\b|\bđến\s+khi\b")
 
 # Ngày ghi ngay sau số hiệu: "ngày 03 tháng 7 năm 2020", "ngày 03/7/2020"; nguồn có chỗ gõ "nãm"
 _STATED_DATE_RE = re.compile(
@@ -343,6 +348,8 @@ def _classify(sentence: str, start: int, end: int, inherited: str | None):
             return ("partial", ()) if _partial_head(gap) else None
     # 2. Số hiệu là chủ thể, động từ "hết hiệu lực" đứng sau: "Nghị định số X ... hết hiệu lực"
     expire = re.search(r"(?i)hết\s+hiệu\s+lực", after)
+    if expire and _UNTIL_RE.search(after[: expire.start()]):
+        return None
     if expire and not _VERB_RE.search(after[: expire.start()]):
         prefix_ok = _starts_clause(before)
         provisions = None
