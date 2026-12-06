@@ -91,7 +91,12 @@ def make_retriever(chunks: list[Chunk], *, top_k: int = 10) -> Retriever:
 
 def settings(**overrides: Any) -> Settings:
     """Settings cố định cho test, không phụ thuộc `.env` của máy."""
-    base: dict[str, Any] = {"rerank_keep": 3, "generate_context_budget_tokens": 10_000}
+    # Roll hiệu lực mặc định tắt: bật thì thread nền của API đi ghi Qdrant theo QDRANT_URL
+    base: dict[str, Any] = {
+        "rerank_keep": 3,
+        "generate_context_budget_tokens": 10_000,
+        "validity_roll_enabled": False,
+    }
     return Settings(_env_file=None, **{**base, **overrides})
 
 
