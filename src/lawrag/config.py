@@ -13,7 +13,11 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 class Settings(BaseSettings):
     """Toàn bộ cấu hình lúc chạy, nạp từ biến môi trường và file .env (nếu có)."""
 
-    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
+    # `.env.override` (nếu có) đọc sau và thắng `.env`: `make demo-fallback` ghi endpoint LLM dự phòng
+    # vào đó, `make demo-primary` xóa đi để quay về vLLM tự host (deviation #23)
+    model_config = SettingsConfigDict(
+        env_file=(".env", ".env.override"), env_file_encoding="utf-8", extra="ignore"
+    )
 
     # LLM (API tương thích OpenAI). Mọi khâu dùng vLLM tự host; provider chỉ dự phòng ngày demo.
     llm_base_url: str = "http://localhost:8000/v1"
