@@ -25,7 +25,8 @@ coi chúng còn hiệu lực mãi. `inferred_eff_to` suy ngày đó, ghi riêng,
 Ngoài ra `validity_hints` gắn cảnh báo, **không loại** văn bản, cho hai trường hợp không có căn cứ
 chắc: (B) có văn bản cùng loại, cùng cơ quan, tên gần trùng, ban hành sau và đang có hiệu lực (không tính cùng một văn bản nguồn đăng hai lần); (C) văn bản hướng dẫn
 (cạnh mã 9) một văn bản nay đã hết hiệu lực — văn bản hướng dẫn không tự chết theo văn bản được
-hướng dẫn, nên chỉ nhắc kiểm lại. Cạnh "căn cứ ban hành" (mã 3) không dùng: văn bản đang có hiệu
+hướng dẫn, nên chỉ nhắc kiểm lại; văn bản của chế độ mới (có hiệu lực từ ngày văn bản kia hết hiệu
+lực, hay chính nó thay văn bản kia) không tính. Cạnh "căn cứ ban hành" (mã 3) không dùng: văn bản đang có hiệu
 lực rất hay lấy căn cứ là luật cũ (thử trên kho 23/10: 196 cảnh báo, phần lớn sai).
 
 Hai cái bẫy của `history` đã xử lý ở đây:
@@ -614,6 +615,10 @@ class CorpusDoc:
     issue_date: date | None
     effect: str | None
     superseded: bool = False
+    # Cho cờ C: ngày có hiệu lực, ngày hết hiệu lực (effTo của nguồn) và văn bản đã thay văn bản này
+    eff_from: date | None = None
+    eff_to: date | None = None
+    replaced_by: str | None = None
 
     @property
     def name(self) -> str:
@@ -683,6 +688,7 @@ def validity_hints(
             and r.reference_type == GUIDANCE_CODE
             and (target := corpus.get(r.target_doc_id)) is not None
             and (target.effect in DEAD_EFFECTS or target.superseded)
+            and not _new_regime(me, target)
         }
     )
     if dead:
@@ -692,6 +698,15 @@ def validity_hints(
             "chưa bị bãi bỏ và không trái quy định mới, cần kiểm"
         )
     return hints
+
+
+def _new_regime(me: CorpusDoc, target: CorpusDoc) -> bool:
+    """`me` là văn bản của chế độ mới chứ không phải hướng dẫn cũ còn sót của `target`: có hiệu lực
+    từ ngày `target` hết hiệu lực trở đi (69/2020/QH14 với 72/2006/QH11), hoặc chính nó thay
+    `target` (20/2021/TT-BLĐTBXH với 35/2017/TT-BLĐTBXH). Thiếu ngày thì không suy."""
+    if target.replaced_by == me.doc_id:
+        return True
+    return bool(me.eff_from and target.eff_to and me.eff_from >= target.eff_to)
 
 
 def _same_number(a: CorpusDoc, b: CorpusDoc) -> bool:
