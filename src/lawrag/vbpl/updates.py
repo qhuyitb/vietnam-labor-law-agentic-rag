@@ -14,7 +14,9 @@ Cách làm (thăm dò 06/12, docs/notes/vbpl-survey.md mục 12):
    (`documentNamesByType`, văn bản này tác động lên ai). Đích trong kho thì tải lại diagram của nó
    để `discover` thấy cạnh mới (lá hiệu lực, văn bản hướng dẫn); mã đổi hiệu lực (1/5/6/10/11/12)
    thì tải lại cả doc và history. Phần lớn văn bản bị sửa, bãi bỏ **không** được nguồn đăng lại,
-   nên bước này không bỏ được. Mã 7 (hợp nhất) bỏ qua; mã lạ thì dừng (`vocab.py`).
+   nên bước này không bỏ được. Mã 7 (hợp nhất) bỏ qua. Chỉ diễn giải cạnh có đích trong kho: mã lạ
+   (`vocab.py`) trên cạnh chạm kho thì dừng cả lần chạy; trên cạnh khác thì chỉ in cảnh báo (06/12
+   nguồn đã có mã 17, 18 chưa kiểm chứng, đều ngoài kho).
 4. Ghi `data/raw/catalog/updates/<thời điểm>.json`: các item của cửa sổ (văn bản quy phạm trung
    ương và văn bản trong kho), cặp (id, publicDate) đã xử lý, và mốc mới. `coverage.read_catalog`
    đọc các file này, nên văn bản lao động mới thành điểm xuất phát của `discover` như danh mục.
@@ -54,7 +56,12 @@ from lawrag.storage.raw import RawStore
 from lawrag.vbpl.client import DocumentNotFoundError, GatewayClient, GatewayError
 from lawrag.vbpl.coverage import NORMATIVE_GROUP, is_candidate, pages_mark, updates_dir
 from lawrag.vbpl.crawler import crawl
-from lawrag.vbpl.vocab import CONSOLIDATION_CODE, VALIDITY_CODES, reference_type
+from lawrag.vbpl.vocab import (
+    CONSOLIDATION_CODE,
+    VALIDITY_CODES,
+    UnknownCodeError,
+    reference_type,
+)
 
 JsonDict = dict[str, Any]
 
@@ -152,6 +159,8 @@ class UpdatePlan:
     diagrams: dict[str, JsonDict] = field(default_factory=dict)  # diagram của văn bản ngoài kho
     failed: list[str] = field(default_factory=list)  # item lỗi tạm thời, chưa xét được
     checked: list[str] = field(default_factory=list)  # item đã xét lần này
+    # Mã quan hệ ngoài bảng đóng băng trên cạnh không chạm kho: mã -> item, để kiểm tay
+    unknown_codes: dict[str, list[str]] = field(default_factory=dict)
 
     @property
     def refresh_docs(self) -> set[str]:
@@ -198,14 +207,21 @@ def plan_update(
         plan.diagrams[doc_id] = diagram
         plan.checked.append(doc_id)
         for raw_code, targets in (diagram.get("documentNamesByType") or {}).items():
-            code = reference_type(raw_code).code  # mã lạ: UnknownCodeError, dừng cả lần chạy
+            hits = [str(t["id"]) for t in targets or [] if t and str(t.get("id")) in corpus]
+            try:
+                code = reference_type(raw_code).code
+            except UnknownCodeError as exc:
+                if hits:
+                    # Cạnh chạm vào kho mà không biết nghĩa: dừng, không gán mặc định
+                    raise UnknownCodeError(f"{doc_id} -> {', '.join(hits)}: {exc}") from exc
+                # Cạnh không chạm kho thì không được diễn giải ở đâu; ghi lại để kiểm tay
+                plan.unknown_codes.setdefault(str(raw_code), []).append(doc_id)
+                continue
             if code == CONSOLIDATION_CODE:
                 continue
-            for target in targets or []:
-                target_id = str((target or {}).get("id") or "")
-                if target_id in corpus:
-                    plan.affected.setdefault(target_id, set()).add(code)
-                    plan.sources.setdefault(target_id, set()).add(doc_id)
+            for target_id in hits:
+                plan.affected.setdefault(target_id, set()).add(code)
+                plan.sources.setdefault(target_id, set()).add(doc_id)
     return plan
 
 
@@ -304,6 +320,11 @@ def format_report(plan: UpdatePlan, names: dict[str, str]) -> str:
     for doc_id, found in sorted(plan.affected.items()):
         via = ", ".join(sorted(label.get(s, s) for s in plan.sources.get(doc_id, ())))
         lines.append(f"  {doc_id}\t{label.get(doc_id, '?')}\tcodes {sorted(found)} from {via}")
+    for raw_code, doc_ids in sorted(plan.unknown_codes.items()):
+        lines.append(
+            f"WARNING unknown referenceType {raw_code} (edges outside the corpus, ignored; "
+            f"verify on vbpl.vn and add to vocab.py): {', '.join(doc_ids[:5])}"
+        )
     lines.append(
         f"to refresh: {len(plan.refresh_docs)} documents (doc + history), "
         f"{len(plan.refresh_diagrams)} diagrams"
