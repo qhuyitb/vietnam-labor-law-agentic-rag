@@ -6,7 +6,7 @@ HF ?= .venv/bin/hf
 
 # Snapshot dữ liệu thô dùng chung cả nhóm trên Hugging Face; mỗi snapshot là một tag.
 HF_DATASET ?= qhuyisthebest/vietnam-labor-law-vbpl
-# 2026-10-01: snapshot gốc (số đánh giá đo trên đây). 2026-12-06: sau lượt DAG `mode=incremental` đầu tiên.
+# 2026-10-01: snapshot gốc. 2026-12-06: sau lượt DAG `mode=incremental` đầu tiên, kho của demo và lượt đo chính 06/12.
 SNAPSHOT ?= 2026-12-06
 # Index Qdrant: file `qdrant/<INDEX_NAME>-<INDEX_ID>.snapshot`, tag `index-<INDEX_ID>`. INDEX_ID đổi mỗi khi
 # chunks.jsonl đổi (cùng raw, code xử lý khác): `2026-10-01` là bản đầu, `2026-10-01-v2` sau khi giữ bảng,
@@ -25,16 +25,18 @@ SNAPSHOT ?= 2026-12-06
 # `2026-10-01-v11` = v10 + vá công thức NĐ 145/2020 (văn bản 152668 embedding lại trên CPU 17/11, 32.731 chunk)
 # + payload hiệu lực sau #135 (bỏ cờ mâu thuẫn khi history đã sửa) và #137 (bãi bỏ một phần), 2026-11-22.
 # `2026-10-01-v12` = v11 + vá công thức NĐ 158/2025 Điều 23.1, 24.2 (văn bản 178757 embedding lại trên CPU 28/11,
-# 32.731 chunk, chỉ đổi `178757:23:1` và `178757:24`). v12 là kho của lượt đo chính 29/11, giữ trên HF.
+# 32.731 chunk, chỉ đổi `178757:23:1` và `178757:24`). v12 là kho của lượt đo 29/11.
 # `2026-10-01-v13` = v12 vector, payload sau #155 và #176 (2026-12-06), kho demo trước lượt cập nhật.
 # Snapshot mới thì đánh số lại từ v1: `2026-12-06-v1` = kho sau lượt DAG `mode=incremental` 06/12 (raw tag
 # `snapshot-2026-12-06`): v13 + 870 chunk mới, 330 chunk đổi chữ embedding trên CPU (`index-sync`).
+# `2026-12-06-v2` = chạy lại DAG `rebuild` sau khi bỏ 3 cờ "văn bản cùng tên ban hành sau" gắn nhầm (33.325 point);
+# lượt đo chính 06/12 (`docs/results/cv-20261206-final.md`) chạy trên bản này.
 # COLLECTION là collection nhận index khi restore (đổi được để thử vào collection tạm).
 QDRANT_URL ?= http://localhost:6333
 COLLECTION ?= labor_law
 INDEX_DIR ?= data/index
 INDEX_NAME ?= labor_law
-INDEX_ID ?= $(SNAPSHOT)-v1
+INDEX_ID ?= $(SNAPSHOT)-v2
 INDEX_FILE = $(INDEX_NAME)-$(INDEX_ID).snapshot
 # Backend FastAPI (make api); 127.0.0.1 vì demo ra ngoài đi qua Cloudflare Tunnel, không mở cổng LAN
 API_HOST ?= 127.0.0.1
