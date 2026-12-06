@@ -14,6 +14,7 @@ from lawrag.vbpl.coverage import (
     is_candidate,
     main,
     read_catalog,
+    updates_dir,
 )
 
 
@@ -88,3 +89,24 @@ def test_gap_lists_missing_candidates_with_their_links_into_the_corpus():
     assert set(gap) == {"2", "6"}
     assert gap["6"]["linked_from"] == ["1"]  # có cạnh mà vẫn thiếu: phải soi luật discover
     assert gap["2"]["linked_from"] == []  # không có cạnh nào: lỗ của đồ thị nguồn
+
+
+def test_read_catalog_includes_update_files_newer_than_the_pages(tmp_path):
+    store = RawStore(tmp_path / "raw")
+    old = dict(item("1", "Nghị định cũ"), publicDate="2026-09-01T00:00:00")
+    store.write_json(catalog_dir(store) / "page-0001.json", {"page": 1, "total": 1, "items": [old]})
+    renamed = dict(old, title="Nghị định quy định chi tiết Bộ luật Lao động")
+    new = dict(item("9", "Nghị định về tiền lương"), publicDate="2026-11-01T00:00:00")
+    store.write_json(
+        updates_dir(store) / "20261101T000000.json",
+        {"checkpoint": "2026-11-01T00:00:00", "items": [renamed, new]},
+    )
+    stale = dict(item("8", "Nghị định về bảo hiểm xã hội"), publicDate="2026-08-01T00:00:00")
+    store.write_json(
+        updates_dir(store) / "20260801T000000.json",
+        {"checkpoint": "2026-08-01T00:00:00", "items": [stale]},
+    )
+    catalog, total = read_catalog(store)
+    assert catalog["1"]["title"] == renamed["title"] and "9" in catalog
+    # file cập nhật cũ hơn danh mục (danh mục vừa tải lại) thì bỏ qua
+    assert "8" not in catalog and total == 1
