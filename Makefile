@@ -1,4 +1,4 @@
-.PHONY: setup lock lint format test test-all up down gateway-check discover crawl coverage delta process generate-article-metadata metadata-pull metadata-push knowledge formula-audit formula-scope formula-cards-check corpus-stats migrate migration index index-payload load-db reindex llm-check langfuse-check data-pull data-pull-raw data-push index-pull index-ensure index-push search rerank-check testset eval-retrieval eval-tune eval-plots eval-citations eval-compare eval-cv eval-answers judge-sheet judge-agree baseline-dev agent-dev testset-batch4 testset-hitl agent-hitl api demo-fallback demo-primary create-admin reset-password purge-old api-up api-down monitoring-up monitoring-down loadtest-api loadtest loadtest-report airflow-up airflow-down
+.PHONY: setup lock lint format test test-all up down gateway-check discover crawl coverage delta process generate-article-metadata metadata-pull metadata-push knowledge formula-audit formula-scope formula-cards-check corpus-stats migrate migration index index-payload index-sync load-db reindex llm-check langfuse-check data-pull data-pull-raw data-push index-pull index-ensure index-push search rerank-check testset eval-retrieval eval-tune eval-plots eval-citations eval-compare eval-cv eval-answers judge-sheet judge-agree baseline-dev agent-dev testset-batch4 testset-hitl agent-hitl api demo-fallback demo-primary create-admin reset-password purge-old api-up api-down monitoring-up monitoring-down loadtest-api loadtest loadtest-report airflow-up airflow-down
 
 PY ?= .venv/bin/python
 PIP ?= .venv/bin/pip
@@ -136,6 +136,9 @@ index:            ## Phase 2: embed data/processed/chunks.jsonl with BGE-M3 and 
 
 index-payload:    ## Phase 2: rewrite Qdrant payloads from chunks.jsonl, keep vectors (refuses if embedded text changed)
 	$(PY) -m lawrag.processing.indexer --payload-only
+
+index-sync:       ## Phase 2: embed only new/changed chunks on CPU, drop stale points, rewrite payloads (stops above 2000 chunks)
+	$(PY) -m lawrag.processing.indexer --sync $(ARGS)
 
 load-db:          ## Phase 2: load documents, articles, relations, validity, definitions into PostgreSQL
 	$(PY) -m lawrag.processing.loader

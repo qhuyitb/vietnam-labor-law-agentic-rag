@@ -3,15 +3,17 @@
 Mỗi task gọi lại đúng một lệnh `make` sẵn có trong repo, logic vẫn ở `src/lawrag/`, nên mọi bước
 vẫn chạy tay được ngoài Airflow. Thứ tự giống mục 2–3 của `docs/huong-dan-chay.md`:
 
-    discover -> crawl -> process -> knowledge -> migrate -> load-db -> index-payload
+    discover -> crawl -> process -> knowledge -> migrate -> load-db -> index-sync
 
-DAG dừng ở `index-payload` (ghi lại payload Qdrant, giữ vector, chạy CPU vài phút). Khi chữ đem đi
-embedding đổi hoặc có chunk mới, lệnh này tự dừng báo `thiếu … point` mà không ghi gì; lúc đó
-embedding lại bằng `make index` trên GPU thuê theo runbook, không chạy trong Airflow (CPU mất hơn
-9 giờ cho cả kho).
+Bước cuối `index-sync` (deviation #92) chỉ embedding trên CPU các chunk mới hoặc đổi chữ, xóa point
+không còn trong chunks.jsonl, rồi ghi lại payload; lượt chỉ đổi metadata không nạp mô hình. Quá
+2.000 chunk phải embedding (thường do đổi parser/chunker; cả kho trên CPU mất hơn 9 giờ) thì task
+dừng mà không ghi gì; lúc đó embedding lại bằng `make index` trên GPU thuê theo runbook rồi Clear
+task này.
 
 Không lập lịch: trigger tay khi muốn cập nhật kho. Các bước đều chạy lại được (crawl resume,
-processing là hàm thuần, load-db và index-payload ghi đè), nên task lỗi thì sửa rồi Clear task đó.
+processing là hàm thuần, load-db ghi đè, index-sync chỉ làm phần còn lệch), nên task lỗi thì sửa
+rồi Clear task đó.
 """
 
 from __future__ import annotations
@@ -31,7 +33,7 @@ STEPS: list[tuple[str, str]] = [
     ("knowledge", "knowledge"),
     ("migrate", "migrate"),
     ("load_db", "load-db"),
-    ("index_payload", "index-payload"),
+    ("index_sync", "index-sync"),
 ]
 
 # Hai bước gọi vbpl.vn ghi ngày snapshot vào dữ liệu thô; để trống thì dùng SNAPSHOT_DATE của .env.

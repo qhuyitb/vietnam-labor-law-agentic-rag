@@ -40,7 +40,7 @@ def test_every_dag_step_is_an_existing_make_target() -> None:
     assert missing == []
 
 
-def test_dag_runs_the_data_pipeline_in_order_and_stops_before_embedding() -> None:
+def test_dag_runs_the_data_pipeline_in_order_and_embeds_only_the_diff() -> None:
     targets = [target for _, target in _steps()]
     assert targets == [
         "discover",
@@ -49,9 +49,9 @@ def test_dag_runs_the_data_pipeline_in_order_and_stops_before_embedding() -> Non
         "knowledge",
         "migrate",
         "load-db",
-        "index-payload",
+        "index-sync",
     ]
-    # Embedding lại cả kho chạy trên GPU thuê, không nằm trong DAG.
+    # Chỉ embedding phần chênh lệch (deviation #92); embedding lại cả kho chạy trên GPU thuê.
     assert "index" not in targets and "reindex" not in targets
 
 
