@@ -42,3 +42,17 @@ def test_default_budgets_match_outline() -> None:
     assert s.max_tool_calls_per_run == 4
     assert s.max_iterations == 3
     assert s.max_tool_calls_total == 12
+
+
+def test_snapshot_date_trong_thi_la_hom_nay_gio_viet_nam(monkeypatch) -> None:
+    """Chạy make tay không cần sửa .env mỗi lần cập nhật kho; đặt ngày cụ thể thì vẫn khóa ngày đó."""
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+
+    today = datetime.now(ZoneInfo("Asia/Ho_Chi_Minh")).date().isoformat()
+    monkeypatch.delenv("SNAPSHOT_DATE", raising=False)
+    assert Settings(_env_file=None).snapshot_date == today
+    monkeypatch.setenv("SNAPSHOT_DATE", "")
+    assert Settings(_env_file=None).snapshot_date == today
+    monkeypatch.setenv("SNAPSHOT_DATE", "2026-10-01")
+    assert Settings(_env_file=None).snapshot_date == "2026-10-01"

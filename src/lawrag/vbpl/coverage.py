@@ -58,6 +58,11 @@ def catalog_dir(store: RawStore) -> Path:
     return store.root / "catalog"
 
 
+def updates_dir(store: RawStore) -> Path:
+    """Kết quả của `vbpl/updates.py`: các văn bản đăng mới hoặc đăng lại sau lần tải danh mục."""
+    return catalog_dir(store) / "updates"
+
+
 def gap_path(store: RawStore) -> Path:
     return store.root / "coverage_gap.jsonl"
 
@@ -96,14 +101,39 @@ def fetch_catalog(
     return total
 
 
-def read_catalog(store: RawStore) -> tuple[dict[str, JsonDict], int]:
-    """Gộp mọi trang đã tải thành id -> item; trả thêm `total` ghi ở trang mới nhất."""
+def _read_pages(store: RawStore) -> tuple[dict[str, JsonDict], int, str]:
+    """Các trang danh mục: id -> item, `total` lớn nhất, `publicDate` mới nhất ('' nếu chưa có)."""
     items: dict[str, JsonDict] = {}
     total = 0
+    mark = ""
     for path in sorted(catalog_dir(store).glob("page-*.json")):
         page = store.read_json(path) or {}
         total = max(total, int(page.get("total") or 0))
         for item in page.get("items") or []:
+            if item.get("id"):
+                items[str(item["id"])] = item
+                mark = max(mark, str(item.get("publicDate") or ""))
+    return items, total, mark
+
+
+def pages_mark(store: RawStore) -> str:
+    """`publicDate` mới nhất trong các trang danh mục đã tải; '' khi chưa có trang nào."""
+    return _read_pages(store)[2]
+
+
+def read_catalog(store: RawStore) -> tuple[dict[str, JsonDict], int]:
+    """Gộp mọi trang đã tải thành id -> item; trả thêm `total` ghi ở trang mới nhất.
+
+    Sau các trang là file của `make update-fetch` (`catalog/updates/`), file sau đè file trước.
+    File có `checkpoint` không mới hơn các trang thì bỏ qua: danh mục vừa `--refresh` đã có
+    bản mới hơn của các item đó.
+    """
+    items, total, mark = _read_pages(store)
+    for path in sorted(updates_dir(store).glob("*.json")):
+        update = store.read_json(path) or {}
+        if str(update.get("checkpoint") or "") <= mark:
+            continue
+        for item in update.get("items") or []:
             if item.get("id"):
                 items[str(item["id"])] = item
     return items, total

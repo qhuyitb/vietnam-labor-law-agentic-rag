@@ -49,6 +49,7 @@ from lawrag.docnum import normalize_doc_num
 from lawrag.processing.relations import Relation, incoming
 from lawrag.processing.text_relations import TextRelation, incoming_text
 from lawrag.processing.validity_overrides import (
+    is_false_successor_hint,
     is_overridden_admin_expiry,
     override_document_validity,
 )
@@ -671,6 +672,7 @@ def validity_hints(
             and other.issue_date > me.issue_date
             and not _AMENDING_TITLE_RE.search(other.title)
             and similar_titles(me.title, other.title)
+            and not is_false_successor_hint(doc_id, other.doc_id)
         ]
         if newer:
             latest = max(newer, key=lambda d: (d.issue_date, d.doc_id))

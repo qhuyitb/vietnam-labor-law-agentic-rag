@@ -7,6 +7,7 @@ còn tắt.
 
 from __future__ import annotations
 
+import threading
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
@@ -34,6 +35,8 @@ from lawrag.api.retention import purge_in_background
 from lawrag.api.runtime import Runtime, ServiceError
 from lawrag.api.schemas import ErrorOut
 from lawrag.config import get_settings
+from lawrag.processing.validity_roll import roll_in_background
+from lawrag.storage.qdrant import make_client
 
 
 async def _service_error(request: Request, exc: Exception) -> JSONResponse:
@@ -54,7 +57,21 @@ def create_app(runtime: Runtime | None = None) -> FastAPI:
         app.state.purge_thread = purge_in_background(
             runtime.engine, runtime.checkpointer, days=runtime.settings.retention_days
         )
+        # Nhãn hiệu lực cấp văn bản theo ngày thật: roll ngay rồi mỗi ngày 00:01 giờ VN (deviation #94)
+        settings = runtime.settings
+        stop = threading.Event()
+        app.state.validity_roll_thread = (
+            roll_in_background(
+                runtime.engine,
+                lambda: make_client(settings.qdrant_url, settings.qdrant_timeout_s),
+                settings.qdrant_collection,
+                stop=stop,
+            )
+            if settings.validity_roll_enabled
+            else None
+        )
         yield
+        stop.set()
         runtime.close()
 
     app = FastAPI(title="lawrag API", version="0.1.0", lifespan=lifespan)
