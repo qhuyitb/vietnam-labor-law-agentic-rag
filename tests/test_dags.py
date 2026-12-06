@@ -10,7 +10,11 @@ from __future__ import annotations
 import ast
 import re
 import subprocess
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from types import SimpleNamespace
+
+import jinja2
 
 ROOT = Path(__file__).resolve().parents[1]
 DAG_FILE = ROOT / "dags" / "lawrag_data_pipeline.py"
@@ -53,6 +57,8 @@ def test_dag_runs_the_data_pipeline_in_order_and_embeds_only_the_diff() -> None:
         "migrate",
         "load-db",
         "index-sync",
+        # Sau index-sync, vì bước đó ghi lại payload bằng nhãn gốc (deviation #94)
+        "validity-roll",
     ]
     # Chỉ embedding phần chênh lệch (deviation #92); embedding lại cả kho chạy trên GPU thuê.
     assert "index" not in targets and "reindex" not in targets
@@ -92,11 +98,29 @@ def _namespace() -> dict:
     return namespace
 
 
-def _run(command: str, mode: str) -> subprocess.CompletedProcess:
-    """Chạy lệnh bash như Airflow sau khi render, với `make` giả chỉ in tham số."""
-    rendered = command.replace("{{ params.mode }}", mode)
+def _render(
+    command: str,
+    mode: str,
+    snapshot_date: str | None = None,
+    start: datetime = datetime(2026, 12, 6, 8, 0, tzinfo=UTC),
+) -> str:
+    """Render template Jinja của lệnh như Airflow, với đúng các biến DAG dùng."""
+    return (
+        jinja2.Environment(undefined=jinja2.StrictUndefined)
+        .from_string(command)
+        .render(
+            params={"mode": mode, "snapshot_date": snapshot_date},
+            dag_run=SimpleNamespace(start_date=start),
+            macros=SimpleNamespace(timedelta=timedelta),
+        )
+    )
+
+
+def _run(command: str, mode: str, **context) -> subprocess.CompletedProcess:
+    """Chạy lệnh bash như Airflow sau khi render, với `make` giả in SNAPSHOT_DATE và tham số."""
+    rendered = _render(command, mode, **context)
     return subprocess.run(
-        ["bash", "-c", 'make() { echo make "$@"; }; ' + rendered],
+        ["bash", "-c", 'make() { echo "$SNAPSHOT_DATE" make "$@"; }; ' + rendered],
         capture_output=True,
         text=True,
         check=False,
@@ -125,7 +149,7 @@ def test_mode_only_steps_exist_and_name_known_modes() -> None:
 def test_make_command_runs_each_task_only_in_its_modes() -> None:
     ns = _namespace()
     commands = {task_id: ns["make_command"](task_id, target) for task_id, target in ns["STEPS"]}
-    update = commands["update"].replace(ns["SNAPSHOT_PREFIX"], "")
+    update = commands["update"]
     refresh = commands["catalog_refresh"]
 
     for mode in ("rebuild", "incremental"):
@@ -134,6 +158,7 @@ def test_make_command_runs_each_task_only_in_its_modes() -> None:
 
     out = _run(update, "incremental")
     assert out.returncode == 0 and out.stdout.split() == [
+        "2026-12-06",
         "make",
         "-C",
         "/opt/lawrag",
@@ -143,6 +168,25 @@ def test_make_command_runs_each_task_only_in_its_modes() -> None:
     assert _run(refresh, "full_check").stdout.split()[-2:] == ["coverage", "ARGS=--refresh"]
     # task không gắn mode thì chạy ở mọi mode, kể cả rebuild
     assert _run(commands["process"], "rebuild").stdout.split()[-1] == "process"
+
+
+def test_every_task_gets_the_snapshot_date_of_the_run() -> None:
+    # process/knowledge lấy SNAPSHOT_DATE làm "hôm nay" khi suy hiệu lực, nên không được rơi về .env
+    ns = _namespace()
+    for task_id, target in ns["STEPS"]:
+        command = ns["make_command"](task_id, target)
+        typed = _run(command, "full_check", snapshot_date="2026-11-30")
+        assert typed.stdout.split()[0] == "2026-11-30", task_id
+
+
+def test_empty_snapshot_date_is_the_run_start_day_in_vietnam_time() -> None:
+    ns = _namespace()
+    process = ns["make_command"]("process", "process")
+    # 18:30 UTC là 01:30 sáng hôm sau ở Việt Nam
+    late = datetime(2026, 12, 6, 18, 30, tzinfo=UTC)
+    assert _run(process, "rebuild", start=late).stdout.split()[0] == "2026-12-07"
+    early = datetime(2026, 12, 6, 16, 59, tzinfo=UTC)
+    assert _run(process, "rebuild", start=early).stdout.split()[0] == "2026-12-06"
 
 
 def test_task_ids_are_valid_airflow_ids() -> None:

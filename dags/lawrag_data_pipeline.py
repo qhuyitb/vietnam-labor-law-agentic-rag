@@ -4,7 +4,7 @@ Mỗi task gọi lại đúng một lệnh `make` sẵn có trong repo, logic v�
 vẫn chạy tay được ngoài Airflow. Thứ tự giống mục 2–3 của `docs/huong-dan-chay.md`:
 
     catalog_refresh -> update -> discover -> crawl -> process -> knowledge -> migrate -> load-db
-    -> index-sync
+    -> index-sync -> validity-roll
 
 Tham số Trigger `mode` (deviation #93):
 - `rebuild` (mặc định): dựng lại kho từ `data/raw` đã có; không hỏi nguồn về văn bản đã tải
@@ -23,6 +23,11 @@ không còn trong chunks.jsonl, rồi ghi lại payload; lượt chỉ đổi me
 2.000 chunk phải embedding (thường do đổi parser/chunker; cả kho trên CPU mất hơn 9 giờ) thì task
 dừng mà không ghi gì; lúc đó embedding lại bằng `make index` trên GPU thuê theo runbook rồi Clear
 task này.
+
+Task cuối `validity-roll` (deviation #94) sửa nhãn hiệu lực cấp văn bản theo ngày thật (văn bản tới
+ngày có hiệu lực thành còn hiệu lực, quá ngày hết hiệu lực thành hết hiệu lực) ở PostgreSQL và payload
+Qdrant; phải chạy sau `index-sync` vì bước đó ghi lại payload bằng nhãn gốc từ chunks.jsonl. API cũng
+tự roll lúc khởi động và mỗi ngày, nên giữa hai lượt DAG nhãn vẫn đúng ngày.
 
 Không lập lịch: trigger tay khi muốn cập nhật kho. Các bước đều chạy lại được (crawl resume,
 processing là hàm thuần, load-db ghi đè, index-sync chỉ làm phần còn lệch), nên task lỗi thì sửa
@@ -49,6 +54,7 @@ STEPS: list[tuple[str, str]] = [
     ("migrate", "migrate"),
     ("load_db", "load-db"),
     ("index_sync", "index-sync"),
+    ("validity_roll", "validity-roll"),
 ]
 
 MODES = ["rebuild", "incremental", "full_check"]
@@ -59,17 +65,20 @@ MODE_ONLY: dict[str, dict[str, str]] = {
 }
 SKIP_EXIT_CODE = 99
 
-# Các bước gọi vbpl.vn ghi ngày snapshot vào dữ liệu thô; để trống thì dùng SNAPSHOT_DATE của .env.
-SNAPSHOT_TARGETS = {"discover", "crawl", "update-fetch"}
+# Ngày snapshot của lượt chạy: ô `snapshot_date` khi Trigger, để trống thì là ngày bắt đầu lượt chạy
+# theo giờ Việt Nam (UTC+7, không có giờ mùa hè), tính một lần cho cả lượt nên lượt chạy qua nửa đêm
+# vẫn chung một ngày. Gắn cho mọi task: bước thu thập ghi ngày vào manifest, `process`/`knowledge`
+# lấy nó làm "hôm nay" khi suy hiệu lực, `load-db` dùng khi manifest thiếu ngày. SNAPSHOT_DATE trong
+# .env chỉ còn cho lệnh make chạy tay (để trống thì cũng là hôm nay giờ Việt Nam, config.py).
 SNAPSHOT_PREFIX = (
-    "{% if params.snapshot_date %}SNAPSHOT_DATE={{ params.snapshot_date }} {% endif %}"
+    "SNAPSHOT_DATE={{ params.snapshot_date or "
+    "(dag_run.start_date + macros.timedelta(hours=7)).strftime('%Y-%m-%d') }} "
 )
 
 
 def make_command(task_id: str, target: str) -> str:
-    """Lệnh bash cho một task: gắn SNAPSHOT_DATE ở các bước thu thập, chọn theo `mode` nếu cần."""
-    prefix = SNAPSHOT_PREFIX if target in SNAPSHOT_TARGETS else ""
-    command = f"{prefix}make -C {REPO_DIR} {target}"
+    """Lệnh bash cho một task: gắn SNAPSHOT_DATE của lượt chạy, chọn theo `mode` nếu cần."""
+    command = f"{SNAPSHOT_PREFIX}make -C {REPO_DIR} {target}"
     modes = MODE_ONLY.get(task_id)
     if modes is None:
         return command
@@ -101,7 +110,7 @@ with DAG(
             None,
             type=["null", "string"],
             format="date",
-            description="Ngày snapshot YYYY-MM-DD cho discover/crawl; trống = SNAPSHOT_DATE trong .env",
+            description="Ngày snapshot YYYY-MM-DD (ngày tải, mốc suy hiệu lực); trống = hôm nay",
         ),
     },
     tags=["lawrag", "data"],
