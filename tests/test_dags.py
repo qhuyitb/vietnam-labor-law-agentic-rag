@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import ast
 import re
+import subprocess
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -43,6 +44,8 @@ def test_every_dag_step_is_an_existing_make_target() -> None:
 def test_dag_runs_the_data_pipeline_in_order_and_embeds_only_the_diff() -> None:
     targets = [target for _, target in _steps()]
     assert targets == [
+        "coverage",
+        "update-fetch",
         "discover",
         "crawl",
         "process",
@@ -55,18 +58,91 @@ def test_dag_runs_the_data_pipeline_in_order_and_embeds_only_the_diff() -> None:
     assert "index" not in targets and "reindex" not in targets
 
 
+def _params() -> dict[str, ast.Call]:
+    """Các Param trong `params={...}` của DAG, theo tên."""
+    tree = ast.parse(DAG_FILE.read_text(encoding="utf-8"))
+    for node in ast.walk(tree):
+        if isinstance(node, ast.keyword) and node.arg == "params":
+            assert isinstance(node.value, ast.Dict)
+            return {
+                ast.literal_eval(key): value
+                for key, value in zip(node.value.keys, node.value.values, strict=True)
+            }
+    raise AssertionError("không thấy params của DAG")
+
+
+def _kwarg(call: ast.Call, name: str, namespace: dict | None = None):
+    value = next(kw.value for kw in call.keywords if kw.arg == name)
+    if isinstance(value, ast.Name) and namespace is not None:
+        return namespace[value.id]
+    return ast.literal_eval(value)
+
+
+def _namespace() -> dict:
+    """Chạy các hằng và hàm `make_command` của file DAG mà không import Airflow."""
+    tree = ast.parse(DAG_FILE.read_text(encoding="utf-8"))
+    keep = [
+        node
+        for node in tree.body
+        if isinstance(node, ast.Assign | ast.AnnAssign)
+        or (isinstance(node, ast.FunctionDef) and node.name == "make_command")
+    ]
+    namespace: dict = {}
+    exec(compile(ast.Module(body=keep, type_ignores=[]), str(DAG_FILE), "exec"), namespace)
+    return namespace
+
+
+def _run(command: str, mode: str) -> subprocess.CompletedProcess:
+    """Chạy lệnh bash như Airflow sau khi render, với `make` giả chỉ in tham số."""
+    rendered = command.replace("{{ params.mode }}", mode)
+    return subprocess.run(
+        ["bash", "-c", 'make() { echo make "$@"; }; ' + rendered],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
 def test_snapshot_date_can_be_left_empty_in_the_trigger_form() -> None:
     # Form Airflow gửi ô trống thành None; type chỉ "string" thì không trigger được khi bỏ trống.
-    tree = ast.parse(DAG_FILE.read_text(encoding="utf-8"))
-    params = [
-        node
-        for node in ast.walk(tree)
-        if isinstance(node, ast.Call) and getattr(node.func, "id", None) == "Param"
+    assert "null" in _kwarg(_params()["snapshot_date"], "type")
+
+
+def test_mode_param_defaults_to_rebuild() -> None:
+    call = _params()["mode"]
+    assert ast.literal_eval(call.args[0]) == "rebuild"
+    assert _kwarg(call, "enum", _namespace()) == ["rebuild", "incremental", "full_check"]
+
+
+def test_mode_only_steps_exist_and_name_known_modes() -> None:
+    ns = _namespace()
+    task_ids = {task_id for task_id, _ in ns["STEPS"]}
+    assert set(ns["MODE_ONLY"]) <= task_ids
+    for modes in ns["MODE_ONLY"].values():
+        assert set(modes) <= set(ns["MODES"]) and "rebuild" not in modes
+
+
+def test_make_command_runs_each_task_only_in_its_modes() -> None:
+    ns = _namespace()
+    commands = {task_id: ns["make_command"](task_id, target) for task_id, target in ns["STEPS"]}
+    update = commands["update"].replace(ns["SNAPSHOT_PREFIX"], "")
+    refresh = commands["catalog_refresh"]
+
+    for mode in ("rebuild", "incremental"):
+        assert _run(refresh, mode).returncode == ns["SKIP_EXIT_CODE"]
+    assert _run(update, "rebuild").returncode == ns["SKIP_EXIT_CODE"]
+
+    out = _run(update, "incremental")
+    assert out.returncode == 0 and out.stdout.split() == [
+        "make",
+        "-C",
+        "/opt/lawrag",
+        "update-fetch",
     ]
-    assert params
-    for call in params:
-        kwargs = {kw.arg: ast.literal_eval(kw.value) for kw in call.keywords if kw.arg == "type"}
-        assert "null" in kwargs["type"]
+    assert _run(update, "full_check").stdout.split()[-1] == "ARGS=--full"
+    assert _run(refresh, "full_check").stdout.split()[-2:] == ["coverage", "ARGS=--refresh"]
+    # task không gắn mode thì chạy ở mọi mode, kể cả rebuild
+    assert _run(commands["process"], "rebuild").stdout.split()[-1] == "process"
 
 
 def test_task_ids_are_valid_airflow_ids() -> None:
