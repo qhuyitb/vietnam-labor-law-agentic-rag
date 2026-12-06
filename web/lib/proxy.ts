@@ -69,7 +69,14 @@ export function targetUrl(
 // Cookie mang phiên đăng nhập (httpOnly, backend đặt); IP người dùng do Cloudflare Tunnel gắn, để
 // backend đếm rate limit theo người chứ không theo proxy
 const REQUEST_HEADERS = ["content-type", "accept", "cookie", "cf-connecting-ip", "x-forwarded-for"];
-const RESPONSE_HEADERS = ["content-type", "retry-after", "content-disposition", "cache-control"];
+// `x-guest-quota-remaining`: số câu khách còn hỏi được (#159), giao diện đọc để nhắc đăng nhập
+const RESPONSE_HEADERS = [
+  "content-type",
+  "retry-after",
+  "content-disposition",
+  "cache-control",
+  "x-guest-quota-remaining",
+];
 
 function pick(from: Headers, names: readonly string[]): Headers {
   const out = new Headers();

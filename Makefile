@@ -1,4 +1,4 @@
-.PHONY: setup lock lint format test test-all up down gateway-check discover crawl coverage delta process generate-article-metadata metadata-pull metadata-push knowledge formula-audit corpus-stats migrate migration index index-payload load-db reindex llm-check langfuse-check data-pull data-pull-raw data-push index-pull index-ensure index-push search rerank-check testset eval-retrieval eval-tune eval-plots eval-citations eval-compare eval-answers judge-sheet judge-agree baseline-dev agent-dev testset-hitl agent-hitl api create-admin reset-password purge-old api-up api-down monitoring-up monitoring-down loadtest-api loadtest loadtest-report airflow-up airflow-down
+.PHONY: setup lock lint format test test-all up down gateway-check discover crawl coverage delta process generate-article-metadata metadata-pull metadata-push knowledge formula-audit formula-scope formula-cards-check corpus-stats migrate migration index index-payload load-db reindex llm-check langfuse-check data-pull data-pull-raw data-push index-pull index-ensure index-push search rerank-check testset eval-retrieval eval-tune eval-plots eval-citations eval-compare eval-cv eval-answers judge-sheet judge-agree baseline-dev agent-dev testset-batch4 testset-hitl agent-hitl api create-admin reset-password purge-old api-up api-down monitoring-up monitoring-down loadtest-api loadtest loadtest-report airflow-up airflow-down
 
 PY ?= .venv/bin/python
 PIP ?= .venv/bin/pip
@@ -21,12 +21,16 @@ SNAPSHOT ?= 2026-10-01
 # 32.729 chunk (v8 có 32.731), tiêu đề máy sinh của 15 Điều sinh lại. v8 vẫn còn trên HF.
 # `2026-10-01-v10` cùng vector với v9, payload thêm `eff_to_inferred`, `eff_to_inferred_by` (deviation #63, PR #110)
 # cho bộ lọc `as_of` trong truy vấn (#111) và bỏ ký tự điều khiển C0 khỏi `text` (#115), 2026-10-27.
+# `2026-10-01-v11` = v10 + vá công thức NĐ 145/2020 (văn bản 152668 embedding lại trên CPU 17/11, 32.731 chunk)
+# + payload hiệu lực sau #135 (bỏ cờ mâu thuẫn khi history đã sửa) và #137 (bãi bỏ một phần), 2026-11-22.
+# `2026-10-01-v12` = v11 + vá công thức NĐ 158/2025 Điều 23.1, 24.2 (văn bản 178757 embedding lại trên CPU 28/11,
+# 32.731 chunk, chỉ đổi `178757:23:1` và `178757:24`).
 # COLLECTION là collection nhận index khi restore (đổi được để thử vào collection tạm).
 QDRANT_URL ?= http://localhost:6333
 COLLECTION ?= labor_law
 INDEX_DIR ?= data/index
 INDEX_NAME ?= labor_law
-INDEX_ID ?= $(SNAPSHOT)-v10
+INDEX_ID ?= $(SNAPSHOT)-v12
 INDEX_FILE = $(INDEX_NAME)-$(INDEX_ID).snapshot
 # Backend FastAPI (make api); 127.0.0.1 vì demo ra ngoài đi qua Cloudflare Tunnel, không mở cổng LAN
 API_HOST ?= 127.0.0.1
@@ -106,6 +110,12 @@ metadata-push:  ## Upload generated Article metadata cache to the shared HF data
 formula-audit:    ## Phase 2: list chunks/images where vbpl lost a formula; patched ones from processing/formula_patches.py
 	$(PY) -m lawrag.processing.formula_patches --audit $(ARGS)
 
+formula-scope:    ## Phase 4: tier-1 scope of formula cards (6 core laws + docs linked by code 3/9) -> data/formula_cards/coverage.csv, keeps labels
+	$(PY) -m lawrag.agent.formula_scope $(ARGS)
+
+formula-cards-check: ## Phase 4: check formula cards in data/formula_cards against chunks.jsonl (quotes, numbers, AST)
+	$(PY) -m lawrag.agent.formula_cards check $(ARGS)
+
 knowledge:        ## Phase 2: relations, article-level validity and definitions -> data/processed
 	$(PY) -m lawrag.processing.knowledge
 
@@ -157,6 +167,9 @@ eval-citations:   ## Phase 6: citation, numeric-answer and baseline outcome metr
 eval-compare:     ## Phase 6: per-question A vs B (agent vs baseline): win/loss/tie, McNemar, bootstrap CI -> docs/results
 	$(PY) -m lawrag.eval.compare_runs $(ARGS)
 
+eval-cv:          ## Phase 6: stratified 5-fold CV over all questions: mean ± std per fold, bootstrap CI, McNemar (deviation #91)
+	$(PY) -m lawrag.eval.cv $(ARGS)
+
 eval-answers:     ## Phase 6: answer quality with TypeSafe Jev (score|summary|compare|check) -> docs/results/judge
 	$(PY) -m lawrag.eval.answer_eval $(ARGS)
 
@@ -171,6 +184,9 @@ testset-hitl:     ## Phase 6: clarify (HITL) sheet -> data/testset/questions_hit
 
 testset-batch3:   ## Phase 6: batch 3 sheet (150 questions, official test after the freeze) -> data/testset/questions_batch3.jsonl
 	SNAPSHOT_DATE=$${SNAPSHOT_DATE:-2026-01-01} $(PY) -m lawrag.eval.testset --csv data/testset/questions_batch3.csv --out data/testset/questions_batch3.jsonl $(ARGS)
+
+testset-batch4:   ## Phase 6: batch 4 sheet (47 questions so every group has 75, issue #166, all split test) -> data/testset/questions_batch4.jsonl
+	SNAPSHOT_DATE=$${SNAPSHOT_DATE:-2026-01-01} $(PY) -m lawrag.eval.testset --csv data/testset/questions_batch4.csv --out data/testset/questions_batch4.jsonl --split test $(ARGS)
 
 agent-hitl:       ## Phase 6: run the agent with HITL on, answering clarify questions from the sheet (needs vLLM, PostgreSQL)
 	INDEX_ID=$(INDEX_ID) $(PY) -m lawrag.agent.run_baseline --hitl --split all --limit 0 $(ARGS)
@@ -226,10 +242,10 @@ purge-old:        ## Phase 5: count data older than RETENTION_DAYS (query text, 
 	$(PY) -m lawrag.api.manage purge-old $(ARGS)
 
 api:              ## Phase 5: run the FastAPI backend on API_HOST:API_PORT; ARGS="--reload" while editing code
-	INDEX_ID=$(INDEX_ID) $(PY) -m uvicorn lawrag.api.main:app --host $(API_HOST) --port $(API_PORT) $(ARGS)
+	$(PY) -m uvicorn lawrag.api.main:app --host $(API_HOST) --port $(API_PORT) $(ARGS)
 
 api-up:           ## Phase 5: build and run the API container (profile api) on 127.0.0.1:API_PORT; ui of web/ reaches it as http://api:8090
-	INDEX_ID=$(INDEX_ID) docker compose -f docker/docker-compose.yml --profile api up -d --build --wait api
+	docker compose -f docker/docker-compose.yml --profile api up -d --build --wait api
 
 api-down:         ## Phase 5: stop and remove the API container
 	docker compose -f docker/docker-compose.yml --profile api rm -s -f api

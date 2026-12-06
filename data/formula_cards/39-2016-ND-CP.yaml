@@ -1,0 +1,39 @@
+# Thẻ công thức của Nghị định 39/2016/NĐ-CP (doc_id 105821) hướng dẫn Luật ATVSLĐ.
+# Quote chép nguyên văn từ kho (snapshot 2026-10-01); kiểm bằng `make formula-cards-check`.
+
+- id: nđ39-33-ho-tro-hoc-sinh-tnld
+  doc_id: '105821'
+  doc_num: 39/2016/NĐ-CP
+  article: '33'
+  title: Hỗ trợ một lần của cơ sở giáo dục, dạy nghề cho học sinh, sinh viên bị tai nạn lao động khi thực hành
+  asked: mức hỗ trợ một lần tối thiểu
+  unit: đồng
+  facts:
+  - name: m
+    description: mức suy giảm khả năng lao động (%)
+    default: 0
+  - name: luong_co_so
+    description: mức lương cơ sở
+  - name: muc_cao_nhat
+    description: 'thuộc trường hợp điểm b: suy giảm khả năng lao động từ 81% trở lên hoặc chết do tai nạn lao động'
+    kind: flag
+    default: 0
+  cases:
+  - passage_id: '105821:33'
+    quotes:
+    - Ít nhất bằng 0,6 lần mức lương cơ sở nếu bị suy giảm từ 5% đến 10% khả năng lao động
+    when: muc_cao_nhat == 0 and m >= 5 and m <= 10
+    formula: 0.6 * luong_co_so
+  - passage_id: '105821:33'
+    quotes:
+    - Ít nhất bằng 0,6 lần mức lương cơ sở nếu bị suy giảm từ 5% đến 10% khả năng lao động; sau đó cứ tăng 1% mức suy giảm khả năng lao động được hỗ trợ thêm 0,16 lần mức lương cơ sở nếu bị suy giảm khả năng lao động từ 11% đến 80%
+    when: muc_cao_nhat == 0 and m >= 11 and m <= 80
+    formula: (0.6 + (m - 10) * 0.16) * luong_co_so
+  - passage_id: '105821:33'
+    quotes:
+    - Ít nhất bằng 12 lần mức lương cơ sở cho học sinh, sinh viên bị suy giảm khả năng lao động từ 8 % trở lên hoặc cho thân nhân học sinh, sinh viên bị chết do tai nạn lao động
+    when: muc_cao_nhat == 1
+    formula: 12 * luong_co_so
+  drafted_by: Claude (Claude Code), 2026-11-28
+  reviewed_by: [qhuyitb]
+  note: 'Điểm b trong kho (vbpl) ghi "từ 8 % trở lên"; toàn văn trên caselaw.vn ghi "từ 81% trở lên" (đối chiếu 28/11, vbpl trả 401 cho file gốc), khớp ngưỡng 11–80% của điểm a. Thẻ giữ quote nguyên văn của kho và dùng cờ muc_cao_nhat thay vì so ngưỡng 81.'

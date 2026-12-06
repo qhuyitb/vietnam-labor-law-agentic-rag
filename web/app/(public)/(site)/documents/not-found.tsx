@@ -6,7 +6,7 @@ export default function DocumentNotFound() {
       <h1>Không tìm thấy văn bản</h1>
       <p>Văn bản này không có trong kho hoặc đã được quản trị viên cho ngừng sử dụng.</p>
       <p>
-        <Link href="/van-ban">Tra cứu văn bản</Link>
+        <Link href="/documents">Tra cứu văn bản</Link>
       </p>
     </div>
   );

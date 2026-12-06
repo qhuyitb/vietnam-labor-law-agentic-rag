@@ -69,7 +69,13 @@ export function errorFromBody(status: number, body: unknown, retryAfter: string 
     const detail = (body as { detail: unknown }).detail;
     if (typeof detail === "string") {
       const r = (body as { retry_after_s?: unknown }).retry_after_s;
-      return { status, detail, retry_after_s: typeof r === "number" ? r : retry };
+      const code = (body as { code?: unknown }).code;
+      return {
+        status,
+        detail,
+        retry_after_s: typeof r === "number" ? r : retry,
+        ...(typeof code === "string" ? { code } : {}),
+      };
     }
     if (status === 422 && Array.isArray(detail)) {
       return { status, detail: validationDetail(detail), retry_after_s: null };
@@ -138,12 +144,24 @@ export function handleMessage(m: SseMessage, onStep: (s: StepEvent) => void): An
   return null;
 }
 
+// Thông tin đi kèm một lượt hỏi, đọc từ header của response
+export interface StreamMeta {
+  // Số câu khách còn hỏi được trong cửa sổ hạn mức (#159); null khi là tài khoản hoặc không đếm
+  guestQuotaRemaining: number | null;
+}
+
+export function streamMeta(headers: Headers): StreamMeta {
+  const raw = headers.get("x-guest-quota-remaining");
+  return { guestQuotaRemaining: raw !== null && /^\d{1,6}$/.test(raw) ? Number(raw) : null };
+}
+
 // Gửi một request SSE (/stream hoặc /resume/stream), gọi `onStep` theo từng bước, trả Answer cuối
 async function streamAnswer(
   path: string,
   body: unknown,
   onStep: (s: StepEvent) => void,
   signal?: AbortSignal,
+  onMeta?: (meta: StreamMeta) => void,
 ): Promise<Answer> {
   const res = await fetch(`/api/${path}`, {
     method: "POST",
@@ -152,6 +170,7 @@ async function streamAnswer(
     signal,
   });
   if (!res.ok || !res.body) throw await failure(res);
+  onMeta?.(streamMeta(res.headers));
   const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
   const parser = new SseParser();
   let answer: Answer | null = null;
@@ -176,9 +195,10 @@ export function streamQuestion(
   sessionId: string | null,
   onStep: (s: StepEvent) => void,
   signal?: AbortSignal,
+  onMeta?: (meta: StreamMeta) => void,
 ): Promise<Answer> {
   const body = sessionId ? { question, session_id: sessionId } : { question };
-  return streamAnswer("stream", body, onStep, signal);
+  return streamAnswer("stream", body, onStep, signal, onMeta);
 }
 
 // Trả lời câu hệ thống hỏi lại: graph chạy lại cả vòng truy xuất nên cũng phát từng bước như khi hỏi
@@ -464,7 +484,12 @@ export const setFeedbackStatus = (kind: "answers" | "site", id: number, status: 
 // Câu báo lỗi cho người dùng theo mã HTTP
 export function errorMessage(e: unknown): string {
   if (e instanceof ApiFailure) {
-    const { status, detail, retry_after_s } = e.error;
+    const { status, detail, retry_after_s, code } = e.error;
+    // Khách hết hạn mức (#159): mời đăng nhập, không phải "thao tác quá nhanh". Backend đã viết sẵn câu
+    // kèm số câu đang cấu hình
+    if (status === 429 && code === "guest_quota") {
+      return detail || "Bạn đã dùng hết câu hỏi miễn phí trong 24 giờ. Đăng nhập để hỏi tiếp.";
+    }
     if (status === 429) {
       return `Bạn thao tác quá nhanh, vui lòng thử lại sau ${retry_after_s ?? "ít"} giây.`;
     }

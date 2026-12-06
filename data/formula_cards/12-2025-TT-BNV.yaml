@@ -1,0 +1,136 @@
+# Thẻ công thức của Thông tư 12/2025/TT-BNV (doc_id 179089), hướng dẫn Luật BHXH về bảo hiểm xã hội bắt buộc.
+
+- id: tt12-6-tro-cap-om-dau
+  doc_id: '179089'
+  doc_num: 12/2025/TT-BNV
+  article: '6'
+  title: Mức hưởng trợ cấp ốm đau theo số ngày nghỉ (công thức của Thông tư)
+  asked: tiền trợ cấp ốm đau cho số ngày nghỉ
+  unit: đồng
+  facts:
+  - name: luong_dong
+    description: tiền lương làm căn cứ đóng bảo hiểm xã hội của tháng gần nhất trước tháng nghỉ
+  - name: so_ngay
+    description: số ngày nghỉ việc hưởng chế độ ốm đau
+  - name: benh_dai_ngay
+    description: nghỉ do bệnh cần chữa trị dài ngày sau khi hết thời gian hưởng tối đa (khoản 2 Điều 43 Luật BHXH)
+    kind: flag
+    default: 0
+  - name: so_nam_dong
+    description: số năm đã đóng bảo hiểm xã hội bắt buộc
+  cases:
+  - passage_id: '179089:6:1'
+    quotes:
+    - '| Mức hưởng trợ cấp ốm đau | = | Tiền lương làm căn cứ đóng bảo hiểm xã hội 24 ngày | x | 75 (%) | x | Số ngày nghỉ việc được hưởng chế độ ốm đau |'
+    - bằng 75% tiền lương làm căn cứ đóng bảo hiểm xã hội quy định tại khoản 1 Điều này
+    when: benh_dai_ngay == 0
+    formula: luong_dong / 24 * 75% * so_ngay
+    extra_passages:
+    - '175027:45'
+  - passage_id: '179089:6:2'
+    quotes:
+    - '| Mức hưởng trợ cấp ốm đau | = | Tiền lương làm căn cứ đóng bảo hiểm xã hội 24 ngày | x | Tỷ lệ hưởng chế độ (%) | x | Số ngày nghỉ việc được hưởng chế độ ốm đau |'
+    - Tỷ lệ hưởng chế độ (%) được tính bằng 65% nếu đã đóng bảo hiểm xã hội bắt buộc từ đủ 30 năm trở lên; bằng 55% nếu đã đóng bảo hiểm xã hội bắt buộc từ đủ 15 năm đến dưới 30 năm; bằng 50% nếu đã đóng bảo hiểm xã hội bắt buộc dưới 15 năm
+    when: benh_dai_ngay == 1 and so_nam_dong >= 30
+    formula: luong_dong / 24 * 65% * so_ngay
+  - passage_id: '179089:6:2'
+    quotes:
+    - '| Mức hưởng trợ cấp ốm đau | = | Tiền lương làm căn cứ đóng bảo hiểm xã hội 24 ngày | x | Tỷ lệ hưởng chế độ (%) | x | Số ngày nghỉ việc được hưởng chế độ ốm đau |'
+    - Tỷ lệ hưởng chế độ (%) được tính bằng 65% nếu đã đóng bảo hiểm xã hội bắt buộc từ đủ 30 năm trở lên; bằng 55% nếu đã đóng bảo hiểm xã hội bắt buộc từ đủ 15 năm đến dưới 30 năm; bằng 50% nếu đã đóng bảo hiểm xã hội bắt buộc dưới 15 năm
+    when: benh_dai_ngay == 1 and so_nam_dong >= 15 and so_nam_dong < 30
+    formula: luong_dong / 24 * 55% * so_ngay
+  - passage_id: '179089:6:2'
+    quotes:
+    - '| Mức hưởng trợ cấp ốm đau | = | Tiền lương làm căn cứ đóng bảo hiểm xã hội 24 ngày | x | Tỷ lệ hưởng chế độ (%) | x | Số ngày nghỉ việc được hưởng chế độ ốm đau |'
+    - Tỷ lệ hưởng chế độ (%) được tính bằng 65% nếu đã đóng bảo hiểm xã hội bắt buộc từ đủ 30 năm trở lên; bằng 55% nếu đã đóng bảo hiểm xã hội bắt buộc từ đủ 15 năm đến dưới 30 năm; bằng 50% nếu đã đóng bảo hiểm xã hội bắt buộc dưới 15 năm
+    when: benh_dai_ngay == 1 and so_nam_dong < 15
+    formula: luong_dong / 24 * 50% * so_ngay
+  drafted_by: Claude (Claude Code), 2026-11-28
+  reviewed_by: [qhuyitb]
+- id: tt12-14-mot-lan-nghi-huu
+  doc_id: '179089'
+  doc_num: 12/2025/TT-BNV
+  article: '14'
+  title: Trợ cấp một lần khi nghỉ hưu khi đã đủ điều kiện hưởng lương hưu mà tiếp tục đóng (0,5 lần trước tuổi, 02 lần sau tuổi nghỉ hưu)
+  asked: tiền trợ cấp một lần khi nghỉ hưu
+  unit: đồng
+  facts:
+  - name: luong_bq
+    description: mức bình quân tiền lương làm căn cứ đóng bảo hiểm xã hội
+  - name: so_nam
+    description: số năm đóng bảo hiểm xã hội
+  - name: la_nam
+    description: người lao động là nam
+    kind: flag
+  - name: nam_sau_tuoi
+    description: số năm đóng cao hơn tính từ sau thời điểm đủ tuổi nghỉ hưu
+    default: 0
+  cases:
+  - passage_id: '179089:14'
+    quotes:
+    - Mỗi năm đóng bảo hiểm xã hội cao hơn 35 năm đối với nam và cao hơn 30 năm đối với nữ trước thời điểm đủ tuổi nghỉ hưu theo quy định được tính bằng 0,5 lần của mức bình quân tiền lương làm căn cứ đóng bảo hiểm xã hội
+    - Mỗi năm đóng bảo hiểm xã hội cao hơn 35 năm đối với nam và cao hơn 30 năm đối với nữ kể từ sau thời điểm đủ tuổi nghỉ hưu theo quy định được tính bằng 02 lần của mức bình quân tiền lương làm căn cứ đóng bảo hiểm xã hội
+    when: la_nam == 1 and so_nam > 35
+    formula: 0.5 * (so_nam - 35 - nam_sau_tuoi) * luong_bq + 2 * nam_sau_tuoi * luong_bq
+  - passage_id: '179089:14'
+    quotes:
+    - Mỗi năm đóng bảo hiểm xã hội cao hơn 35 năm đối với nam và cao hơn 30 năm đối với nữ trước thời điểm đủ tuổi nghỉ hưu theo quy định được tính bằng 0,5 lần của mức bình quân tiền lương làm căn cứ đóng bảo hiểm xã hội
+    - Mỗi năm đóng bảo hiểm xã hội cao hơn 35 năm đối với nam và cao hơn 30 năm đối với nữ kể từ sau thời điểm đủ tuổi nghỉ hưu theo quy định được tính bằng 02 lần của mức bình quân tiền lương làm căn cứ đóng bảo hiểm xã hội
+    when: la_nam == 0 and so_nam > 30
+    formula: 0.5 * (so_nam - 30 - nam_sau_tuoi) * luong_bq + 2 * nam_sau_tuoi * luong_bq
+  drafted_by: Claude (Claude Code), 2026-11-28
+  reviewed_by: [qhuyitb]
+- id: tt12-16-binh-quan-tien-luong
+  doc_id: '179089'
+  doc_num: 12/2025/TT-BNV
+  article: '16'
+  title: Mức bình quân tiền lương làm căn cứ đóng BHXH khi đóng theo lương do NSDLĐ quyết định, hoặc vừa theo lương Nhà nước vừa theo lương NSDLĐ
+  asked: mức bình quân tiền lương làm căn cứ đóng bảo hiểm xã hội
+  unit: đồng/tháng
+  facts:
+  - name: tong_tien_sdld
+    description: tổng tiền lương (đã điều chỉnh) làm căn cứ đóng của các tháng đóng theo chế độ tiền lương do người sử dụng lao động quyết định
+  - name: tong_thang
+    description: tổng số tháng đóng bảo hiểm xã hội
+  - name: thang_nha_nuoc
+    description: số tháng đóng theo chế độ tiền lương do Nhà nước quy định
+    default: 0
+  - name: bq_nha_nuoc
+    description: mức bình quân tiền lương của thời gian đóng theo chế độ tiền lương do Nhà nước quy định (tính theo khoản 1)
+    default: 0
+  cases:
+  - passage_id: '179089:16:2'
+    quotes:
+    - Tổng số tiền lương làm căn cứ đóng bảo hiểm xã hội của các tháng đóng bảo hiểm xã hội Tổng số tháng đóng bảo hiểm xã hội
+    when: thang_nha_nuoc == 0
+    formula: tong_tien_sdld / tong_thang
+  - passage_id: '179089:16:3'
+    quotes:
+    - Tổng số tiền lương làm căn cứ đóng bảo hiểm xã hội theo chế độ tiền lương do Nhà nước quy định được tính bằng tổng số tháng đóng bảo hiểm xã hội theo chế độ tiền lương do Nhà nước quy định nhân với mức bình quân tiền lương làm căn cứ đóng bảo hiểm xã hội của thời gian đóng theo chế độ tiền lương do Nhà nước quy định
+    when: thang_nha_nuoc > 0
+    formula: (thang_nha_nuoc * bq_nha_nuoc + tong_tien_sdld) / tong_thang
+  drafted_by: Claude (Claude Code), 2026-11-28
+  reviewed_by: [qhuyitb]
+  note: Người có toàn bộ thời gian đóng theo lương Nhà nước (khoản 1) lấy bình quân của số năm cuối theo năm bắt đầu tham gia; thẻ nhận mức đó làm dữ kiện bq_nha_nuoc.
+- id: tt12-18-than-nhan-dong-tiep
+  doc_id: '179089'
+  doc_num: 12/2025/TT-BNV
+  article: '18'
+  title: Thân nhân đóng tiếp một lần cho số tháng còn thiếu (tối đa 06 tháng) để hưởng tuất hằng tháng
+  asked: số tiền thân nhân đóng tiếp một lần
+  unit: đồng
+  facts:
+  - name: luong
+    description: mức tiền lương làm căn cứ đóng bảo hiểm xã hội của người lao động trước khi chết hoặc trước khi nghỉ việc
+  - name: thang_thieu
+    description: số tháng còn thiếu để đủ 15 năm đóng
+  cases:
+  - passage_id: '179089:18:1'
+    quotes:
+    - còn thiếu tối đa 06 tháng để đủ điều kiện hưởng trợ cấp tuất hằng tháng
+    - với mức đóng hằng tháng bằng 22% mức tiền lương làm căn cứ đóng bảo hiểm xã hội của người lao động trước khi chết
+    when: thang_thieu <= 6
+    formula: 0.22 * luong * thang_thieu
+  drafted_by: Claude (Claude Code), 2026-11-28
+  reviewed_by: [qhuyitb]
+  note: Thân nhân không đóng thì giải quyết trợ cấp tuất một lần.

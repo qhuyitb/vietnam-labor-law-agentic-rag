@@ -225,7 +225,7 @@ class ArticleValidityEvent(BaseModel):
     event_date: date | None
     source_doc_id: str | None
     source_doc_num: str | None
-    # Văn bản tác động có trong kho thì giao diện dẫn sang `/van-ban/{source_doc_id}`
+    # Văn bản tác động có trong kho thì giao diện dẫn sang `/documents/{source_doc_id}`
     source_in_corpus: bool
     # history: nguồn vbpl ghi; amending_text, amending_edge: suy từ văn bản sửa đổi
     source: str

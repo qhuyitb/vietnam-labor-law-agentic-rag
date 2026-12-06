@@ -1,0 +1,68 @@
+# Thẻ công thức của Nghị định 349/2025/NĐ-CP (doc_id 185777) về chế độ đối với thành viên đội thể thao.
+# Quote chép nguyên văn từ kho (snapshot 2026-10-01); kiểm bằng `make formula-cards-check`.
+
+- id: nđ349-4-lam-them-doi-the-thao
+  doc_id: '185777'
+  doc_num: 349/2025/NĐ-CP
+  article: '4'
+  title: Tiền lương làm thêm giờ của thành viên đội thể thao cho ngày tập trung vượt quá 26 ngày trong tháng
+  asked: tiền lương làm thêm giờ
+  unit: đồng
+  facts:
+  - name: muc_ngay
+    description: mức tiền trả theo ngày theo các khoản 2 đến 5 Điều 4
+  - name: so_ngay_vuot
+    description: số ngày thực tế tập trung tập huấn, thi đấu vượt quá 26 ngày trong tháng
+  - name: ngay_nghi_tuan
+    description: ngày vượt rơi vào ngày nghỉ hằng tuần
+    kind: flag
+    default: 0
+  - name: ngay_le
+    description: ngày vượt rơi vào ngày nghỉ lễ, tết
+    kind: flag
+    default: 0
+  cases:
+  - passage_id: '185777:4:6'
+    quotes:
+    - được hưởng tiền lương làm thêm giờ cho những ngày thực tế tập trung tập huấn, thi đấu vượt quá 26 ngày trong tháng
+    - Vào ngày thường, ít nhất bằng 150%
+    when: ngay_nghi_tuan == 0 and ngay_le == 0
+    formula: 1.5 * muc_ngay * so_ngay_vuot
+    extra_passages:
+    - 139264:98
+  - passage_id: '185777:4:6'
+    quotes:
+    - được hưởng tiền lương làm thêm giờ cho những ngày thực tế tập trung tập huấn, thi đấu vượt quá 26 ngày trong tháng
+    - Vào ngày nghỉ hằng tuần, ít nhất bằng 200%
+    when: ngay_nghi_tuan == 1 and ngay_le == 0
+    formula: 2 * muc_ngay * so_ngay_vuot
+    extra_passages:
+    - 139264:98
+  - passage_id: '185777:4:6'
+    quotes:
+    - được hưởng tiền lương làm thêm giờ cho những ngày thực tế tập trung tập huấn, thi đấu vượt quá 26 ngày trong tháng
+    - ít nhất bằng 300%
+    when: ngay_le == 1
+    formula: 3 * muc_ngay * so_ngay_vuot
+    extra_passages:
+    - 139264:98
+  drafted_by: Claude (Claude Code), 2026-11-28
+  reviewed_by: [qhuyitb]
+  note: Mức 300% ngày lễ chưa kể tiền lương ngày lễ (khoản 1 Điều 98 BLLĐ).
+- id: nđ349-13-luong-dong-bao-hiem
+  doc_id: '185777'
+  doc_num: 349/2025/NĐ-CP
+  article: '13'
+  title: Tiền lương tháng đóng bảo hiểm của thành viên đội thể thao hưởng tiền lương theo ngày = tiền lương ngày x 26
+  asked: tiền lương tháng để đóng bảo hiểm
+  unit: đồng/tháng
+  facts:
+  - name: luong_ngay
+    description: tiền lương ngày theo khoản 2, 3, 4 Điều 4 hoặc khoản 1 Điều 6
+  cases:
+  - passage_id: '185777:13'
+    quotes:
+    - Tiền lương tháng để đóng bảo hiểm cho các đối tượng này là tiền lương ngày quy định tại các khoản 2, 3 và 4 Điều 4 hoặc khoản 1 Điều 6 Nghị định này nhân với 26 ngày
+    formula: 26 * luong_ngay
+  drafted_by: Claude (Claude Code), 2026-11-28
+  reviewed_by: [qhuyitb]

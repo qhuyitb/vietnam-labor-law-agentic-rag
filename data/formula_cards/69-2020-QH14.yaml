@@ -1,0 +1,45 @@
+# Thẻ công thức của Luật Người lao động Việt Nam đi làm việc ở nước ngoài theo hợp đồng 69/2020/QH14 (doc_id 146643).
+# Quote chép nguyên văn từ kho (snapshot 2026-10-01); kiểm bằng `make formula-cards-check`.
+
+- id: nldnn-23-tran-tien-dich-vu
+  doc_id: '146643'
+  doc_num: 69/2020/QH14
+  article: '23'
+  title: Mức trần tiền dịch vụ doanh nghiệp được thu từ người lao động đi làm việc ở nước ngoài
+  asked: mức trần tiền dịch vụ
+  unit: đồng
+  facts:
+  - name: luong_thang
+    description: tiền lương tháng của người lao động theo hợp đồng
+  - name: so_thang
+    description: thời hạn làm việc thỏa thuận trong hợp đồng (tháng)
+  - name: si_quan_thuyen_vien
+    description: sĩ quan, thuyền viên làm việc trên tàu vận tải biển
+    kind: flag
+    default: 0
+  cases:
+  - passage_id: '146643:23'
+    quotes:
+    - Không quá 01 tháng tiền lương của người lao động theo hợp đồng cho mỗi 12 tháng làm việc
+    when: si_quan_thuyen_vien == 0 and so_thang < 36
+    formula: luong_thang * so_thang / 12
+  - passage_id: '146643:23'
+    quotes:
+    - Không quá 01 tháng tiền lương của người lao động theo hợp đồng cho mỗi 12 tháng làm việc
+    - Trường hợp thỏa thuận trong hợp đồng đưa người lao động Việt Nam đi làm việc ở nước ngoài từ 36 tháng trở lên thì tiền dịch vụ không được quá 03 tháng tiền lương của người lao động theo hợp đồng
+    when: si_quan_thuyen_vien == 0 and so_thang >= 36
+    formula: min(luong_thang * so_thang / 12, 3 * luong_thang)
+  - passage_id: '146643:23'
+    quotes:
+    - đối với sĩ quan và thuyền viên làm việc trên tàu vận tải biển không quá 1,5 tháng tiền lương của người lao động theo hợp đồng cho mỗi 12 tháng làm việc
+    when: si_quan_thuyen_vien == 1 and so_thang < 36
+    formula: 1.5 * luong_thang * so_thang / 12
+  - passage_id: '146643:23'
+    quotes:
+    - đối với sĩ quan và thuyền viên làm việc trên tàu vận tải biển không quá 1,5 tháng tiền lương của người lao động theo hợp đồng cho mỗi 12 tháng làm việc
+    - Trường hợp thỏa thuận trong hợp đồng đưa người lao động Việt Nam đi làm việc ở nước ngoài từ 36 tháng trở lên thì tiền dịch vụ không được quá 03 tháng tiền lương của người lao động theo hợp đồng
+    when: si_quan_thuyen_vien == 1 and so_thang >= 36
+    formula: min(1.5 * luong_thang * so_thang / 12, 3 * luong_thang)
+  drafted_by: Claude (Claude Code), 2026-11-28
+  reviewed_by: [qhuyitb]
+  note: Một số thị trường có mức trần thấp hơn do Bộ quy định (Phụ lục Thông tư 21/2021); gia hạn hợp đồng tối đa 0,5 tháng lương mỗi 12 tháng.

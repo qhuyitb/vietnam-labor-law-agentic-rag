@@ -10,6 +10,7 @@ import {
   handleMessage,
   query,
   signalsLostSession,
+  streamMeta,
 } from "./api.ts";
 import type { StepEvent } from "./types.ts";
 
@@ -18,6 +19,9 @@ test("lỗi có cấu trúc của backend", () => {
     errorFromBody(429, { status: 429, detail: "hỏi quá nhiều", retry_after_s: 30 }, "30"),
     { status: 429, detail: "hỏi quá nhiều", retry_after_s: 30 },
   );
+  // Mã máy đọc (#159) giữ lại khi backend gửi
+  const quota = { status: 429, detail: "Bạn đã dùng hết 5 câu hỏi", retry_after_s: 60, code: "guest_quota" };
+  assert.equal(errorFromBody(429, quota, "60").code, "guest_quota");
 });
 
 test("422 của FastAPI và thân không phải JSON", () => {
@@ -50,6 +54,13 @@ test("sự kiện step, result, error", () => {
   );
 });
 
+test("đọc số câu khách còn lại từ header", () => {
+  assert.equal(streamMeta(new Headers({ "x-guest-quota-remaining": "2" })).guestQuotaRemaining, 2);
+  assert.equal(streamMeta(new Headers()).guestQuotaRemaining, null);
+  assert.equal(streamMeta(new Headers({ "x-guest-quota-remaining": "-1" })).guestQuotaRemaining, null);
+  assert.equal(streamMeta(new Headers({ "x-guest-quota-remaining": "abc" })).guestQuotaRemaining, null);
+});
+
 test("câu báo lỗi cho người dùng", () => {
   const limited = new ApiFailure({ status: 429, detail: "x", retry_after_s: 12 });
   assert.match(errorMessage(limited), /12 giây/);
@@ -58,6 +69,15 @@ test("câu báo lỗi cho người dùng", () => {
   assert.equal(errorMessage(new TypeError("fetch failed")), "Không kết nối được tới máy chủ.");
   const locked = new ApiFailure({ status: 403, detail: "tài khoản đã bị khóa", retry_after_s: null });
   assert.equal(errorMessage(locked), "Tài khoản đã bị khóa");
+  // Khách hết hạn mức (#159): mời đăng nhập, không báo "thao tác quá nhanh"
+  const quota = new ApiFailure({
+    status: 429,
+    detail: "Bạn đã dùng hết 5 câu hỏi miễn phí trong 24 giờ. Đăng nhập để hỏi tiếp.",
+    retry_after_s: 3600,
+    code: "guest_quota",
+  });
+  assert.match(errorMessage(quota), /Đăng nhập để hỏi tiếp/);
+  assert.doesNotMatch(errorMessage(quota), /quá nhanh/);
 });
 
 test("query bỏ tham số rỗng", () => {
