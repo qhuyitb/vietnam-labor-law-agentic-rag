@@ -148,7 +148,12 @@ doc + history + diagram của đích; mã khác (hướng dẫn, căn cứ) ch�
 thấy hàng xóm mới. Mỗi lần ghi `data/raw/catalog/updates/<thời điểm>.json` (item của cửa sổ, cặp
 (id, publicDate) đã xử lý, mốc mới); `coverage.read_catalog` đọc các file này sau các trang và bỏ
 qua file cũ hơn danh mục. Lỗi tạm thời: item đó không được đánh dấu, mốc không vượt qua nó, lệnh
-trả mã 1, chạy lại sẽ thử lại.
+trả mã 1, chạy lại sẽ thử lại. Một văn bản lỗi 5xx mãi thì chặn mọi lần sau (task `update` đỏ):
+kiểm tay rồi vượt qua bằng `make update-fetch ARGS="--since <ngày sau publicDate của nó>"`.
+
+Mã quan hệ lạ: trên cạnh chạm kho, hoặc ở bất kỳ chiều nào của diagram một văn bản lao động mới
+(discover sẽ đi qua nó), thì dừng và nêu id văn bản; trên cạnh khác chỉ in cảnh báo. Gặp dừng thì
+kiểm nhãn trên vbpl.vn, thêm vào `vocab.py`, chạy lại.
 
 Bỏ sót đã biết (chỉ `--full` bắt): nguồn đổi trạng thái mà không đăng lại văn bản; quan hệ nguồn
 thêm vào một văn bản sau khi nó đã được xử lý; item trượt trang quá khoảng chồng 7 ngày. Lá hiệu
