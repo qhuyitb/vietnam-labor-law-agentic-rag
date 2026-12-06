@@ -175,6 +175,29 @@ def as_of_block(state: State) -> str:
     return f"THỜI ĐIỂM ÁP DỤNG: {as_of:%d/%m/%Y} (trả lời theo văn bản có hiệu lực vào ngày này)"
 
 
+FOLLOWUP_HISTORY_TURNS = 2
+FOLLOWUP_ASSISTANT_CHARS = 400
+
+
+def followup_history_block(state: State) -> str:
+    """Tóm tắt ngắn lượt hội thoại trước cho câu hỏi tiếp nối; rỗng với câu đơn lượt."""
+    if not state.get("is_followup"):
+        return ""
+    history = state.get("chat_history") or []
+    if not history:
+        return ""
+    lines: list[str] = []
+    for turn in history[-FOLLOWUP_HISTORY_TURNS:]:
+        text = turn.content
+        if turn.role == "assistant" and len(text) > FOLLOWUP_ASSISTANT_CHARS:
+            text = text[:FOLLOWUP_ASSISTANT_CHARS] + "…"
+        lines.append(f"{turn.role}: {text}")
+    return (
+        "LƯỢT HỘI THOẠI TRƯỚC (chỉ để nối mạch tự nhiên, tránh lặp lại phần đã giải thích; "
+        "mọi căn cứ và trích dẫn vẫn lấy từ NGỮ CẢNH):\n" + "\n".join(lines) + "\n"
+    )
+
+
 CUT_MARK = " …(đoạn dài, đã cắt bớt)"
 
 
@@ -406,6 +429,7 @@ def generate(state: State, deps: AgentDeps, *, use_calc_table: bool = False) -> 
         warnings=retrieval_warnings(state, kept),
         as_of=as_of_block(state),
         calculations=calculations_block(view),
+        history=followup_history_block(state),
         feedback=_feedback(state),
     )
     try:

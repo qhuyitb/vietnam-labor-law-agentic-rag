@@ -7,8 +7,9 @@ Khi không còn trích dẫn nào kiểm chứng được, bản nháp không c�
 `final_answer`; chỉ có cảnh báo và văn bản liên quan.
 
 Các nhánh (đề cương "Kết thúc"):
-- `refuse` → `refused` (lời từ chối cố định), `clarify` của intake → `clarify` (câu hỏi lại). Bản cơ
-  sở không có `route_label` nên không đi hai nhánh này.
+- `refuse` → `refused`: ngoài phạm vi dùng lời từ chối cố định; câu xã giao dùng `chitchat_reply` của
+  intake, rỗng hoặc dài quá `MAX_CHITCHAT_CHARS` thì quay về câu cố định. `clarify` của intake →
+  `clarify` (câu hỏi lại). Bản cơ sở không có `route_label` nên không đi hai nhánh này.
 - Ngữ cảnh vẫn mơ hồ sau vòng cuối mà không dừng hỏi được (HITL tắt) → `clarify` với câu hỏi lại của
   `grade_context`; đã hỏi lại một lần mà vẫn mơ hồ → `no_basis`.
 - (b) `check_source` thấy văn bản có trên vbpl.vn nhưng kho chưa nạp → `no_basis`, câu trả lời nói rõ
@@ -29,12 +30,15 @@ from typing import Any
 
 from lawrag.agent.nodes.ask_user import clarify_text
 from lawrag.agent.nodes.intake import refusal_message
-from lawrag.agent.state import MAX_HISTORY_TURNS, ChatTurn, State
+from lawrag.agent.state import MAX_HISTORY_TURNS, MAX_SESSION_CONTEXT, ChatTurn, State
 
 NO_BASIS_NOTE = "Chưa đủ căn cứ trong kho văn bản hiện có để trả lời chắc chắn câu hỏi này."
 MISSING_NOTE = "Kho văn bản hiện chưa nạp văn bản cần cho câu hỏi này (có trên vbpl.vn):"
 _UNVERIFIED = "không còn trích dẫn nào kiểm chứng được"
 _UNGROUNDED = "self_critique: câu trả lời không bám ngữ cảnh"
+# Câu xã giao do LLM viết không qua bước kiểm nào: dài quá mức này (câu mẫu dài nhất trong intake.md
+# khoảng 480 ký tự) thì coi là lạc đề và dùng câu cố định
+MAX_CHITCHAT_CHARS = 600
 
 
 def _no_basis_reason(state: State, *, verify: bool) -> str | None:
@@ -52,8 +56,8 @@ def _no_basis_reason(state: State, *, verify: bool) -> str | None:
 
 
 def finalize(state: State, *, verify: bool) -> dict[str, Any]:
-    """Ghi `outcome`, `final_answer`, `related_docs`, `escalation_reason` và nối lượt hội thoại vào
-    `chat_history` (tất định, không gọi LLM)."""
+    """Ghi `outcome`, `final_answer`, `related_docs`, `escalation_reason`, nối lượt hội thoại vào
+    `chat_history` và lưu `session_context` khi trả lời có căn cứ (tất định, không gọi LLM)."""
     out = _finish(state, verify=verify)
     history = state.get("chat_history") or []
     turns = [
@@ -61,16 +65,22 @@ def finalize(state: State, *, verify: bool) -> dict[str, Any]:
         ChatTurn(role="user", content=state["question"]),
         ChatTurn(role="assistant", content=out["final_answer"]),
     ]
-    return {**out, "chat_history": turns[-MAX_HISTORY_TURNS:]}
+    result: dict[str, Any] = {**out, "chat_history": turns[-MAX_HISTORY_TURNS:]}
+    if out.get("outcome") == "answered" and state.get("context"):
+        result["session_context"] = list((state.get("context") or [])[:MAX_SESSION_CONTEXT])
+    return result
 
 
 def _finish(state: State, *, verify: bool) -> dict[str, Any]:
     route = state.get("route_label")
     if route == "refuse":
         kind = state.get("refuse_kind") or "out_of_scope"
+        reply = (state.get("chitchat_reply") or "").strip() if kind == "chitchat" else ""
+        if len(reply) > MAX_CHITCHAT_CHARS:
+            reply = ""
         return {
             "outcome": "refused",
-            "final_answer": refusal_message(kind),
+            "final_answer": reply or refusal_message(kind),
             "related_docs": [],
             "escalation_reason": "out_of_scope" if kind == "out_of_scope" else None,
         }

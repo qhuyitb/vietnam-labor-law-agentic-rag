@@ -118,6 +118,8 @@ cũ là gửi kèm id của nó**.
 {
   "session_id": "a1b2c3",
   "outcome": "answered",          // answered | clarify | refused | no_basis
+  "refuse_kind": null,             // chỉ khi outcome = refused: out_of_scope | chitchat (giao diện
+                                   // không gắn nhãn "Ngoài phạm vi" cho câu xã giao)
   "awaiting_reply": false,         // true: phiên đang dừng ở ask_user, gửi câu trả lời vào /resume
   "final_answer": "…",             // giữ sạch, không ghép "Căn cứ:" hay lời miễn trừ
   "clarify_question": null,        // có khi outcome = clarify
