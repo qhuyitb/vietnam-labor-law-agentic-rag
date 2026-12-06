@@ -484,6 +484,48 @@ def test_canh_bao_c_huong_dan_van_ban_da_het_hieu_luc() -> None:
     assert report.superseded_by_doc_id == "x" and report.hints == []
 
 
+def test_canh_bao_c_bo_qua_van_ban_cua_che_do_moi() -> None:
+    """Cờ C là cho văn bản hướng dẫn cũ còn sót. Văn bản có hiệu lực từ ngày văn bản được hướng dẫn
+    hết hiệu lực trở đi (69/2020/QH14 với 72/2006/QH11, 338/2025/NĐ-CP với Luật Việc làm 2013),
+    hay chính nó thay văn bản đó (20/2021/TT-BLĐTBXH với 35/2017/TT-BLĐTBXH), là của chế độ mới."""
+    from lawrag.processing.validity import validity_hints
+
+    luat_cu = corpus_doc(
+        "old", "Luật cũ", date(2006, 11, 29), effect="expired_total", eff_to=date(2022, 1, 1)
+    )
+    corpus = {
+        "old": luat_cu,
+        "new": corpus_doc("new", "Luật mới", date(2020, 11, 13), eff_from=date(2022, 1, 1)),
+    }
+    guide = edges(("new", "old", 9))
+    assert validity_hints("new", guide, corpus) == []
+    # có hiệu lực trước ngày văn bản kia chết: đúng là hướng dẫn cũ, vẫn cảnh báo
+    early = {**corpus, "new": corpus_doc("new", "TT", date(2015, 1, 1), eff_from=date(2015, 3, 1))}
+    [hint] = validity_hints("new", guide, early)
+    assert "nay đã hết hiệu lực" in hint
+    # thiếu ngày ở một bên thì không suy, giữ cảnh báo như cũ
+    no_date = {**corpus, "new": corpus_doc("new", "TT", date(2020, 11, 13))}
+    assert len(validity_hints("new", guide, no_date)) == 1
+    # văn bản đích bị thay (không có effTo) bởi chính văn bản đang xét: không cảnh báo
+    replaced = {
+        "old": corpus_doc("old", "TT cũ", date(2017, 1, 1), superseded=True, replaced_by="new"),
+        "new": corpus_doc("new", "TT mới", date(2021, 12, 15)),
+    }
+    assert validity_hints("new", guide, replaced) == []
+    by_other = {
+        **replaced,
+        "old": corpus_doc("old", "TT cũ", date(2017, 1, 1), superseded=True, replaced_by="x"),
+    }
+    assert len(validity_hints("new", guide, by_other)) == 1
+    # còn hướng dẫn văn bản chết khác (văn bản cũ thật sự) thì vẫn cảnh báo, chỉ nêu văn bản đó
+    both = {
+        **corpus,
+        "ancient": corpus_doc("ancient", "Luật rất cũ", date(1990, 1, 1), effect="expired_total"),
+    }
+    [hint] = validity_hints("new", guide + edges(("new", "ancient", 9)), both)
+    assert "ancient/NĐ-CP" in hint and "old/NĐ-CP" not in hint
+
+
 # ---- cạnh mã 12 mà câu chữ nói một phần; suy ngày hết hiệu lực (docs/notes/eff-to-review.md) ----
 
 
