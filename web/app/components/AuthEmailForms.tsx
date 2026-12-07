@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 
 import {
@@ -115,8 +115,7 @@ export function CheckInbox({ email, onRestart }: { email: string; onRestart?: ()
 // lần; token chỉ dùng được một lần nên giữ cờ trong ref để không gửi lần hai rồi báo lỗi nhầm
 export function VerifyEmail() {
   const token = useSearchParams().get("token") ?? "";
-  const { setUser } = useAuth();
-  const router = useRouter();
+  const { user, setUser } = useAuth();
   const sent = useRef(false);
   const [state, setState] = useState<"working" | "done" | "failed">(token ? "working" : "failed");
   const [error, setError] = useState<string>("Link xác minh thiếu mã. Mở lại đúng link trong mail.");
@@ -125,19 +124,32 @@ export function VerifyEmail() {
     if (!token || sent.current) return;
     sent.current = true;
     verifyEmail(token)
-      .then((user) => {
-        setUser(user);
+      // Backend đã đăng nhập sẵn (đặt cookie): dừng ở thẻ thành công, người dùng tự bấm vào hỏi đáp
+      .then((verified) => {
+        setUser(verified);
         setState("done");
-        router.push("/chat");
       })
       .catch((err: unknown) => {
         setError(errorMessage(err));
         setState("failed");
       });
-  }, [token, setUser, router]);
+  }, [token, setUser]);
 
   if (state === "working") return <p className="muted">Đang xác minh email…</p>;
-  if (state === "done") return <p className="muted">Đã xác minh email, đang vào trang hỏi đáp…</p>;
+  if (state === "done") {
+    return (
+      <div className="form-card">
+        <h1 className="auth-done">Kích hoạt tài khoản thành công</h1>
+        <p>
+          Email {user ? <strong>{user.email}</strong> : "của bạn"} đã được xác minh và bạn đã đăng
+          nhập. Từ giờ lịch sử hội thoại được lưu vào tài khoản.
+        </p>
+        <Link href="/chat" className="button">
+          Bắt đầu hỏi đáp
+        </Link>
+      </div>
+    );
+  }
   return (
     <div className="form-card">
       <h1>Không xác minh được</h1>
@@ -278,10 +290,15 @@ export function ResetPasswordForm() {
 
   return (
     <form className="form-card" onSubmit={onSubmit} noValidate>
+      <Link href="/login" className="back-link">
+        <ArrowLeftIcon /> Quay lại đăng nhập
+      </Link>
       <h1>Đặt mật khẩu mới</h1>
-      <label htmlFor="reset-password">Mật khẩu mới (ít nhất 8 ký tự)</label>
+      <p className="auth-sub">Đặt xong, mọi thiết bị đang đăng nhập sẽ bị đăng xuất.</p>
+      <label htmlFor="reset-password">Mật khẩu mới</label>
       <PasswordInput
         id="reset-password"
+        placeholder="Ít nhất 8 ký tự"
         value={password}
         onChange={setPassword}
         onBlur={() => setTouched(true)}

@@ -4160,7 +4160,7 @@ button[aria-busy="true"] {
   margin: 0.1rem 0 0;
 }
 
-/* --- đăng nhập, đăng ký, quên mật khẩu: bố cục chia đôi (app/(public)/(auth), AuthSplit) --- */
+/* --- đăng nhập, đăng ký, quên và đặt lại mật khẩu, xác minh email: bố cục chia đôi (app/(public)/(auth), AuthSplit) --- */
 
 .auth-split {
   display: grid;
@@ -4223,6 +4223,11 @@ button[aria-busy="true"] {
   font-size: 1.5rem;
   font-weight: 700;
   line-height: 1.25;
+}
+
+/* Tiêu đề báo thành công, cùng màu với nút */
+.auth-form .form-card h1.auth-done {
+  color: var(--accent);
 }
 
 .auth-sub {
