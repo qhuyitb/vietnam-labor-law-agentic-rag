@@ -824,6 +824,9 @@ make eval-compare ARGS="--a docs/results/baseline/agent-test-<giờ>.jsonl --b d
 # in trung bình ± độ lệch chuẩn của 5 fold, KTC bootstrap 95%, McNemar run đầu với từng run sau
 make eval-cv ARGS="--run agent=<agent-all>.jsonl,<b3-agent>.jsonl --run cs=<cs-all>.jsonl,<b3-cs>.jsonl --out docs/results/cv-<nhãn>.md"
 # Kiểm: "Cỡ fold: 66, 66, 66, 65, 65" và dòng "thiếu N câu" đúng bằng số câu chưa chạy của run đó
+# Đo lặp trên tập cân bằng (deviation #96): cùng nhãn là các lượt của một cấu hình (đổi LLM_SEED mỗi lượt)
+make eval-repeats ARGS="--run agent=<seed42>.jsonl --run agent=<seed43>.jsonl --run cs=<cs-seed42>.jsonl --run cs=<cs-seed43>.jsonl --out docs/results/repeats-<nhãn>.md"
+# Kiểm: cột "Số lượt" đúng số file đã đưa vào; thiếu câu thì lệnh báo id câu thiếu và dừng
 # Bản cơ sở chạy cả câu ngoài phạm vi (không có route) để so "không trả lời câu ngoài phạm vi"
 make baseline-dev ARGS="--verify --split test --limit 0 --include-refuse"
 ```
