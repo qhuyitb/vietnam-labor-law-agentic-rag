@@ -354,6 +354,42 @@ def test_email_sai_dang_thi_422(email) -> None:
     assert register(client, email=email).status_code == 422
 
 
+@pytest.mark.parametrize(
+    "email",
+    [
+        "a@gmail.co",
+        "a@gmail.xom",
+        "A@Gmail.Con",
+        "a@gmail.com.vn",
+        "a@gmai.com",
+        "a@gmial.com",
+        "a@yahoo.co",
+        "a@congty.xom",
+    ],
+)
+def test_ten_mien_go_nham_thi_422(email) -> None:
+    client, _, mailer = verifying_client()
+    assert register(client, email=email).status_code == 422
+    assert mailer.sent == []
+
+
+@pytest.mark.parametrize(
+    "email",
+    [
+        "a@gmail.com",
+        "A@Gmail.COM",
+        "a@congty.co",
+        "a@yahoo.com.vn",
+        "a@hotmail.co.uk",
+        "a@outlook.fr",
+        "a@stu.ptit.edu.vn",
+    ],
+)
+def test_ten_mien_that_van_dang_ky_duoc(email) -> None:
+    client, _, _ = verifying_client()
+    assert register(client, email=email).status_code == 201
+
+
 def test_ten_trung_khong_phan_biet_hoa_thuong_khoang_trang() -> None:
     client, _, _ = verifying_client()
     assert register(client, "a@example.com", "Đức Anh").status_code == 201
