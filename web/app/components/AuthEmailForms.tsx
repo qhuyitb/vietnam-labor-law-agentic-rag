@@ -237,6 +237,7 @@ export function ForgotPasswordForm() {
 
 export function ResetPasswordForm() {
   const token = useSearchParams().get("token") ?? "";
+  const { setUser } = useAuth();
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [touched, setTouched] = useState(false);
@@ -255,6 +256,8 @@ export function ResetPasswordForm() {
     setError(null);
     try {
       await resetPassword(token, password);
+      // Backend xóa cookie phiên: giao diện cũng về khách, không thì trang đăng nhập báo "đang đăng nhập"
+      setUser(null);
       setDone(true);
     } catch (err) {
       setError(errorMessage(err));
