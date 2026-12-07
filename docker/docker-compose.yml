@@ -193,8 +193,12 @@ services:
       # Qdrant và PostgreSQL gọi theo tên service chứ không phải localhost.
       QDRANT_URL: http://qdrant:6333
       POSTGRES_DSN: postgresql+psycopg://lawrag:lawrag@postgres:5432/lawrag
+      # index-sync embedding chunk mới bằng BGE-M3 trên CPU (container không có GPU).
+      EMBEDDING_DEVICE: cpu
     volumes:
       - ..:/opt/lawrag
+      # Cache Hugging Face của máy (đã có BGE-M3), như service api.
+      - ${HF_CACHE_DIR:-${HOME}/.cache/huggingface}:/cache/hf
     working_dir: /opt/lawrag
     ports:
       - "127.0.0.1:8080:8080"
