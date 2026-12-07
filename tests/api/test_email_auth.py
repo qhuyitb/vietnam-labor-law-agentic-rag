@@ -75,6 +75,9 @@ def test_dang_ky_chua_dang_nhap_va_gui_mail_xac_minh() -> None:
     [mail] = mailer.sent
     assert mail.to == EMAIL and "Xác minh" in mail.subject
     assert token_of(mail, "/verify-email") in mail.html
+    assert EMAIL in mail.html and "<em>Thông tin tài khoản:</em>" in mail.html
+    assert re.search(r"- Ngày tạo: \d{2}/\d{2}/\d{4} \d{2}:\d{2}:\d{2}\n", mail.text)
+    assert "chưa xác minh thì chưa đăng nhập được" in mail.text
 
 
 def test_chua_xac_minh_thi_dang_nhap_bi_chan_co_ma_rieng() -> None:

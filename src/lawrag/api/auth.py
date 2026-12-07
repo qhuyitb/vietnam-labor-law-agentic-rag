@@ -374,7 +374,12 @@ def _send_verify_mail(
     s = runtime.settings
     token = _issue_email_token(db, user.id, PURPOSE_VERIFY, _verify_ttl(s))
     mail = emails.verify_email(
-        user.email, user.display_name, token, s.web_base_url, s.email_verify_ttl_hours
+        user.email,
+        user.display_name,
+        token,
+        s.web_base_url,
+        s.email_verify_ttl_hours,
+        user.created_at,
     )
     background.add_task(deliver, runtime.mailer, mail)
 
