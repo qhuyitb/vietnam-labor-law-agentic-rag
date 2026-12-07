@@ -61,10 +61,21 @@ PURPOSE_VERIFY = "verify"
 PURPOSE_RESET = "reset"
 # Phần trước @: chữ, số và . _ % + - (không mở đầu, kết thúc bằng dấu chấm, không hai chấm liền);
 # tên miền: các nhãn chữ số và gạch ngang cách bằng dấu chấm, đuôi cuối 2–24 chữ cái. Chặn được kiểu
-# gõ thiếu `qhuy@gmai.c`; email gõ sai mà vẫn đúng dạng thì bước xác minh email chặn
+# gõ thiếu `qhuy@gmai.c`; tên miền gõ nhầm hay gặp do `_TYPO_DOMAIN` chặn, còn lại (sai phần trước
+# @) thì bước xác minh email chặn
 _EMAIL = re.compile(
     r"^(?!\.)(?!.*\.\.)[A-Za-z0-9._%+-]{1,64}(?<!\.)"
     r"@(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]{2,24}$"
+)
+# Tên miền gõ nhầm, đúng dạng nhưng không nhận được mail (so trên email chữ thường). Lần lượt: Gmail mà
+# không phải gmail.com; tên gần giống Gmail; Yahoo, Outlook, Hotmail, iCloud có đuôi lệch `.com` (vẫn
+# nhận yahoo.com.vn, hotmail.co.uk); đuôi không tồn tại gõ nhầm từ `.com`. `.co` là đuôi thật nên
+# ten@congty.co vẫn nhận. Khớp với `TYPO_DOMAIN` ở web/lib/validation.ts
+_TYPO_DOMAIN = re.compile(
+    r"@(?:gmail\.(?!com$).+"
+    r"|(?:gmai|gmial|gmal|gmil|gmali|gmaill|gamil|gnail)\..+"
+    r"|(?:yahoo|outlook|hotmail|icloud)\.(?:co|cm|om)"
+    r"|.+\.(?:xom|con|vom|cpm|ocm|cmo|comm|coom))$"
 )
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -104,7 +115,7 @@ class AuthUser:
 
 def _valid_email(value: str) -> str:
     email = normalize_email(value)
-    if not _EMAIL.match(email):
+    if not _EMAIL.match(email) or _TYPO_DOMAIN.search(email):
         raise ValueError("email không hợp lệ")
     return email
 

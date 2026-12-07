@@ -12,6 +12,15 @@ test("email: nhận dạng thường, chặn dạng backend cũng chặn", () =>
   }
 });
 
+test("email: chặn tên miền gõ nhầm, vẫn nhận tên miền thật", () => {
+  for (const bad of ["a@gmail.co", "a@gmail.xom", "A@Gmail.Con", "a@gmail.com.vn", "a@gmai.com", "a@gmial.com", "a@yahoo.co", "a@congty.xom"]) {
+    assert.ok(!isEmail(bad), bad);
+  }
+  for (const ok of ["a@gmail.com", "A@Gmail.COM", "a@congty.co", "a@yahoo.com.vn", "a@hotmail.co.uk", "a@outlook.fr", "a@stu.ptit.edu.vn"]) {
+    assert.ok(isEmail(ok), ok);
+  }
+});
+
 test("mật khẩu mới: đủ 8 ký tự, không toàn khoảng trắng, khác mật khẩu hiện tại", () => {
   assert.equal(newPasswordError(""), null);
   assert.match(newPasswordError("        ") ?? "", /khoảng trắng/);
