@@ -21,8 +21,8 @@ const TOPICS = [
   "Thời giờ làm việc, nghỉ phép",
 ];
 
-// Khung chia đôi của trang đăng nhập, đăng ký, quên mật khẩu: form bên trái, panel nền navy có lưới
-// xanh ngọc như hero trang chủ bên phải. Màn hẹp ẩn panel, chỉ còn form.
+// Khung chia đôi của các trang tài khoản khi chưa đăng nhập (nhóm (auth)): form bên trái, panel nền
+// navy có lưới xanh ngọc như hero trang chủ bên phải. Màn hẹp ẩn panel, chỉ còn form.
 export function AuthSplit({ children }: { children: ReactNode }) {
   return (
     <div className="auth-split">
