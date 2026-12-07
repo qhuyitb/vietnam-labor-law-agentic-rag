@@ -80,9 +80,12 @@ services:
     build:
       context: ..
       dockerfile: docker/Dockerfile.api
-    # LLM_BASE_URL, khóa Langfuse, cấu hình agent đọc từ .env như `make api`.
+    # LLM_BASE_URL, khóa Langfuse, cấu hình agent đọc từ .env như `make api`. `.env.override` (nếu
+    # có) đè lên sau: `make demo-fallback` ghi endpoint dự phòng vào đó, `make demo-primary` xóa đi.
     env_file:
       - path: ../.env
+        required: false
+      - path: ../.env.override
         required: false
     environment:
       # Ghi đè .env: trong mạng compose, các dịch vụ nền gọi theo tên service chứ không phải localhost.

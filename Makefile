@@ -1,4 +1,4 @@
-.PHONY: setup lock lint format test test-all up down gateway-check discover crawl coverage delta process generate-article-metadata metadata-pull metadata-push knowledge formula-audit formula-scope formula-cards-check corpus-stats migrate migration index index-payload load-db reindex llm-check langfuse-check data-pull data-pull-raw data-push index-pull index-ensure index-push search rerank-check testset eval-retrieval eval-tune eval-plots eval-citations eval-compare eval-cv eval-answers judge-sheet judge-agree baseline-dev agent-dev testset-batch4 testset-hitl agent-hitl api create-admin reset-password purge-old api-up api-down mail-up mail-down monitoring-up monitoring-down loadtest-api loadtest loadtest-report airflow-up airflow-down
+.PHONY: setup lock lint format test test-all up down gateway-check discover crawl coverage delta process generate-article-metadata metadata-pull metadata-push knowledge formula-audit formula-scope formula-cards-check corpus-stats migrate migration index index-payload load-db reindex llm-check langfuse-check data-pull data-pull-raw data-push index-pull index-ensure index-push search rerank-check testset eval-retrieval eval-tune eval-plots eval-citations eval-compare eval-cv eval-answers judge-sheet judge-agree baseline-dev agent-dev testset-batch4 testset-hitl agent-hitl api demo-fallback demo-primary create-admin reset-password purge-old api-up api-down monitoring-up monitoring-down loadtest-api loadtest loadtest-report airflow-up airflow-down mail-up mail-down
 
 PY ?= .venv/bin/python
 PIP ?= .venv/bin/pip
@@ -249,6 +249,30 @@ api-up:           ## Phase 5: build and run the API container (profile api) on 1
 
 api-down:         ## Phase 5: stop and remove the API container
 	docker compose -f docker/docker-compose.yml --profile api rm -s -f api
+
+# Dự phòng ngày demo (deviation #23): đổi endpoint LLM bằng `.env.override` (config.py và compose đọc
+# sau .env), không sửa .env. Container api đang chạy thì tạo lại riêng nó; chạy bằng `make api` thì in
+# lời nhắc chạy lại. Xong in /ready để thấy LLM đang trỏ đâu.
+define restart_api
+	@if docker compose -f docker/docker-compose.yml --profile api ps --status running --services 2>/dev/null | grep -qx api; then \
+		INDEX_ID=$(INDEX_ID) docker compose -f docker/docker-compose.yml --profile api up -d --no-deps --force-recreate --wait api && \
+		$(PY) -c "import json, urllib.request; d = json.load(urllib.request.urlopen('http://127.0.0.1:$(API_PORT)/ready', timeout=15)); print('ready:', d['status'], '| llm:', d['checks']['llm'])"; \
+	else \
+		echo "container api không chạy: nếu API đang chạy bằng 'make api' thì dừng (Ctrl+C) và chạy lại 'make api'"; \
+	fi
+endef
+
+demo-fallback:    ## Phase 6: switch the LLM to the hosted fallback in .env.demo-fallback (writes .env.override) and restart the API
+	@test -f .env.demo-fallback || { echo "thiếu .env.demo-fallback: cp .env.demo-fallback.example .env.demo-fallback rồi điền LLM_API_KEY"; exit 1; }
+	@! grep -qE '^LLM_API_KEY=(changeme)?\s*$$' .env.demo-fallback || { echo "LLM_API_KEY trong .env.demo-fallback chưa điền khóa thật"; exit 1; }
+	cp .env.demo-fallback .env.override
+	@echo "đang dùng LLM dự phòng (.env.override); quay về vLLM: make demo-primary"
+	$(restart_api)
+
+demo-primary:     ## Phase 6: back to the self-hosted vLLM in .env (removes .env.override) and restart the API
+	rm -f .env.override
+	@echo "đang dùng LLM trong .env (vLLM tự host)"
+	$(restart_api)
 
 # Buổi đo tải (deviation #24): monitoring-up -> loadtest-api -> loadtest (lặp với USERS khác) -> monitoring-down.
 # VLLM_METRICS: địa chỉ /metrics của vLLM trên GPU thuê, ví dụ http://1.2.3.4:41234 (cổng public của Vast)

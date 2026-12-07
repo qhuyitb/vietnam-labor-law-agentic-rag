@@ -55,6 +55,7 @@ export type AsOfPrecision = "day" | "month" | "year";
 export interface Answer {
   session_id: string;
   outcome: Outcome | null;
+  refuse_kind?: "out_of_scope" | "chitchat" | null;
   awaiting_reply: boolean;
   final_answer: string | null;
   clarify_question: string | null;
