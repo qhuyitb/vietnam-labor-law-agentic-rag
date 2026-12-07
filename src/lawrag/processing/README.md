@@ -22,8 +22,9 @@ và không sửa dữ liệu nguồn. Riêng lệnh `generate_article_metadata.p
 | `validity_overrides.py` | Ngoại lệ duyệt tay cho lỗi metadata hiệu lực đã đối chiếu văn bản (Luật BHXH 41/2024; cạnh thay thế NĐ 235/2026 → NĐ 111/2022), áp lúc đọc, raw giữ nguyên. |
 | `definitions.py` | Trích bảng thuật ngữ từ điều "Giải thích từ ngữ". |
 | `knowledge.py` | Lệnh dựng ba bảng tra cứu trên (`make knowledge`). |
-| `indexer.py` | Đọc `chunks.jsonl`, sắp theo độ dài, embedding BGE-M3 dense + sparse theo lô, upsert vào Qdrant (`make index`); `--resume` nạp tiếp sau khi dừng; `--payload-only` (`make index-payload`) chỉ ghi lại payload khi metadata đổi mà chữ embedding không đổi, kiểm khớp trước khi ghi. `--chunk-id <id>` chỉ embedding và upsert một chunk; `--doc-id <id>` embedding lại mọi chunk của một văn bản và xóa point cũ của văn bản đó không còn trong `chunks.jsonl` (đổi chữ có thể làm Điều bị tách xuống Khoản, như sau khi vá công thức). Hình dạng collection lấy từ `storage/qdrant.py`, mô hình qua protocol `Embedder` của `retrieval/embedder.py`. Lỗi mạng khi gọi Qdrant (timeout, đứt kết nối) thì thử lại 3 lần, chờ 5/10/15 s; timeout mỗi request là `QDRANT_TIMEOUT_S`. |
+| `indexer.py` | Đọc `chunks.jsonl`, sắp theo độ dài, embedding BGE-M3 dense + sparse theo lô, upsert vào Qdrant (`make index`); `--resume` nạp tiếp sau khi dừng; `--payload-only` (`make index-payload`) chỉ ghi lại payload khi metadata đổi mà chữ embedding không đổi, kiểm khớp trước khi ghi; `--sync` (`make index-sync`, bước cuối của DAG Airflow) chỉ embedding chunk mới hoặc đổi chữ, xóa point thừa rồi ghi lại payload, dừng trước khi ghi nếu quá `--max-embed` chunk (mặc định 2.000). `--chunk-id <id>` chỉ embedding và upsert một chunk; `--doc-id <id>` embedding lại mọi chunk của một văn bản và xóa point cũ của văn bản đó không còn trong `chunks.jsonl` (đổi chữ có thể làm Điều bị tách xuống Khoản, như sau khi vá công thức). Hình dạng collection lấy từ `storage/qdrant.py`, mô hình qua protocol `Embedder` của `retrieval/embedder.py`. Lỗi mạng khi gọi Qdrant (timeout, đứt kết nối) thì thử lại 3 lần, chờ 5/10/15 s; timeout mỗi request là `QDRANT_TIMEOUT_S`. |
 | `loader.py` | Dựng lại từ `data/raw` bằng đúng các hàm của `pipeline` và `knowledge`, rồi thay sáu bảng kho tri thức trong PostgreSQL trong một transaction (`make load-db`). Có thể nhận đường dẫn cache metadata qua `--generated-metadata`; mặc định dùng cache trong `data/processed`. `article_id` = `{doc_id}:{số Điều}` (số lặp thì thêm `@<thứ tự>`), trùng `chunk_id` trong Qdrant; cùng bộ lọc phạm vi với `pipeline`. |
+| `validity_roll.py` | Cập nhật nhãn hiệu lực cấp văn bản theo ngày thật (`make validity-roll`, deviation #94): `not_yet_in_force` có `eff_from` ≤ hôm nay thành `in_force`; `in_force`/`expired_partial` có `eff_to` ≤ hôm nay thành `expired_total`. Chỉ dùng ngày nguồn ghi, quyết định từ mã gốc `eff_status_code` nên chạy lại là idempotent; ghi payload Qdrant (mọi point của văn bản) rồi `documents` (`eff_effect`, `eff_status_name`), giữ `eff_status_code`. Không đụng `chunks.jsonl`, không roll cấp Điều. Task cuối DAG; API tự roll lúc khởi động và 00:01 mỗi ngày (`VALIDITY_ROLL_ENABLED`). |
 | `stats.py` | Thống kê kho từ `chunks.jsonl`, `scope.jsonl` và số file trong `data/raw/docs`: phễu văn bản, văn bản theo loại và thập kỷ, số Điều, chunk theo cấp, độ dài chunk (ký tự và token ước lượng 3 ký tự một token), tỷ lệ `generated_title`, tỷ lệ theo hiệu lực. Chỉ đọc, ghi `docs/notes/corpus-stats.md` (`make corpus-stats`). |
 
 ## Phạm vi kho
@@ -199,7 +200,12 @@ là một phần (Điểm, Phụ lục, Mẫu, cụm từ bỏ qua); có chữ k
 văn bản dùng như cạnh mã 12, qua cùng các rào (văn bản nói câu đó phải có hiệu lực hoặc đã hết hiệu
 lực, không phải chưa có hiệu lực; ban hành sau), rồi **đi hết chuỗi thay thế** tới văn bản cuối:
 `superseded_by_doc_id` của NĐ 122/2015, 141/2017, 157/2018, 90/2019 giờ đều là NĐ 293/2025. Quan hệ
-một phần thành sự kiện cấp Điều/Khoản `source="text"`. Snapshot hiện có (23/10): 546 quan hệ (expire
+một phần thành sự kiện cấp Điều/Khoản `source="text"`, `event_date` là ngày ghi trong câu ("kể từ
+ngày 01/7/2025") hoặc ngày có hiệu lực của văn bản nói câu đó ("kể từ ngày Nghị định này có hiệu
+lực"), `is_legal_date=False` vì là ngày suy ra. Giữa số hiệu và "hết hiệu lực" có "tiếp tục" hay
+"(cho) đến khi" thì không nhận: "Điều 4 NĐ 30/2016 tiếp tục thực hiện cho đến khi Luật Việc làm hết
+hiệu lực" là giữ NĐ 30/2016, "hết hiệu lực" là của Luật (review #133; đo trên 2.313 văn bản raw
+26/11: bỏ đúng 1 quan hệ, không thêm quan hệ nào). Snapshot hiện có (23/10): 546 quan hệ (expire
 233, repeal 171, replace 112, repeal_provisions 25, whole_except 5), văn bản bị loại 63 → 126, chunk
 có hiệu lực riêng cấp Điều/Khoản 291 → 345, chunk trong tìm kiếm mặc định 18.759 → 17.922. Danh sách
 để soát tay: `data/processed/text_relations.jsonl` (mỗi dòng kèm câu làm bằng chứng).
@@ -239,8 +245,11 @@ hết ngày 01/01/2017, 01/01/2019, 01/01/2020, 01/07/2022. Soát mẫu 20 văn 
 **Cảnh báo B, C** (`validity_hints`, chỉ cảnh báo, không loại): (B) có văn bản cùng loại, cùng cơ
 quan, tên gần trùng (Jaccard từ ≥ 0,8, bỏ tên văn bản sửa đổi và cùng một văn bản đăng hai id), ban
 hành sau và đang có hiệu lực; (C) văn bản hướng dẫn (cạnh mã 9) một văn bản nay đã hết hiệu lực hoặc
-đã bị thay thế. Cạnh "căn cứ ban hành" (mã 3) thử rồi bỏ vì quá nhiễu (196 cảnh báo, phần lớn văn bản
-còn dùng). Snapshot 23/10: 223 văn bản (B 75, C 173), ghi ở `data/processed/validity_hints.jsonl`,
+đã bị thay thế, trừ khi văn bản đang xét thuộc chế độ mới: có hiệu lực từ ngày văn bản kia hết hiệu
+lực trở đi, hoặc chính nó thay văn bản kia (69/2020/QH14 với 72/2006/QH11, 338/2025/NĐ-CP với Luật
+Việc làm 2013; trước 06/12 các văn bản này bị gắn cờ nhầm, `rerank` xếp chúng xuống cuối). Cạnh "căn
+cứ ban hành" (mã 3) thử rồi bỏ vì quá nhiễu (196 cảnh báo, phần lớn văn bản còn dùng). Snapshot
+23/10: 223 văn bản (B 75, C 173); sửa 06/12 trên cùng kho: 212 văn bản (B 76, C 162), ghi ở `data/processed/validity_hints.jsonl`,
 trường `validity_hint` của chunk và cột `documents.validity_hint`; `filter_validity` biến nó thành
 ghi chú "cần kiểm hiệu lực", `get_document_status` thêm dòng "CẦN KIỂM". TT 19-LĐTBXH/TT năm 1990 vẫn
 không bắt được: chỉ có cạnh "căn cứ" (mã 3) tới văn bản đã chết.
@@ -287,7 +296,10 @@ make knowledge   # quan hệ, hiệu lực cấp Điều, thuật ngữ -> 3 b�
 make corpus-stats # thống kê kho (văn bản, Điều, chunk, độ dài, hiệu lực) -> docs/notes/corpus-stats.md
 make index       # embedding chunks.jsonl bằng BGE-M3 -> collection Qdrant
 make index-payload # chỉ ghi lại payload, giữ vector (metadata đổi, chữ embedding không đổi)
+make index-sync   # chỉ embedding chunk mới/đổi chữ trên CPU, xóa point thừa, ghi payload (≤ 2.000 chunk)
 make load-db     # văn bản, Điều, Khoản, quan hệ, hiệu lực, thuật ngữ -> PostgreSQL
+make validity-roll # nhãn hiệu lực cấp văn bản theo hôm nay (giờ VN) ở PostgreSQL + Qdrant
+                 #   ARGS="--dry-run --today 2026-12-20": chỉ in văn bản sẽ đổi nhãn
 make reindex     # cả bốn bước trên nối nhau, index chạy với --recreate
 ```
 

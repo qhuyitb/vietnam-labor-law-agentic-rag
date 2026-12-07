@@ -196,7 +196,10 @@ export function AnswerView({
     outcome === "answered" || outcome === "no_basis"
       ? appliedLaw(answer.as_of ?? asOf, answer.as_of ? answer.as_of_precision : null)
       : null;
-  const showLabel = outcome !== null && outcome !== "answered";
+  const showLabel =
+    outcome !== null &&
+    outcome !== "answered" &&
+    !(outcome === "refused" && answer.refuse_kind === "chitchat");
   return (
     <div className={`answer outcome-${outcome ?? "none"}`}>
       {(showLabel || applied || total > 0) && (

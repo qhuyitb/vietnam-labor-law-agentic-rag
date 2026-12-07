@@ -99,6 +99,12 @@ def _describe(row: JsonDict, changed: Iterable[str] = ()) -> Change:
     )
 
 
+def latest_rows(rows: Iterable[JsonDict]) -> list[JsonDict]:
+    """Mỗi id một dòng, lấy dòng cuối: manifest chỉ ghi thêm, mỗi lần tải lại (`crawl --refresh`,
+    `make update-fetch`) thêm một dòng cho cùng id; probe trên dòng trùng là gọi gateway thừa."""
+    return list(_index(rows).values())
+
+
 def compare(old_rows: Iterable[JsonDict], new_rows: Iterable[JsonDict]) -> DeltaReport:
     """So hai manifest theo id. Hàm thuần, không gọi mạng, không đọc file."""
     old = _index(old_rows)
@@ -223,7 +229,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     store = RawStore(args.raw_dir)
-    current = list(store.read_jsonl(store.manifest))
+    current = latest_rows(store.read_jsonl(store.manifest))
     if not current:
         raise SystemExit(f"{store.manifest} trống; chạy python -m lawrag.vbpl.crawler trước")
 

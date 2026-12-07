@@ -1,4 +1,4 @@
-.PHONY: setup lock lint format test test-all up down gateway-check discover crawl coverage delta process generate-article-metadata metadata-pull metadata-push knowledge formula-audit formula-scope formula-cards-check corpus-stats migrate migration index index-payload load-db reindex llm-check langfuse-check data-pull data-pull-raw data-push index-pull index-ensure index-push search rerank-check testset eval-retrieval eval-tune eval-plots eval-citations eval-compare eval-cv eval-answers judge-sheet judge-agree baseline-dev agent-dev testset-batch4 testset-hitl agent-hitl api create-admin reset-password purge-old api-up api-down monitoring-up monitoring-down loadtest-api loadtest loadtest-report airflow-up airflow-down
+.PHONY: setup lock lint format test test-all up down gateway-check discover crawl coverage delta update-check update-fetch process generate-article-metadata metadata-pull metadata-push knowledge formula-audit formula-scope formula-cards-check corpus-stats migrate migration index index-payload index-sync validity-roll load-db reindex llm-check langfuse-check data-pull data-pull-raw data-push index-pull index-ensure index-push search rerank-check testset eval-retrieval eval-tune eval-plots eval-citations eval-compare eval-cv eval-answers judge-sheet judge-agree baseline-dev agent-dev testset-batch4 testset-hitl agent-hitl api demo-fallback demo-primary create-admin reset-password purge-old api-up api-down monitoring-up monitoring-down loadtest-api loadtest loadtest-report admin-traffic airflow-up airflow-down
 
 PY ?= .venv/bin/python
 PIP ?= .venv/bin/pip
@@ -6,7 +6,8 @@ HF ?= .venv/bin/hf
 
 # Snapshot dữ liệu thô dùng chung cả nhóm trên Hugging Face; mỗi snapshot là một tag.
 HF_DATASET ?= qhuyisthebest/vietnam-labor-law-vbpl
-SNAPSHOT ?= 2026-10-01
+# 2026-10-01: snapshot gốc. 2026-12-06: sau lượt DAG `mode=incremental` đầu tiên, kho của demo và lượt đo chính 06/12.
+SNAPSHOT ?= 2026-12-06
 # Index Qdrant: file `qdrant/<INDEX_NAME>-<INDEX_ID>.snapshot`, tag `index-<INDEX_ID>`. INDEX_ID đổi mỗi khi
 # chunks.jsonl đổi (cùng raw, code xử lý khác): `2026-10-01` là bản đầu, `2026-10-01-v2` sau khi giữ bảng,
 # `2026-10-01-v3` cùng vector với v2, payload sửa hiệu lực cấp Điều (make index-payload), `2026-10-01-v4`
@@ -24,13 +25,18 @@ SNAPSHOT ?= 2026-10-01
 # `2026-10-01-v11` = v10 + vá công thức NĐ 145/2020 (văn bản 152668 embedding lại trên CPU 17/11, 32.731 chunk)
 # + payload hiệu lực sau #135 (bỏ cờ mâu thuẫn khi history đã sửa) và #137 (bãi bỏ một phần), 2026-11-22.
 # `2026-10-01-v12` = v11 + vá công thức NĐ 158/2025 Điều 23.1, 24.2 (văn bản 178757 embedding lại trên CPU 28/11,
-# 32.731 chunk, chỉ đổi `178757:23:1` và `178757:24`).
+# 32.731 chunk, chỉ đổi `178757:23:1` và `178757:24`). v12 là kho của lượt đo 29/11.
+# `2026-10-01-v13` = v12 vector, payload sau #155 và #176 (2026-12-06), kho demo trước lượt cập nhật.
+# Snapshot mới thì đánh số lại từ v1: `2026-12-06-v1` = kho sau lượt DAG `mode=incremental` 06/12 (raw tag
+# `snapshot-2026-12-06`): v13 + 870 chunk mới, 330 chunk đổi chữ embedding trên CPU (`index-sync`).
+# `2026-12-06-v2` = chạy lại DAG `rebuild` sau khi bỏ 3 cờ "văn bản cùng tên ban hành sau" gắn nhầm (33.325 point);
+# lượt đo chính 06/12 (`docs/results/cv-20261206-final.md`) chạy trên bản này.
 # COLLECTION là collection nhận index khi restore (đổi được để thử vào collection tạm).
 QDRANT_URL ?= http://localhost:6333
 COLLECTION ?= labor_law
 INDEX_DIR ?= data/index
 INDEX_NAME ?= labor_law
-INDEX_ID ?= $(SNAPSHOT)-v12
+INDEX_ID ?= $(SNAPSHOT)-v2
 INDEX_FILE = $(INDEX_NAME)-$(INDEX_ID).snapshot
 # Backend FastAPI (make api); 127.0.0.1 vì demo ra ngoài đi qua Cloudflare Tunnel, không mở cổng LAN
 API_HOST ?= 127.0.0.1
@@ -91,6 +97,12 @@ coverage:         ## Phase 2: page the whole vbpl catalog, list labor documents 
 delta:            ## Phase 2: report what changed upstream since the last crawl; downloads nothing
 	$(PY) -m lawrag.vbpl.delta
 
+update-check:     ## Phase 2: what vbpl published or republished since the last update (by publicDate); writes nothing
+	$(PY) -m lawrag.vbpl.updates --dry-run $(ARGS)
+
+update-fetch:     ## Phase 2: fetch new/republished/affected docs into data/raw, then run discover crawl ... (ARGS=--full refetches all)
+	$(PY) -m lawrag.vbpl.updates $(ARGS)
+
 process:          ## Phase 2: clean, parse and chunk data/raw -> data/processed/chunks.jsonl
 	$(PY) -m lawrag.processing.pipeline
 
@@ -136,6 +148,12 @@ index:            ## Phase 2: embed data/processed/chunks.jsonl with BGE-M3 and 
 
 index-payload:    ## Phase 2: rewrite Qdrant payloads from chunks.jsonl, keep vectors (refuses if embedded text changed)
 	$(PY) -m lawrag.processing.indexer --payload-only
+
+index-sync:       ## Phase 2: embed only new/changed chunks on CPU, drop stale points, rewrite payloads (stops above 2000 chunks)
+	$(PY) -m lawrag.processing.indexer --sync $(ARGS)
+
+validity-roll:    ## Phase 2: roll document-level validity labels to today (VN time) in PostgreSQL and Qdrant (ARGS="--dry-run --today YYYY-MM-DD")
+	$(PY) -m lawrag.processing.validity_roll $(ARGS)
 
 load-db:          ## Phase 2: load documents, articles, relations, validity, definitions into PostgreSQL
 	$(PY) -m lawrag.processing.loader
@@ -250,6 +268,30 @@ api-up:           ## Phase 5: build and run the API container (profile api) on 1
 api-down:         ## Phase 5: stop and remove the API container
 	docker compose -f docker/docker-compose.yml --profile api rm -s -f api
 
+# Dự phòng ngày demo (deviation #23): đổi endpoint LLM bằng `.env.override` (config.py và compose đọc
+# sau .env), không sửa .env. Container api đang chạy thì tạo lại riêng nó; chạy bằng `make api` thì in
+# lời nhắc chạy lại. Xong in /ready để thấy LLM đang trỏ đâu.
+define restart_api
+	@if docker compose -f docker/docker-compose.yml --profile api ps --status running --services 2>/dev/null | grep -qx api; then \
+		INDEX_ID=$(INDEX_ID) docker compose -f docker/docker-compose.yml --profile api up -d --no-deps --force-recreate --wait api && \
+		$(PY) -c "import json, urllib.request; d = json.load(urllib.request.urlopen('http://127.0.0.1:$(API_PORT)/ready', timeout=15)); print('ready:', d['status'], '| llm:', d['checks']['llm'])"; \
+	else \
+		echo "container api không chạy: nếu API đang chạy bằng 'make api' thì dừng (Ctrl+C) và chạy lại 'make api'"; \
+	fi
+endef
+
+demo-fallback:    ## Phase 6: switch the LLM to the hosted fallback in .env.demo-fallback (writes .env.override) and restart the API
+	@test -f .env.demo-fallback || { echo "thiếu .env.demo-fallback: cp .env.demo-fallback.example .env.demo-fallback rồi điền LLM_API_KEY"; exit 1; }
+	@! grep -qE '^LLM_API_KEY=(changeme)?\s*$$' .env.demo-fallback || { echo "LLM_API_KEY trong .env.demo-fallback chưa điền khóa thật"; exit 1; }
+	cp .env.demo-fallback .env.override
+	@echo "đang dùng LLM dự phòng (.env.override); quay về vLLM: make demo-primary"
+	$(restart_api)
+
+demo-primary:     ## Phase 6: back to the self-hosted vLLM in .env (removes .env.override) and restart the API
+	rm -f .env.override
+	@echo "đang dùng LLM trong .env (vLLM tự host)"
+	$(restart_api)
+
 # Buổi đo tải (deviation #24): monitoring-up -> loadtest-api -> loadtest (lặp với USERS khác) -> monitoring-down.
 # VLLM_METRICS: địa chỉ /metrics của vLLM trên GPU thuê, ví dụ http://1.2.3.4:41234 (cổng public của Vast)
 # hoặc http://host.docker.internal:8000 (SSH tunnel bind 0.0.0.0 trên máy); để trống thì chỉ đo API.
@@ -287,6 +329,9 @@ loadtest:         ## Phase 6: Locust headless against the API container: make lo
 
 loadtest-report:  ## Phase 6: table of p50/p95/throughput per run from docs/results/loadtest/*_stats.csv -> summary.md
 	$(PY) -m lawrag.eval.loadtest_report
+
+admin-traffic:    ## Phase 6: ask ~50 testset questions through the running API (HITL on) so /admin has real data -> data/admin_traffic; ARGS=--dry-run prints the plan
+	$(PY) -m lawrag.eval.admin_traffic --api http://$(API_HOST):$(API_PORT) $(ARGS)
 
 index-ensure:     ## Create payload indexes the running Qdrant collection is missing (after index-pull)
 	$(PY) -m lawrag.storage.qdrant

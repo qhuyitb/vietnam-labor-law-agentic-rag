@@ -21,6 +21,7 @@ Dữ liệu thật nằm ở một gateway JSON công khai, không cần token. 
 | `coverage.py` | Đối chiếu độ phủ độc lập: lật toàn bộ danh mục `POST /doc/all`, lọc bằng `lawrag.domain`, liệt kê văn bản lao động mà discover chưa gom. Không tải văn bản nào. | có |
 | `fingerprint.py` | Vân tay `content_hash` / `meta_hash` / `history_hash` của một payload, bỏ qua trường biến động như `viewCount`. | không |
 | `delta.py` | Báo cáo nguồn đã đổi gì kể từ lần crawl trước. Không tải gì, chỉ in lệnh cần chạy. | có |
+| `updates.py` | Cập nhật tăng dần: lật `POST /doc/all` theo `publicDate` tới mốc lần trước, tìm văn bản lao động mới (thành seed của discover qua `catalog/updates/`), văn bản trong kho được đăng lại hoặc bị văn bản mới tác động (diagram chiều ra), tải lại phần đó. `--dry-run` chỉ báo cáo. | có |
 | `lookup.py` | Tra metadata trên gateway cho `check_source`, không tải văn bản: `find_by_number(ref)` lọc số hiệu khớp chính xác; `find_by_prefix(ref)` lọc theo tiền tố số/năm khi số hiệu thiếu ký hiệu; `find_by_title(ref)` lọc cụm tên không dấu tại máy mình theo thứ tự khớp tên trùng, bắt đầu bằng, rồi chứa, trả tối đa 5 `matches`. Gọi `POST /doc/all` tuần tự qua `GatewayClient`, dừng ở `CHECK_SOURCE_MAX_PAGES` trang. | có |
 
 ## Bốn quy tắc đã cài sẵn trong `client.py`
@@ -94,6 +95,8 @@ make discover          # gom danh sách -> data/raw/discovered.jsonl, edges.json
 make crawl             # tải toàn văn -> data/raw/docs, history, manifest.jsonl
 make coverage          # đối chiếu với toàn bộ danh mục nguồn -> data/raw/coverage_gap.jsonl
 make delta             # nguồn đã đổi gì từ lần crawl trước; không tải gì
+make update-check      # nguồn đăng mới / đăng lại gì từ lần trước; không ghi data/raw
+make update-fetch      # tải phần đó; sau đó make discover crawl process knowledge load-db index-sync
 ```
 
 Dạng đầy đủ và các cờ:
@@ -110,6 +113,9 @@ Dạng đầy đủ và các cờ:
 .venv/bin/python -m lawrag.vbpl.delta    --limit 20            # dò thử 20 văn bản đầu
 .venv/bin/python -m lawrag.vbpl.delta    --out docs/notes/delta-2026-09-15.txt
 .venv/bin/python -m lawrag.vbpl.delta    --old data/raw/manifest.2026-08-01.jsonl   # offline
+.venv/bin/python -m lawrag.vbpl.updates  --dry-run           # chỉ báo cáo
+.venv/bin/python -m lawrag.vbpl.updates  --since 2026-10-01    # đặt mốc tay (mặc định: mốc lần trước − 7 ngày)
+.venv/bin/python -m lawrag.vbpl.updates  --full                # thêm: tải lại doc, history, diagram cả kho
 ```
 
 `delta` có hai chế độ. Mặc định là **probe**: đọc `manifest.jsonl` làm mốc rồi gọi lại gateway
@@ -132,6 +138,27 @@ ra 7.442 văn bản. Mỗi dòng `coverage_gap.jsonl` có `linked_from`: rỗng 
 
 Delta không tự tải lại bao giờ. Nó in ra lệnh cần chạy để người làm tự quyết, vì tải lại kéo theo
 chạy lại parser, chunker và embedding.
+
+`updates` là đường nhanh cho DAG Airflow chế độ `incremental` (vài phút thay vì hơn 25 phút của
+`delta`). `publicDate` của nguồn là thời điểm đăng **gần nhất**, nên văn bản cũ được biên tập lại
+cũng hiện trong cửa sổ. Văn bản bị sửa, bãi bỏ phần lớn **không** được đăng lại (TT 31/2026/TT-BNV
+bãi bỏ 18 văn bản trong kho, chỉ 7 được đăng lại), nên lệnh lấy diagram chiều ra của mọi văn bản
+quy phạm trung ương mới đăng để tìm đích trong kho. Mã đổi hiệu lực (1/5/6/10/11/12) thì tải lại
+doc + history + diagram của đích; mã khác (hướng dẫn, căn cứ) chỉ tải lại diagram để `discover`
+thấy hàng xóm mới. Mỗi lần ghi `data/raw/catalog/updates/<thời điểm>.json` (item của cửa sổ, cặp
+(id, publicDate) đã xử lý, mốc mới); `coverage.read_catalog` đọc các file này sau các trang và bỏ
+qua file cũ hơn danh mục. Lỗi tạm thời: item đó không được đánh dấu, mốc không vượt qua nó, lệnh
+trả mã 1, chạy lại sẽ thử lại. Id lỗi ở 3 lần chạy thì bỏ cuộc: đánh dấu đã xử lý, ghi vào
+`report.gave_up` của file cập nhật và in `WARNING ... giving up`, để một văn bản nguồn trả 5xx mãi
+không chặn mọi lần sau; văn bản đó cần kiểm tay (hoặc `full_check`).
+
+Mã quan hệ lạ: trên cạnh chạm kho, hoặc ở bất kỳ chiều nào của diagram một văn bản lao động mới
+(discover sẽ đi qua nó), thì dừng và nêu id văn bản; trên cạnh khác chỉ in cảnh báo. Gặp dừng thì
+kiểm nhãn trên vbpl.vn, thêm vào `vocab.py`, chạy lại.
+
+Bỏ sót đã biết (chỉ `--full` bắt): nguồn đổi trạng thái mà không đăng lại văn bản; quan hệ nguồn
+thêm vào một văn bản sau khi nó đã được xử lý; item trượt trang quá khoảng chồng 7 ngày. Lá hiệu
+lực chỉ được thêm khi văn bản bị tác động là văn bản `expand=true` trong discover, như `rebuild`.
 
 ## Đầu ra
 

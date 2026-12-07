@@ -15,6 +15,7 @@ htmlcov/
 .env
 .env.*
 !.env.example
+!.env.demo-fallback.example
 
 # Data (regenerate from data/raw via the pipeline; raw is re-crawlable)
 data/raw/*
@@ -25,6 +26,8 @@ data/processed/*
 data/.cache/
 # snapshot Qdrant của `make index-push` / `index-pull`
 data/index/
+# lượt hỏi của `make admin-traffic` (dữ liệu chạy thật, không commit)
+data/admin_traffic/
 
 # Runtime
 *.sqlite
