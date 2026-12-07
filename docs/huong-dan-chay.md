@@ -1207,31 +1207,18 @@ câu hỏi. Chạy local một mình thì để `false` cũng được. Chỉ b�
 mở cổng ra mạng), không thì ai cũng giả được IP.
 
 **Email: xác minh tài khoản, quên mật khẩu, xác nhận góp ý.** Mặc định `AUTH_EMAIL_VERIFICATION=true`:
-đăng ký xong phải bấm link trong mail mới đăng nhập được. `MAIL_BACKEND` chọn cách gửi:
+đăng ký xong phải bấm link trong mail mới đăng nhập được. Cách bật gửi mail từng bước (cập nhật cơ sở
+dữ liệu, chọn không gửi / Mailpit / Gmail, `WEB_BASE_URL`, các luồng cần thử, lỗi hay gặp) ở
+[`docs/huong-dan-cai-dat-email.md`](huong-dan-cai-dat-email.md). Tóm tắt:
 
-- `log` (mặc định): không gửi gì, nội dung mail kèm link in ra log của API (dòng `mail
-  (MAIL_BACKEND=log) tới ...`). Chạy một mình thì copy link từ log dán vào trình duyệt.
-- Mailpit khi dev (máy chủ mail giả, không gửi ra ngoài):
+- `MAIL_BACKEND=log` (mặc định): không gửi, link in ra log của API.
+- Mailpit khi dev: `make mail-up`, `MAIL_BACKEND=smtp`, `SMTP_HOST=localhost`, `SMTP_PORT=1025`,
+  `SMTP_SECURITY=none`; hộp thư ở http://localhost:8025.
+- Gmail khi demo: mật khẩu ứng dụng của Gmail, `SMTP_HOST=smtp.gmail.com`, `SMTP_PORT=587`,
+  `SMTP_SECURITY=starttls`, `WEB_BASE_URL=<URL tunnel>`.
 
-  ```bash
-  make mail-up        # Mailpit: SMTP 127.0.0.1:1025, hộp thư http://localhost:8025
-  # .env: MAIL_BACKEND=smtp, SMTP_HOST=localhost, SMTP_PORT=1025, SMTP_SECURITY=none
-  #       WEB_BASE_URL=http://localhost:3000 (cổng giao diện đang chạy)
-  ```
-
-  Khởi động lại API, đăng ký một tài khoản, mở http://localhost:8025 thấy mail "Xác minh email", bấm
-  nút trong mail là vào trang hỏi đáp đã đăng nhập. Thử "Quên mật khẩu?" ở trang đăng nhập và gửi
-  một góp ý khi đã đăng nhập: hai mail tương ứng hiện trong Mailpit. `make mail-down` để tắt.
-- Gmail khi demo (gửi thật): bật xác minh 2 bước cho tài khoản Gmail dùng để gửi, tạo app password
-  (Tài khoản Google > Bảo mật > Mật khẩu ứng dụng), rồi trong `.env`: `MAIL_BACKEND=smtp`,
-  `SMTP_HOST=smtp.gmail.com`, `SMTP_PORT=587`, `SMTP_SECURITY=starttls`, `SMTP_USER=<gmail>`,
-  `SMTP_PASSWORD=<app password 16 ký tự>`, `MAIL_FROM="Hỏi đáp pháp luật lao động <gmail đó>"`,
-  `WEB_BASE_URL=<URL tunnel>`. Gmail giới hạn khoảng 500 mail mỗi ngày, thừa cho demo.
-
-Đo tải hay chạy thử không cần mail thì đặt `AUTH_EMAIL_VERIFICATION=false`: đăng ký xong đăng nhập
-luôn như trước. Tài khoản tạo trước khi có xác minh (migration `a7c3e91d4b2f`) và admin cấp bằng
-`make create-admin` được coi như đã xác minh. Chưa xác minh thì đăng ký lại cùng email được; quá 24 giờ
-không xác minh thì đăng ký đó bị xóa.
+Tài khoản tạo trước khi có xác minh (migration `a7c3e91d4b2f`) và admin cấp bằng `make create-admin`
+được coi như đã xác minh. Đo tải hay chạy thử không cần mail thì đặt `AUTH_EMAIL_VERIFICATION=false`.
 
 Người dùng quên mật khẩu tự đặt lại bằng "Quên mật khẩu?" khi đã cấu hình mail. Chưa cấu hình mail
 thì quản trị viên chạy `make reset-password EMAIL=...` trên máy chủ, nhập mật khẩu mới rồi báo cho
