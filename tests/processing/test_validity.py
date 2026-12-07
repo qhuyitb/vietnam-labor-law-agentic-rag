@@ -456,6 +456,22 @@ def test_canh_bao_b_van_ban_cung_ten_ban_hanh_sau() -> None:
     assert validity_hints("1", [], dead) == []
 
 
+def test_canh_bao_b_bo_cap_da_soat_tay_la_nham() -> None:
+    """QCVN bụi (02/2019/TT-BYT) và QCVN hóa chất (10/2019/TT-BYT) tên gần trùng nhưng khác đối tượng
+    (soát 06/12): cặp này không gắn cờ B, cặp khác cùng tên vẫn gắn."""
+    from lawrag.processing.validity import validity_hints
+
+    title = "Thông tư ban hành Quy chuẩn kỹ thuật quốc gia giá trị giới hạn tiếp xúc cho phép tại nơi làm việc"
+    corpus = {
+        "137233": corpus_doc("137233", title, date(2019, 3, 21), doc_num="02/2019/TT-BYT"),
+        "137239": corpus_doc("137239", title, date(2019, 6, 10), doc_num="10/2019/TT-BYT"),
+    }
+    assert validity_hints("137233", [], corpus) == []
+    other = {**corpus, "x": corpus_doc("x", title, date(2020, 1, 1), doc_num="5/2020/TT-BYT")}
+    [hint] = validity_hints("137233", [], other)
+    assert "5/2020/TT-BYT" in hint
+
+
 def test_canh_bao_c_huong_dan_van_ban_da_het_hieu_luc() -> None:
     from lawrag.processing.validity import validity_hints
 
