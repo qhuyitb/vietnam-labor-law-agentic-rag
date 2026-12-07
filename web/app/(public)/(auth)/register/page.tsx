@@ -6,7 +6,7 @@ export const metadata: Metadata = { title: "Đăng ký · Hỏi đáp pháp lu�
 
 export default function RegisterPage() {
   return (
-    <div className="page narrow">
+    <div className="auth-form">
       <RegisterForm />
     </div>
   );
