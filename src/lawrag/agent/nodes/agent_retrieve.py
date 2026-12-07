@@ -140,6 +140,7 @@ class _Run:
         self.missing = list(state.get("missing_docs") or [])
         self.warnings: list[str] = []
         self.truncated = False
+        self.seeded_from_session = False
         # Số lượt từng tool metadata trong lần chạy hiện tại, đặt lại ở đầu mỗi lần chạy
         self.metadata_calls: dict[str, int] = {}
         self.not_found_refs = {
@@ -182,11 +183,21 @@ def _tasks(state: State) -> list[tuple[str, int | None]]:
 
 
 def _known_block(state: State) -> str:
-    context = state.get("context") or []
-    if not context:
+    if state.get("iteration", 0) > 0:
+        passages = state.get("context") or []
+        header = "ĐOẠN ĐÃ CÓ (không cần lấy lại):\n"
+    elif state.get("is_followup"):
+        passages = state.get("session_context") or []
+        header = (
+            "ĐOẠN ĐÃ CÓ TỪ LƯỢT TRƯỚC (không cần lấy lại; nếu đã đủ để trả lời câu mới thì trả "
+            "lời XONG, nếu thiếu quy định bổ sung thì chỉ tìm phần còn thiếu):\n"
+        )
+    else:
         return ""
-    lines = [f"- [passage_id={p.passage_id}] {p.citation}" for p in context[:MAX_KNOWN]]
-    return "ĐOẠN ĐÃ CÓ (không cần lấy lại):\n" + "\n".join(lines) + "\n"
+    if not passages:
+        return ""
+    lines = [f"- [passage_id={p.passage_id}] {p.citation}" for p in passages[:MAX_KNOWN]]
+    return header + "\n".join(lines) + "\n"
 
 
 def _format_args(args: dict[str, Any]) -> str:
@@ -248,8 +259,7 @@ def build_messages(
                 task=task,
                 as_of=as_of_line,
                 hint=hint,
-                known=(_known_block(state) if state.get("iteration", 0) > 0 else "")
-                + _called_block(called or []),
+                known=_known_block(state) + _called_block(called or []),
                 budget=budget,
             )
         ),
@@ -532,7 +542,7 @@ def _react(run: _Run, task: str, query_index: int | None) -> None:
     else:
         # Thoát vì hết ngân sách chứ không phải vì mô hình báo xong
         run.truncated = True
-    if not called and run.total_left > 0:
+    if not called and not run.seeded_from_session and run.total_left > 0:
         _fallback_search(run, task, query_index, last_reply)
 
 
@@ -568,9 +578,22 @@ def _anchor_search(run: _Run, state: State) -> None:
     _call(run, {"name": "search_legal", "args": params.model_dump(mode="json")}, 0)
 
 
+def _seed_session_context(run: _Run, state: State) -> None:
+    """Câu nối tiếp cùng chủ đề (vòng đầu): nạp sẵn đoạn luật của lượt trước để không phải tìm lại.
+
+    Các đoạn vẫn đi qua `filter_validity` (với `as_of` mới) và `rerank` (với câu hỏi mới) nên đoạn
+    hết hiệu lực hoặc không còn liên quan sẽ tự bị loại."""
+    if not state.get("is_followup") or state.get("iteration", 0) > 0 or state.get("retrieved"):
+        return
+    prior = state.get("session_context") or []
+    if prior and run.add_passages(list(prior), 0) > 0:
+        run.seeded_from_session = True
+
+
 def agent_retrieve(state: State, deps: AgentDeps) -> dict[str, Any]:
     """Chạy ReAct cho từng việc cần tra; cộng đoạn mới vào `retrieved`, ghi dấu vết và bộ đếm."""
     run = _Run(state, deps)
+    _seed_session_context(run, state)
     _anchor_search(run, state)
     for task, query_index in _tasks(state):
         if run.total_left <= 0:
