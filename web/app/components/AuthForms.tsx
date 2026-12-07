@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useState, type FormEvent } from "react";
 
 import {
+  ApiFailure,
   changePassword,
   deleteAccount,
   errorMessage,
@@ -19,6 +20,7 @@ import { roleLabel } from "@/lib/labels.ts";
 import { CONSENT_LABEL, REGISTER_NOTICE, RETENTION_DAYS } from "@/lib/privacy.ts";
 import type { User } from "@/lib/types.ts";
 
+import { CheckInbox, ResendVerification } from "./AuthEmailForms";
 import { useAuth } from "./AuthProvider";
 import { SubmitButton } from "./SubmitButton";
 
@@ -85,6 +87,8 @@ function LoginFormInner() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
+  // Đúng mật khẩu nhưng email chưa xác minh (403 `email_unverified`): hiện nút gửi lại mail
+  const [unverified, setUnverified] = useState(false);
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
 
@@ -93,6 +97,7 @@ function LoginFormInner() {
     if (busy) return;
     setBusy(true);
     setError(null);
+    setUnverified(false);
     try {
       const signedIn = await login(email, password);
       setDone(true);
@@ -100,6 +105,7 @@ function LoginFormInner() {
       router.push(signedIn.role === "admin" ? "/admin" : safeNext(next));
     } catch (err) {
       setError(errorMessage(err));
+      setUnverified(err instanceof ApiFailure && err.error.code === "email_unverified");
       setBusy(false);
     }
   }
@@ -128,7 +134,11 @@ function LoginFormInner() {
         autoComplete="current-password"
         required
       />
+      <p className="small forgot-link">
+        <Link href="/forgot-password">Quên mật khẩu?</Link>
+      </p>
       {error && <p className="error">{error}</p>}
+      {unverified && <ResendVerification email={email} />}
       <SubmitButton busy={busy} ready={Boolean(email && password)} busyLabel="Đang đăng nhập…">
         Đăng nhập
       </SubmitButton>
@@ -143,6 +153,8 @@ function LoginFormInner() {
 function RegisterFormInner() {
   const { user, setUser } = useAuth();
   const [done, setDone] = useState(false);
+  // Đăng ký xong nhưng phải xác minh email: chưa có phiên, hiện màn "kiểm tra hộp thư"
+  const [pendingEmail, setPendingEmail] = useState<string | null>(null);
   const router = useRouter();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -162,6 +174,10 @@ function RegisterFormInner() {
     setError(null);
     try {
       const created = await register(email, password, name);
+      if (!created.email_verified) {
+        setPendingEmail(created.email);
+        return;
+      }
       setDone(true);
       setUser(created);
       router.push("/chat");
@@ -171,13 +187,14 @@ function RegisterFormInner() {
     }
   }
 
+  if (pendingEmail) return <CheckInbox email={pendingEmail} />;
   if (done) return <Redirecting />;
   if (user) return <SignedInNotice user={user} />;
 
   return (
     <form className="form-card" onSubmit={onSubmit}>
       <h1>Đăng ký</h1>
-      <label htmlFor="reg-name">Tên hiển thị (không bắt buộc)</label>
+      <label htmlFor="reg-name">Tên hiển thị (không bắt buộc, không trùng người khác)</label>
       <input
         id="reg-name"
         value={name}
@@ -278,7 +295,10 @@ export function ProfileInfoForm({ user }: { user: User }) {
       />
       <label htmlFor="profile-email">Email</label>
       <input id="profile-email" value={user.email} readOnly disabled />
-      <p className="muted small">Email không đổi được vì hệ thống chưa có bước xác minh email.</p>
+      <p className="muted small">
+        {user.email_verified ? "Email đã xác minh. " : "Email chưa xác minh. "}
+        Đổi email chưa được hỗ trợ.
+      </p>
       <dl className="facts">
         <dt>Vai trò</dt>
         <dd>{roleLabel(user.role)}</dd>

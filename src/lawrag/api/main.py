@@ -52,7 +52,10 @@ def create_app(runtime: Runtime | None = None) -> FastAPI:
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         # Tự dọn dữ liệu quá hạn lưu, chạy nền nên không chặn khởi động (retention.py)
         app.state.purge_thread = purge_in_background(
-            runtime.engine, runtime.checkpointer, days=runtime.settings.retention_days
+            runtime.engine,
+            runtime.checkpointer,
+            days=runtime.settings.retention_days,
+            pending_ttl_hours=runtime.settings.email_verify_ttl_hours,
         )
         yield
         runtime.close()

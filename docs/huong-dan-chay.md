@@ -562,7 +562,7 @@ with server version 1.12.4` không làm hỏng việc ghi. Kiểm tra xong ở m
 ### 3.3. Nạp kho tri thức vào PostgreSQL
 
 ```bash
-make up && make migrate                # PostgreSQL phải đang chạy và đã có 18 bảng (mục 4)
+make up && make migrate                # PostgreSQL phải đang chạy và đã có 19 bảng (mục 4)
 make load-db
 ```
 
@@ -1138,9 +1138,36 @@ IP của proxy Next, mọi người dùng chung một IP: giới hạn "10 lần
 câu hỏi. Chạy local một mình thì để `false` cũng được. Chỉ bật khi backend nghe ở `127.0.0.1` (không
 mở cổng ra mạng), không thì ai cũng giả được IP.
 
-Người dùng quên mật khẩu (hệ thống chưa gửi email nên không tự đặt lại được): quản trị viên chạy
-`make reset-password EMAIL=...` trên máy chủ, nhập mật khẩu mới rồi báo cho người dùng. Lệnh đăng
-xuất mọi phiên của tài khoản đó, không đổi vai trò, không mở khóa.
+**Email: xác minh tài khoản, quên mật khẩu, xác nhận góp ý.** Mặc định `AUTH_EMAIL_VERIFICATION=true`:
+đăng ký xong phải bấm link trong mail mới đăng nhập được. `MAIL_BACKEND` chọn cách gửi:
+
+- `log` (mặc định): không gửi gì, nội dung mail kèm link in ra log của API (dòng `mail
+  (MAIL_BACKEND=log) tới ...`). Chạy một mình thì copy link từ log dán vào trình duyệt.
+- Mailpit khi dev (máy chủ mail giả, không gửi ra ngoài):
+
+  ```bash
+  make mail-up        # Mailpit: SMTP 127.0.0.1:1025, hộp thư http://localhost:8025
+  # .env: MAIL_BACKEND=smtp, SMTP_HOST=localhost, SMTP_PORT=1025, SMTP_SECURITY=none
+  #       WEB_BASE_URL=http://localhost:3000 (cổng giao diện đang chạy)
+  ```
+
+  Khởi động lại API, đăng ký một tài khoản, mở http://localhost:8025 thấy mail "Xác minh email", bấm
+  nút trong mail là vào trang hỏi đáp đã đăng nhập. Thử "Quên mật khẩu?" ở trang đăng nhập và gửi
+  một góp ý khi đã đăng nhập: hai mail tương ứng hiện trong Mailpit. `make mail-down` để tắt.
+- Gmail khi demo (gửi thật): bật xác minh 2 bước cho tài khoản Gmail dùng để gửi, tạo app password
+  (Tài khoản Google > Bảo mật > Mật khẩu ứng dụng), rồi trong `.env`: `MAIL_BACKEND=smtp`,
+  `SMTP_HOST=smtp.gmail.com`, `SMTP_PORT=587`, `SMTP_SECURITY=starttls`, `SMTP_USER=<gmail>`,
+  `SMTP_PASSWORD=<app password 16 ký tự>`, `MAIL_FROM="Hỏi đáp pháp luật lao động <gmail đó>"`,
+  `WEB_BASE_URL=<URL tunnel>`. Gmail giới hạn khoảng 500 mail mỗi ngày, thừa cho demo.
+
+Đo tải hay chạy thử không cần mail thì đặt `AUTH_EMAIL_VERIFICATION=false`: đăng ký xong đăng nhập
+luôn như trước. Tài khoản tạo trước khi có xác minh (migration `a7c3e91d4b2f`) và admin cấp bằng
+`make create-admin` được coi như đã xác minh. Chưa xác minh thì đăng ký lại cùng email được; quá 24 giờ
+không xác minh thì đăng ký đó bị xóa.
+
+Người dùng quên mật khẩu tự đặt lại bằng "Quên mật khẩu?" khi đã cấu hình mail. Chưa cấu hình mail
+thì quản trị viên chạy `make reset-password EMAIL=...` trên máy chủ, nhập mật khẩu mới rồi báo cho
+người dùng. Lệnh đăng xuất mọi phiên của tài khoản đó, không đổi vai trò, không mở khóa.
 
 ### 3.10. Đo tải: Prometheus, Grafana, Locust (GĐ 5–6, deviation #24)
 
@@ -1228,7 +1255,7 @@ Cần Docker. Bản đầy đủ gồm cài Docker, tạo khóa Langfuse Cloud, 
 
 ```bash
 make up                                     # Qdrant, PostgreSQL, Redis
-make migrate                                # tạo 18 bảng
+make migrate                                # tạo 19 bảng
 make down                                   # dừng khi xong
 ```
 
