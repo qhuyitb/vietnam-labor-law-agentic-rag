@@ -1239,9 +1239,16 @@ button.link-button.meta-cites:hover:not(:disabled) {
   color: var(--warn-text);
 }
 
-.outcome-no_basis {
-  border-left: 3px solid var(--warn-text);
-  padding-left: 0.75rem;
+/* "Chưa đủ căn cứ": nhãn màu vàng đã đánh dấu, thêm chấm tròn cạnh nhãn thay cho vạch viền trái */
+.outcome-no_basis .answer-label::before {
+  content: "";
+  display: inline-block;
+  width: 0.5rem;
+  height: 0.5rem;
+  margin-right: 0.35rem;
+  border-radius: 50%;
+  background: var(--warn-text);
+  vertical-align: 0.05em;
 }
 
 .answer-text p {
@@ -1545,7 +1552,6 @@ button.send-button {
 
 .panel-card {
   border: 1px solid var(--border);
-  border-left: 3px solid var(--border);
   border-radius: 8px;
   padding: 0.65rem 0.8rem;
   cursor: pointer;
@@ -1556,12 +1562,11 @@ button.send-button {
 }
 
 .panel-card:hover {
-  border-left-color: var(--primary);
+  border-color: var(--primary);
 }
 
 .panel-card.active {
   border-color: var(--primary);
-  border-left-color: var(--primary);
   background: var(--primary-soft);
 }
 
@@ -2592,14 +2597,15 @@ button.article-head:hover:not(:disabled) {
     box-shadow 0.35s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-/* Rê chuột vào thẻ ví dụ: phóng to khoảng 20% để đọc rõ, mượt; chỉ máy có chuột (điện thoại bỏ qua) */
+/* Rê chuột vào thẻ ví dụ: phóng to 10% để đọc rõ (review: 20% là quá), mượt; chỉ máy có chuột (điện
+   thoại bỏ qua) */
 @media (hover: hover) and (prefers-reduced-motion: no-preference) {
   .hero-preview:hover {
     z-index: 2;
     /* phóng từ mép phải sang trái: thẻ sát mép hero, phóng từ giữa sẽ bị hero (overflow: hidden) cắt */
     transform-origin: right center;
-    transform: scale(1.2);
-    box-shadow: 0 18px 48px rgb(0 0 0 / 0.35);
+    transform: scale(1.1);
+    box-shadow: 0 14px 36px rgb(0 0 0 / 0.3);
   }
 }
 
@@ -3370,7 +3376,8 @@ button.filter-item.active {
   }
 }
 
-/* "Bốn loại kết quả": thẻ có viền trái theo màu loại kết quả, rê chuột nhấc nhẹ */
+/* "Bốn loại kết quả": thẻ viền mảnh đều bốn cạnh, màu loại kết quả nằm ở chấm tròn cạnh tiêu đề
+   (review: bỏ kiểu viền trái đậm), rê chuột nhấc nhẹ */
 .outcome-cards {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -3388,7 +3395,6 @@ button.filter-item.active {
   padding: 0.85rem 1rem;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-left: 4px solid var(--tone);
   border-radius: 8px;
   transition:
     transform 0.25s cubic-bezier(0.22, 1, 0.36, 1),
@@ -3408,9 +3414,21 @@ button.filter-item.active {
 }
 
 .outcome-card h3 {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
   margin: 0 0 0.25rem;
   font-size: 1rem;
   color: var(--tone);
+}
+
+.outcome-card h3::before {
+  content: "";
+  flex: none;
+  width: 0.55rem;
+  height: 0.55rem;
+  border-radius: 50%;
+  background: var(--tone);
 }
 
 .outcome-card p {
@@ -3419,8 +3437,8 @@ button.filter-item.active {
 
 @media (hover: hover) and (prefers-reduced-motion: no-preference) {
   .outcome-card:hover {
-    transform: translateY(-3px);
-    box-shadow: 0 10px 24px rgb(15 23 42 / 0.12);
+    transform: translateY(-2px);
+    box-shadow: 0 6px 16px rgb(15 23 42 / 0.08);
   }
 }
 
@@ -3461,12 +3479,12 @@ button.filter-item.active {
   font-size: 0.85rem;
 }
 
-/* "Dữ liệu của bạn": câu mở đầu là lời dặn, đặt trong khung viền trái navy kiểu trích dẫn tài liệu */
+/* "Dữ liệu của bạn": câu mở đầu là lời dặn, đặt trong khung nền navy nhạt viền mảnh đều bốn cạnh */
 .about-quote {
   margin: 0 0 1rem;
   padding: 0.75rem 1rem;
-  border-left: 4px solid var(--primary);
-  border-radius: 0 8px 8px 0;
+  border: 1px solid var(--border);
+  border-radius: 8px;
   background: var(--primary-soft);
   color: var(--text);
 }
@@ -3633,12 +3651,12 @@ button.filter-item.active {
   font-weight: 600;
 }
 
-/* Nút gửi (SubmitButton) và dòng giải thích khi nút đang khóa */
+/* Nút gửi (SubmitButton); dòng giải thích khi nút đang khóa nằm dưới nút, không đứng ngang hàng */
 .submit-row {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.5rem 0.9rem;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.4rem;
   margin-top: 0.75rem;
 }
 
@@ -3652,13 +3670,50 @@ button.filter-item.active {
   margin-top: 0;
 }
 
-/* Khóa (chưa đủ thông tin): nút rỗng viền đứt nét, khác hẳn nút đặc màu khi sẵn sàng. Selector dài để
-   thắng quy tắc nút bị khóa chung (button:disabled:not(...) ở phần nút), chỉ áp cho nút gửi form */
+/* Sẵn sàng: màu nhấn xanh ngọc như nút "+ Cuộc trò chuyện mới". Nút góp ý (submit-navy) và nút xóa
+   (danger) có màu riêng bên dưới */
+.stack .submit-row button[type="submit"]:not(:disabled):not(.secondary):not(.danger):not(.submit-navy),
+.form-card
+  .submit-row
+  button[type="submit"]:not(:disabled):not(.secondary):not(.danger):not(.submit-navy) {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-contrast);
+  font-weight: 600;
+}
+
+.stack
+  .submit-row
+  button[type="submit"]:not(:disabled):not(.secondary):not(.danger):not(.submit-navy):hover,
+.form-card
+  .submit-row
+  button[type="submit"]:not(:disabled):not(.secondary):not(.danger):not(.submit-navy):hover {
+  background: var(--accent-text);
+  border-color: var(--accent-text);
+}
+
+/* Nút xóa tài khoản đủ điều kiện: đỏ đặc, khác hẳn lúc bị khóa. Màu cố định cho cả nền sáng lẫn tối
+   (--bad-text ở nền tối là đỏ nhạt, chữ trắng trên đó không đọc được) */
+.stack .submit-row button.danger[type="submit"]:not(:disabled) {
+  background: #b42318;
+  border-color: #b42318;
+  color: #ffffff;
+  font-weight: 600;
+}
+
+.stack .submit-row button.danger[type="submit"]:not(:disabled):hover {
+  background: #912018;
+  border-color: #912018;
+}
+
+/* Khóa (chưa đủ điều kiện, chưa sửa gì): viền liền, nền tối mờ, chữ xám, con trỏ not-allowed. Không
+   dùng viền đứt nét vì trông như nút lỗi. Selector dài để thắng quy tắc nút bị khóa chung */
 .stack .submit-row button[type="submit"]:disabled:not([aria-busy]):not(.secondary),
 .form-card .submit-row button[type="submit"]:disabled:not([aria-busy]):not(.secondary) {
-  border: 1px dashed color-mix(in srgb, var(--muted) 70%, transparent);
-  background: transparent;
-  color: var(--muted);
+  border: 1px solid var(--border);
+  background: color-mix(in srgb, var(--muted) 14%, var(--surface-2));
+  color: color-mix(in srgb, var(--muted) 75%, transparent);
+  cursor: not-allowed;
 }
 
 .submit-hint {
@@ -3852,3 +3907,510 @@ button[aria-busy="true"] {
 }
 
 /* Trong thanh bên trang hỏi đáp: dạng chữ nhỏ như các liên kết bên cạnh */
+
+/* --- ô nhập của form tài khoản --- */
+
+/* Ô có lỗi: viền đỏ, lỗi nằm ngay dưới ô (FieldError) */
+.form-card input[aria-invalid="true"],
+.stack input[aria-invalid="true"] {
+  border-color: var(--bad-text);
+}
+
+.field-error {
+  margin: 0.1rem 0 0;
+  color: var(--bad-text);
+}
+
+.field-ok {
+  margin: 0.1rem 0 0;
+  color: var(--ok-text);
+}
+
+/* Ô mật khẩu có nút con mắt nằm trong ô, bên phải */
+.password-field {
+  position: relative;
+  display: flex;
+}
+
+.password-field input {
+  flex: 1;
+  min-width: 0;
+  padding-right: 2.6rem;
+}
+
+.password-field .password-toggle {
+  position: absolute;
+  top: 50%;
+  right: 0.3rem;
+  transform: translateY(-50%);
+  color: var(--muted);
+}
+
+.password-field .password-toggle:hover:not(:disabled) {
+  color: var(--text);
+}
+
+/* Ô chỉ đọc có ổ khóa (email ở trang tài khoản) */
+.readonly-field {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.readonly-field input {
+  flex: 1;
+  min-width: 0;
+  padding-left: 2.1rem;
+  background: var(--surface-2);
+  color: var(--muted);
+  cursor: default;
+}
+
+.readonly-field svg {
+  position: absolute;
+  left: 0.7rem;
+  color: var(--muted);
+}
+
+/* "← Quay lại Hỏi đáp" ở đầu khung form và trang tài khoản */
+.back-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  align-self: flex-start;
+  color: var(--muted);
+  font-size: 0.9rem;
+  text-decoration: none;
+}
+
+.back-link:hover {
+  color: var(--accent-text);
+}
+
+.form-card .back-link {
+  margin-bottom: 0.25rem;
+}
+
+/* --- trang tài khoản (/profile): cột menu trái, nội dung phải --- */
+
+.page.account-page {
+  max-width: 1040px;
+  padding-top: 2rem;
+}
+
+.account-page > .back-link {
+  margin-bottom: 0.9rem;
+}
+
+.account-layout {
+  display: grid;
+  grid-template-columns: 250px minmax(0, 720px);
+  gap: 1.5rem;
+  align-items: start;
+}
+
+.account-side {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  position: sticky;
+  top: 5rem;
+}
+
+.account-summary {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.3rem;
+  padding: 1rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow-wrap: anywhere;
+}
+
+.account-summary strong {
+  margin-top: 0.35rem;
+  font-size: 1.05rem;
+}
+
+.account-summary .email {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.account-summary .avatar {
+  font-size: 1.1rem;
+}
+
+.badge-verified,
+.badge-unverified {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.1rem 0.55rem;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.badge-verified {
+  background: var(--ok-bg);
+  color: var(--ok-text);
+}
+
+.badge-unverified {
+  background: var(--bad-bg);
+  color: var(--bad-text);
+}
+
+.account-menu {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.account-menu a {
+  padding: 0.55rem 0.8rem;
+  border-radius: 8px;
+  color: var(--text);
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.account-menu a:hover {
+  background: var(--surface-2);
+}
+
+.account-menu a[aria-current="page"] {
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  font-weight: 600;
+}
+
+/* Xóa tài khoản: tách xuống dưới, chữ cảnh báo nhẹ */
+.account-menu a.danger-item {
+  margin-top: 0.6rem;
+  border-top: 1px solid var(--border);
+  border-radius: 0 0 8px 8px;
+  padding-top: 0.75rem;
+  color: var(--bad-text);
+}
+
+.account-menu a.danger-item[aria-current="page"] {
+  background: var(--bad-bg);
+  color: var(--bad-text);
+}
+
+.account-main {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.account-main h1 {
+  margin: 0 0 0.25rem;
+  font-size: 1.35rem;
+}
+
+.account-main .form-notice {
+  margin: 0;
+}
+
+.danger-zone {
+  border-color: color-mix(in srgb, var(--bad-text) 45%, var(--border));
+  background: color-mix(in srgb, var(--bad-bg) 35%, var(--surface));
+}
+
+.danger-zone h1 {
+  color: var(--bad-text);
+}
+
+/* Header: đang ở trang tài khoản thì nút tên tài khoản sáng như mục menu đang xem */
+.site-header .header-user-btn[data-current="true"] {
+  border-color: rgb(127 224 210 / 0.6);
+  background: rgb(127 224 210 / 0.16);
+  color: #7fe0d2;
+}
+
+@media (max-width: 900px) {
+  .account-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .account-side {
+    position: static;
+  }
+
+  .account-menu {
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+
+  .account-menu a.danger-item {
+    margin-top: 0;
+    border-top: none;
+    border-radius: 8px;
+    padding-top: 0.55rem;
+  }
+}
+
+/* Dòng giải thích nhỏ ngay dưới ô (tên hiển thị, email chỉ đọc) */
+.field-help {
+  margin: 0.1rem 0 0;
+}
+
+/* --- đăng nhập, đăng ký, quên mật khẩu: bố cục chia đôi (app/(public)/(auth), AuthSplit) --- */
+
+.auth-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  min-height: 100dvh;
+  background: var(--bg);
+}
+
+.auth-split-main {
+  display: flex;
+  flex-direction: column;
+  padding: 1.5rem 2rem 2.5rem;
+}
+
+/* Logo về trang chủ và nút sáng/tối, thay cho header site */
+.auth-split-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  width: 100%;
+  max-width: 440px;
+  margin: 0 auto;
+}
+
+.auth-split-top .brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  color: var(--text);
+  font-size: 1.05rem;
+}
+
+.auth-split-top .brand:hover {
+  color: var(--accent-text);
+}
+
+.auth-split-body {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding-top: 2rem;
+}
+
+.auth-form {
+  width: 100%;
+  max-width: 440px;
+}
+
+/* Giữ thẻ form như các trang khác (nền surface, viền, bo 12px), chỉ rộng hơn và đệm thoáng hơn */
+.auth-form .form-card {
+  gap: 0.45rem;
+  padding: 1.75rem;
+  box-shadow: var(--shadow);
+}
+
+.auth-form .form-card h1 {
+  margin: 0.25rem 0 0;
+  font-size: 1.5rem;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.auth-sub {
+  margin: 0 0 0.5rem;
+  color: var(--muted);
+}
+
+/* Ô nhập cùng kiểu các form khác (bo 8px), chỉ cao hơn một chút cho dễ bấm */
+.auth-form .form-card input:not([type="checkbox"]) {
+  height: 2.75rem;
+}
+
+.auth-form .checkbox.consent {
+  margin: 0.9rem 0 0;
+  font-size: 0.875rem;
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.consent-details {
+  margin: 0 0 0 1.6rem;
+}
+
+.consent-details summary {
+  cursor: pointer;
+  color: var(--accent-text);
+}
+
+.consent-details p {
+  margin: 0.35rem 0 0;
+}
+
+/* Nút chính rộng hết cột, bo tròn như ô nhập; dòng gợi ý (nút đang khóa) căn giữa dưới nút */
+.auth-form .submit-row {
+  align-items: stretch;
+  margin-top: 1.1rem;
+}
+
+.auth-form .form-card .submit-row button[type="submit"] {
+  width: 100%;
+  height: 2.75rem;
+}
+
+.auth-form .submit-hint {
+  text-align: center;
+}
+
+.auth-switch {
+  margin: 0.75rem 0 0;
+  text-align: center;
+}
+
+.auth-switch a {
+  font-weight: 600;
+}
+
+/* Panel phải: nền navy và lưới xanh ngọc như hero trang chủ (.home-hero), cố định khi cuộn form */
+.auth-split-panel {
+  position: sticky;
+  top: 0;
+  height: 100dvh;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  padding: 3rem clamp(2rem, 5vw, 4.5rem);
+  background:
+    radial-gradient(ellipse 70% 60% at 50% 0%, rgb(59 100 220 / 0.35), transparent 70%),
+    linear-gradient(180deg, #13275e 0%, #0f1e46 85%);
+  color: #ffffff;
+}
+
+.auth-split-panel::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(rgb(63 198 180 / 0.32) 1px, transparent 1px),
+    linear-gradient(90deg, rgb(63 198 180 / 0.32) 1px, transparent 1px);
+  background-size: 48px 48px;
+  background-position: center top;
+  -webkit-mask-image: radial-gradient(ellipse 90% 80% at 50% 0%, #000 30%, transparent 85%);
+  mask-image: radial-gradient(ellipse 90% 80% at 50% 0%, #000 30%, transparent 85%);
+  pointer-events: none;
+}
+
+.auth-split-panel-inner {
+  position: relative;
+  z-index: 1;
+  max-width: 560px;
+}
+
+.auth-panel-title {
+  margin: 0 0 2rem;
+  font-size: clamp(1.9rem, 2.8vw, 2.5rem);
+  font-weight: 700;
+  line-height: 1.2;
+  text-wrap: balance;
+}
+
+.auth-points {
+  display: flex;
+  flex-direction: column;
+  gap: 1.1rem;
+  margin: 0 0 2.5rem;
+  padding: 0;
+  list-style: none;
+}
+
+.auth-points li {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  font-size: 1.0625rem;
+  color: #e6ebf5;
+}
+
+.auth-point-icon {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: 12px;
+  background: rgb(255 255 255 / 0.1);
+  border: 1px solid rgb(255 255 255 / 0.14);
+  color: #7fe0d2;
+}
+
+.auth-point-icon svg {
+  width: 20px;
+  height: 20px;
+}
+
+.auth-topics-label {
+  margin: 0 0 0.75rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #a3b1cc;
+}
+
+.auth-topics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.auth-topics li {
+  padding: 0.4rem 0.9rem;
+  border: 1px solid rgb(127 224 210 / 0.35);
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.06);
+  font-size: 0.875rem;
+  color: #e6ebf5;
+}
+
+/* Màn hẹp: bỏ panel, chỉ còn form */
+@media (max-width: 900px) {
+  .auth-split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .auth-split-panel {
+    display: none;
+  }
+
+  .auth-split-main {
+    padding: 1rem 1rem 2rem;
+  }
+
+  .auth-split-body {
+    align-items: flex-start;
+  }
+}
+
+/* Nút sáng/tối trên nền trang (không phải header navy): viền và màu chữ theo nền */
+.auth-split-top .theme-toggle {
+  border-color: var(--border);
+  background: var(--surface);
+  color: var(--muted);
+}
+
+.auth-split-top .theme-toggle:hover:not(:disabled) {
+  background: var(--surface-2);
+  color: var(--text);
+}

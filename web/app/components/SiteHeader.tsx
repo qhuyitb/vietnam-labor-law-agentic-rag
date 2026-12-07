@@ -9,14 +9,12 @@ import type { User } from "@/lib/types.ts";
 
 import { useAuth } from "./AuthProvider";
 import { Avatar, ScaleIcon } from "./chat/icons";
-import { ProfileModal } from "./chat/ProfileModal";
 import { ThemeToggle } from "./ThemeToggle";
 
 export function SiteHeader() {
   const { user, loading, setUser } = useAuth();
   const router = useRouter();
   const [leaving, setLeaving] = useState(false);
-  const [profileOpen, setProfileOpen] = useState(false);
 
   async function onLogout() {
     setLeaving(true);
@@ -33,8 +31,7 @@ export function SiteHeader() {
   const link = (href: string, label: string) => <Link href={href}>{label}</Link>;
 
   return (
-    <>
-      <header className="site-header">
+    <header className="site-header">
         {/* usePathname cần Suspense như menu bên dưới; lúc chờ vẫn hiện tên, chỉ chưa tô màu trang chủ */}
         <Suspense fallback={<Brand pathname="" />}>
           <CurrentBrand />
@@ -47,12 +44,10 @@ export function SiteHeader() {
         <div className="account">
           <ThemeToggle />
           {loading ? null : user ? (
-            <HeaderUserMenu
-              user={user}
-              onLogout={onLogout}
-              onProfile={() => setProfileOpen(true)}
-              leaving={leaving}
-            />
+            // usePathname cần Suspense: lúc chờ vẫn hiện menu, chỉ chưa tô sáng khi đang ở /profile
+            <Suspense fallback={<HeaderUserMenu user={user} onLogout={onLogout} leaving={leaving} />}>
+              <CurrentUserMenu user={user} onLogout={onLogout} leaving={leaving} />
+            </Suspense>
           ) : (
             <>
               {link("/login", "Đăng nhập")}
@@ -60,10 +55,7 @@ export function SiteHeader() {
             </>
           )}
         </div>
-      </header>
-      {/* Cửa sổ hồ sơ (US04) vẽ ngoài <header>: header là sticky có z-index riêng và kiểu chữ riêng */}
-      {profileOpen && user && <ProfileModal user={user} onClose={() => setProfileOpen(false)} />}
-    </>
+    </header>
   );
 }
 
@@ -113,18 +105,15 @@ function MainNav({ pathname }: { pathname: string }) {
   );
 }
 
-// Avatar + tên ở góc phải header, bấm thì xổ menu (giống chân thanh bên của trang hỏi đáp)
-function HeaderUserMenu({
-  user,
-  onLogout,
-  onProfile,
-  leaving,
-}: {
-  user: User;
-  onLogout: () => void;
-  onProfile: () => void;
-  leaving: boolean;
-}) {
+type UserMenuProps = { user: User; onLogout: () => void; leaving: boolean };
+
+function CurrentUserMenu(props: UserMenuProps) {
+  return <HeaderUserMenu {...props} current={usePathname() === "/profile"} />;
+}
+
+// Avatar + tên ở góc phải header, bấm thì xổ menu (giống chân thanh bên của trang hỏi đáp). Đang ở
+// trang tài khoản (/profile) thì nút này sáng như mục menu đang xem
+function HeaderUserMenu({ user, onLogout, leaving, current = false }: UserMenuProps & { current?: boolean }) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   const name = user.display_name || user.email;
@@ -154,6 +143,7 @@ function HeaderUserMenu({
         aria-haspopup="menu"
         aria-expanded={open}
         title={user.email}
+        data-current={current || undefined}
       >
         <Avatar name={name} size={28} />
         <span className="user-chip-text">
@@ -167,17 +157,9 @@ function HeaderUserMenu({
             <strong>{name}</strong>
             <span>{user.email}</span>
           </div>
-          {/* Mở cửa sổ hồ sơ tại chỗ, không rời trang (đang hỏi đáp dở cũng không mất); trang /profile vẫn có */}
-          <button
-            type="button"
-            role="menuitem"
-            onClick={() => {
-              setOpen(false);
-              onProfile();
-            }}
-          >
-            Thông tin cá nhân &amp; Đổi mật khẩu
-          </button>
+          <Link href="/profile" role="menuitem" onClick={() => setOpen(false)}>
+            Thông tin cá nhân
+          </Link>
           {user.role === "admin" && (
             <Link href="/admin" role="menuitem" onClick={() => setOpen(false)}>
               Trang quản trị
