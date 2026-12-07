@@ -32,6 +32,7 @@ Hai quy ước xuyên suốt:
 
 from __future__ import annotations
 
+import unicodedata
 from datetime import date, datetime
 
 from sqlalchemy import (
@@ -48,7 +49,7 @@ from sqlalchemy import (
     func,
     true,
 )
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship, validates
 
 
 class Base(DeclarativeBase):
@@ -276,6 +277,12 @@ class User(Base):
     `role` là `user` hoặc `admin`. Tài khoản admin chỉ được cấp bằng lệnh `make create-admin`, không
     tự đăng ký được. `is_active=False` là tài khoản bị khóa: không đăng nhập được, mọi phiên đã bị
     xóa lúc khóa; `locked_by`, `locked_at`, `lock_reason` ghi ai khóa, khi nào, vì sao.
+
+    Tên hiển thị là duy nhất không phân biệt hoa thường: `display_name_key` là tên đã chuẩn hóa (NFC,
+    gộp khoảng trắng, `casefold`), tự tính lại mỗi lần gán `display_name` nên mọi chỗ đổi tên đều giữ
+    khớp. Ràng buộc unique đặt trên cột này thay cho index `lower(display_name)` vì `lower()` của
+    SQLite chỉ đổi chữ ASCII ("Đ" và "đ" bị coi là khác). Tên rỗng có khóa NULL (không đụng nhau); API
+    luôn đặt tên khác rỗng. `email_verified_at` trống là chưa bấm link xác minh email.
     """
 
     __tablename__ = "users"
@@ -284,6 +291,8 @@ class User(Base):
     email: Mapped[str] = mapped_column(String(254), unique=True, index=True)
     password_hash: Mapped[str] = mapped_column(String(255))
     display_name: Mapped[str] = mapped_column(String(120), default="")
+    display_name_key: Mapped[str | None] = mapped_column(String(120), unique=True)
+    email_verified_at: Mapped[datetime | None] = mapped_column(DateTime)
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
     role: Mapped[str] = mapped_column(String(20), default="user", server_default="user", index=True)
     is_active: Mapped[bool] = mapped_column(
@@ -293,6 +302,16 @@ class User(Base):
     locked_at: Mapped[datetime | None] = mapped_column(DateTime)
     locked_by: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
     lock_reason: Mapped[str | None] = mapped_column(Text)
+
+    @validates("display_name")
+    def _sync_name_key(self, _key: str, value: str) -> str:
+        self.display_name_key = display_name_key(value)
+        return value
+
+
+def display_name_key(name: str) -> str | None:
+    """Khóa so trùng tên hiển thị: NFC, gộp khoảng trắng, casefold; tên rỗng là None."""
+    return " ".join(unicodedata.normalize("NFC", name or "").split()).casefold() or None
 
 
 class AuthToken(Base):
@@ -306,6 +325,25 @@ class AuthToken(Base):
     token_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
     expires_at: Mapped[datetime] = mapped_column(DateTime, index=True)
+
+
+class EmailToken(Base):
+    """Link một lần gửi qua email: xác minh email (`verify`) hoặc đặt lại mật khẩu (`reset`).
+
+    Như `auth_tokens`, link mang token gốc còn bảng chỉ giữ SHA-256 của nó. Dùng xong ghi `used_at`;
+    cấp link mới cùng loại thì xóa các link cũ chưa dùng của tài khoản đó, nên chỉ link gửi sau cùng
+    còn dùng được.
+    """
+
+    __tablename__ = "email_tokens"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    purpose: Mapped[str] = mapped_column(String(20))  # verify | reset
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+    expires_at: Mapped[datetime] = mapped_column(DateTime, index=True)
+    used_at: Mapped[datetime | None] = mapped_column(DateTime)
 
 
 class Session(Base):

@@ -27,7 +27,8 @@ export const GUEST_STORAGE_NOTE =
 
 // Form đăng ký, đặt phía trên nút "Đăng ký"
 export const REGISTER_NOTICE =
-  `Khi đăng ký, hệ thống lưu email, tên hiển thị và lịch sử hội thoại của bạn để bạn xem lại. ` +
+  `Khi đăng ký, hệ thống lưu email, tên hiển thị và lịch sử hội thoại của bạn để bạn xem lại; ` +
+  `email nhận link xác minh, link đặt lại mật khẩu và mail xác nhận góp ý. ` +
   `Câu hỏi và câu trả lời cũng được lưu để thống kê và cải thiện hệ thống; chữ được giữ tối đa ` +
   `${RETENTION_DAYS} ngày rồi xóa. Bạn xóa được hội thoại hoặc cả tài khoản bất cứ lúc nào ở trang Hồ sơ.`;
 

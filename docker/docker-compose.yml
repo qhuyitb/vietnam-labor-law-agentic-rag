@@ -63,6 +63,16 @@ services:
       timeout: 3s
       retries: 10
 
+  mailpit:
+    # Máy chủ mail giả cho dev: nhận mọi mail API gửi qua SMTP (cổng 1025) và cho xem trên trình duyệt
+    # (http://localhost:8025), không gửi ra ngoài. Chỉ bật khi thử xác minh email, quên mật khẩu:
+    # `make mail-up`, rồi đặt MAIL_BACKEND=smtp trong .env. Demo gửi thật thì dùng Gmail SMTP
+    profiles: ["mail"]
+    image: axllent/mailpit:v1.34.1
+    ports:
+      - "127.0.0.1:1025:1025"
+      - "127.0.0.1:8025:8025"
+
   api:
     # Backend FastAPI trong container (profile `api`), thay cho `make api` khi demo hoặc đo tải. Image
     # nặng (~2,7 GB, torch CPU) nên `make up` của pipeline dữ liệu không build: `make api-up`.

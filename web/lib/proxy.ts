@@ -12,7 +12,11 @@ const ROUTES: readonly { pattern: RegExp; methods: readonly Method[] }[] = [
   { pattern: /^stream$/, methods: ["POST"] },
   { pattern: /^resume$/, methods: ["POST"] },
   { pattern: /^resume\/stream$/, methods: ["POST"] },
-  { pattern: /^auth\/(register|login|logout|change-password)$/, methods: ["POST"] },
+  {
+    pattern:
+      /^auth\/(register|login|logout|change-password|verify-email|resend-verification|forgot-password|reset-password)$/,
+    methods: ["POST"],
+  },
   { pattern: /^auth\/me$/, methods: ["GET", "PATCH", "DELETE"] },
   { pattern: /^conversations$/, methods: ["GET"] },
   { pattern: new RegExp(`^conversations/${ID}$`), methods: ["GET", "PATCH", "DELETE"] },

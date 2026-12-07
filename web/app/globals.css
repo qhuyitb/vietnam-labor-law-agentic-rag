@@ -527,6 +527,16 @@ a:focus-visible {
   gap: 0.45rem;
 }
 
+/* "Quên mật khẩu?" ngay dưới ô mật khẩu, căn phải như phần lớn form đăng nhập */
+.form-card .forgot-link {
+  margin: 0;
+  align-self: flex-end;
+}
+
+.form-card .stack button.secondary {
+  align-self: flex-start;
+}
+
 .profile {
   display: flex;
   flex-direction: column;
