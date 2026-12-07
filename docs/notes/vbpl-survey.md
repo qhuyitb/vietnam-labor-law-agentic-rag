@@ -218,3 +218,23 @@ rỗng nên phải tự parse; `/history` và `/diagram` đều có dữ liệu.
 Trang [Luật 41/2024/QH15](https://vbpl.vn/van-ban/chi-tiet/luat-bao-hiem-xa-hoi-so-41-2024-qh15--175027) hiện trả về ngày có hiệu lực `2025-07-01`, tình trạng **Hết hiệu lực một phần (HHL1P)**, không có `effTo`; dữ liệu trang ghi cập nhật `2026-10-15`. Đây khác snapshot cũ trong mục 6/7 ghi `HHL`, `effTo=2026-01-01`, nên kết luận cũ rằng live vbpl đang báo hết hiệu lực toàn bộ từ 2026-01-01 đã lỗi thời. Metadata pipeline hiện `in_force` cũng không khớp trạng thái live `HHL1P`.
 
 Nội dung Điều 140 Luật 41/2024 quy định Luật 58/2014/QH13 (đã sửa đổi) và Nghị quyết 93/2015/QH13 hết hiệu lực từ 01/07/2025; không quy định Luật 41/2024 tự hết hiệu lực. Trong dữ liệu văn bản trả về trên trang không thấy Luật Việc làm 74/2025/QH15 là văn bản thay thế. Bản lưu HTML để kiểm tra trạng thái trang: `.tmp/validity_review/vbpl-175027.html` (ghi nhận bằng mô tả thay cho ảnh chụp màn hình).
+
+## 12. Danh mục theo `publicDate` cho cập nhật tăng dần (kiểm 2026-12-06)
+
+- `POST /doc/all` nhận `sortBy=publicDate` (giảm dần chạy đúng); `createdDate`, `updatedDate` trả
+  5xx. Mỗi item có `publicDate` dạng `2026-12-06T10:52:29.897` (phần nghìn giây dài ngắn khác nhau),
+  `updatedDate` luôn null.
+- `publicDate` là thời điểm đăng **gần nhất**, không phải lần đầu: văn bản cũ được biên tập lại
+  cũng nhảy lên đầu (NĐ 151/2018 đăng lại 03/12/2026). Từ 01/10 tới 06/12 có 5.410 lượt (11 trang
+  × 500), 3.413 trong số đó ban hành trước 01/09/2026. Nên không cần "issueDate + khoảng dự phòng".
+- Trong cửa sổ đó: 848 văn bản quy phạm trung ương (813 chưa có trong kho), 43 văn bản lao động đủ
+  điều kiện (19 chưa có trong kho), 36 văn bản trong kho được đăng lại.
+- Văn bản bị sửa, bãi bỏ phần lớn **không** được đăng lại: TT 31/2026/TT-BNV bãi bỏ 18 văn bản
+  trong kho, chỉ 7 trong số đó có `publicDate` mới. Muốn biết văn bản trong kho nào bị tác động thì
+  phải lấy diagram chiều ra (`documentNamesByType`) của văn bản mới đăng.
+- Nguồn đã có **mã quan hệ mới chưa kiểm chứng**: mã 17 (chiều ra của Luật Dầu khí 10/2026/QH16 tới
+  Luật Thuế tài nguyên 45/2009/QH12) và mã 18 (chiều vào của TT 01/2017/TT-BTC, 42/2021/TT-BTC...
+  từ Quyết định của Bộ Tài chính "về việc tiếp tục có hiệu lực" hoặc "công bố" Thông tư). Chưa có
+  trong `vocab.py`; cần kiểm nhãn trên giao diện vbpl.vn rồi mới thêm. Hiện không cạnh nào chạm kho.
+- Dùng trong `vbpl/updates.py` (`make update-check`, `make update-fetch`, DAG chế độ `incremental`).
+

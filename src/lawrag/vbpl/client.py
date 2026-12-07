@@ -85,8 +85,9 @@ class GatewayClient:
         max_retries: int | None = None,
         **filters: Any,
     ) -> JsonDict:
-        """POST /doc/all. Chỉ sortBy=issueDate|viewCount chạy được; phân trang phải dùng
-        issueDate vì viewCount đổi ngay trong lúc crawl, thứ tự sẽ trôi giữa các trang."""
+        """POST /doc/all. sortBy chạy được: issueDate, viewCount, publicDate (thời điểm đăng gần
+        nhất, kiểm 06/12, dùng cho `vbpl/updates.py`); createdDate, updatedDate trả 5xx. Phân trang
+        cả danh mục dùng issueDate vì viewCount đổi ngay trong lúc crawl, thứ tự sẽ trôi."""
         body: JsonDict = {
             "pageSize": page_size,
             "pageNumber": page_number,
