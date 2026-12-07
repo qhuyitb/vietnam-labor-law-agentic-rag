@@ -35,6 +35,8 @@ KHO = {
     "37/2018/TT-BCT": "3718",
     "09/2017/TT-BCT": "0917",
     "3733/2002/QĐ-BYT": "3733",
+    "30/2016/NĐ-CP": "3016",
+    "38/2013/QH13": "3813",
 }
 INDEX = {normalize_doc_num(k): v for k, v in KHO.items()}
 
@@ -355,3 +357,23 @@ def test_parse_provisions_diem_viet_tach_khoi_khoan_bang_dau_phay() -> None:
     assert parse_provisions("điểm d, khoản 2 Điều 4; khoản 3 Điều 5 của ") == (("5", "3"),)
     # Điểm đã đủ khoản và Điều thì mục sau là khoản riêng
     assert parse_provisions("điểm a khoản 2 Điều 5, khoản 3 Điều 5 của ") == (("5", "3"),)
+
+
+def test_tiep_tuc_thuc_hien_den_khi_van_ban_khac_het_hieu_luc() -> None:
+    """Văn bản 180943 Điều 24: Điều 4, Điều 11 NĐ 30/2016 được giữ tới khi Luật Việc làm 38/2013
+    hết hiệu lực. "Hết hiệu lực" là của Luật Việc làm, NĐ 30/2016 không chết (review #133)."""
+    line = (
+        "Đối với quy định tại điểm đ khoản 1, khoản 2 Điều 4 và Điều 11 Nghị định số "
+        "30/2016/NĐ-CP tiếp tục thực hiện cho đến khi Luật Việc làm số 38/2013/QH13 ngày 16 tháng "
+        "11 năm 2013 hết hiệu lực thi hành."
+    )
+    assert not any(target == "3016" for target, _, _ in rels(line))
+    # câu ngắn hơn, chỉ "đến khi"
+    assert (
+        rels("Nghị định số 90/2019/NĐ-CP được áp dụng đến khi Nghị định khác hết hiệu lực.")
+        == set()
+    )
+    # câu hết hiệu lực thường vẫn nhận như trước
+    assert rels("Nghị định số 90/2019/NĐ-CP hết hiệu lực kể từ ngày 01/01/2021.") == {
+        ("90", "expire", ())
+    }

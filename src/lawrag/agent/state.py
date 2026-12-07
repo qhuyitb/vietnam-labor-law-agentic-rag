@@ -63,6 +63,8 @@ EscalationReason = Literal["missing_document", "retrieval_miss", "out_of_scope"]
 
 # Số lượt hội thoại cuối giữ trong `chat_history` của thread (một câu hỏi thêm hai lượt)
 MAX_HISTORY_TURNS = 12
+# Số đoạn ngữ cảnh tối đa giữ từ lượt trả lời thành công gần nhất cho câu hỏi tiếp nối
+MAX_SESSION_CONTEXT = 8
 
 
 class ChatTurn(BaseModel):
@@ -253,9 +255,10 @@ def _extend(left: list[Any] | None, right: list[Any] | None) -> list[Any]:
 
 
 class State(TypedDict, total=False):
-    # Đầu vào
+    # Đầu vào và trạng thái sống qua các câu hỏi trong cùng phiên (checkpoint)
     question: str
     chat_history: list[ChatTurn]
+    session_context: list[Passage]
 
     # contextualize / route / plan (một lượt gọi LLM)
     standalone_question: str | None
@@ -263,6 +266,8 @@ class State(TypedDict, total=False):
     sub_questions: list[str]
     clarify_question: str | None
     refuse_kind: Literal["out_of_scope", "chitchat"] | None  # chỉ khi route_label == "refuse"
+    chitchat_reply: str | None  # câu trả lời tự nhiên cho chitchat / hỏi về hệ thống
+    is_followup: bool  # câu nối tiếp cùng chủ đề lượt trước (tái sử dụng session_context)
     route_reason: str | None  # lý do intake ghi, để soát lỗi phân loại
 
     # Truy xuất
@@ -328,6 +333,8 @@ def new_state(question: str, chat_history: list[ChatTurn] | None = None) -> Stat
         sub_questions=[],
         clarify_question=None,
         refuse_kind=None,
+        chitchat_reply=None,
+        is_followup=False,
         route_reason=None,
         retrieved=None,  # type: ignore[typeddict-item]
         context=[],

@@ -156,6 +156,13 @@ def corpus_text_relations(
     return out
 
 
+def _iso_date(value: object) -> date | None:
+    try:
+        return datetime.fromisoformat(str(value).replace("Z", "")).date()
+    except (TypeError, ValueError):
+        return None
+
+
 def corpus_docs(
     store: RawStore,
     paths: list[Path],
@@ -193,6 +200,9 @@ def corpus_docs(
             issue_date=issue_dates.get(path.stem),
             effect=effects.get(path.stem),
             superseded=replaced is not None,
+            eff_from=_iso_date(row.get("effFrom")),
+            eff_to=_iso_date(row.get("effTo")),
+            replaced_by=replaced,
         )
     return out
 

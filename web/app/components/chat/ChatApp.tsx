@@ -22,7 +22,8 @@ import { CitationPanel } from "./CitationPanel";
 import { Composer } from "./Composer";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { FeedbackBar } from "./FeedbackBar";
-import { Avatar, BookIcon, MenuIcon, ScaleIcon } from "./icons";
+import { Mascot } from "../widget/Mascot";
+import { BookIcon, MenuIcon } from "./icons";
 import { Sidebar } from "./Sidebar";
 import { GuestQuotaCard, GuestQuotaLine } from "./GuestQuota";
 import { useChat } from "./useChat";
@@ -111,17 +112,25 @@ export function ChatApp({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- chỉ chạy theo câu hỏi ban đầu
   }, [initialQuestion]);
 
-  // `/chat?c=<id>`: mở đúng hội thoại của tài khoản một lần rồi xóa `?c` khỏi địa chỉ
+  // `/chat?c=<id>`: mở đúng hội thoại của tài khoản khi tải trang hoặc bấm "Mở rộng" từ widget
   useEffect(() => {
     if (!initialConversation || !user || openedInitial.current) return;
     const timer = setTimeout(() => {
       openedInitial.current = true;
-      router.replace("/chat");
       void open(initialConversation);
     }, 0);
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- chỉ chạy theo hội thoại ban đầu
   }, [initialConversation, user]);
+
+  // Tài khoản đã đăng nhập: giữ `?c=<sessionId>` trên thanh địa chỉ để F5 không nhảy sang hội thoại mới
+  useEffect(() => {
+    if (!user || typeof window === "undefined") return;
+    if (initialConversation && !openedInitial.current) return;
+    const target = sessionId && turns.length > 0 ? `/chat?c=${encodeURIComponent(sessionId)}` : "/chat";
+    const current = window.location.pathname + window.location.search;
+    if (current !== target) window.history.replaceState(null, "", target);
+  }, [user, sessionId, turns.length, initialConversation]);
 
   // Cuộn xuống cuối khi có lượt mới hoặc bước mới
   useEffect(() => {
@@ -341,7 +350,7 @@ function TurnView({
       )}
       <div className="msg-bot">
         <span className="bot-avatar" aria-hidden="true">
-          <ScaleIcon />
+          <Mascot size={24} />
         </span>
         <div className="msg-bot-body">
           {thinking && (
@@ -397,8 +406,9 @@ const EXAMPLES = [
 function Welcome({ name, onPick }: { name?: string; onPick: (q: string) => void }) {
   return (
     <div className="welcome">
+      {/* Robot của trợ lý, cùng hình với nút chatbot ở góc màn hình (lời chào vẫn gọi tên người dùng) */}
       <span className="welcome-icon" aria-hidden="true">
-        {name ? <Avatar name={name} size={48} /> : <ScaleIcon />}
+        <Mascot size={38} />
       </span>
       <h2>{name ? `Xin chào, ${name}` : "Hỏi đáp pháp luật lao động"}</h2>
       <p className="muted">

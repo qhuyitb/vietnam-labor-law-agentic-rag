@@ -1297,6 +1297,22 @@ LLM_API_KEY=sk-...
 LLM_PROVIDER_KIND=openrouter
 ```
 
+Không sửa `.env` để đổi qua lại. Cách đổi:
+
+```bash
+cp .env.demo-fallback.example .env.demo-fallback   # một lần, rồi điền LLM_API_KEY thật
+make demo-fallback    # chép .env.demo-fallback thành .env.override, tạo lại container api
+make demo-primary     # xóa .env.override, quay về vLLM trong .env
+```
+
+- `config.py` và service `api` của compose đọc `.env` trước, rồi `.env.override` nếu có. Biến trong
+  `.env.override` thắng, nên chỉ cần ghi bốn biến endpoint. Temperature, seed, max_tokens giữ trong
+  `.env` để hai chế độ sinh cùng cấu hình.
+- Có file `.env.override` nghĩa là đang chạy dự phòng.
+- API chạy bằng `make api` (không phải container) thì phải dừng và chạy lại tay.
+- `make demo-fallback` từ chối chạy khi `.env.demo-fallback` thiếu hoặc khóa còn là `changeme`.
+- Xong lệnh in `/ready`: dòng `llm` phải là `ok` với tên mô hình của endpoint mới.
+
 Sau khi đổi endpoint, kiểm nó dùng được cho Agent chưa:
 
 ```bash

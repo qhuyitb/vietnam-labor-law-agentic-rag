@@ -1077,6 +1077,26 @@ a:focus-visible {
   gap: 0.7rem;
 }
 
+/* Robot của trợ lý (Mascot, cùng hình với nút chatbot ở góc màn hình): ảnh đại diện cạnh mỗi câu trả
+   lời và biểu tượng màn chào. Khung tròn nền giấy viền vàng đồng như nút chatbot; màu robot lấy từ
+   biến --mascot-* (khai báo ở đây vì trang hỏi đáp không nằm trong widget) */
+.bot-avatar,
+.welcome-icon {
+  --mascot-ink: #1e3a8a;
+  --mascot-gold: #b45309;
+  --mascot-paper: #fdf3dc;
+}
+
+[data-theme="dark"] :is(.bot-avatar, .welcome-icon) {
+  --mascot-gold: #f0b45a;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) :is(.bot-avatar, .welcome-icon) {
+    --mascot-gold: #f0b45a;
+  }
+}
+
 .bot-avatar {
   display: inline-flex;
   flex: none;
@@ -1084,9 +1104,9 @@ a:focus-visible {
   justify-content: center;
   width: 32px;
   height: 32px;
+  border: 2px solid var(--mascot-gold);
   border-radius: 50%;
-  background: var(--primary);
-  color: var(--primary-text);
+  background: #fffaf0;
 }
 
 .msg-bot-body {
@@ -1305,11 +1325,16 @@ button.cite-num:hover:not(:disabled) {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 56px;
-  height: 56px;
+  width: 60px;
+  height: 60px;
+  border: 3px solid var(--mascot-gold);
   border-radius: 50%;
-  background: var(--primary-soft);
-  color: var(--primary);
+  background: #fffaf0;
+  /* vòng xanh ngọc bên ngoài viền vàng, cách một khe màu nền */
+  box-shadow:
+    0 0 0 4px var(--bg),
+    0 0 0 6px var(--accent),
+    var(--shadow);
 }
 
 .welcome h2 {
@@ -1663,6 +1688,101 @@ button.send-button {
   background: #b42318;
   border-color: #b42318;
   color: #ffffff;
+}
+
+/* xác nhận thường (gửi góp ý): nút navy cố định như các nút gửi khác */
+.confirm-actions button.confirm-primary {
+  background: #1e3a8a;
+  border-color: #1e3a8a;
+  color: #ffffff;
+}
+
+.confirm-actions button.confirm-primary:hover:not(:disabled) {
+  background: #1e40af;
+  border-color: #1e40af;
+}
+
+/* hộp xác nhận sau khi xong (ConfirmDialog done): dấu tích xanh tự vẽ ra cùng câu thông báo, nút X ở
+   góc phải trên */
+/* cùng cỡ với hộp hỏi xác nhận trước đó (chiều cao đặt từ ConfirmDialog), câu thông báo nằm giữa */
+.confirm-done {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.confirm-close {
+  position: absolute;
+  top: 0.5rem;
+  right: 0.5rem;
+}
+
+.confirm-done-text {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0 1.5rem;
+  font-size: 1.05rem;
+  text-align: center;
+  color: var(--ok-text);
+  font-weight: 600;
+}
+
+/* hai dòng: câu báo đã gửi (xanh dương), lời cảm ơn to hơn cho nổi bật */
+.confirm-done-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.confirm-done-lines .done-main {
+  color: var(--primary);
+  font-size: 1.05rem;
+  font-weight: 600;
+}
+
+.confirm-done-lines .done-thanks {
+  color: var(--ok-text);
+  font-size: 1.35rem;
+  font-weight: 700;
+}
+
+.confirm-done-text svg {
+  flex: none;
+  width: 2.75rem;
+  height: 2.75rem;
+  padding: 0.5rem;
+  border-radius: 50%;
+  background: var(--ok-bg);
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .confirm-done-text svg path {
+    stroke-dasharray: 1;
+    animation: draw-check 0.45s cubic-bezier(0.22, 1, 0.36, 1) 0.1s backwards;
+  }
+}
+
+/* xem lại nội dung sắp gửi: tối đa 4 dòng, viền trái kiểu trích dẫn */
+.confirm-quote {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  overflow: hidden;
+  padding: 0.45rem 0.7rem;
+  border-left: 3px solid var(--primary);
+  border-radius: 0 6px 6px 0;
+  background: var(--surface-2);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
 }
 
 .confirm-actions button.danger:hover:not(:disabled) {
