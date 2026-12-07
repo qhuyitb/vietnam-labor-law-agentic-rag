@@ -71,8 +71,8 @@ make coverage ARGS=--offline                         # kiểm độ phủ: "not 
 make delta                                           # về sau, khi muốn biết nguồn đã đổi gì
 ```
 
-`SNAPSHOT_DATE` là ngày tải, ghi vào manifest và metadata chunk; không đặt thì lấy giá trị mặc định
-trong `config.py`. Snapshot 2026-09-24: discover 2.318 văn bản, độ phủ 0/1.914, crawl lỗi 8 văn bản
+`SNAPSHOT_DATE` là ngày tải, ghi vào manifest và metadata chunk; không đặt hoặc để trống thì là hôm
+nay theo giờ Việt Nam (từ 06/12, như DAG Airflow), nên cập nhật kho không phải sửa `.env`. Snapshot 2026-09-24: discover 2.318 văn bản, độ phủ 0/1.914, crawl lỗi 8 văn bản
 do gateway trả HTTP 500 cố định (lỗi phía nguồn, chạy lại vẫn vậy; danh sách ở
 `docs/thu-thap-du-lieu-review.md` mục 7).
 
@@ -89,11 +89,11 @@ Cả nhóm dùng cùng một snapshot thì số liệu đánh giá mới so đư
 | Trong dataset | Tag | Nội dung |
 |---|---|---|
 | `raw/` | `snapshot-YYYY-MM-DD` | `data/raw` đúng như lúc crawl (khoảng 440 MB, 7.299 file) |
-| `qdrant/labor_law-<INDEX_ID>.snapshot` | `index-<INDEX_ID>` | snapshot collection Qdrant đánh chỉ mục từ raw đó với một phiên bản code xử lý; `INDEX_ID` trong Makefile, ví dụ `2026-10-01` (bản đầu, bỏ bảng) và `2026-10-01-v2` (giữ bảng), `2026-10-01-v3` (cùng vector với v2, payload đã sửa hiệu lực cấp Điều), `2026-10-01-v4` (cùng vector, payload thêm văn bản bị thay thế), `2026-10-01-v5` (cùng vector, payload không còn coi Điều chỉ chết một Điểm là chết cả Điều). Từ 2026-10-07 trên HF chỉ còn v5, các bản trước đã xóa |
+| `qdrant/labor_law-<INDEX_ID>.snapshot` | `index-<INDEX_ID>` | snapshot collection Qdrant đánh chỉ mục từ raw đó với một phiên bản code xử lý; `INDEX_ID` trong Makefile, ví dụ `2026-10-01` (bản đầu, bỏ bảng) và `2026-10-01-v2` (giữ bảng), `2026-10-01-v3` (cùng vector với v2, payload đã sửa hiệu lực cấp Điều), `2026-10-01-v4` (cùng vector, payload thêm văn bản bị thay thế), `2026-10-01-v5` (cùng vector, payload không còn coi Điều chỉ chết một Điểm là chết cả Điều). Từ 2026-10-07 trên HF chỉ còn v5, các bản trước đã xóa (lịch sử đầy đủ trong comment của Makefile). Mỗi snapshot raw mới đánh số index lại từ v1: `2026-12-06-v1` là kho sau lượt DAG `mode=incremental` 06/12, `2026-12-06-v2` là kho sau lượt `rebuild` cùng ngày (bỏ 3 cờ hiệu lực gắn nhầm), dùng cho demo và lượt đo chính 06/12 |
 
 ```bash
 make data-pull                       # raw + make up + nạp index vào Qdrant, snapshot ghi trong Makefile
-make data-pull SNAPSHOT=2026-10-01   # chọn snapshot khác
+make data-pull-raw SNAPSHOT=2026-10-01   # chỉ raw của snapshot gốc; index v12, v13 của snapshot này không còn trên HF
 ```
 
 `data-pull` gọi lần lượt ba lệnh, chạy riêng từng lệnh cũng được:
@@ -110,8 +110,9 @@ make data-pull SNAPSHOT=2026-10-01   # chọn snapshot khác
 
 Mong đợi: `manifest: 2313 văn bản, snapshot 2026-10-01` và `index: 32731 point, green` (tag `index-2026-10-01-v11`). Sau đó
 `make metadata-pull` (tiêu đề và tóm tắt máy sinh cho Điều không có tiêu đề, 678 dòng bản 26/10), `make migrate`,
-rồi mục 3 (`make process && make knowledge`), rồi mục 3.3 (`make load-db`). Không chạy `make index`. Đặt
-`SNAPSHOT_DATE` trong `.env` trùng ngày snapshot đã tải.
+rồi mục 3 (`make process && make knowledge`), rồi mục 3.3 (`make load-db`). Không chạy `make index`. Muốn dựng
+đúng kho của snapshot đã tải (ví dụ để so với index trên HF) thì đặt `SNAPSHOT_DATE` trong `.env` trùng
+ngày snapshot đó; để trống thì process/knowledge suy hiệu lực theo hôm nay.
 
 Thiếu `metadata-pull` thì `chunks.jsonl` và PostgreSQL không có tiêu đề máy sinh, lệch với payload của index
 (khoảng 700 chunk). Máy đã có `data/processed/generated_article_metadata.jsonl` cũ thì `metadata-pull` dừng để
@@ -467,6 +468,12 @@ make process && make knowledge && make load-db
 make index-payload        # ghi lại payload Qdrant, giữ vector, chạy CPU vài phút
 ```
 
+Có văn bản mới hoặc vài văn bản đổi chữ (sau `make crawl` lần mới) thì dùng `make index-sync` thay
+cho `index-payload`: chỉ embedding phần chênh lệch trên CPU, xóa point thừa, rồi ghi lại payload.
+Kiểm tra: dòng `chênh lệch: N chunk mới, M chunk đổi chữ, K point thừa` khớp với thay đổi mong đợi,
+và số point trong Qdrant bằng số dòng `chunks.jsonl`. Quá 2.000 chunk (`ARGS="--max-embed N"` để
+đổi ngưỡng) thì lệnh dừng mà không ghi gì, dùng `make index` trên GPU.
+
 Đổi ngày 2026-10-23 (hiệu lực đọc từ câu chữ và cảnh báo B, C, deviation #50) thêm cột
 `documents.validity_hint`, nên chạy theo thứ tự: `make migrate` → `make process` (in thêm dòng `quan
 hệ đọc từ câu chữ: 546 (...)`, `văn bản có cảnh báo hiệu lực (B, C): 223`, và `văn bản bị thay thế ...:
@@ -624,16 +631,55 @@ Dùng khi đổi logic parser/chunker hoặc sau một lần `make crawl` mới.
 
 **Chạy cả pipeline bằng Airflow** (deviation #26, #80). DAG `lawrag_data_pipeline`
 (`dags/lawrag_data_pipeline.py`) gọi lại đúng các lệnh `make` trên, mỗi task một lệnh:
-`discover → crawl → process → knowledge → migrate → load-db → index-payload`. DAG dừng ở
-`index-payload`: có chunk mới hoặc chữ embedding đổi thì task này dừng báo `thiếu … point` mà không
-ghi gì, khi đó chạy `make index` trên GPU thuê như mục 3.2 (CPU mất hơn 9 giờ). Airflow chỉ bật khi
-chạy pipeline, ăn khoảng 1 GB RAM.
+`catalog_refresh → update → discover → crawl → process → knowledge → migrate → load-db → index-sync
+→ validity-roll`.
+Hai task đầu chỉ chạy theo tham số Trigger `mode` (deviation #93), ở mode khác thì skip:
+
+| `mode` | Hỏi nguồn | Thời gian (đo 06/12) |
+|---|---|---|
+| `rebuild` (mặc định) | không: dựng lại kho từ `data/raw` đã có; discover dùng diagram đã cache, crawl bỏ qua văn bản đã có raw, nên **không** thấy văn bản mới ban hành | ~7 phút cả DAG |
+| `incremental` | `update` = `make update-fetch`: lật danh mục theo `publicDate` tới mốc lần trước, tải văn bản trong kho bị đăng lại hoặc bị văn bản mới sửa/bãi bỏ; văn bản lao động mới thành seed của discover | lần đầu sau snapshot 01/10 (2 tháng tồn): `update-check` 4 phút 41 giây; lần sau ngắn hơn |
+| `full_check` | `catalog_refresh` = `make coverage ARGS=--refresh` (tải lại cả danh mục, ~350 trang) rồi `update` = `make update-fetch ARGS=--full` (tải lại thêm doc, history, diagram cả kho) | ~7 nghìn request, 35–60 phút |
+
+Xem trước kho sẽ đổi gì mà không ghi `data/raw`: `make update-check` (in số văn bản lao động mới,
+văn bản trong kho đăng lại, văn bản bị tác động theo mã quan hệ, số sẽ tải lại). Chi tiết cách làm
+và bỏ sót đã biết ở `src/lawrag/vbpl/README.md`. Bước cuối
+`index-sync` (deviation #92) so `chunks.jsonl` với Qdrant: chỉ embedding trên CPU các chunk mới hoặc
+đổi chữ (~30 chunk/phút), xóa point không còn trong `chunks.jsonl`, rồi ghi lại payload; lượt chỉ
+đổi metadata thì không nạp mô hình. Quá 2.000 chunk phải embedding (thường do đổi parser/chunker)
+thì task dừng mà không ghi gì; khi đó chạy `make index` trên GPU thuê như mục 3.2 (cả kho trên CPU
+mất hơn 9 giờ) rồi Clear task `index_sync`. Airflow chỉ bật khi chạy pipeline, ăn khoảng 1 GB RAM,
+thêm 2–3 GB khi `index-sync` nạp BGE-M3; trọng số lấy từ cache Hugging Face của máy
+(`HF_CACHE_DIR`, mặc định `~/.cache/huggingface`), không tải lại.
+
+Task cuối `validity-roll` (deviation #94) sửa nhãn hiệu lực cấp văn bản theo ngày thật (giờ Việt
+Nam): văn bản đã tới `eff_from` mà nguồn còn ghi "chưa có hiệu lực" thành `in_force`, văn bản đã tới
+`eff_to` thành `expired_total`, ở cả PostgreSQL (`documents.eff_effect`, `eff_status_name`; giữ
+`eff_status_code` gốc) lẫn payload Qdrant. Chạy sau `index-sync` vì bước đó ghi lại nhãn gốc. API cũng
+tự roll lúc khởi động và 00:01 mỗi ngày (`VALIDITY_ROLL_ENABLED=true`), nên nhãn đúng ngày cả khi lâu
+không chạy DAG. Chỉ cấp văn bản; hiệu lực cấp Điều và cờ suy từ văn bản khác vẫn theo lần chạy DAG.
+
+```bash
+make validity-roll ARGS=--dry-run                      # in văn bản sẽ đổi nhãn hôm nay, không ghi
+make validity-roll ARGS="--dry-run --today 2026-12-20" # thử một ngày khác (không chạy thật ngày tương lai)
+make validity-roll                                     # ghi PostgreSQL + Qdrant
+```
+
+Đầu ra: dòng tổng (số văn bản có nhãn khác nhãn gốc, số vừa đổi ở PostgreSQL), số theo từng chiều đổi
+(`not_yet_in_force -> in_force`...) và tối đa 20 số hiệu. Kiểm: chạy lại ngay phải in `đã đổi 0`; đo trên
+kho cố định thì đặt `VALIDITY_ROLL_ENABLED=false` cho API chạy chung kho đó. Lượt 06/12 trên kho
+2026-12-06-v1: hôm nay 0 văn bản; `--today 2026-12-20` ra 6 (177/2026/TT-BQP, 158/2026/TT-BTC,
+166/2026/TT-BTC thành còn hiệu lực; 68/2016/TT-BTC, 70/2008/TTLT-BTC-BTNMT, 136/2020/TT-BQP hết hiệu lực).
 
 ```bash
 make metadata-pull        # một lần, trước process (tiêu đề Điều máy sinh, mục 2.0)
 make airflow-up           # build image lần đầu vài phút; tạo database `airflow` trong PostgreSQL nếu chưa có
 # mở http://localhost:8080 (không đăng nhập, chỉ nghe ở 127.0.0.1), DAG lawrag_data_pipeline,
-# Trigger, điền snapshot_date (YYYY-MM-DD) hoặc để trống để dùng SNAPSHOT_DATE trong .env
+# Trigger, chọn mode (rebuild | incremental | full_check), điền snapshot_date (YYYY-MM-DD)
+# hoặc để trống = ngày bắt đầu lượt chạy (giờ Việt Nam). Ngày này gắn cho mọi task: bước thu thập
+# ghi vào manifest, process/knowledge lấy làm "hôm nay" khi suy hiệu lực; SNAPSHOT_DATE trong .env
+# chỉ dùng khi chạy make tay (để trống = hôm nay giờ Việt Nam). Nhãn hiệu lực cấp văn bản tự roll theo ngày (task validity_roll và API);
+# phần còn lại (cấp Điều, văn bản mới) chỉ đúng tới lần chạy gần nhất, nên vẫn chạy DAG trước buổi demo
 make airflow-down         # xong thì tắt; lịch sử lần chạy vẫn nằm trong database `airflow`
 ```
 
@@ -644,12 +690,34 @@ thì `make airflow-up` tự build lại). Trong container, Qdrant và PostgreSQL
 (compose ghi đè `QDRANT_URL`, `POSTGRES_DSN` của `.env`). Task lỗi thì sửa nguyên nhân rồi Clear
 đúng task đó trên giao diện: mọi bước đều chạy lại được (crawl resume, các bước sau ghi đè).
 
+Đổi sang code có Dockerfile hoặc DAG mới (ví dụ từ bản dừng ở `index-payload` lên bản `index-sync`,
+deviation #92) thì hủy container và image cũ trước rồi bật lại; lịch sử chạy trong database `airflow`
+vẫn giữ:
+
+```bash
+make airflow-down                                  # dừng và xóa container cũ
+docker image rm lawrag-airflow:3.3.2               # xóa image cũ (lỗi "No such image" thì bỏ qua)
+docker image prune -f                              # dọn layer mồ côi của các lần build trước
+make airflow-up                                    # build image mới rồi bật
+docker compose -f docker/docker-compose.yml exec airflow airflow dags list-import-errors   # "No data found"
+```
+
+Trên giao diện, DAG `lawrag_data_pipeline` phải có task cuối là `index_sync`.
+
 Kiểm DAG nạp được (khi container đang chạy):
 
 ```bash
 docker compose -f docker/docker-compose.yml exec airflow airflow dags list-import-errors   # "No data found"
 docker compose -f docker/docker-compose.yml exec airflow airflow tasks test lawrag_data_pipeline migrate
+docker compose -f docker/docker-compose.yml exec airflow airflow tasks test lawrag_data_pipeline update 2026-12-06
+# mode mặc định rebuild: log có "skipped in mode rebuild", "Skipping task."
 ```
+
+Kiểm một lượt `incremental` đã đúng: log task `update` có dòng `listing: ... documents` và
+`0 documents failed`; có thêm file mới trong `data/raw/catalog/updates/`; log `discover` có
+`relevant documents referenced but not discovered: 0`; log `crawl` có `fetched` bằng số văn bản mới.
+Chạy `make update-check` ngay sau đó phải báo `0 checked now` với mọi item đã xử lý (chỉ còn
+khoảng chồng 7 ngày, không tải lại gì).
 
 ### 3.5. Chạy thử truy xuất (GĐ 3)
 
@@ -1139,31 +1207,18 @@ câu hỏi. Chạy local một mình thì để `false` cũng được. Chỉ b�
 mở cổng ra mạng), không thì ai cũng giả được IP.
 
 **Email: xác minh tài khoản, quên mật khẩu, xác nhận góp ý.** Mặc định `AUTH_EMAIL_VERIFICATION=true`:
-đăng ký xong phải bấm link trong mail mới đăng nhập được. `MAIL_BACKEND` chọn cách gửi:
+đăng ký xong phải bấm link trong mail mới đăng nhập được. Cách bật gửi mail từng bước (cập nhật cơ sở
+dữ liệu, chọn không gửi / Mailpit / Gmail, `WEB_BASE_URL`, các luồng cần thử, lỗi hay gặp) ở
+[`docs/huong-dan-cai-dat-email.md`](huong-dan-cai-dat-email.md). Tóm tắt:
 
-- `log` (mặc định): không gửi gì, nội dung mail kèm link in ra log của API (dòng `mail
-  (MAIL_BACKEND=log) tới ...`). Chạy một mình thì copy link từ log dán vào trình duyệt.
-- Mailpit khi dev (máy chủ mail giả, không gửi ra ngoài):
+- `MAIL_BACKEND=log` (mặc định): không gửi, link in ra log của API.
+- Mailpit khi dev: `make mail-up`, `MAIL_BACKEND=smtp`, `SMTP_HOST=localhost`, `SMTP_PORT=1025`,
+  `SMTP_SECURITY=none`; hộp thư ở http://localhost:8025.
+- Gmail khi demo: mật khẩu ứng dụng của Gmail, `SMTP_HOST=smtp.gmail.com`, `SMTP_PORT=587`,
+  `SMTP_SECURITY=starttls`, `WEB_BASE_URL=<URL tunnel>`.
 
-  ```bash
-  make mail-up        # Mailpit: SMTP 127.0.0.1:1025, hộp thư http://localhost:8025
-  # .env: MAIL_BACKEND=smtp, SMTP_HOST=localhost, SMTP_PORT=1025, SMTP_SECURITY=none
-  #       WEB_BASE_URL=http://localhost:3000 (cổng giao diện đang chạy)
-  ```
-
-  Khởi động lại API, đăng ký một tài khoản, mở http://localhost:8025 thấy mail "Xác minh email", bấm
-  nút trong mail là vào trang hỏi đáp đã đăng nhập. Thử "Quên mật khẩu?" ở trang đăng nhập và gửi
-  một góp ý khi đã đăng nhập: hai mail tương ứng hiện trong Mailpit. `make mail-down` để tắt.
-- Gmail khi demo (gửi thật): bật xác minh 2 bước cho tài khoản Gmail dùng để gửi, tạo app password
-  (Tài khoản Google > Bảo mật > Mật khẩu ứng dụng), rồi trong `.env`: `MAIL_BACKEND=smtp`,
-  `SMTP_HOST=smtp.gmail.com`, `SMTP_PORT=587`, `SMTP_SECURITY=starttls`, `SMTP_USER=<gmail>`,
-  `SMTP_PASSWORD=<app password 16 ký tự>`, `MAIL_FROM="Hỏi đáp pháp luật lao động <gmail đó>"`,
-  `WEB_BASE_URL=<URL tunnel>`. Gmail giới hạn khoảng 500 mail mỗi ngày, thừa cho demo.
-
-Đo tải hay chạy thử không cần mail thì đặt `AUTH_EMAIL_VERIFICATION=false`: đăng ký xong đăng nhập
-luôn như trước. Tài khoản tạo trước khi có xác minh (migration `a7c3e91d4b2f`) và admin cấp bằng
-`make create-admin` được coi như đã xác minh. Chưa xác minh thì đăng ký lại cùng email được; quá 24 giờ
-không xác minh thì đăng ký đó bị xóa.
+Tài khoản tạo trước khi có xác minh (migration `a7c3e91d4b2f`) và admin cấp bằng `make create-admin`
+được coi như đã xác minh. Đo tải hay chạy thử không cần mail thì đặt `AUTH_EMAIL_VERIFICATION=false`.
 
 Người dùng quên mật khẩu tự đặt lại bằng "Quên mật khẩu?" khi đã cấu hình mail. Chưa cấu hình mail
 thì quản trị viên chạy `make reset-password EMAIL=...` trên máy chủ, nhập mật khẩu mới rồi báo cho
@@ -1203,6 +1258,30 @@ make monitoring-down && make api-down # xong buổi; `make api-up` lại nếu c
   (`<ngày>-<endpoint>-cache-<true|false>-u<N>`). Cache nằm ở Redis, sống `CACHE_TTL_S` giây; muốn đo
   lại từ cache trống thì `docker compose -f docker/docker-compose.yml restart redis` (Redis không lưu đĩa).
   Bộ dev chỉ 61 câu nên chạy vài phút là các câu lặp lại: số "có cache" là trường hợp câu hỏi lặp.
+
+### 3.11. Dữ liệu thật cho trang quản trị (GĐ 6)
+
+Hỏi thật qua API để các trang `/admin` có dữ liệu chụp màn hình cho báo cáo; script chỉ gọi endpoint
+công khai, không ghi thẳng vào database. Cần GPU đang chạy vLLM và API **bình thường** (`make api` hoặc
+`make api-up`): HITL bật để có câu hỏi lại, không dùng `make loadtest-api` (nó tắt HITL).
+
+```bash
+make admin-traffic ARGS=--dry-run     # in 48 phiên / 50 câu sẽ hỏi, không gọi API
+curl -s localhost:8090/ready          # llm phải ok
+make admin-traffic                    # khoảng 25 s mỗi câu; ARGS="--seed 1" để chọn bộ câu khác
+```
+
+- Đăng ký 3 tài khoản `nguoidung<N>.<YYYYMMDDHHMM>@example.com`, mật khẩu ngẫu nhiên in ở cuối (không
+  lưu vào file); vài câu hỏi với tư cách khách (tối đa 4, dưới hạn mức khách 5 câu một ngày).
+- 50 câu: 28 câu có căn cứ (7 câu mỗi nhóm 1, 2, 3, 5), 6 câu ngoài phạm vi, 6 câu không căn cứ trong
+  kho, 6 câu hỏi lại của `questions_hitl.jsonl` (5 câu bổ sung qua `/resume`, 1 câu bỏ dở), 2 cặp
+  câu nối tiếp trên cùng phiên. Mỗi câu trả lời được đánh giá 👍/👎 theo nhãn bộ kiểm thử; mỗi người
+  gửi một góp ý chung. Câu không trả lời được do graph tự ghi vào hàng đợi leo thang.
+- Đầu ra: `data/admin_traffic/<YYYYMMDDHHMM>.jsonl` (mỗi lượt hỏi, bổ sung, đánh giá, góp ý một
+  dòng) và bảng loại câu × outcome thực tế in ra màn hình. Đúng là khi bảng có đủ bốn outcome
+  (`answered`, `clarify`, `refused`, `no_basis`) và dòng "Lỗi: 0"; lệnh thoát 1 nếu có lượt lỗi.
+- Sau đó bấm từng trang `/admin` (tổng quan, câu hỏi, câu chưa trả lời được, phản hồi, văn bản, tài
+  khoản và khóa/mở khóa một tài khoản thử, nhật ký, hệ thống).
 
 ---
 
@@ -1335,7 +1414,7 @@ Mong đợi `host: ...` rồi `OK: khóa Langfuse hợp lệ`; thiếu khóa th�
 khóa sai hoặc nhầm vùng thì mã 2. Lệnh không in khóa. Chạy trước mỗi buổi GPU để trace của
 `make baseline-dev` lên được Cloud.
 
-Các biến khác đáng chú ý: `SNAPSHOT_DATE` (ngày chụp kho, đi vào mọi chunk),
+Các biến khác đáng chú ý: `SNAPSHOT_DATE` (ngày chụp kho, đi vào mọi chunk; trống = hôm nay giờ Việt Nam),
 `HITL_ENABLED` (tắt khi chạy đánh giá tự động), `MAX_ITERATIONS` và `MAX_TOOL_CALLS_TOTAL`
 (ngân sách gọi tool), `POSTGRES_DSN`, `QDRANT_URL`. Backend API (mục 3.8) đọc thêm
 `REDIS_URL`, `RATE_LIMIT_QUESTIONS`, `RATE_LIMIT_PER_IP`, `RATE_LIMIT_WINDOW_S`,

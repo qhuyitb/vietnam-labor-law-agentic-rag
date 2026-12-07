@@ -22,8 +22,9 @@ và không sửa dữ liệu nguồn. Riêng lệnh `generate_article_metadata.p
 | `validity_overrides.py` | Ngoại lệ duyệt tay cho lỗi metadata hiệu lực đã đối chiếu văn bản (Luật BHXH 41/2024; cạnh thay thế NĐ 235/2026 → NĐ 111/2022), áp lúc đọc, raw giữ nguyên. |
 | `definitions.py` | Trích bảng thuật ngữ từ điều "Giải thích từ ngữ". |
 | `knowledge.py` | Lệnh dựng ba bảng tra cứu trên (`make knowledge`). |
-| `indexer.py` | Đọc `chunks.jsonl`, sắp theo độ dài, embedding BGE-M3 dense + sparse theo lô, upsert vào Qdrant (`make index`); `--resume` nạp tiếp sau khi dừng; `--payload-only` (`make index-payload`) chỉ ghi lại payload khi metadata đổi mà chữ embedding không đổi, kiểm khớp trước khi ghi. `--chunk-id <id>` chỉ embedding và upsert một chunk; `--doc-id <id>` embedding lại mọi chunk của một văn bản và xóa point cũ của văn bản đó không còn trong `chunks.jsonl` (đổi chữ có thể làm Điều bị tách xuống Khoản, như sau khi vá công thức). Hình dạng collection lấy từ `storage/qdrant.py`, mô hình qua protocol `Embedder` của `retrieval/embedder.py`. Lỗi mạng khi gọi Qdrant (timeout, đứt kết nối) thì thử lại 3 lần, chờ 5/10/15 s; timeout mỗi request là `QDRANT_TIMEOUT_S`. |
+| `indexer.py` | Đọc `chunks.jsonl`, sắp theo độ dài, embedding BGE-M3 dense + sparse theo lô, upsert vào Qdrant (`make index`); `--resume` nạp tiếp sau khi dừng; `--payload-only` (`make index-payload`) chỉ ghi lại payload khi metadata đổi mà chữ embedding không đổi, kiểm khớp trước khi ghi; `--sync` (`make index-sync`, bước cuối của DAG Airflow) chỉ embedding chunk mới hoặc đổi chữ, xóa point thừa rồi ghi lại payload, dừng trước khi ghi nếu quá `--max-embed` chunk (mặc định 2.000). `--chunk-id <id>` chỉ embedding và upsert một chunk; `--doc-id <id>` embedding lại mọi chunk của một văn bản và xóa point cũ của văn bản đó không còn trong `chunks.jsonl` (đổi chữ có thể làm Điều bị tách xuống Khoản, như sau khi vá công thức). Hình dạng collection lấy từ `storage/qdrant.py`, mô hình qua protocol `Embedder` của `retrieval/embedder.py`. Lỗi mạng khi gọi Qdrant (timeout, đứt kết nối) thì thử lại 3 lần, chờ 5/10/15 s; timeout mỗi request là `QDRANT_TIMEOUT_S`. |
 | `loader.py` | Dựng lại từ `data/raw` bằng đúng các hàm của `pipeline` và `knowledge`, rồi thay sáu bảng kho tri thức trong PostgreSQL trong một transaction (`make load-db`). Có thể nhận đường dẫn cache metadata qua `--generated-metadata`; mặc định dùng cache trong `data/processed`. `article_id` = `{doc_id}:{số Điều}` (số lặp thì thêm `@<thứ tự>`), trùng `chunk_id` trong Qdrant; cùng bộ lọc phạm vi với `pipeline`. |
+| `validity_roll.py` | Cập nhật nhãn hiệu lực cấp văn bản theo ngày thật (`make validity-roll`, deviation #94): `not_yet_in_force` có `eff_from` ≤ hôm nay thành `in_force`; `in_force`/`expired_partial` có `eff_to` ≤ hôm nay thành `expired_total`. Chỉ dùng ngày nguồn ghi, quyết định từ mã gốc `eff_status_code` nên chạy lại là idempotent; ghi payload Qdrant (mọi point của văn bản) rồi `documents` (`eff_effect`, `eff_status_name`), giữ `eff_status_code`. Không đụng `chunks.jsonl`, không roll cấp Điều. Task cuối DAG; API tự roll lúc khởi động và 00:01 mỗi ngày (`VALIDITY_ROLL_ENABLED`). |
 | `stats.py` | Thống kê kho từ `chunks.jsonl`, `scope.jsonl` và số file trong `data/raw/docs`: phễu văn bản, văn bản theo loại và thập kỷ, số Điều, chunk theo cấp, độ dài chunk (ký tự và token ước lượng 3 ký tự một token), tỷ lệ `generated_title`, tỷ lệ theo hiệu lực. Chỉ đọc, ghi `docs/notes/corpus-stats.md` (`make corpus-stats`). |
 
 ## Phạm vi kho
@@ -295,7 +296,10 @@ make knowledge   # quan hệ, hiệu lực cấp Điều, thuật ngữ -> 3 b�
 make corpus-stats # thống kê kho (văn bản, Điều, chunk, độ dài, hiệu lực) -> docs/notes/corpus-stats.md
 make index       # embedding chunks.jsonl bằng BGE-M3 -> collection Qdrant
 make index-payload # chỉ ghi lại payload, giữ vector (metadata đổi, chữ embedding không đổi)
+make index-sync   # chỉ embedding chunk mới/đổi chữ trên CPU, xóa point thừa, ghi payload (≤ 2.000 chunk)
 make load-db     # văn bản, Điều, Khoản, quan hệ, hiệu lực, thuật ngữ -> PostgreSQL
+make validity-roll # nhãn hiệu lực cấp văn bản theo hôm nay (giờ VN) ở PostgreSQL + Qdrant
+                 #   ARGS="--dry-run --today 2026-12-20": chỉ in văn bản sẽ đổi nhãn
 make reindex     # cả bốn bước trên nối nhau, index chạy với --recreate
 ```
 
