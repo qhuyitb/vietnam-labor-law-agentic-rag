@@ -126,3 +126,40 @@ def test_cau_ngoai_pham_vi_khi_ban_co_so_cung_chay() -> None:
     assert cell(report, "oos_not_answered")["wins"] == ["q4-03"]
     assert cell(report, "oos_not_answered")["b"] == pytest.approx(0.5)
     assert cell(report, "refused")["wins"] == ["q4-02", "q4-03"]
+    # Đúng tổng hợp dùng cùng luật "không trả lời" cho mọi cấu hình (deviation #97): bản cơ sở không
+    # có route nên không bị điểm 0 cấu trúc ở câu ngoài phạm vi, chỉ thua ở câu trả lời bừa
+    assert cell(report, "composite")["wins"] == ["q4-03"]
+    assert cell(report, "composite")["b"] == pytest.approx(0.5)
+
+
+def test_du_can_cu_chi_cham_cau_nhieu_nhan_va_can_moi_nhan() -> None:
+    gold2 = [*GOLD, GoldRef(doc_num="45/2019/QH14", article="113", clause=None)]
+    multi = question("q2-01", 2, gold=gold2)
+    single = question("q1-01", 1, gold=GOLD)
+    both = [*HIT, {"passage_id": "139264:113", "doc_num": "45/2019/QH14", "article_number": "113"}]
+    a = [run_row(multi, citations=both), run_row(single, citations=HIT)]
+    b = [run_row(multi, citations=HIT), run_row(single, citations=HIT)]
+    report = compare(a, b, [multi, single], split="dev")
+    full = cell(report, "full_basis")
+    assert full["n"] == 1 and full["wins"] == ["q2-01"]
+    # Một nhãn trúng vẫn là đúng căn cứ, chỉ thiếu ở đủ căn cứ
+    assert cell(report, "gold_hit")["ties"] == 2
+
+
+def test_route_dung_chi_cham_run_co_route() -> None:
+    q1 = question("q1-01", 1, gold=GOLD)
+    q4 = question("q4-02", 4, expected_route="refuse")
+    agent = [
+        run_row(q1, citations=HIT, route_label="retrieve"),
+        run_row(q4, outcome="no_basis", route_label="retrieve"),
+    ]
+    other = [
+        run_row(q1, citations=HIT, route_label="retrieve"),
+        run_row(q4, outcome="refused", route_label="refuse"),
+    ]
+    report = compare(agent, other, [q1, q4], split="dev")
+    assert cell(report, "route")["a"] == pytest.approx(0.5)
+    assert cell(report, "route")["losses"] == ["q4-02"]
+    baseline = [run_row(q1, citations=HIT), run_row(q4, outcome="no_basis")]
+    cells = compare(agent, baseline, [q1, q4], split="dev")["cells"]
+    assert cells and not [c for c in cells if c["metric"] == "route"]
