@@ -143,8 +143,7 @@ function LoginFormInner() {
         Đăng nhập
       </SubmitButton>
       <p className="muted">
-        Chưa có tài khoản? <Link href="/register">Đăng ký</Link>. Không đăng nhập vẫn hỏi được, nhưng
-        không có lịch sử hội thoại; câu hỏi vẫn được lưu để thống kê.
+        Chưa có tài khoản? <Link href="/register">Đăng ký</Link>.
       </p>
     </form>
   );
