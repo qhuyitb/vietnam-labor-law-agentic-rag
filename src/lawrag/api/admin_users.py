@@ -13,11 +13,11 @@ from typing import Literal
 
 from fastapi import APIRouter, Depends, Query, Request
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import delete, func, or_, select
+from sqlalchemy import delete, func, not_, or_, select
 from sqlalchemy.orm import Session
 
 from lawrag.api.audit import log_action
-from lawrag.api.auth import ROLE_ADMIN, AdminUser, require_admin
+from lawrag.api.auth import ROLE_ADMIN, AdminUser, is_pending, require_admin
 from lawrag.api.deps import LIKE_ESCAPE, like_pattern, runtime_of, utcnow
 from lawrag.api.runtime import ServiceError, raise_mapped
 from lawrag.storage.models import AuthToken, User
@@ -88,8 +88,9 @@ def list_users(
     page: int = Query(1, ge=1),
     page_size: int = Query(20, ge=1, le=100),
 ) -> UserPage:
-    """Danh sách tài khoản, mới tạo nhất trước; lọc theo chữ, trạng thái khóa, vai trò."""
-    stmt = select(User)
+    """Danh sách tài khoản, mới tạo nhất trước; lọc theo chữ, trạng thái khóa, vai trò. Không kể đăng
+    ký tạm chưa xác minh email (`auth.is_pending`)."""
+    stmt = select(User).where(not_(is_pending()))
     if q and q.strip():
         needle = like_pattern(q)
         stmt = stmt.where(

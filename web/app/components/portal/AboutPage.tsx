@@ -194,6 +194,10 @@ export function AboutPage() {
                 còn gắn với tài khoản và bị xóa chữ sau tối đa {RETENTION_DAYS} ngày.
               </li>
               <li>
+                Email chỉ dùng để đăng nhập và nhận mail của hệ thống: link xác minh khi đăng ký, link
+                đặt lại mật khẩu khi bạn yêu cầu, và mail xác nhận đã nhận góp ý. Không gửi quảng cáo.
+              </li>
+              <li>
                 Bạn xóa được tài khoản bất cứ lúc nào ở trang <Link href="/profile">Hồ sơ</Link> (cần
                 nhập lại mật khẩu): tài khoản, phiên đăng nhập và mọi hội thoại bị xóa. Đánh giá và góp ý
                 còn lại không gắn với bạn và không còn email.
@@ -205,7 +209,12 @@ export function AboutPage() {
             <ul>
               <li>
                 Đánh giá và <Link href="/feedback">góp ý</Link> chỉ quản trị viên xem. Khách để email trong
-                góp ý thì email bị xóa sau {RETENTION_DAYS} ngày.
+                góp ý thì email bị xóa sau {RETENTION_DAYS} ngày; hệ thống không gửi mail tới email khách
+                tự điền vì địa chỉ đó chưa được xác minh.
+              </li>
+              <li>
+                Mail của hệ thống gửi qua máy chủ mail mà người vận hành cấu hình (khi chạy thử là Gmail),
+                nên nhà cung cấp đó thấy địa chỉ người nhận và nội dung mail.
               </li>
               <li>
                 Khi người vận hành bật theo dõi kỹ thuật, câu hỏi còn được gửi tới Langfuse Cloud (dịch

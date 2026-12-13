@@ -5,7 +5,7 @@
 | Module | Việc |
 |---|---|
 | `raw.py` | Bố cục thư mục `data/raw` và các hàm đọc ghi json/jsonl. |
-| `models.py` | 18 bảng PostgreSQL (SQLAlchemy 2.0). `Base.metadata` là nguồn cho Alembic. |
+| `models.py` | 19 bảng PostgreSQL (SQLAlchemy 2.0). `Base.metadata` là nguồn cho Alembic. |
 | `db.py` | Biến `POSTGRES_DSN` thành engine SQLAlchemy; đổi `postgresql://` sang driver psycopg 3 (dự án không cài psycopg2). Loader và Alembic cùng dùng. |
 | `qdrant.py` | Hình dạng collection Qdrant: hai named vector `dense` và `sparse`, payload là Chunk làm phẳng, id point là UUID5 của `chunk_id`. Dùng chung cho indexer và retrieval. `ensure_payload_indexes` (và `make index-ensure`) bổ sung payload index còn thiếu cho collection đã có, ví dụ khôi phục từ snapshot cũ. `make_client(url, timeout)` nhận `QDRANT_TIMEOUT_S`. |
 
@@ -25,7 +25,7 @@ data/raw/
 Nguyên tắc: tách **tải về** khỏi **diễn giải**. Không bước nào trong pipeline được xóa
 `data/raw`; loại trừ văn bản là bỏ qua lúc đọc, không phải xóa file.
 
-## 18 bảng (`models.py`)
+## 19 bảng (`models.py`)
 
 Kho tri thức, dựng lại được từ `data/raw`:
 
@@ -44,8 +44,9 @@ Vận hành, không dựng lại được:
 
 | Bảng | Nội dung |
 |---|---|
-| `users` | tài khoản: email (chữ thường, không trùng), mật khẩu đã băm scrypt, tên hiển thị, vai trò `user` hoặc `admin` (admin chỉ cấp bằng `make create-admin`), `is_active` (khóa), ai khóa, khi nào, vì sao, lần đăng nhập gần nhất |
+| `users` | tài khoản: email (chữ thường, không trùng), mật khẩu đã băm scrypt, tên hiển thị (không trùng, khóa so trùng `display_name_key`), thời điểm xác minh email, vai trò `user` hoặc `admin` (admin chỉ cấp bằng `make create-admin`), `is_active` (khóa), ai khóa, khi nào, vì sao, lần đăng nhập gần nhất |
 | `auth_tokens` | phiên đăng nhập: chỉ lưu SHA-256 của token trong cookie, có hạn dùng; đăng xuất là xóa dòng |
+| `email_tokens` | link một lần gửi qua email: xác minh email (`verify`, 24 giờ) hoặc đặt lại mật khẩu (`reset`, 30 phút); chỉ lưu SHA-256 của token, `used_at` khi đã dùng |
 | `sessions` | hội thoại (`session_id` cũng là `thread_id` của checkpointer); `user_id` có khi người hỏi đã đăng nhập, khách thì trống; `title` là câu hỏi đầu tiên |
 | `messages` | từng lượt hỏi và trả lời của hội thoại thuộc tài khoản; lượt trả lời lưu JSON `Answer` (trích dẫn, cảnh báo...) vì checkpoint chỉ giữ 12 lượt chữ |
 | `query_logs` | mỗi câu hỏi một dòng: `outcome` (trống khi câu chạy lỗi), `error` (mã lỗi), `awaiting`, `clarify_question`, `reply` (câu dừng ở hỏi lại), số vòng lặp, số lượt tool, token, độ trễ, JSON `Answer` đã trả (để xem lại câu trả lời được đánh giá, kể cả của khách) |
@@ -91,7 +92,7 @@ local.
 
 ```bash
 make up                       # PostgreSQL lên trước (cần Docker)
-make migrate                  # alembic upgrade head, tạo 18 bảng
+make migrate                  # alembic upgrade head, tạo 19 bảng
 make migration M="add bang x" # sinh migration mới, autogenerate offline trên SQLite
 make index-ensure             # tạo payload index Qdrant còn thiếu (python -m lawrag.storage.qdrant)
 ```

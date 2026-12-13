@@ -569,7 +569,7 @@ with server version 1.12.4` không làm hỏng việc ghi. Kiểm tra xong ở m
 ### 3.3. Nạp kho tri thức vào PostgreSQL
 
 ```bash
-make up && make migrate                # PostgreSQL phải đang chạy và đã có 18 bảng (mục 4)
+make up && make migrate                # PostgreSQL phải đang chạy và đã có 19 bảng (mục 4)
 make load-db
 ```
 
@@ -1206,9 +1206,23 @@ IP của proxy Next, mọi người dùng chung một IP: giới hạn "10 lần
 câu hỏi. Chạy local một mình thì để `false` cũng được. Chỉ bật khi backend nghe ở `127.0.0.1` (không
 mở cổng ra mạng), không thì ai cũng giả được IP.
 
-Người dùng quên mật khẩu (hệ thống chưa gửi email nên không tự đặt lại được): quản trị viên chạy
-`make reset-password EMAIL=...` trên máy chủ, nhập mật khẩu mới rồi báo cho người dùng. Lệnh đăng
-xuất mọi phiên của tài khoản đó, không đổi vai trò, không mở khóa.
+**Email: xác minh tài khoản, quên mật khẩu, xác nhận góp ý.** Mặc định `AUTH_EMAIL_VERIFICATION=true`:
+đăng ký xong phải bấm link trong mail mới đăng nhập được. Cách bật gửi mail từng bước (cập nhật cơ sở
+dữ liệu, chọn không gửi / Mailpit / Gmail, `WEB_BASE_URL`, các luồng cần thử, lỗi hay gặp) ở
+[`docs/huong-dan-cai-dat-email.md`](huong-dan-cai-dat-email.md). Tóm tắt:
+
+- `MAIL_BACKEND=log` (mặc định): không gửi, link in ra log của API.
+- Mailpit khi dev: `make mail-up`, `MAIL_BACKEND=smtp`, `SMTP_HOST=localhost`, `SMTP_PORT=1025`,
+  `SMTP_SECURITY=none`; hộp thư ở http://localhost:8025.
+- Gmail khi demo: mật khẩu ứng dụng của Gmail, `SMTP_HOST=smtp.gmail.com`, `SMTP_PORT=587`,
+  `SMTP_SECURITY=starttls`, `WEB_BASE_URL=<URL tunnel>`.
+
+Tài khoản tạo trước khi có xác minh (migration `a7c3e91d4b2f`) và admin cấp bằng `make create-admin`
+được coi như đã xác minh. Đo tải hay chạy thử không cần mail thì đặt `AUTH_EMAIL_VERIFICATION=false`.
+
+Người dùng quên mật khẩu tự đặt lại bằng "Quên mật khẩu?" khi đã cấu hình mail. Chưa cấu hình mail
+thì quản trị viên chạy `make reset-password EMAIL=...` trên máy chủ, nhập mật khẩu mới rồi báo cho
+người dùng. Lệnh đăng xuất mọi phiên của tài khoản đó, không đổi vai trò, không mở khóa.
 
 ### 3.10. Đo tải: Prometheus, Grafana, Locust (GĐ 5–6, deviation #24)
 
@@ -1249,7 +1263,9 @@ make monitoring-down && make api-down # xong buổi; `make api-up` lại nếu c
 
 Hỏi thật qua API để các trang `/admin` có dữ liệu chụp màn hình cho báo cáo; script chỉ gọi endpoint
 công khai, không ghi thẳng vào database. Cần GPU đang chạy vLLM và API **bình thường** (`make api` hoặc
-`make api-up`): HITL bật để có câu hỏi lại, không dùng `make loadtest-api` (nó tắt HITL).
+`make api-up`): HITL bật để có câu hỏi lại, không dùng `make loadtest-api` (nó tắt HITL). API phải
+chạy với `AUTH_EMAIL_VERIFICATION=false` (tài khoản thử dùng email `@example.com`, không nhận được mail
+xác minh); còn bật thì script dừng ngay ở bước đăng ký.
 
 ```bash
 make admin-traffic ARGS=--dry-run     # in 48 phiên / 50 câu sẽ hỏi, không gọi API
@@ -1320,7 +1336,7 @@ Cần Docker. Bản đầy đủ gồm cài Docker, tạo khóa Langfuse Cloud, 
 
 ```bash
 make up                                     # Qdrant, PostgreSQL, Redis
-make migrate                                # tạo 18 bảng
+make migrate                                # tạo 19 bảng
 make down                                   # dừng khi xong
 ```
 
