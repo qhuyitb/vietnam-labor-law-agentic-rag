@@ -10,7 +10,7 @@ import pytest
 from tests.eval.test_citation_eval import question, run_row
 
 from lawrag.eval.cv import default_questions
-from lawrag.eval.repeats import render
+from lawrag.eval.repeats import crag_activated, render, selfrag_activated
 from lawrag.eval.testset import GoldRef, NumericAnswer, read_questions
 
 QUESTIONS = {f"q4-{i:02d}": question(f"q4-{i:02d}", 4, has_basis=False) for i in range(1, 5)}
@@ -139,3 +139,72 @@ def test_tap_can_bang_dung_co_va_khong_trung() -> None:
     assert Counter(group[i] for i in split["dev"]) == dict.fromkeys(range(1, 6), 25)
     assert Counter(group[i] for i in split["test"]) == dict.fromkeys(range(1, 6), 30)
     assert not set(split["dev"]) & set(split["test"])
+
+
+def test_kich_hoat_crag_selfrag_theo_vet() -> None:
+    q = question("q2-01", 2, gold=GOLD2)
+    # chấm chưa đúng nhưng không truy xuất lại (hết vòng): CRAG chưa kích hoạt
+    assert not crag_activated(agent_row(q, articles=["98"], grades=["incorrect"]))
+    assert crag_activated(agent_row(q, articles=["98"], grades=["ambiguous", "correct"]))
+    # truy xuất lại sau một lần chấm correct chỉ có thể do self_critique gửi đi
+    assert selfrag_activated(agent_row(q, articles=["98"], grades=["correct", "correct"]))
+    assert selfrag_activated(agent_row(q, articles=["98"], grades=["correct"], rounds=1))
+    assert not selfrag_activated(agent_row(q, articles=["98"], grades=["ambiguous", "correct"]))
+
+
+def test_bang_kich_hoat_va_so_cap_voi_ban_bo_node() -> None:
+    qs = {f"q2-0{i}": question(f"q2-0{i}", 2, gold=GOLD2) for i in range(1, 4)}
+    agent = [
+        # CRAG kích hoạt rồi đúng
+        agent_row(qs["q2-01"], articles=["98", "113"], grades=["ambiguous", "correct"]),
+        # Self-RAG gửi đi truy xuất lại, cuối cùng vẫn sai
+        agent_row(qs["q2-02"], articles=["5"], grades=["correct", "correct"]),
+        # Self-RAG bắt sinh lại, cuối cùng đúng
+        agent_row(qs["q2-03"], articles=["98"], grades=["correct"], rounds=1),
+    ]
+    no_crag = [agent_row(q, articles=["5"], grades=[], crag_enabled=False) for q in qs.values()]
+    no_self = [
+        agent_row(qs["q2-01"], articles=["98", "113"], grades=["ambiguous", "correct"]),
+        agent_row(qs["q2-02"], articles=["5"], grades=["correct"]),
+        agent_row(qs["q2-03"], articles=["5"], grades=["correct"]),
+    ]
+    no_self = [
+        r.model_copy(update={"config": {"graph": "agent", "self_critique_enabled": False}})
+        for r in no_self
+    ]
+    techniques = {"q2-01": ["crag"], "q2-02": ["self-rag"], "q2-03": ["self-rag", "multi-hop"]}
+    report = render(
+        {"agent": [agent], "bỏ crag": [no_crag], "bỏ self-rag": [no_self]}, qs, techniques
+    )
+    section = report.split("## Kích hoạt CRAG")[1].split("## Độ đo khác")[0]
+    # cột: câu × lượt | CRAG kích hoạt | → đúng | Self-RAG kích hoạt | sinh lại / truy xuất lại | → đúng
+    assert "| agent | 3 | 33.3 (1/3) | 100.0 (1/1) | 66.7 (2/3) | 1 / 1 | 50.0 (1/2) |" in section
+    assert "| bỏ crag | 3 | – | – | 0.0 (0/3) | 0 / 0 | 0 câu |" in section
+    assert "| bỏ self-rag | 3 | 33.3 (1/3) | 100.0 (1/1) | – | – | – |" in section
+    assert "| câu CRAG kích hoạt ở agent | bỏ crag | 1 / 0 / 0 | 1.000 |" in section
+    assert "| câu gắn nhãn crag (1) | bỏ crag | 1 / 0 / 0 | 1.000 |" in section
+    assert "| câu Self-RAG kích hoạt ở agent | bỏ self-rag | 1 / 0 / 1 | 1.000 |" in section
+    assert "| câu gắn nhãn self-rag (2) | bỏ self-rag | 1 / 0 / 1 | 1.000 |" in section
+
+
+def test_kich_hoat_khong_co_ban_bo_node_va_khong_co_nhan() -> None:
+    """Không có cấu hình bỏ node, không có `techniques`: chỉ bảng kích hoạt, không có phần so cặp."""
+    qs = {"q2-01": question("q2-01", 2, gold=GOLD2)}
+    row = agent_row(qs["q2-01"], articles=["98", "113"], grades=["incorrect", "correct"])
+    section = render({"agent": [[row], [row]]}, qs).split("## Kích hoạt CRAG")[1]
+    assert "| agent | 2 | 100.0 (2/2) | 100.0 (2/2) | 0.0 (0/2) | 0 / 0 | 0 câu |" in section
+    assert "So cặp agent với cấu hình bỏ" not in section
+
+
+def test_tap_node_split_dung_co_va_du_cau_crag_selfrag() -> None:
+    root = Path(__file__).parents[2]
+    split = json.loads((root / "data/testset/node_split.json").read_text(encoding="utf-8"))
+    files = [*default_questions(), "data/testset/questions_multihop.jsonl"]
+    files.append("data/testset/questions_nodes.jsonl")
+    group = {q.id: q.group for f in files for q in read_questions(root / f)}
+    assert Counter(group[i] for i in split["dev"]) == dict.fromkeys(range(1, 6), 25)
+    assert Counter(group[i] for i in split["test"]) == dict.fromkeys(range(1, 6), 30)
+    assert not set(split["dev"]) & set(split["test"])
+    assert set(split["techniques"]) <= set(split["dev"]) | set(split["test"])
+    tags = Counter(t for i in split["test"] for t in split["techniques"].get(i, []))
+    assert tags["crag"] >= 25 and tags["self-rag"] >= 25

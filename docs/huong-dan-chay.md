@@ -1051,7 +1051,9 @@ khởi động), tức 30 USD credit được khoảng 21 giờ. Kiểm số th�
 #### 3.7.3. Danh sách đo trên GPU: tập test 150 câu theo node (13/12)
 
 Số chính của đồ án đo trên **tập test 150 câu** của `data/testset/node_split.json` (30 câu mỗi nhóm; dev
-125 câu không đo lại ở buổi này). Mọi cấu hình **chạy lại từ đầu**, không dùng lại file của lượt
+125 câu không đo lại ở buổi này). Bổ sung 14/12: 35 câu mới viết riêng cho CRAG và Self-RAG trong
+`questions_nodes.jsonl` thay các câu trùng căn cứ (tiêu chí ghi ở trường `note` của file chia), nên tập
+test có 25 câu gắn nhãn `crag` và 25 câu `self-rag` (dev 22 và 17), vẫn 30 câu mỗi nhóm. Mọi cấu hình **chạy lại từ đầu**, không dùng lại file của lượt
 06–08/12. Judge không nằm trong danh sách này: chấm Qwen3-32B chạy sau, trên các file jsonl đã lưu.
 
 **Chuẩn bị (một lần mỗi buổi)**, endpoint là Vast.ai (mục 3.7.1, tunnel `localhost:8000`) hoặc Modal
@@ -1094,7 +1096,10 @@ CALCULATE_ENABLED=false make agent-dev ARGS="$S --ids $IDS"
 Tổng 5 + 5 + 1 + 1 + 1 + 1 + 1 + 1 = 16 lượt. Chạy theo thứ tự bảng; agent đầy đủ lượt seed 42 làm mốc cho
 bảng so sánh. Gộp bảng bằng `make eval-repeats` (mục 3.7), đưa agent trước rồi các ablation, RAG, chỉ
 semantic, không RAG, thêm `--split-file data/testset/node_split.json` và `--questions` gồm đủ năm file câu
-hỏi. Đo tải và độ trễ không nằm ở đây (`--workers 4` làm độ trễ từng câu không dùng để báo cáo). Xong
+hỏi. Báo cáo có thêm phần "Kích hoạt CRAG và Self-RAG theo vết": đếm trên mọi câu × mọi lượt số lần
+CRAG, Self-RAG kích hoạt và tỷ lệ cuối cùng đúng, rồi so cặp (McNemar) agent với bản bỏ CRAG, bỏ
+Self-RAG trên câu kích hoạt và trên câu gắn nhãn `crag`, `self-rag` (đọc từ `techniques` của file chia).
+Kiểm: ô kích hoạt của bản bỏ node là `–`, số câu × lượt của agent bằng 750. Đo tải và độ trễ không nằm ở đây (`--workers 4` làm độ trễ từng câu không dùng để báo cáo). Xong
 buổi: Vast `vastai destroy instance <ID> -y`, Modal `make modal-down`.
 
 ### 3.8. Chạy backend API (GĐ 5)
