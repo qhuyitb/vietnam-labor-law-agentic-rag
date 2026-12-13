@@ -316,7 +316,7 @@ def read_ids(path: Path) -> set[str]:
 def _load_items(
     parser: argparse.ArgumentParser, args: argparse.Namespace, settings: Any
 ) -> tuple[list[JudgeItem], list[SkippedRow]]:
-    for path in (args.file, args.questions, args.chunks):
+    for path in (args.file, *args.questions, args.chunks):
         if not path.is_file():
             parser.error(f"không thấy file: {path}")
     items, skipped = build_items(
@@ -478,7 +478,11 @@ def main(argv: list[str] | None = None) -> int:
         if run:
             p.add_argument("--file", type=Path, required=True, help="JSONL của lần chạy cần chấm")
             p.add_argument(
-                "--questions", type=Path, default=settings.data_dir / "testset" / "questions.jsonl"
+                "--questions",
+                type=Path,
+                nargs="+",
+                default=[settings.data_dir / "testset" / "questions.jsonl"],
+                help="một hoặc nhiều file câu hỏi (run gộp nhiều file thì truyền đủ)",
             )
             p.add_argument(
                 "--chunks", type=Path, default=settings.data_dir / "processed" / "chunks.jsonl"

@@ -93,71 +93,75 @@ up = "make judge-up"
 down = "make judge-down"
 # Một card L40S: 2 lượt × --workers 4 = 8 request đồng thời, không quá 8 (mục 3.7.4)
 concurrency = 2
-preflight = ['make eval-answers ARGS="check --file docs/results/baseline/node150-agent-s42.jsonl"']
+preflight = ['make eval-answers ARGS="check --file docs/results/baseline/node150-agent-s42.jsonl $Q"']
+
+[phase.env]
+# Run gộp câu từ 5 file: judge phải đọc đủ cả 5, thiếu thì câu bị bỏ với lý do no_question
+Q = "--questions data/testset/questions.jsonl data/testset/questions_batch3.jsonl data/testset/questions_batch4.jsonl data/testset/questions_multihop.jsonl data/testset/questions_nodes.jsonl"
 
 [[phase.jobs]]
 id = "agent-s42"
-cmd = 'make eval-answers ARGS="score --file docs/results/baseline/node150-agent-s42.jsonl --workers 4"'
+cmd = 'make eval-answers ARGS="score --file docs/results/baseline/node150-agent-s42.jsonl $Q --workers 4"'
 
 [[phase.jobs]]
 id = "agent-s43"
-cmd = 'make eval-answers ARGS="score --file docs/results/baseline/node150-agent-s43.jsonl --workers 4"'
+cmd = 'make eval-answers ARGS="score --file docs/results/baseline/node150-agent-s43.jsonl $Q --workers 4"'
 
 [[phase.jobs]]
 id = "agent-s44"
-cmd = 'make eval-answers ARGS="score --file docs/results/baseline/node150-agent-s44.jsonl --workers 4"'
+cmd = 'make eval-answers ARGS="score --file docs/results/baseline/node150-agent-s44.jsonl $Q --workers 4"'
 
 [[phase.jobs]]
 id = "agent-s45"
-cmd = 'make eval-answers ARGS="score --file docs/results/baseline/node150-agent-s45.jsonl --workers 4"'
+cmd = 'make eval-answers ARGS="score --file docs/results/baseline/node150-agent-s45.jsonl $Q --workers 4"'
 
 [[phase.jobs]]
 id = "agent-s46"
-cmd = 'make eval-answers ARGS="score --file docs/results/baseline/node150-agent-s46.jsonl --workers 4"'
+cmd = 'make eval-answers ARGS="score --file docs/results/baseline/node150-agent-s46.jsonl $Q --workers 4"'
 
 [[phase.jobs]]
 id = "rag-s42"
-cmd = 'make eval-answers ARGS="score --file docs/results/baseline/node150-rag-s42.jsonl --workers 4"'
+cmd = 'make eval-answers ARGS="score --file docs/results/baseline/node150-rag-s42.jsonl $Q --workers 4"'
 
 [[phase.jobs]]
 id = "rag-s43"
-cmd = 'make eval-answers ARGS="score --file docs/results/baseline/node150-rag-s43.jsonl --workers 4"'
+cmd = 'make eval-answers ARGS="score --file docs/results/baseline/node150-rag-s43.jsonl $Q --workers 4"'
 
 [[phase.jobs]]
 id = "rag-s44"
-cmd = 'make eval-answers ARGS="score --file docs/results/baseline/node150-rag-s44.jsonl --workers 4"'
+cmd = 'make eval-answers ARGS="score --file docs/results/baseline/node150-rag-s44.jsonl $Q --workers 4"'
 
 [[phase.jobs]]
 id = "rag-s45"
-cmd = 'make eval-answers ARGS="score --file docs/results/baseline/node150-rag-s45.jsonl --workers 4"'
+cmd = 'make eval-answers ARGS="score --file docs/results/baseline/node150-rag-s45.jsonl $Q --workers 4"'
 
 [[phase.jobs]]
 id = "rag-s46"
-cmd = 'make eval-answers ARGS="score --file docs/results/baseline/node150-rag-s46.jsonl --workers 4"'
+cmd = 'make eval-answers ARGS="score --file docs/results/baseline/node150-rag-s46.jsonl $Q --workers 4"'
 
 [[phase.jobs]]
 id = "no-adaptive"
-cmd = 'make eval-answers ARGS="score --file docs/results/baseline/node150-no-adaptive.jsonl --workers 4"'
+cmd = 'make eval-answers ARGS="score --file docs/results/baseline/node150-no-adaptive.jsonl $Q --workers 4"'
 
 [[phase.jobs]]
 id = "no-crag"
-cmd = 'make eval-answers ARGS="score --file docs/results/baseline/node150-no-crag.jsonl --workers 4"'
+cmd = 'make eval-answers ARGS="score --file docs/results/baseline/node150-no-crag.jsonl $Q --workers 4"'
 
 [[phase.jobs]]
 id = "no-selfrag"
-cmd = 'make eval-answers ARGS="score --file docs/results/baseline/node150-no-selfrag.jsonl --workers 4"'
+cmd = 'make eval-answers ARGS="score --file docs/results/baseline/node150-no-selfrag.jsonl $Q --workers 4"'
 
 [[phase.jobs]]
 id = "semantic"
-cmd = 'make eval-answers ARGS="score --file docs/results/baseline/node150-semantic.jsonl --workers 4"'
+cmd = 'make eval-answers ARGS="score --file docs/results/baseline/node150-semantic.jsonl $Q --workers 4"'
 
 [[phase.jobs]]
 id = "no-rag"
-cmd = 'make eval-answers ARGS="score --file docs/results/baseline/node150-no-rag.jsonl --workers 4"'
+cmd = 'make eval-answers ARGS="score --file docs/results/baseline/node150-no-rag.jsonl $Q --workers 4"'
 
 [[phase.jobs]]
 id = "no-calc"
-cmd = 'make eval-answers ARGS="score --file docs/results/baseline/node150-no-calc.jsonl --workers 4"'
+cmd = 'make eval-answers ARGS="score --file docs/results/baseline/node150-no-calc.jsonl $Q --workers 4"'
 
 [[phase.jobs]]
 id = "hitl"

@@ -364,7 +364,11 @@ def main(argv: list[str] | None = None) -> int:
     p_sheet = sub.add_parser("sheet", help="sinh phiếu gán nhãn tay, không ghi đè file có sẵn")
     p_sheet.add_argument("--file", type=Path, required=True, help="JSONL của lần chạy")
     p_sheet.add_argument(
-        "--questions", type=Path, default=settings.data_dir / "testset" / "questions.jsonl"
+        "--questions",
+        type=Path,
+        nargs="+",
+        default=[settings.data_dir / "testset" / "questions.jsonl"],
+        help="một hoặc nhiều file câu hỏi (run gộp nhiều file thì truyền đủ)",
     )
     p_sheet.add_argument(
         "--chunks", type=Path, default=settings.data_dir / "processed" / "chunks.jsonl"
@@ -391,7 +395,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     if args.command == "sheet":
-        for path in (args.file, args.questions, args.chunks):
+        for path in (args.file, *args.questions, args.chunks):
             if not path.is_file():
                 parser.error(f"không thấy file: {path}")
         items, _ = build_items(
