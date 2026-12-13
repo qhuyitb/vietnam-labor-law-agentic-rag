@@ -45,6 +45,7 @@ Dev và test cũng chạy trên vLLM tự host như eval/demo, không dùng API 
 - [x] `config.py` có `LLM_BASE_URL`, `LLM_MODEL`, `LLM_API_KEY`; `.env.example` mặc định vLLM tự host (dev, test, eval, demo), bộ giá trị provider để dạng comment cho dự phòng ngày demo
 - [x] Ghi vào `docs/notes/llm-setup.md`: kết quả `make llm-check` trên vLLM tự host (card, độ trễ, giá thuê theo giờ); phần provider dự phòng điền ở GĐ 6 → xong: `docs/notes/llm-setup.md` mục "Kết quả self-host trên Vast.ai" (RTX 3090, chat 0,57 s, structured 1,13 s, tool_call 0,55 s); giá thuê theo giờ ở bảng buổi thuê của `docs/notes/vllm-on-gpu.md` (soát 26/11)
 - [ ] Quy trình bật/tắt pod cho buổi dev ngắn: dùng chung `scripts/gpu-up.sh` / `gpu-down.sh` (GĐ 5, kéo lên làm sớm vì dev cũng cần GPU), ghi giờ thuê mỗi buổi để cập nhật ước tính chi phí (thực tế thuê Vast.ai làm tay, chờ quyết ở deviation #88)
+  - [ ] GPU trên Modal bằng credit miễn phí (deviation #99): code xong `deploy/modal_gpu.py` (vLLM Qwen3-14B-AWQ + reranker vLLM chung một card A10, khóa `LLM_API_KEY`), `make modal-up` / `make modal-down`, test offline `tests/test_modal_guard.py`, cách chạy ở `docs/huong-dan-chay.md` mục 3.7.2; còn deploy thật lần đầu: `make llm-check` 4/4, `make rerank-check` KHỚP, ghi thời gian khởi động và chi phí thật vào bảng buổi thuê của `docs/notes/vllm-on-gpu.md`
 
 ## GĐ 2. Xây dựng kho dữ liệu (tuần 2–5)
 
