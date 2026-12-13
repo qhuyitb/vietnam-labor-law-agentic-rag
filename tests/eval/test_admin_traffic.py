@@ -9,6 +9,7 @@ from datetime import date
 from pathlib import Path
 
 import httpx
+import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -204,3 +205,12 @@ def test_hop_dong_voi_api_that_dang_ky_hoi_danh_gia_gop_y() -> None:
         sites = db.scalars(select(SiteFeedback)).all()
     assert len(sites) == len(at.SITE_FEEDBACK)
     assert sum(1 for s in sites if s.user_id is None and s.email == at.GUEST_EMAIL) == 1
+
+
+def test_dung_khi_api_bat_xac_minh_email() -> None:
+    """API bật xác minh email thì đăng ký không có phiên: dừng thay vì hỏi tiếp với tư cách khách."""
+    client, _ = make_client(happy(), settings_overrides={"auth_email_verification": True})
+    with pytest.raises(SystemExit, match="AUTH_EMAIL_VERIFICATION=false"):
+        at.sign_up(
+            TestClient(client.app), "a@example.com", "mat-khau-dai-123", "A", sleep=lambda _: None
+        )
