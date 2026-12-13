@@ -14,6 +14,7 @@ from sqlalchemy.pool import StaticPool
 from tests.agent.fakes import ScriptedChat, settings
 from tests.agent.test_agent_graph import build
 
+from lawrag.api.mailer import LogMailer, Mailer
 from lawrag.api.main import create_app
 from lawrag.api.manage import create_admin
 from lawrag.api.ratelimit import NoLimit, RateLimiter
@@ -42,6 +43,7 @@ def make_client(
     qdrant: Callable[[], QdrantInfo | None] = lambda: QdrantInfo(points=42, status="green"),
     probes: dict[str, Callable[[], Any]] | None = None,
     settings_overrides: dict[str, Any] | None = None,
+    mailer: Mailer | None = None,
     **overrides: Any,
 ) -> tuple[TestClient, Engine]:
     engine = memory_engine()
@@ -53,8 +55,10 @@ def make_client(
         graph_factory = lambda: graph  # noqa: E731
         # Cùng checkpointer với graph để xóa hội thoại xóa đúng thread của nó
         checkpointer = graph.checkpointer
+    # Xác minh email mặc định tắt trong test: đa số test đăng ký rồi dùng luôn tài khoản như trước.
+    # test_email_auth bật lại qua settings_overrides và đọc mail từ LogMailer
     runtime = Runtime(
-        settings(redis_url="", **(settings_overrides or {})),
+        settings(redis_url="", **{"auth_email_verification": False, **(settings_overrides or {})}),
         graph_factory=graph_factory,
         engine=engine,
         limiter=limiter or NoLimit(),
@@ -67,6 +71,7 @@ def make_client(
         qdrant=qdrant,
         # Mặc định không probe gì ra ngoài: test /ready tự truyền probe giả
         probes=probes if probes is not None else {},
+        mailer=mailer or LogMailer(),
     )
     return TestClient(create_app(runtime)), engine
 

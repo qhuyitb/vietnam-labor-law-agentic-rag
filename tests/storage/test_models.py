@@ -32,7 +32,7 @@ def session():
         yield s
 
 
-def test_all_eighteen_tables_are_declared():
+def test_all_nineteen_tables_are_declared():
     assert set(Base.metadata.tables) == {
         "snapshots",
         "documents",
@@ -43,6 +43,7 @@ def test_all_eighteen_tables_are_declared():
         "article_status",
         "definitions",
         "users",
+        "email_tokens",
         "auth_tokens",
         "sessions",
         "messages",

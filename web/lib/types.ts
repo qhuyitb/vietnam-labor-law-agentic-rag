@@ -127,6 +127,8 @@ export interface User {
   display_name: string;
   created_at: string;
   role: Role;
+  // false: vừa đăng ký, chưa bấm link xác minh trong mail (chưa có phiên đăng nhập)
+  email_verified: boolean;
 }
 
 // --- hội thoại (conversations.py) ---
