@@ -425,6 +425,39 @@ def test_bo_crag_mot_vong_truy_xuat_roi_sinh_khong_cham_ngu_canh() -> None:
     assert "câu trả lời có thể chưa đầy đủ: Thiếu mức vùng II." in state["warnings"]
 
 
+def test_bo_adaptive_rag_bo_route_va_cau_con_nhung_giu_tool_quan_he() -> None:
+    """Bỏ Adaptive RAG: intake gán nhãn từ chối và câu con nhưng câu độc lập vẫn được truy xuất."""
+    standalone = "Mức lương tối thiểu vùng I hiện nay và vùng I gồm những đâu?"
+    subs = ["Mức lương tối thiểu vùng I là bao nhiêu?", "Vùng I gồm những địa bàn nào?"]
+    graph, llm, stub = build(
+        [
+            intake_json(standalone, "refuse", refuse_kind="out_of_scope", sub_questions=subs),
+            tool_calls([("search_legal", {"query": standalone})]),
+            DONE,
+            grade_json("correct"),
+            ANSWER,
+            critique_json(),
+        ],
+        adaptive_enabled=False,
+    )
+    state = run_question(graph, standalone, thread_id="t-no-adaptive")
+    assert state["route_label"] == "retrieve" and state["refuse_kind"] is None
+    assert state["sub_questions"] == [] and stub.queries == [standalone]
+    assert "get_related_documents" in llm.bound[0]
+    assert state["outcome"] == "answered"
+
+
+def test_bo_adaptive_rag_khong_hoi_lai() -> None:
+    """Bỏ Adaptive RAG: nhãn clarify của intake bị bỏ, câu vẫn đi truy xuất."""
+    graph, _, stub = build(
+        [intake_json(MIN_WAGE, "clarify", clarify_question="Bạn làm ở vùng nào?"), *happy()[1:]],
+        adaptive_enabled=False,
+    )
+    state = run_question(graph, MIN_WAGE, thread_id="t-no-adaptive-clarify")
+    assert state["clarify_question"] is None and stub.queries
+    assert state["outcome"] == "answered"
+
+
 def test_bo_multihop_khong_tach_cau_con_va_go_get_related_documents() -> None:
     """5c: intake trả câu con nhưng chỉ câu độc lập được tìm; tool quan hệ văn bản không có."""
     standalone = "Mức lương tối thiểu vùng I hiện nay và vùng I gồm những đâu?"
@@ -482,6 +515,7 @@ def test_ten_file_ket_qua_ghi_cau_hinh_ablation() -> None:
         "no-crag-no-calculate"
     )
     assert ablation_tag(settings(agent_retrieve_thinking=True)) == "think-retrieve"
+    assert ablation_tag(settings(adaptive_enabled=False)) == "no-adaptive"
 
 
 def test_agent_retrieve_dung_client_thinking_khi_bat() -> None:
