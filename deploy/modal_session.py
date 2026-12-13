@@ -48,6 +48,15 @@ from pathlib import Path
 from typing import Any, Protocol
 
 MODAL = os.environ.get("MODAL", "modal")
+# Biến make truyền xuống tiến trình con khi runner chạy qua `make modal-session ARGS=...`: giữ lại
+# thì `make llm-check` trong job nhận luôn ARGS của runner (ví dụ `--phase measure`) và lỗi
+MAKE_VARS = ("MAKEFLAGS", "MFLAGS", "MAKELEVEL", "MAKEOVERRIDES", "ARGS")
+
+
+def child_env(environ: Mapping[str, str]) -> dict[str, str]:
+    """Env cho lệnh up/preflight/job: env hiện tại bỏ các biến của make bên ngoài."""
+    return {k: v for k, v in environ.items() if k not in MAKE_VARS}
+
 
 # Đơn giá dự phòng khi `modal billing rates --json` lỗi (modal.com/pricing và `modal billing rates`
 # xem ngày 14/12/2026), USD/giờ.
@@ -500,10 +509,11 @@ class Session:
         assert self.guard is not None
         self.guard.active = set(self.started)
         up_log = logs / "_up.log"
-        code = self.wait(ProcHandle(phase.up, os.environ, up_log))
+        base = child_env(os.environ)
+        code = self.wait(ProcHandle(phase.up, base, up_log))
         if code != 0:
             raise RuntimeError(f"[{phase.name}] lệnh up thoát {code}, xem {up_log}")
-        env = {**os.environ, **phase.env}
+        env = {**base, **phase.env}
         exports = parse_exports(up_log.read_text(encoding="utf-8"), env)
         env.update(exports)
         self.log(f"[{phase.name}] env từ up: {sorted(exports)}")
