@@ -28,9 +28,6 @@ from __future__ import annotations
 import os
 import subprocess
 import sys
-import time
-import urllib.error
-import urllib.request
 from pathlib import Path
 
 import modal
@@ -44,6 +41,7 @@ from modal_guard import (  # noqa: E402
     llm_command,
     read_key,
     rerank_command,
+    wait_ready,
 )
 
 APP_NAME = "lawrag-gpu"
@@ -62,27 +60,6 @@ image = (
 app = modal.App(APP_NAME)
 hf_cache = modal.Volume.from_name("lawrag-hf-cache", create_if_missing=True)
 vllm_cache = modal.Volume.from_name("lawrag-vllm-cache", create_if_missing=True)
-
-
-def wait_ready(proc: subprocess.Popen, port: int, key: str) -> None:
-    """Chờ `GET /health` trả 200; tiến trình vLLM chết giữa chừng thì báo lỗi ngay."""
-    request = urllib.request.Request(
-        f"http://127.0.0.1:{port}/health", headers={"Authorization": f"Bearer {key}"}
-    )
-    deadline = time.monotonic() + STARTUP_TIMEOUT
-    while time.monotonic() < deadline:
-        if proc.poll() is not None:
-            raise RuntimeError(
-                f"vLLM cổng {port} thoát với mã {proc.returncode}, xem log phía trên"
-            )
-        try:
-            with urllib.request.urlopen(request, timeout=5) as response:
-                if response.status == 200:
-                    return
-        except (urllib.error.URLError, ConnectionError, TimeoutError):
-            pass
-        time.sleep(5)
-    raise TimeoutError(f"vLLM cổng {port} chưa sẵn sàng sau {STARTUP_TIMEOUT // MINUTES} phút")
 
 
 @app.cls(
@@ -106,9 +83,9 @@ class Gpu:
         env = {**os.environ, "PYTHONPATH": "/root"}
         # LLM trước: vLLM đo VRAM còn trống lúc khởi động, bật reranker trước thì LLM thiếu chỗ
         self.llm = subprocess.Popen(llm_command(), env={**env, "VLLM_API_KEY": key})
-        wait_ready(self.llm, LLM_PORT, key)
+        wait_ready(self.llm, LLM_PORT, key, STARTUP_TIMEOUT)
         self.rerank = subprocess.Popen(rerank_command(), env=env)
-        wait_ready(self.rerank, RERANK_PORT, key)
+        wait_ready(self.rerank, RERANK_PORT, key, STARTUP_TIMEOUT)
 
     @modal.web_server(LLM_PORT, startup_timeout=STARTUP_TIMEOUT, label="lawrag-llm")
     def serve_llm(self) -> None:

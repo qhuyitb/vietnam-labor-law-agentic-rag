@@ -41,20 +41,28 @@ class Settings(BaseSettings):
     agent_retrieve_thinking: bool = False
     llm_thinking_max_tokens: int = 4096
 
-    # Cũ: Qwen3-32B tự host làm judge. Không còn dùng từ 21/11 (deviation #79: judge là Jev,
-    # xem `typesafe_api_key` bên dưới); giữ nguyên các cài đặt này.
+    # Judge chấm câu trả lời (deviation #79). Từ 14/12 mặc định là Qwen3-32B-AWQ tự host bằng vLLM
+    # (Modal hoặc Vast, chỉ đổi JUDGE_BASE_URL); "jev" giữ để chạy lại kết quả TypeSafe Jev cũ.
+    judge_backend: Literal["qwen", "jev"] = "qwen"
     judge_base_url: str = "http://localhost:8001/v1"
     judge_model: str = "Qwen/Qwen3-32B-AWQ"
     judge_api_key: str = "EMPTY"
-    # Judge duy nhất từ 21/11 là TypeSafe Jev qua API (deviation #79), chỉ để chấm điểm.
-    # `typesafe_api_key` rỗng thì lệnh chấm báo lỗi rõ; ghim phiên bản vì alias `jev-latest` đổi.
+    # Phán quyết cứng nên temperature 0; seed của lần hỏi thứ i là judge_seed + i
+    judge_temperature: float = 0.0
+    judge_seed: int = 42
+    judge_max_tokens: int = 4096
+    judge_timeout_s: float = 300.0
+    # Backend "jev": TypeSafe Jev qua API, chỉ để chấm điểm. `typesafe_api_key` rỗng thì lệnh chấm
+    # báo lỗi rõ; ghim phiên bản vì alias `jev-latest` đổi.
     typesafe_api_key: str = ""
     jev_base_url: str = "https://api.typesafe.ai/v1"
     jev_model: str = "jev-1.14.0"
     jev_timeout_s: float = 60.0
     # Câu có xác suất lưng chừng (0,3-0,7) được hỏi lại ngần này lần rồi lấy trung bình
     jev_uncertain_repeats: int = 3
-    # Ngân sách ký tự của các đoạn ngữ cảnh trong một state gửi judge (giới hạn 64k token/request)
+    # Ngân sách ký tự của các đoạn ngữ cảnh trong một state gửi judge. Qwen judge: 40k ký tự tiếng
+    # Việt khoảng 16k token, cộng câu hỏi và đầu ra vẫn dưới --max-model-len 32768 của
+    # deploy/modal_judge.py; Jev giới hạn 64k token/request.
     judge_context_chars: int = 40000
 
     # Embedding và reranker (mặc định chạy CPU)

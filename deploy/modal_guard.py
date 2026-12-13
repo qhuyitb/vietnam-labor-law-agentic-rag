@@ -1,4 +1,5 @@
-"""Phần thuần của Modal app `modal_gpu.py`: lệnh vLLM và middleware chặn request không có khóa.
+"""Phần thuần của Modal app `modal_gpu.py` và `modal_judge.py`: lệnh vLLM, chờ server sẵn sàng và
+middleware chặn request không có khóa.
 
 Tách khỏi `modal_gpu.py` vì hai lý do: tiến trình vLLM trong container import middleware theo đường
 dẫn `modal_guard.TokenGuard` (cờ `--middleware`), và test offline chạy được mà không cần cài `modal`.
@@ -20,6 +21,10 @@ from __future__ import annotations
 import hmac
 import json
 import os
+import subprocess
+import time
+import urllib.error
+import urllib.request
 from collections.abc import Awaitable, Callable, Iterable, MutableMapping
 from typing import Any
 
@@ -32,6 +37,15 @@ LLM_PORT = 8000
 RERANK_PORT = 8081
 LLM_GPU_MEMORY = "0.80"
 RERANK_GPU_MEMORY = "0.08"
+
+# Judge Qwen3-32B-AWQ (deviation #79, `modal_judge.py`), một mình một card L40S 48 GB. Request chấm
+# lớn nhất khoảng 22k token (40k ký tự ngữ cảnh ~16k token, câu hỏi ~5k, đầu ra < 1k), nên dùng
+# đủ 32k context gốc của Qwen3. Trọng số ~19 GB, phần còn lại của 0,92 VRAM là KV cache (~90k
+# token, đủ cho 4 request song song của `--workers 4`).
+JUDGE_MODEL = "Qwen/Qwen3-32B-AWQ"
+JUDGE_PORT = 8000
+JUDGE_MAX_MODEL_LEN = "32768"
+JUDGE_GPU_MEMORY = "0.92"
 
 KEY_ENV = "LLM_API_KEY"
 # Khóa ngắn hơn thế này (ví dụ "EMPTY" của .env.example) thì không bật server, vì URL là công khai
@@ -66,6 +80,46 @@ def llm_command() -> list[str]:
         "--middleware",
         GUARD,
     ]
+
+
+def judge_command() -> list[str]:
+    """Lệnh vLLM của judge. Thinking tắt theo từng request (`chat_template_kwargs`), không cần
+    reasoning parser; khóa qua biến `VLLM_API_KEY` như `llm_command`."""
+    return [
+        *_server(JUDGE_MODEL),
+        "--max-model-len",
+        JUDGE_MAX_MODEL_LEN,
+        "--enable-prefix-caching",
+        "--gpu-memory-utilization",
+        JUDGE_GPU_MEMORY,
+        "--host",
+        "0.0.0.0",
+        "--port",
+        str(JUDGE_PORT),
+        "--middleware",
+        GUARD,
+    ]
+
+
+def wait_ready(proc: subprocess.Popen, port: int, key: str, timeout_s: float) -> None:
+    """Chờ `GET /health` trả 200; tiến trình vLLM chết giữa chừng thì báo lỗi ngay."""
+    request = urllib.request.Request(
+        f"http://127.0.0.1:{port}/health", headers={"Authorization": f"Bearer {key}"}
+    )
+    deadline = time.monotonic() + timeout_s
+    while time.monotonic() < deadline:
+        if proc.poll() is not None:
+            raise RuntimeError(
+                f"vLLM cổng {port} thoát với mã {proc.returncode}, xem log phía trên"
+            )
+        try:
+            with urllib.request.urlopen(request, timeout=5) as response:
+                if response.status == 200:
+                    return
+        except (urllib.error.URLError, ConnectionError, TimeoutError):
+            pass
+        time.sleep(5)
+    raise TimeoutError(f"vLLM cổng {port} chưa sẵn sàng sau {timeout_s / 60:.0f} phút")
 
 
 def rerank_command() -> list[str]:

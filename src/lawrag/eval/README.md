@@ -31,11 +31,12 @@ tinh chỉnh trên dev; báo cáo kết quả trên test, chạy một lần.
 | `plots.py` | có | `make eval-plots`: hình Recall@5 theo nhóm và Recall@k cho báo cáo, ghi `docs/results/figures/`. |
 | `compare_runs.py` | có | `make eval-compare ARGS="--a <agent.jsonl> --b <baseline.jsonl> --split test"`: so từng câu hai run trên cùng nhãn (phép khớp trích dẫn của `citation_eval.gold_found`): đúng tổng hợp, đúng căn cứ, không trả lời sai, recall trích dẫn, số đúng (nhóm 5), không bịa (câu không căn cứ), không trả lời câu ngoài phạm vi và từ chối đúng (câu ngoài phạm vi, chỉ khi cả hai run có; bản cơ sở chạy `--include-refuse` để có các câu này, nó không có route nên từ chối đúng luôn 0); mỗi ô theo nhóm có A, B, A − B, KTC bootstrap 95%, thắng/thua/hòa, p McNemar chính xác (kiểm định dấu cho recall), kết luận chỉ "hơn" khi p < 0,05. Ghi `docs/results/compare-<A>-vs-<B>.{md,json}`. |
 | `cv.py` | có | `make eval-cv` (deviation #91): kiểm tra chéo 5-fold phân tầng theo (nhóm, loại câu) trên toàn bộ câu (mặc định `questions.jsonl` + `questions_batch3.jsonl`, 328 câu, bỏ biến thể), seed 42, cách chia ghi ở `data/testset/cv_folds.json` (có commit). Với mỗi run (`--run NHÃN=a.jsonl,b.jsonl`, gộp nhiều file), mọi độ đo của `compare_runs` theo nhóm: trung bình ± độ lệch chuẩn của 5 fold, tỷ lệ gộp và KTC bootstrap 95%; McNemar giữa run đầu và từng run sau. Hệ thống không học theo câu hỏi nên mỗi fold là held-out, 5-fold đo độ ổn định. |
-| `answer_eval.py` | có | `make eval-answers ARGS="score --file <run.jsonl>"`: chấm câu trả lời bằng Jev, chạy tiếp được. Lệnh con `score` (append `docs/results/judge/<run>.jev-<lang>.jsonl`, một dòng mỗi lần hỏi, rồi ghi `.md`), `summary` (dựng lại `.md`, không gọi Jev), `compare --a --b` (trung bình riêng từng run và trên tập ghép cặp), `check` (một request, in phản hồi thô cùng chỉ số tính được và id đọc không được, thoát 1 nếu có id lỗi; không ghi file). `--ids <phiếu.csv|ids.txt>` (cho `score`, `summary`, `check`) chỉ giữ các id trong file, dùng cho bộ gán nhãn tay cùng `--repeats 3 --out-dir docs/results/judge/labelled` để không lẫn với lần chấm cả run; id không có trong run được báo một dòng cảnh báo. Câu đã chấm không lỗi thì bỏ qua khi chạy lại; câu lỗi hỏi lại đến tối đa 3 lần. |
+| `answer_eval.py` | có | `make eval-answers ARGS="score --file <run.jsonl>"`: chấm câu trả lời bằng judge theo `JUDGE_BACKEND` (`qwen` mặc định, `jev` cho kết quả cũ), chạy tiếp được. Lệnh con `score` (append `docs/results/judge/<run>.<backend>-<lang>.jsonl`, một dòng mỗi lần hỏi, rồi ghi `.md`; `--workers N` hỏi N câu song song), `summary` (dựng lại `.md`, không gọi judge), `compare --a --b` (trung bình riêng từng run và trên tập ghép cặp), `check` (một request, in phản hồi thô (với Qwen là JSON phán quyết) cùng chỉ số tính được và id đọc không được, thoát 1 nếu có id lỗi; không ghi file). `--ids <phiếu.csv|ids.txt>` (cho `score`, `summary`, `check`) chỉ giữ các id trong file, dùng cho bộ gán nhãn tay cùng `--repeats 3 --out-dir docs/results/judge/labelled` để không lẫn với lần chấm cả run; id không có trong run được báo một dòng cảnh báo. Câu đã chấm không lỗi thì bỏ qua khi chạy lại; câu lỗi hỏi lại đến tối đa 3 lần. |
 | `citation_eval.py` | có | `make eval-citations ARGS="--file <run.jsonl>"`: precision/recall theo số hiệu + Điều (+ Khoản nếu nhãn có), phân bố 4 outcome theo nhóm, `no_basis` đúng trên câu `has_basis=false`, số đúng nhóm 5 (dung sai 0,5%, bỏ cụm "số + từ" chép lại từ câu hỏi như "8 tháng" trước khi so, deviation #82), answered có trích dẫn trong context và p50/p95 độ trễ; mục "Trả lời có chọn lọc" (câu có căn cứ: độ phủ, đúng trên câu đã trả lời, từ chối thừa; câu không căn cứ: bịa, không trả lời an toàn); mục "Hỏi lại (HITL)" khi run có câu route kỳ vọng hỏi lại (hỏi lại, đúng chi tiết thiếu theo từ khóa, trả lời và đúng sau bổ sung; chấm run của `make agent-hitl` bằng `ARGS="--file <run> --questions data/testset/questions_hitl.jsonl --split all"`). Số đúng nhóm 5 chỉ tính câu `answered`. Ghi Markdown + JSON vào `docs/results/`. |
 | `judge_items.py` | có | Dựng đầu vào cho judge (deviation #79) từ file run: mỗi câu `answered` ngoài nhóm 4 thành `JudgeItem` (câu hỏi, câu trả lời, đáp án mẫu, đoạn ngữ cảnh nguyên văn lấy lại từ `chunks.jsonl` vì log chỉ giữ 1.500 ký tự; id Điều nối các Khoản, id Khoản dùng chunk Điều, không có thì dùng text log). Mỗi đoạn có dòng đầu (trích dẫn, loại văn bản, ngày ban hành, hiệu lực) và khóa `passage_keys`; dòng bị bỏ có lý do. CLI là `answer_eval.py`. |
 | `sentences.py` | có | `split_sentences(text, min_chars=12)`: tách câu trả lời và đáp án mẫu thành đơn vị cho judge (mỗi đơn vị là một câu hỏi cho judge). Tất định, chỉ dùng regex: kết thúc ở `.`, `!`, `?` hoặc xuống dòng (không tách ở `;`); không cắt trong số (`1.500.000`, `0,5`), số hiệu (`13/2023/NĐ-CP`) hay sau `Điều N`/`khoản N`/`điểm x` khi từ kế tiếp bắt đầu bằng chữ số hoặc chữ thường; dòng bullet/đánh số (`-`, `•`, `1.`, `a)`, `đ)`) là đơn vị riêng, mảnh thường ngắn hơn `min_chars` hoặc bắt đầu bằng chữ thường gộp vào đơn vị trước. |
-| `jev_judge.py` | có | Client TypeSafe Jev (deviation #79) và chỉ số kiểu RAGAS cho một `JudgeItem`: một request `POST {jev_base_url}/systemone` gồm state `{question, answer, reference_answer, passages, nonce}` và các câu hỏi nguyên tử (`faith_NN` Choice `supported`/`contradicted`/`not_addressed` theo câu trả lời, `recall_NN` theo câu đáp án mẫu, `prec_<key>` theo đoạn, `ac_prec_NN`/`ac_rec_NN`, `ac_conclusion`, `ac_no_contradiction`, `relevancy` là Noul; `correctness_level` là Score 5 mức, phụ). Ra Faithfulness, tỉ lệ mâu thuẫn, Context Recall, Context Precision (average precision), Answer Correctness (F1), Answer Relevancy, ngưỡng 0,5; đơn vị thiếu bị bỏ, chỉ số không có đơn vị là None, không phải 0. `judge_item(..., repeats=n)` hỏi n lần với `nonce` mới rồi lấy trung bình, báo `uncertain_units` (xác suất trong [0,3; 0,7]) và `instability`; retry 429/5xx tối đa 3 lần theo `Retry-After`. Lời câu hỏi tiếng Anh mặc định, tiếng Việt chỉ để ablation. CLI là `answer_eval.py`. |
+| `jev_judge.py` | có | Client TypeSafe Jev (deviation #79) và chỉ số kiểu RAGAS cho một `JudgeItem`: một request `POST {jev_base_url}/systemone` gồm state `{question, answer, reference_answer, passages, nonce}` và các câu hỏi nguyên tử (`faith_NN` Choice `supported`/`contradicted`/`not_addressed` theo câu trả lời, `recall_NN` theo câu đáp án mẫu, `prec_<key>` theo đoạn, `ac_prec_NN`/`ac_rec_NN`, `ac_conclusion`, `ac_no_contradiction`, `relevancy` là Noul; `correctness_level` là Score 5 mức, phụ). Ra Faithfulness, tỉ lệ mâu thuẫn, Context Recall, Context Precision (average precision), Answer Correctness (F1), Answer Relevancy, ngưỡng 0,5; đơn vị thiếu bị bỏ, chỉ số không có đơn vị là None, không phải 0. Backend chọn bằng `judge_backend` (`qwen` gọi `qwen_judge.py`). `judge_item(..., repeats=n)` hỏi n lần (Jev: `nonce` mới; Qwen: seed mới) rồi lấy trung bình, báo `uncertain_units` (xác suất trong [0,3; 0,7]) và `instability`; retry 429/5xx tối đa 3 lần theo `Retry-After`. Lời câu hỏi tiếng Anh mặc định, tiếng Việt chỉ để ablation. CLI là `answer_eval.py`. |
+| `qwen_judge.py` | có | Backend Qwen3-32B-AWQ tự host (vLLM trên Modal `deploy/modal_judge.py` hoặc Vast) cho `jev_judge.judge_item`: cùng câu hỏi của `build_request`, một request `POST {judge_base_url}/chat/completions` mỗi lần hỏi, system nêu cách trả lời, user là JSON `{state, questions}` (bỏ `nonce`); structured output `response_format` json_schema mỗi id một trường bắt buộc (Noul boolean, Choice enum 3 lựa chọn, Score enum 0–4), thinking tắt, temperature `judge_temperature` (0), seed `judge_seed + i`. Phán quyết cứng đổi thành xác suất 1/0 dạng phản hồi Jev nên chỉ số tính y hệt; đầu ra không phải JSON hoặc bị cắt là lỗi của lần hỏi (không dừng lệnh), trường sai kiểu vào `unparsed`. |
 | `judge_agreement.py` | có | Phiếu gán nhãn tay và độ đồng thuận Jev–người (deviation #79). `make judge-sheet ARGS="--file <run.jsonl> --out data/testset/judge_labels.csv"` chọn 30 câu phân tầng nhóm 1, 2, 3, 5 (tất định theo `--seed`), ghi CSV UTF-8 có BOM với `passages_excerpt` (dòng đầu + 300 ký tự mỗi đoạn), không ghi đè file có sẵn; hai người điền hai bản sao độc lập. `make judge-agree ARGS="--labels … [--labels2 …] --scores docs/results/judge/labelled/<run>.jev-en.jsonl [--scores docs/results/judge/labelled/<run>.jev-vi.jsonl]"` (file điểm của bước `score --ids … --out-dir docs/results/judge/labelled`, chạy cho cả `--lang en` và `--lang vi`) ghi `docs/results/judge/agreement.md`: kappa trọng số tuyến tính và Spearman (level argmax), Spearman (F1), kappa Cohen + độ chính xác + tỉ lệ chấp nhận sai cho faithfulness (== 1,0) và relevancy (≥ 0,5), kappa người–người, CI bootstrap; câu chưa nhãn hoặc Jev lỗi bị bỏ và được đếm. |
 | `locustfile.py` | có | Locust (deviation #24): user ảo hỏi `POST /invoke` (hoặc `/stream`, đọc hết luồng SSE) bằng câu ngẫu nhiên của split dev, mỗi câu một `session_id` mới. Chỉ chạy trong container `locustio/locust` (`make loadtest`); không module nào import nó vì venv không cài locust. |
 | `admin_traffic.py` | có | `make admin-traffic`: dựng dữ liệu thật cho trang quản trị bằng cách hỏi qua API đang chạy, không ghi gì thẳng vào database. Đăng ký 3 tài khoản thử (`nguoidung<N>.<nhãn chạy>@example.com`, mật khẩu ngẫu nhiên chỉ in ra màn hình) và hỏi tối đa 4 câu với tư cách khách; 50 câu chọn tất định theo `--seed` từ `questions.jsonl` và `questions_hitl.jsonl`: 28 câu có căn cứ (7 câu mỗi nhóm 1, 2, 3, 5), 6 câu ngoài phạm vi, 6 câu không căn cứ, 6 câu hỏi lại (5 câu trả lời bằng `clarify_reply` qua `/resume`, 1 câu bỏ dở), 2 cặp câu nối tiếp cùng phiên. Đánh giá 👍/👎 mỗi câu trả lời theo nhãn (`judge`: trích dẫn trúng Điều nhãn, từ chối đúng câu ngoài phạm vi, không trả lời câu không căn cứ), mỗi người gửi một góp ý chung. Gặp 429 thì chờ `Retry-After` rồi gửi lại. Ghi từng lượt vào `data/admin_traffic/<thời điểm>.jsonl`, in bảng loại câu × outcome thực tế; thoát 1 nếu có lượt lỗi. |
@@ -94,24 +95,32 @@ nhãn mới dùng chung chunk: Điều ngắn không tách xuống Khoản chứ
 đó là tìm ra cả hai nhãn (nDCG chặn trên ở 1). Câu nhóm 3 truy xuất không lọc hiệu lực;
 câu nhóm 4 không có nhãn nên không vào độ đo truy xuất.
 
-## Chấm câu trả lời bằng Jev (deviation #79)
+## Chấm câu trả lời bằng judge (deviation #79)
+
+Judge mặc định là Qwen3-32B-AWQ tự host (bật theo `docs/huong-dan-chay.md` mục 3.7.3: `make judge-up`
+trên Modal hoặc vLLM trên máy Vast), rồi export `JUDGE_BASE_URL`, `JUDGE_MODEL`, `JUDGE_API_KEY`.
+Chạy lại kết quả Jev cũ: `JUDGE_BACKEND=jev` và `TYPESAFE_API_KEY`.
 
 ```bash
-export TYPESAFE_API_KEY=...   # hoặc ghi vào .env; không bao giờ commit
+export JUDGE_BASE_URL=https://<workspace>--lawrag-judge.modal.run/v1 JUDGE_API_KEY="$LLM_API_KEY"
 make eval-answers ARGS="check --file docs/results/baseline/agent-test-<giờ>.jsonl"   # thử hình dạng phản hồi
 make eval-answers ARGS="score --file docs/results/baseline/agent-test-<giờ>.jsonl --limit 5"
-make eval-answers ARGS="score --file docs/results/baseline/agent-test-<giờ>.jsonl"  # chạy tiếp phần còn lại
+make eval-answers ARGS="score --file docs/results/baseline/agent-test-<giờ>.jsonl --workers 4"  # chạy tiếp phần còn lại
 make eval-answers ARGS="summary --file docs/results/baseline/agent-test-<giờ>.jsonl"
 make eval-answers ARGS="compare --a <agent.jsonl> --b <baseline.jsonl>"
 ```
 
-Đầu ra: `docs/results/judge/<run>.jev-<lang>.jsonl` (không commit) và `.md` cùng tên (commit);
-`compare` ghi `<a>-vs-<b>.jev-<lang>.md`. Chỉ câu `answered` ngoài nhóm 4 được chấm, câu bỏ qua
+Đầu ra: `docs/results/judge/<run>.<backend>-<lang>.jsonl` (`qwen` hoặc `jev`, không commit) và `.md`
+cùng tên (commit); `compare` ghi `<a>-vs-<b>.<backend>-<lang>.md`. Hai judge không ghi đè nhau. Chỉ câu `answered` ngoài nhóm 4 được chấm, câu bỏ qua
 được đếm theo lý do. Mỗi ô là `trung bình (hợp lệ/đã hỏi)`: request lỗi hay đơn vị thiếu là None,
 không bao giờ là 0. Với `--repeats 1`, câu có đơn vị xác suất trong [0,3; 0,7] được hỏi lại
-`jev_uncertain_repeats` lần và dòng ghi là kết quả trung bình đó. `compare` đặt trung bình riêng
+`jev_uncertain_repeats` lần và dòng ghi là kết quả trung bình đó (chỉ xảy ra với Jev; Qwen trả 1/0). `compare` đặt trung bình riêng
 của hai run cạnh trung bình trên các câu hợp lệ ở cả hai, vì hai run trả lời tập câu khác nhau
 (18/11: agent 109 câu, baseline 120).
+
+Lưu ý Qwen: temperature 0 nên `--repeats` > 1 gần như cho cùng kết quả, mặc định hỏi một lần;
+mỗi đơn vị là phán quyết cứng nên không có `uncertain_units`. Request lớn nhất khoảng 22k token
+(`judge_context_chars` 40k ký tự), dưới `--max-model-len 32768` của server.
 
 Lưu ý Jev (deviation #79): Jev không có seed hay temperature nên cùng đầu vào có thể lệch nhẹ
 (mean |Δp| khoảng 1,2%); alias `jev-latest` đổi theo thời gian nên ghim `jev-1.14.0` và lưu `model`
@@ -130,10 +139,10 @@ thật với graph chạy LLM viết sẵn, nên kiểm được body gửi đi 
 
 ## Mô hình chấm điểm
 
-LLM-as-judge là **TypeSafe Jev gọi qua API** (`answer_eval.py`, `jev_judge.py`), không còn
-Qwen3-32B tự host và không cần thuê GPU 48GB. Đây là ngoại lệ duy nhất của quy tắc không dùng API
-thương mại, chỉ áp dụng cho khâu chấm điểm (deviation #79); hệ thống hỏi đáp vẫn chỉ dùng
-Qwen3-14B. Cần `TYPESAFE_API_KEY` trong `.env`.
+LLM-as-judge là **Qwen3-32B-AWQ tự host** bằng vLLM trên một card 48 GB (Modal L40S hoặc máy Vast),
+đúng đề cương; người dùng quay lại phương án này ngày 14/12 (deviation #79), thay cho TypeSafe Jev
+qua API dùng từ 21/11. Backend Jev giữ lại (`JUDGE_BACKEND=jev`) chỉ để chạy lại kết quả cũ.
+Qwen3-32B cùng họ với Qwen3-14B của hệ thống nên có thể thiên vị câu trả lời cùng họ.
 
 Các độ đo tất định (Recall@k, precision/recall trích dẫn, độ chính xác kết quả số) là **bằng
 chứng chính**; LLM-as-judge chỉ bổ trợ.

@@ -1031,6 +1031,76 @@ Chi phí (bảng giá modal.com/pricing xem ngày 13/12/2026, tính theo giây):
 24 GiB nên khoảng **1,37 USD/giờ** khi container sống (kể cả lúc rảnh chờ 10 phút trước khi tắt và lúc
 khởi động), tức 30 USD credit được khoảng 21 giờ. Kiểm số thật ở trang Usage của Modal sau buổi.
 
+#### 3.7.3. Bật judge Qwen3-32B-AWQ (Modal hoặc Vast, deviation #79)
+
+Judge chấm câu trả lời (mục 3.8 "Chấm chất lượng câu trả lời") là Qwen3-32B-AWQ tự host bằng vLLM
+0.11.0. Code chỉ đọc `JUDGE_BASE_URL`, `JUDGE_MODEL`, `JUDGE_API_KEY` (`JUDGE_BACKEND=qwen` là mặc
+định), nên chạy được với vLLM trên Modal hay trên máy Vast. Judge cần card 48 GB: trọng số ~19 GB, phần
+còn lại là KV cache cho context 32k (request chấm lớn nhất khoảng 22k token). Lệnh vLLM giống nhau ở
+hai nơi: `--max-model-len 32768 --enable-prefix-caching --gpu-memory-utilization 0.92`, không bật tool
+calling, thinking tắt theo từng request.
+
+**Modal** (`deploy/modal_judge.py`, app `lawrag-judge`, một card **L40S 48 GB**). Dùng chung
+Volume và secret `lawrag-gpu` với mục 3.7.2, nên làm phần "Một lần trên máy" của mục 3.7.2 trước:
+
+1. Tạo tài khoản ở modal.com (đăng nhập bằng GitHub), thêm phương thức thanh toán ở Settings > Billing
+   (Modal đòi có thẻ mới cho dùng GPU; credit 30 USD/tháng trừ trước).
+2. `uv tool install modal`, rồi `modal --version` in ra số phiên bản.
+3. `modal token new`: mở trình duyệt, chọn workspace, token lưu ở `~/.modal.toml`. Kiểm bằng
+   `modal profile current` (in tên workspace).
+4. Tạo khóa và secret như mục 3.7.2 (`.env.modal` rồi `modal secret create lawrag-gpu ...`). Kiểm bằng
+   `modal secret list` (có `lawrag-gpu`). Judge dùng đúng khóa `LLM_API_KEY` này.
+
+Mỗi buổi chấm:
+
+```bash
+set -a; . ./.env.modal; set +a         # nạp LLM_API_KEY vào shell này
+make judge-up                          # deploy, đánh thức container (lần đầu tải ~19 GB, tới 20 phút), in dòng export
+# chép dòng export mà judge-up in ra, dạng:
+export JUDGE_BACKEND=qwen JUDGE_BASE_URL=https://<workspace>--lawrag-judge.modal.run/v1 JUDGE_MODEL=Qwen/Qwen3-32B-AWQ JUDGE_API_KEY="$LLM_API_KEY"
+make eval-answers ARGS="check --file <run.jsonl>"                  # in JSON phán quyết, "Id đọc không được: không"
+make eval-answers ARGS="score --file <run.jsonl> --limit 20 --workers 4"   # đo tốc độ trước
+make eval-answers ARGS="score --file <run.jsonl> --workers 4"      # chấm hết, chạy lại được khi bị ngắt
+make judge-down                        # xong buổi: dừng app, hết tính tiền GPU
+modal app list                         # lawrag-judge phải là stopped
+```
+
+- URL giữ nguyên giữa các lần deploy, có thể thêm dòng `JUDGE_BASE_URL=...` vào `.env.modal` (sau dòng
+  khóa, kèm `JUDGE_API_KEY=${LLM_API_KEY}`).
+- `make judge-up` in `judge sẵn sàng, LLM_API_KEY trong shell khớp secret` khi container chạy và khóa
+  đúng; `401` là chưa nạp `.env.modal`. Log: `modal app logs lawrag-judge`.
+- Modal ngắt mỗi request HTTP sau 150 giây. Một request chấm dưới 1 phút; `--workers 4` cho vLLM gộp 4
+  request một batch, nhanh gấp mấy lần chạy tuần tự mà vẫn dưới mức đó. Không đẩy `--workers` quá 8.
+- Không bật cùng lúc với `make modal-up` nếu không cần: hai app là hai card, tính tiền riêng.
+
+Chi phí (modal.com/pricing xem ngày 14/12/2026): L40S 0,000553 USD/giây (1,99 USD/giờ); container xin
+4 nhân và 32 GiB nên khoảng **2,44 USD/giờ** khi sống. Ước lượng thô (chưa đo): mỗi câu ~10–20k token
+vào, ~0,5k token ra; tuần tự khoảng 30 s/câu, `--workers 4` khoảng 8–10 s/câu, nên 1.500 câu trả lời
+mất khoảng 4 giờ, tức **~10 USD** (tuần tự ~12 giờ, ~30 USD, hết credit). Lấy số thật từ lượt
+`--limit 20` rồi nhân lên trước khi chấm hết.
+
+**Vast** (máy 48 GB thuê tay, như mục 3.7.1):
+
+```bash
+# Máy cá nhân: card 48 GB rẻ nhất (RTX A6000, L40S, RTX 6000 Ada), đĩa cho ~19 GB trọng số
+vastai search offers 'num_gpus=1 gpu_ram>=46 reliability>=0.995 cuda_vers>=12.8 inet_down>=300 disk_space>=80 cpu_arch=amd64 rentable=true verified=true' -o 'dph+'
+vastai create instance <ID> --image vllm/vllm-openai:v0.11.0 --disk 80 --ssh --direct --raw
+ssh -o ServerAliveInterval=30 -p <PORT> -L 8001:localhost:8001 root@<IP>
+
+# Trên máy thuê
+nohup python3 -m vllm.entrypoints.openai.api_server \
+  --model Qwen/Qwen3-32B-AWQ --max-model-len 32768 \
+  --enable-prefix-caching --gpu-memory-utilization 0.92 \
+  --host 0.0.0.0 --port 8001 > /root/judge.log 2>&1 &
+tail -f /root/judge.log            # chờ "Application startup complete", Ctrl+C
+
+# Máy cá nhân, terminal thứ hai
+export JUDGE_BACKEND=qwen JUDGE_BASE_URL=http://localhost:8001/v1 JUDGE_MODEL=Qwen/Qwen3-32B-AWQ JUDGE_API_KEY=EMPTY
+make eval-answers ARGS="check --file <run.jsonl>"
+make eval-answers ARGS="score --file <run.jsonl> --workers 4"
+vastai destroy instance <INSTANCE> -y                          # xong thì hủy máy
+```
+
 ### 3.8. Chạy backend API (GĐ 5)
 
 `make api` chạy FastAPI bọc graph agentic, cho giao diện Next.js và trang quản trị gọi. Chi tiết
@@ -1354,26 +1424,31 @@ make admin-traffic                    # khoảng 25 s mỗi câu; ARGS="--seed 1
 
 ---
 
-### 3.8. Chấm chất lượng câu trả lời bằng Jev (GĐ 6, deviation #79)
+### 3.8. Chấm chất lượng câu trả lời bằng judge Qwen3-32B (GĐ 6, deviation #79)
 
-Cần `TYPESAFE_API_KEY` trong `.env`. Chỉ câu `answered` ngoài nhóm 4 được chấm.
+Judge mặc định (`JUDGE_BACKEND=qwen`) là Qwen3-32B-AWQ tự host: bật theo mục 3.7.3 (Modal hoặc Vast)
+và export `JUDGE_BASE_URL`, `JUDGE_MODEL`, `JUDGE_API_KEY`. Muốn chạy lại kết quả Jev cũ thì
+`JUDGE_BACKEND=jev` và `TYPESAFE_API_KEY` trong `.env`. Chỉ câu `answered` ngoài nhóm 4 được chấm.
+Hai backend hỏi cùng các câu hỏi nguyên tử và tính chỉ số y hệt; Qwen trả phán quyết cứng (1/0)
+thay cho xác suất, temperature 0.
 
 ```bash
 # Thử một request, in phản hồi thô (không ghi file, không in key)
 make eval-answers ARGS="check --file docs/results/baseline/agent-test-<giờ>.jsonl"
 # Chấm (bị ngắt thì chạy lại đúng lệnh này: câu đã chấm được bỏ qua, câu lỗi hỏi lại tối đa 3 lần)
-make eval-answers ARGS="score --file docs/results/baseline/agent-test-<giờ>.jsonl"
-make eval-answers ARGS="summary --file docs/results/baseline/agent-test-<giờ>.jsonl"   # dựng lại .md, không gọi Jev
+make eval-answers ARGS="score --file docs/results/baseline/agent-test-<giờ>.jsonl --workers 4"
+make eval-answers ARGS="summary --file docs/results/baseline/agent-test-<giờ>.jsonl"   # dựng lại .md, không gọi judge
 make eval-answers ARGS="compare --a <agent.jsonl> --b <baseline.jsonl>"
 ```
 
-Đầu ra: `docs/results/judge/<run>.jev-en.jsonl` (mỗi lần hỏi một dòng, không commit) và
-`docs/results/judge/<run>.jev-en.md`; `compare` ghi `<a>-vs-<b>.jev-en.md`. Kiểm: mỗi ô bảng là
+Đầu ra: `docs/results/judge/<run>.qwen-en.jsonl` (mỗi lần hỏi một dòng, không commit) và
+`docs/results/judge/<run>.qwen-en.md`; `compare` ghi `<a>-vs-<b>.qwen-en.md`. Backend `jev` ghi
+`.jev-en.*` như trước, hai judge không ghi đè nhau. Kiểm: mỗi ô bảng là
 `trung bình (hợp lệ/đã hỏi)` và "đã hỏi" bằng số câu answered ngoài nhóm 4 của run; dòng
 "Câu bỏ qua" khớp phân bố outcome của `make eval-citations`; "câu lỗi" bằng 0 sau khi chạy lại;
 `compare` có cột "n ghép" nhỏ hơn hoặc bằng số câu hợp lệ của mỗi run.
 
-Kiểm Jev với người và chọn lời câu hỏi en/vi (bộ 30 câu gán nhãn tay), theo thứ tự:
+Kiểm judge với người và chọn lời câu hỏi en/vi (bộ 30 câu gán nhãn tay), theo thứ tự:
 
 ```bash
 # 1. Lập phiếu 30 câu phân tầng (không ghi đè file có sẵn)
@@ -1384,10 +1459,10 @@ make judge-sheet ARGS="--file docs/results/baseline/agent-test-<giờ>.jsonl --o
 #    (id không có trong run được báo một dòng cảnh báo); `summary` nhận cùng cờ
 make eval-answers ARGS="score --file docs/results/baseline/agent-test-<giờ>.jsonl --ids data/testset/judge_labels.csv --repeats 3 --out-dir docs/results/judge/labelled --lang en"
 make eval-answers ARGS="score --file docs/results/baseline/agent-test-<giờ>.jsonl --ids data/testset/judge_labels.csv --repeats 3 --out-dir docs/results/judge/labelled --lang vi"
-# 4. So Jev với người
+# 4. So judge với người (file điểm mang hậu tố của backend: `.qwen-*` hoặc `.jev-*`)
 make judge-agree ARGS="--labels data/testset/judge_labels.csv --labels2 data/testset/judge_labels_2.csv \
-  --scores docs/results/judge/labelled/agent-test-<giờ>.jev-en.jsonl \
-  --scores docs/results/judge/labelled/agent-test-<giờ>.jev-vi.jsonl"
+  --scores docs/results/judge/labelled/agent-test-<giờ>.qwen-en.jsonl \
+  --scores docs/results/judge/labelled/agent-test-<giờ>.qwen-vi.jsonl"
 ```
 
 Đầu ra: phiếu CSV (UTF-8 có BOM, 30 câu phân tầng nhóm 1, 2, 3, 5, cột nhãn để trống: điền
