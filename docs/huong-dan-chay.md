@@ -1064,6 +1064,8 @@ make up
 make llm-check                      # phải 4/4
 make rerank-check                   # phải KHỚP (TEI/vLLM trên GPU box cạnh vLLM), KHÔNG KHỚP thì không đo
 # Cache truy xuất tắt: run_baseline tự ép cache_enabled=false; HITL tắt sẵn ở graph agent
+# Bật bảng tính và thẻ công thức như lượt số chính 06/12 (mặc định trong config là tắt)
+export CALC_TABLE_ENABLED=true FORMULA_CARDS_ENABLED=true
 Q="data/testset/questions.jsonl data/testset/questions_batch3.jsonl data/testset/questions_batch4.jsonl data/testset/questions_multihop.jsonl data/testset/questions_nodes.jsonl"
 S="--file $Q --split test --split-file data/testset/node_split.json --limit 0 --workers 4"
 ```
