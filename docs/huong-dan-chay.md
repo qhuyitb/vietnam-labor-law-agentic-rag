@@ -1048,6 +1048,53 @@ Chi phí (bảng giá modal.com/pricing xem ngày 13/12/2026, tính theo giây):
 24 GiB nên khoảng **1,37 USD/giờ** khi container sống (kể cả lúc rảnh chờ 10 phút trước khi tắt và lúc
 khởi động), tức 30 USD credit được khoảng 21 giờ. Kiểm số thật ở trang Usage của Modal sau buổi.
 
+#### 3.7.3. Danh sách đo trên GPU: tập test 150 câu theo node (13/12)
+
+Số chính của đồ án đo trên **tập test 150 câu** của `data/testset/node_split.json` (30 câu mỗi nhóm; dev
+125 câu không đo lại ở buổi này). Mọi cấu hình **chạy lại từ đầu**, không dùng lại file của lượt
+06–08/12. Judge không nằm trong danh sách này: chấm Qwen3-32B chạy sau, trên các file jsonl đã lưu.
+
+**Chuẩn bị (một lần mỗi buổi)**, endpoint là Vast.ai (mục 3.7.1, tunnel `localhost:8000`) hoặc Modal
+(mục 3.7.2, `make modal-up`; hai đường như nhau với các lệnh đo bên dưới):
+
+```bash
+make up
+# Vast: export LLM_BASE_URL=http://localhost:8000/v1 LLM_MODEL=Qwen/Qwen3-14B-AWQ LLM_API_KEY=EMPTY LLM_PROVIDER_KIND=vllm
+# Modal: set -a; . ./.env.modal; set +a; make modal-up   rồi chép hai dòng export nó in ra
+make llm-check                      # phải 4/4
+make rerank-check                   # phải KHỚP (TEI/vLLM trên GPU box cạnh vLLM), KHÔNG KHỚP thì không đo
+# Cache truy xuất tắt: run_baseline tự ép cache_enabled=false; HITL tắt sẵn ở graph agent
+Q="data/testset/questions.jsonl data/testset/questions_batch3.jsonl data/testset/questions_batch4.jsonl data/testset/questions_multihop.jsonl data/testset/questions_nodes.jsonl"
+S="--file $Q --split test --split-file data/testset/node_split.json --limit 0 --workers 4"
+```
+
+Kiểm mỗi lượt: `wc -l docs/results/baseline/<file>.jsonl` bằng 150 (nhóm 5 một mình: 30) và không dòng nào có
+trường `error`; `config.index_id` là `2026-12-06-v2`. Đổi seed bằng biến `LLM_SEED` (mặc định 42).
+
+| # | Cấu hình | Số lượt | Lệnh |
+|---|---|---|---|
+| 1 | Agent đầy đủ | 5 (seed 42–46) | `for s in 42 43 44 45 46; do LLM_SEED=$s make agent-dev ARGS="$S"; done` |
+| 2 | RAG truyền thống (hybrid + rerank một lần, có `verify_citations`) | 5 (seed 42–46) | `for s in 42 43 44 45 46; do LLM_SEED=$s make baseline-dev ARGS="$S --graph baseline --verify --include-refuse"; done` |
+| 3 | Bỏ Adaptive RAG | 1 | `ADAPTIVE_ENABLED=false make agent-dev ARGS="$S"` |
+| 4 | Bỏ CRAG | 1 | `CRAG_ENABLED=false make agent-dev ARGS="$S"` |
+| 5 | Bỏ Self-RAG | 1 | `SELF_CRITIQUE_ENABLED=false make agent-dev ARGS="$S"` |
+| 6 | Chỉ semantic | 1 | `make baseline-dev ARGS="$S --graph semantic --include-refuse"` |
+| 7 | Không RAG | 1 | `make baseline-dev ARGS="$S --graph no-rag --include-refuse"` |
+| 8 | Bỏ calculate (chỉ nhóm 5) | 1 | xem dưới |
+
+Cấu hình 8 chỉ chạy 30 câu nhóm 5 của tập test:
+
+```bash
+IDS=$(python3 -c "import json;print(','.join(i for i in json.load(open('data/testset/node_split.json'))['test'] if i.startswith('q5-')))")
+CALCULATE_ENABLED=false make agent-dev ARGS="$S --ids $IDS"
+```
+
+Tổng 5 + 5 + 1 + 1 + 1 + 1 + 1 + 1 = 16 lượt. Chạy theo thứ tự bảng; agent đầy đủ lượt seed 42 làm mốc cho
+bảng so sánh. Gộp bảng bằng `make eval-repeats` (mục 3.7), đưa agent trước rồi các ablation, RAG, chỉ
+semantic, không RAG, thêm `--split-file data/testset/node_split.json` và `--questions` gồm đủ năm file câu
+hỏi. Đo tải và độ trễ không nằm ở đây (`--workers 4` làm độ trễ từng câu không dùng để báo cáo). Xong
+buổi: Vast `vastai destroy instance <ID> -y`, Modal `make modal-down`.
+
 ### 3.8. Chạy backend API (GĐ 5)
 
 `make api` chạy FastAPI bọc graph agentic, cho giao diện Next.js và trang quản trị gọi. Chi tiết
