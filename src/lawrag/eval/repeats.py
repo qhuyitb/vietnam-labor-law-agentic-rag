@@ -15,6 +15,12 @@ Bảng theo node đặt agent tích hợp đủ cạnh từng ablation và RAG t
 đúng` cho Adaptive RAG, `CRAG cứu được` (câu vòng đầu chấm chưa đúng, truy xuất lại rồi cuối cùng
 đúng), `Self-RAG sinh lại → đúng`. Ba độ đo sau đọc vết `grade_log`, `critique`, `critique_rounds`
 mà `run_baseline` đã ghi; cấu hình không có node đó thì ô là `–`.
+
+Phần kích hoạt theo vết đếm trên mọi câu × mọi lượt: CRAG kích hoạt (có vòng chấm chưa đúng rồi truy
+xuất lại) và Self-RAG kích hoạt (sinh lại, hoặc truy xuất lại sau một lần chấm correct), tỷ lệ cuối
+cùng đúng, so cặp với cấu hình chỉ bỏ node đó trên câu kích hoạt và trên câu gắn nhãn `crag`,
+`self-rag` ở trường `techniques` của tập chia (nếu có). Run không ghi bản nháp đầu, nên không so được
+bản cuối với bản nháp đầu.
 """
 
 from __future__ import annotations
@@ -116,6 +122,152 @@ def selfrag_counts(rows: list[RunRow], questions: dict[str, Question]) -> Count:
         return None
     regen = [(r, q) for r, q in ok if r.critique_rounds > 0]
     return sum(int(composite_score(r, q)) for r, q in regen), len(regen)
+
+
+def crag_activated(row: RunRow) -> bool:
+    """CRAG kích hoạt: một vòng `grade_context` chấm chưa "correct" (incorrect hay ambiguous) và
+    sau đó có thêm vòng truy xuất (mục `grade_log` kế tiếp)."""
+    return any(g.get("retrieval_eval") != "correct" for g in row.grade_log[:-1])
+
+
+def selfrag_activated(row: RunRow) -> bool:
+    """Self-RAG kích hoạt: self_critique bắt sinh lại (`critique_rounds` > 0) hoặc gửi câu đi truy
+    xuất lại. Vòng truy xuất sau một lần `grade_context` chấm "correct" chỉ có thể do self_critique
+    (ngữ cảnh đủ thì graph đi generate, chỉ self_critique đưa về expand_or_rewrite)."""
+    return row.critique_rounds > 0 or any(
+        g.get("retrieval_eval") == "correct" for g in row.grade_log[:-1]
+    )
+
+
+def _agent_flag(rows: list[RunRow], key: str) -> bool | None:
+    """Cờ `key` của cấu hình agent đọc từ `config` (thiếu khóa là bật); None nếu không phải agent."""
+    config = next((r.config for r in rows if isinstance(r.config, dict)), None) or {}
+    if config.get("graph") != "agent":
+        return None
+    return config.get(key, True) is not False
+
+
+def _rate(hit: int, total: int) -> str:
+    return f"{100 * hit / total:.1f} ({hit}/{total})" if total else "0 câu"
+
+
+def _pair_cell(ref: list[Scores], other: list[Scores], ids: list[set[str]]) -> str:
+    """`thắng / thua / hòa | p` cộng qua các lượt ghép theo thứ tự (lượt thứ i với lượt thứ i), mỗi
+    lượt chỉ trên tập `ids[i]` (thiếu thì dùng tập cuối) mà cả hai cùng có điểm."""
+    wins = losses = ties = 0
+    for n, (a, b) in enumerate(zip(ref, other, strict=False)):
+        for i in ids[min(n, len(ids) - 1)] & set(a) & set(b):
+            wins += a[i] > b[i]
+            losses += a[i] < b[i]
+            ties += a[i] == b[i]
+    p = paired_p_value(wins, losses)
+    return f"{wins} / {losses} / {ties} | {'< 0,001' if p < 0.001 else f'{p:.3f}'}"
+
+
+# (khóa, tên node, nhãn kỹ thuật trong tập chia, cờ cấu hình)
+TRIGGER_NODES = (
+    ("crag", "CRAG", "crag", "crag_enabled"),
+    ("selfrag", "Self-RAG", "self-rag", "self_critique_enabled"),
+)
+
+
+def _ablation_of(runs: dict[str, list[list[RunRow]]], flag: str) -> str | None:
+    """Nhãn cấu hình agent chỉ tắt cờ `flag` (các node CRAG, Self-RAG khác vẫn bật)."""
+    for label, rs in runs.items():
+        flags = {f: _agent_flag(rs[0], f) for _, _, _, f in TRIGGER_NODES}
+        if flags[flag] is False and all(v for f, v in flags.items() if f != flag):
+            return label
+    return None
+
+
+def _trigger_section(
+    runs: dict[str, list[list[RunRow]]],
+    questions: dict[str, Question],
+    composite: dict[str, list[Scores]],
+    reference: str,
+    techniques: dict[str, list[str]] | None,
+) -> list[str]:
+    """Kích hoạt CRAG, Self-RAG theo vết trên mọi câu × mọi lượt, so với bản bỏ node trên cùng câu,
+    và so cặp trên câu gắn nhãn kỹ thuật của tập chia."""
+    lines = [
+        "",
+        "## Kích hoạt CRAG và Self-RAG theo vết (mọi câu × mọi lượt)",
+        "",
+        "Đếm trên mọi câu của mọi lượt, không chỉ câu gắn nhãn. `CRAG kích hoạt`: có vòng "
+        "`grade_context` chấm chưa đúng rồi truy xuất lại. `Self-RAG kích hoạt`: self_critique bắt "
+        "sinh lại hoặc gửi đi truy xuất lại (vòng truy xuất sau một lần chấm correct). `→ đúng`: tỷ "
+        "lệ câu kích hoạt mà câu trả lời cuối đúng tổng hợp. Run không ghi bản nháp đầu nên không đo "
+        "được bản cuối có tốt hơn bản nháp đầu không; thay vào đó so với cấu hình bỏ node đó trên "
+        "cùng câu, cùng thứ tự lượt.",
+        "",
+        "| Cấu hình | câu × lượt | CRAG kích hoạt | CRAG → đúng | Self-RAG kích hoạt "
+        "| sinh lại / truy xuất lại | Self-RAG → đúng |",
+        "|---|---:|---:|---:|---:|---:|---:|",
+    ]
+    activated: dict[str, list[set[str]]] = {}
+    for label, rs in runs.items():
+        crag_on = _agent_flag(rs[0], "crag_enabled")
+        self_on = _agent_flag(rs[0], "self_critique_enabled")
+        if crag_on is None:
+            continue
+        rows = [(n, r) for n, run in enumerate(rs) for r, _ in _ok_rows(run, questions)]
+        hits = {
+            "crag": [(n, r) for n, r in rows if crag_activated(r)],
+            "selfrag": [(n, r) for n, r in rows if selfrag_activated(r)],
+        }
+        right = {
+            key: sum(int(composite[label][n].get(r.id, 0)) for n, r in found)
+            for key, found in hits.items()
+        }
+        regen = sum(r.critique_rounds > 0 for _, r in rows)
+        if label == reference:
+            activated = {
+                key: [{r.id for n, r in found if n == k} for k in range(len(rs))]
+                for key, found in hits.items()
+            }
+        crag_cells = (
+            [_rate(len(hits["crag"]), len(rows)), _rate(right["crag"], len(hits["crag"]))]
+            if crag_on
+            else ["–", "–"]
+        )
+        self_cells = (
+            [
+                _rate(len(hits["selfrag"]), len(rows)),
+                f"{regen} / {len(hits['selfrag']) - regen}",
+                _rate(right["selfrag"], len(hits["selfrag"])),
+            ]
+            if self_on
+            else ["–", "–", "–"]
+        )
+        lines.append(f"| {label} | {len(rows)} | {' | '.join(crag_cells + self_cells)} |")
+    pairs: list[str] = []
+    for key, name, tag, flag in TRIGGER_NODES:
+        other = _ablation_of(runs, flag)
+        if other is None:
+            continue
+        ref, abl = composite[reference], composite[other]
+        if activated.get(key):
+            pairs.append(
+                f"| câu {name} kích hoạt ở {reference} | {other} "
+                f"| {_pair_cell(ref, abl, activated[key])} |"
+            )
+        if techniques:
+            tagged = {i for i in questions if tag in techniques.get(i, [])}
+            pairs.append(
+                f"| câu gắn nhãn {tag} ({len(tagged)}) | {other} | {_pair_cell(ref, abl, [tagged])} |"
+            )
+    if pairs:
+        lines += [
+            "",
+            f"So cặp {reference} với cấu hình bỏ từng node, cộng qua các lượt ghép theo thứ tự "
+            f"(lượt thứ i với lượt thứ i). Thắng là câu {reference} đúng mà bản bỏ node sai; p là "
+            "McNemar chính xác hai phía, chưa hiệu chỉnh cho nhiều phép so.",
+            "",
+            "| Tập câu | So với | thắng / thua / hòa | p |",
+            "|---|---|---:|---:|",
+            *pairs,
+        ]
+    return lines
 
 
 def components(rows: list[RunRow]) -> str:
@@ -228,8 +380,14 @@ def _node_section(
     return lines
 
 
-def render(runs: dict[str, list[list[RunRow]]], questions: dict[str, Question]) -> str:
-    """Báo cáo Markdown: đúng tổng hợp theo nhóm, các độ đo khác, từng lượt, so cặp với mốc."""
+def render(
+    runs: dict[str, list[list[RunRow]]],
+    questions: dict[str, Question],
+    techniques: dict[str, list[str]] | None = None,
+) -> str:
+    """Báo cáo Markdown: đúng tổng hợp theo nhóm, theo node, kích hoạt CRAG/Self-RAG, các độ đo
+    khác, từng lượt, so cặp với mốc. `techniques` (id câu -> nhãn kỹ thuật của tập chia) thêm phần
+    so cặp trên câu gắn nhãn crag, self-rag."""
     scores = {
         m.key: {label: [run_scores(r, questions, m) for r in rs] for label, rs in runs.items()}
         for m in METRICS
@@ -262,6 +420,7 @@ def render(runs: dict[str, list[list[RunRow]]], questions: dict[str, Question]) 
         )
     reference, ref_runs = next(iter(composite.items()))
     lines += _node_section(runs, questions, scores, reference)
+    lines += _trigger_section(runs, questions, composite, reference, techniques)
     others = [m for m in METRICS if m not in (COMPOSITE, FULL_BASIS, ROUTE)]
     lines += [
         "",
@@ -321,16 +480,16 @@ def main(argv: list[str] | None = None) -> int:
         for path in args.questions or default_questions()
         for q in read_questions(Path(path))
     }
+    split = json.loads(args.split_file.read_text(encoding="utf-8"))
     if args.subset != "all":
-        ids = json.loads(args.split_file.read_text(encoding="utf-8"))[args.subset]
-        questions = {i: questions[i] for i in ids}
+        questions = {i: questions[i] for i in split[args.subset]}
     runs: dict[str, list[list[RunRow]]] = {}
     for spec in args.run:
         label, _, files = spec.partition("=")
         rows = [r for f in files.split(",") for r in read_run_rows(Path(f))]
         runs.setdefault(label, []).append(rows)
     try:
-        report = render(runs, questions)
+        report = render(runs, questions, split.get("techniques"))
     except ValueError as exc:
         print(exc, file=sys.stderr)
         return 2
