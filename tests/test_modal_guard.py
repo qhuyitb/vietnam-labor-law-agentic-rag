@@ -8,6 +8,7 @@ from deploy import modal_guard
 from deploy.modal_guard import (
     TokenGuard,
     bearer_ok,
+    judge_command,
     llm_command,
     read_key,
     rerank_command,
@@ -41,6 +42,19 @@ def test_lenh_reranker_chung_card_sau_llm() -> None:
     assert _flag(cmd, "--gpu-memory-utilization") == "0.08"
     assert _flag(cmd, "--port") == str(modal_guard.RERANK_PORT)
     assert _flag(cmd, "--middleware") == "modal_guard.TokenGuard"
+
+
+def test_lenh_judge_qwen3_32b_context_du_cho_request_cham() -> None:
+    cmd = judge_command()
+    assert _flag(cmd, "--model") == "Qwen/Qwen3-32B-AWQ"
+    # request chấm lớn nhất ~22k token (judge_context_chars 40k ký tự + câu hỏi + đầu ra)
+    assert int(_flag(cmd, "--max-model-len")) >= 24576
+    assert _flag(cmd, "--gpu-memory-utilization") == "0.92"
+    assert "--enable-prefix-caching" in cmd
+    assert _flag(cmd, "--port") == str(modal_guard.JUDGE_PORT)
+    assert _flag(cmd, "--middleware") == "modal_guard.TokenGuard"
+    # judge không gọi tool, khóa không nằm trên dòng lệnh
+    assert "--enable-auto-tool-choice" not in cmd and "--api-key" not in cmd
 
 
 @pytest.mark.parametrize("value", ["", "EMPTY", "changeme"])

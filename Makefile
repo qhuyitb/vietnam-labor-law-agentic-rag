@@ -1,4 +1,4 @@
-.PHONY: setup lock lint format test test-all up down gateway-check discover crawl coverage delta update-check update-fetch process generate-article-metadata metadata-pull metadata-push knowledge formula-audit formula-scope formula-cards-check corpus-stats migrate migration index index-payload index-sync validity-roll load-db reindex llm-check langfuse-check data-pull data-pull-raw data-push index-pull index-ensure index-push search rerank-check testset eval-retrieval eval-tune eval-plots eval-citations eval-compare eval-cv eval-answers judge-sheet judge-agree baseline-dev agent-dev testset-batch4 testset-hitl agent-hitl api demo-fallback demo-primary modal-up modal-down create-admin reset-password purge-old api-up api-down monitoring-up monitoring-down loadtest-api loadtest loadtest-report admin-traffic airflow-up airflow-down mail-up mail-down
+.PHONY: setup lock lint format test test-all up down gateway-check discover crawl coverage delta update-check update-fetch process generate-article-metadata metadata-pull metadata-push knowledge formula-audit formula-scope formula-cards-check corpus-stats migrate migration index index-payload index-sync validity-roll load-db reindex llm-check langfuse-check data-pull data-pull-raw data-push index-pull index-ensure index-push search rerank-check testset eval-retrieval eval-tune eval-plots eval-citations eval-compare eval-cv eval-answers judge-sheet judge-agree baseline-dev agent-dev testset-batch4 testset-hitl agent-hitl api demo-fallback demo-primary modal-up modal-down judge-up judge-down create-admin reset-password purge-old api-up api-down monitoring-up monitoring-down loadtest-api loadtest loadtest-report admin-traffic airflow-up airflow-down mail-up mail-down
 
 PY ?= .venv/bin/python
 PIP ?= .venv/bin/pip
@@ -322,6 +322,33 @@ modal-up:         ## Phase 6: deploy vLLM + reranker on one Modal A10, wake the 
 modal-down:       ## Phase 6: stop the Modal app (no GPU billed afterwards; weights stay in the Volume)
 	$(MODAL) app stop $(MODAL_APP) -y
 	@echo "đã dừng; kiểm bằng: $(MODAL) app list (lawrag-gpu phải là stopped)"
+
+# Judge Qwen3-32B-AWQ trên Modal (deviation #79): app riêng lawrag-judge, một card L40S, deploy/modal_judge.py.
+# Dùng chung secret lawrag-gpu với modal-up; rảnh 5 phút thì Modal tự tắt, xong buổi chấm thì judge-down.
+JUDGE_APP ?= lawrag-judge
+
+judge-up:         ## Phase 5: deploy the Qwen3-32B judge on one Modal L40S, wake the container, print the env vars to export
+	@command -v $(MODAL) >/dev/null || { echo "chưa có modal CLI: uv tool install modal (rồi modal token new)"; exit 1; }
+	@log=$$(mktemp); $(MODAL) deploy deploy/modal_judge.py 2>&1 | tee $$log; \
+	url=$$(grep -o 'https://[^ ]*lawrag-judge[^ ]*\.modal\.run' $$log | head -1); rm -f $$log; \
+	if [ -z "$$url" ]; then echo "không thấy URL *.modal.run: deploy lỗi, xem log phía trên"; exit 1; fi; \
+	echo "đánh thức container (lần đầu tải ~19 GB trọng số vào Volume, tới 20 phút; các lần sau vài phút)..."; \
+	code=000; for i in $$(seq 1 15); do \
+		code=$$(curl -s -o /dev/null -w '%{http_code}' -m 170 -H "Authorization: Bearer $${LLM_API_KEY:-none}" "$$url/health"); \
+		if [ "$$code" = 200 ] || [ "$$code" = 401 ]; then break; fi; sleep 10; done; \
+	case $$code in \
+		200) echo "judge sẵn sàng, LLM_API_KEY trong shell khớp secret";; \
+		401) echo "judge sẵn sàng nhưng trả 401: chưa export LLM_API_KEY hoặc khác giá trị trong secret lawrag-gpu";; \
+		*) echo "chưa sẵn sàng (HTTP $$code): xem log bằng 'modal app logs $(JUDGE_APP)', chạy lại make judge-up"; exit 1;; \
+	esac; \
+	echo ""; echo "Judge: $$url/v1"; \
+	echo "Trong shell đã export LLM_API_KEY (giá trị của secret), đặt thêm:"; \
+	echo "  export JUDGE_BACKEND=qwen JUDGE_BASE_URL=$$url/v1 JUDGE_MODEL=Qwen/Qwen3-32B-AWQ JUDGE_API_KEY=\"\$$LLM_API_KEY\""; \
+	echo "rồi make eval-answers ARGS=\"check --file <run.jsonl>\" trước khi chấm; xong buổi: make judge-down"
+
+judge-down:       ## Phase 5: stop the Modal judge app (no GPU billed afterwards; weights stay in the Volume)
+	$(MODAL) app stop $(JUDGE_APP) -y
+	@echo "đã dừng; kiểm bằng: $(MODAL) app list (lawrag-judge phải là stopped)"
 
 # Buổi đo tải (deviation #24): monitoring-up -> loadtest-api -> loadtest (lặp với USERS khác) -> monitoring-down.
 # VLLM_METRICS: địa chỉ /metrics của vLLM trên GPU thuê, ví dụ http://1.2.3.4:41234 (cổng public của Vast)
