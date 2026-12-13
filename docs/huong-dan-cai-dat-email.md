@@ -118,7 +118,7 @@ Web chạy như cũ trong thư mục `web/`.
 |---|---|
 | Đăng ký tài khoản mới | Hiện màn "Kiểm tra hộp thư", nút gửi lại đếm ngược 60 giây; có mail "Xác minh email" |
 | Đăng nhập khi chưa bấm link | Báo email chưa xác minh, có nút gửi lại mail |
-| Bấm nút trong mail | Vào thẳng trang hỏi đáp, đã đăng nhập |
+| Bấm nút trong mail | Hiện "Kích hoạt tài khoản thành công", đã đăng nhập; bấm "Bắt đầu hỏi đáp" để vào trang hỏi đáp |
 | Đăng ký lại cùng email khi chưa xác minh | Được; mail mới đến, link trong mail cũ hết dùng được |
 | Đăng ký bằng tên hiển thị đã có (khác hoa thường cũng tính) | Báo tên đã có người dùng |
 | "Quên mật khẩu?" ở trang đăng nhập | Có mail "Đặt lại mật khẩu"; đặt xong đăng nhập bằng mật khẩu mới |

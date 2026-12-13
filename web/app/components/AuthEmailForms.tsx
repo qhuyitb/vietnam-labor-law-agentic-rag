@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 
 import {
@@ -13,10 +13,18 @@ import {
   verifyEmail,
 } from "@/lib/api.ts";
 
-import { useAuth } from "./AuthProvider";
-import { SubmitButton } from "./SubmitButton";
+import {
+  EMAIL_FORMAT_ERROR,
+  confirmError,
+  isEmail,
+  newPasswordError,
+  passwordPairOk,
+} from "@/lib/validation.ts";
 
-const MIN_PASSWORD = 8;
+import { useAuth } from "./AuthProvider";
+import { ArrowLeftIcon } from "./chat/icons";
+import { FieldError, FieldOk, PasswordInput } from "./Field";
+import { SubmitButton } from "./SubmitButton";
 // Khớp EMAIL_RESEND_COOLDOWN_S của backend: bấm sớm hơn thì backend cũng không gửi thêm mail
 const RESEND_COOLDOWN_S = 60;
 
@@ -74,8 +82,9 @@ export function ResendVerification({
   );
 }
 
-// Màn sau khi đăng ký: chưa đăng nhập, chờ người dùng bấm link trong mail
-export function CheckInbox({ email }: { email: string }) {
+// Màn sau khi đăng ký: chưa đăng nhập, chờ người dùng bấm link trong mail. `onRestart`: quay lại form
+// đăng ký khi gõ sai email (đăng ký tạm với email sai tự hết hạn, backend xóa sau 24 giờ)
+export function CheckInbox({ email, onRestart }: { email: string; onRestart?: () => void }) {
   return (
     <div className="form-card">
       <h1>Kiểm tra hộp thư</h1>
@@ -87,6 +96,14 @@ export function CheckInbox({ email }: { email: string }) {
         Không thấy mail thì xem cả thư mục Spam hoặc Quảng cáo, hoặc gửi lại.
       </p>
       <ResendVerification email={email} justSent />
+      {onRestart && (
+        <p className="muted small">
+          Nhập sai email?{" "}
+          <button type="button" className="link-button" onClick={onRestart}>
+            Đăng ký lại với email khác
+          </button>
+        </p>
+      )}
       <p className="muted">
         Đã xác minh? <Link href="/login">Đăng nhập</Link>
       </p>
@@ -98,8 +115,7 @@ export function CheckInbox({ email }: { email: string }) {
 // lần; token chỉ dùng được một lần nên giữ cờ trong ref để không gửi lần hai rồi báo lỗi nhầm
 export function VerifyEmail() {
   const token = useSearchParams().get("token") ?? "";
-  const { setUser } = useAuth();
-  const router = useRouter();
+  const { user, setUser } = useAuth();
   const sent = useRef(false);
   const [state, setState] = useState<"working" | "done" | "failed">(token ? "working" : "failed");
   const [error, setError] = useState<string>("Link xác minh thiếu mã. Mở lại đúng link trong mail.");
@@ -108,19 +124,32 @@ export function VerifyEmail() {
     if (!token || sent.current) return;
     sent.current = true;
     verifyEmail(token)
-      .then((user) => {
-        setUser(user);
+      // Backend đã đăng nhập sẵn (đặt cookie): dừng ở thẻ thành công, người dùng tự bấm vào hỏi đáp
+      .then((verified) => {
+        setUser(verified);
         setState("done");
-        router.push("/chat");
       })
       .catch((err: unknown) => {
         setError(errorMessage(err));
         setState("failed");
       });
-  }, [token, setUser, router]);
+  }, [token, setUser]);
 
   if (state === "working") return <p className="muted">Đang xác minh email…</p>;
-  if (state === "done") return <p className="muted">Đã xác minh email, đang vào trang hỏi đáp…</p>;
+  if (state === "done") {
+    return (
+      <div className="form-card">
+        <h1 className="auth-done">Kích hoạt tài khoản thành công</h1>
+        <p>
+          Email {user ? <strong>{user.email}</strong> : "của bạn"} đã được xác minh và bạn đã đăng
+          nhập. Từ giờ lịch sử hội thoại được lưu vào tài khoản.
+        </p>
+        <Link href="/chat" className="button">
+          Bắt đầu hỏi đáp
+        </Link>
+      </div>
+    );
+  }
   return (
     <div className="form-card">
       <h1>Không xác minh được</h1>
@@ -135,6 +164,7 @@ export function VerifyEmail() {
 
 export function ForgotPasswordForm() {
   const [email, setEmail] = useState("");
+  const [emailError, setEmailError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [sentTo, setSentTo] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -142,6 +172,7 @@ export function ForgotPasswordForm() {
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
     if (busy) return;
+    if (!isEmail(email)) return setEmailError(EMAIL_FORMAT_ERROR);
     setBusy(true);
     setError(null);
     try {
@@ -162,7 +193,9 @@ export function ForgotPasswordForm() {
           Nếu <strong>{sentTo}</strong> có tài khoản, mail đặt lại mật khẩu đã được gửi. Link hết hạn
           sau 30 phút và chỉ dùng được một lần.
         </p>
-        <p className="muted small">Không thấy mail thì xem cả thư mục Spam hoặc Quảng cáo.</p>
+        <p className="muted small">
+          Không thấy mail thì xem cả thư mục Spam hoặc Quảng cáo. Mỗi phút chỉ gửi được một mail.
+        </p>
         <p className="muted">
           <Link href="/login">Về trang đăng nhập</Link>
         </p>
@@ -171,47 +204,60 @@ export function ForgotPasswordForm() {
   }
 
   return (
-    <form className="form-card" onSubmit={onSubmit}>
+    <form className="form-card" onSubmit={onSubmit} noValidate>
+      <Link href="/login" className="back-link">
+        <ArrowLeftIcon /> Quay lại đăng nhập
+      </Link>
       <h1>Quên mật khẩu</h1>
-      <p className="muted">Nhập email đã đăng ký, hệ thống gửi link để đặt mật khẩu mới.</p>
+      <p className="auth-sub">Nhập email đã đăng ký, hệ thống gửi link để đặt mật khẩu mới.</p>
       <label htmlFor="forgot-email">Email</label>
       <input
         id="forgot-email"
         type="email"
         value={email}
-        onChange={(e) => setEmail(e.target.value)}
+        onChange={(e) => {
+          setEmail(e.target.value);
+          setEmailError(null);
+        }}
+        onBlur={() => setEmailError(email && !isEmail(email) ? EMAIL_FORMAT_ERROR : null)}
         autoComplete="email"
+        placeholder="email@example.com"
         required
+        aria-invalid={emailError ? true : undefined}
+        aria-describedby={emailError ? "forgot-email-error" : undefined}
       />
+      <FieldError id="forgot-email-error" text={emailError} />
       {error && <p className="error">{error}</p>}
       <SubmitButton busy={busy} ready={Boolean(email)} busyLabel="Đang gửi…">
         Gửi link đặt lại
       </SubmitButton>
-      <p className="muted">
-        Nhớ ra mật khẩu? <Link href="/login">Đăng nhập</Link>
-      </p>
     </form>
   );
 }
 
 export function ResetPasswordForm() {
   const token = useSearchParams().get("token") ?? "";
+  const { setUser } = useAuth();
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
+  const [touched, setTouched] = useState(false);
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [expired, setExpired] = useState(false);
 
+  const passwordError = touched || confirm ? newPasswordError(password) : null;
+  const mismatch = confirmError(password, confirm);
+
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
-    if (busy) return;
-    if (password.length < MIN_PASSWORD) return setError("Mật khẩu phải có ít nhất 8 ký tự.");
-    if (password !== confirm) return setError("Hai lần nhập mật khẩu không khớp.");
+    if (busy || !passwordPairOk(password, confirm)) return setTouched(true);
     setBusy(true);
     setError(null);
     try {
       await resetPassword(token, password);
+      // Backend xóa cookie phiên: giao diện cũng về khách, không thì trang đăng nhập báo "đang đăng nhập"
+      setUser(null);
       setDone(true);
     } catch (err) {
       setError(errorMessage(err));
@@ -246,33 +292,38 @@ export function ResetPasswordForm() {
   }
 
   return (
-    <form className="form-card" onSubmit={onSubmit}>
+    <form className="form-card" onSubmit={onSubmit} noValidate>
+      <Link href="/login" className="back-link">
+        <ArrowLeftIcon /> Quay lại đăng nhập
+      </Link>
       <h1>Đặt mật khẩu mới</h1>
-      <label htmlFor="reset-password">Mật khẩu mới (ít nhất 8 ký tự)</label>
-      <input
+      <p className="auth-sub">Đặt xong, mọi thiết bị đang đăng nhập sẽ bị đăng xuất.</p>
+      <label htmlFor="reset-password">Mật khẩu mới</label>
+      <PasswordInput
         id="reset-password"
-        type="password"
+        placeholder="Ít nhất 8 ký tự"
         value={password}
-        onChange={(e) => setPassword(e.target.value)}
+        onChange={setPassword}
+        onBlur={() => setTouched(true)}
         autoComplete="new-password"
-        required
+        error={passwordError}
       />
       <label htmlFor="reset-confirm">Nhập lại mật khẩu mới</label>
-      <input
+      <PasswordInput
         id="reset-confirm"
-        type="password"
         value={confirm}
-        onChange={(e) => setConfirm(e.target.value)}
+        onChange={setConfirm}
         autoComplete="new-password"
-        required
+        error={mismatch}
       />
+      {confirm && !mismatch && !passwordError && <FieldOk text="Mật khẩu đã khớp." />}
       {error && <p className="error">{error}</p>}
       {expired && (
         <p>
           <Link href="/forgot-password">Gửi link đặt lại mới</Link>
         </p>
       )}
-      <SubmitButton busy={busy} ready={Boolean(password && confirm)} busyLabel="Đang lưu…">
+      <SubmitButton busy={busy} ready={passwordPairOk(password, confirm)} busyLabel="Đang lưu…">
         Đặt mật khẩu mới
       </SubmitButton>
     </form>

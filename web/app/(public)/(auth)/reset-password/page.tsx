@@ -7,7 +7,7 @@ export const metadata: Metadata = { title: "Đặt lại mật khẩu · Hỏi �
 
 export default function ResetPasswordPage() {
   return (
-    <div className="page narrow">
+    <div className="auth-form">
       {/* Suspense vì form đọc `?token=` (cacheComponents) */}
       <Suspense fallback={<p className="muted">Đang tải…</p>}>
         <ResetPasswordForm />
