@@ -1048,6 +1048,11 @@ Chi phí (bảng giá modal.com/pricing xem ngày 13/12/2026, tính theo giây):
 24 GiB nên khoảng **1,37 USD/giờ** khi container sống (kể cả lúc rảnh chờ 10 phút trước khi tắt và lúc
 khởi động), tức 30 USD credit được khoảng 21 giờ. Kiểm số thật ở trang Usage của Modal sau buổi.
 
+App cho phép **tối đa 4 card A10 cùng lúc** (`max_containers=4`, mỗi card nhắm khoảng 8 request đồng
+thời). Chạy nhiều lượt đo song song trong nhiều terminal cùng trỏ một URL thì Modal tự bật thêm card,
+lượt xong thì card rảnh tự tắt sau 10 phút. 4 card khoảng 5,5 USD/giờ, tức 30 USD được khoảng 5,5 giờ
+cả 4 card. Chạy 10 câu trước để đo tốc độ thật rồi mới mở hết các lượt.
+
 #### 3.7.3. Danh sách đo trên GPU: tập test 150 câu theo node (13/12)
 
 Số chính của đồ án đo trên **tập test 150 câu** của `data/testset/node_split.json` (30 câu mỗi nhóm; dev

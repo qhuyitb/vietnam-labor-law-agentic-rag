@@ -72,10 +72,13 @@ vllm_cache = modal.Volume.from_name("lawrag-vllm-cache", create_if_missing=True)
     # Container rảnh 10 phút thì tắt; giữ lâu hơn là trả tiền GPU cho lúc không chạy gì
     scaledown_window=10 * MINUTES,
     timeout=STARTUP_TIMEOUT,
-    # Một card là đủ cho lượt đo; chặn Modal tự bật thêm card A10 khi nhiều request dồn tới
-    max_containers=1,
+    # Tối đa 4 card A10 chạy song song khi nhiều lượt đo chạy cùng lúc (người dùng chốt 14/12);
+    # card nào rảnh quá `scaledown_window` thì tự tắt. Cùng một URL, request stateless nên chia
+    # sang card nào cũng được.
+    max_containers=4,
 )
-@modal.concurrent(max_inputs=32)
+# Mỗi card nhắm khoảng 8 request cùng lúc (2 lượt `--workers 4`), quá thì autoscaler bật card mới
+@modal.concurrent(max_inputs=32, target_inputs=8)
 class Gpu:
     @modal.enter()
     def start(self) -> None:
