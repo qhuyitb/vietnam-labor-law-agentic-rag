@@ -18,7 +18,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from lawrag.config import get_settings
 from lawrag.docnum import normalize_doc_num
 from lawrag.eval.testset import GROUP_NAMES, GoldRef, NumericAnswer, Question, read_questions
-from lawrag.numbers import numbers_in
+from lawrag.numbers import numbers_in, numbers_with_unit
 
 OUTCOMES = ("answered", "clarify", "refused", "no_basis")
 ROUTES = ("retrieve", "clarify", "refuse")
@@ -71,6 +71,11 @@ class RunRow(BaseModel):
     route_label: Literal["retrieve", "clarify", "refuse"] | None = None
     expected_route: Literal["retrieve", "clarify", "refuse"] | None = None
     sub_questions: list[str] = Field(default_factory=list)
+    # Vết của node CRAG và Self-RAG (chỉ graph agent): mỗi vòng truy xuất một mục grade_log có
+    # `retrieval_eval`; `critique_rounds` là số lần self_critique gửi về generate sinh lại
+    grade_log: list[dict[str, Any]] = Field(default_factory=list)
+    critique: dict[str, Any] | None = None
+    critique_rounds: int = 0
     latency_s: float = 0.0
     error: str | None = None
     config: dict[str, Any] | str | None = None
@@ -187,25 +192,54 @@ def strip_question_numbers(answer: str, question: str) -> str:
     )
 
 
-def number_correct(answer: str, expected: float | None, *, question: str = "") -> bool | None:
+def _close(value: float, expected: float) -> bool:
+    if expected == 0:
+        return value == 0
+    return abs(value - expected) / abs(expected) <= NUMBER_TOLERANCE
+
+
+def number_correct(
+    answer: str, expected: float | None, *, question: str = "", unit: str = ""
+) -> bool | None:
     """Đúng nếu câu trả lời có một số trong dung sai tương đối 0,5%; None nếu không chấm.
 
     Số hiệu văn bản và số vị trí (Điều, Khoản, Điểm, năm...) bị bỏ trước khi so, để đáp án nhỏ
     như 14 hay 7 không đúng oan chỉ vì câu trả lời nhắc "khoản 7" hay "45/2019/QH14". Có
     `question` thì bỏ thêm số chép lại từ câu hỏi: buổi 18/11, q5-17 trả lời "chưa tính được"
-    mà vẫn đúng oan vì nhắc lại "8 tháng" trùng đáp án 8 ngày.
+    mà vẫn đúng oan vì nhắc lại "8 tháng" trùng đáp án 8 ngày. Có `unit` (đơn vị của
+    `numeric_answer`) thì chỉ nhận số có đơn vị đó đứng ngay sau (deviation #98): số trung gian
+    "2 x 6.000.000 = 12.000.000 đồng" và "12 tháng" khi đáp án là 12 ngày không còn đúng oan.
     """
     if expected is None:
         return None
     if question:
         answer = strip_question_numbers(answer, question)
-    for value in numbers_in(answer):
-        if expected == 0:
-            if value == 0:
-                return True
-        elif abs(value - expected) / abs(expected) <= NUMBER_TOLERANCE:
-            return True
-    return False
+    values = numbers_with_unit(answer, unit) if unit else numbers_in(answer)
+    return any(_close(value, expected) for value in values)
+
+
+def number_needs_review(answer: str, unit: str, *, question: str = "") -> bool:
+    """Câu trả lời nêu từ hai giá trị khác nhau cùng đơn vị đáp án: chỉ gắn cờ để xem tay, không
+    chấm sai, vì có thể là bước trung gian ("lương 6.000.000 đồng ... được 12.000.000 đồng")."""
+    if question:
+        answer = strip_question_numbers(answer, question)
+    distinct: list[float] = []
+    for value in numbers_with_unit(answer, unit):
+        if not any(_close(value, seen) for seen in distinct):
+            distinct.append(value)
+    return len(distinct) >= 2
+
+
+def number_review_needed(row: RunRow, question: Question) -> bool:
+    """Câu nhóm 5 đã trả lời, được chấm số đúng nhưng nêu từ hai giá trị cùng đơn vị: cần xem tay
+    xem kết luận có đúng là đáp án không."""
+    expected = question.numeric_answer
+    if row.error or row.outcome != "answered" or question.group != 5 or expected is None:
+        return False
+    answer = row.final_answer or ""
+    return bool(
+        number_correct(answer, expected.value, question=question.question, unit=expected.unit)
+    ) and number_needs_review(answer, expected.unit, question=question.question)
 
 
 def detail_matches(clarify_question: str, missing_detail: list[str]) -> bool:
@@ -386,6 +420,7 @@ def evaluate(
 
     seen_ids: set[str] = set()
     label_mismatches: list[str] = []
+    number_review: list[str] = []
 
     for row in rows:
         if row.id in seen_ids:
@@ -408,6 +443,8 @@ def evaluate(
             label_mismatches.append(row.id)
         if row.numeric_answer != question.numeric_answer:
             label_mismatches.append(row.id)
+        if number_review_needed(row, question):
+            number_review.append(row.id)
         group_stats = groups[str(question.group)]
         for stats in (group_stats, groups["all"]):
             stats.seen += 1
@@ -449,6 +486,7 @@ def evaluate(
                         row.final_answer or "",
                         question.numeric_answer.value,
                         question=question.question,
+                        unit=question.numeric_answer.unit,
                     )
                 )
 
@@ -520,6 +558,7 @@ def evaluate(
             "by_group": coverage_by_group,
         },
         "label_mismatch_ids": sorted(set(label_mismatches)),
+        "number_review_ids": sorted(number_review),
         "groups": {key: stats.summary() for key, stats in groups.items()},
     }
 
@@ -686,6 +725,10 @@ def render_markdown(report: dict[str, Any], *, run_file: str) -> str:
     mismatches = report["label_mismatch_ids"]
     lines.append(
         f"- Nhãn `gold`/`numeric_answer` trong dòng run khác testset hiện tại: {', '.join(mismatches) if mismatches else 'không'}; điểm được chấm theo `questions.jsonl`."
+    )
+    review = report["number_review_ids"]
+    lines.append(
+        f"- Số đúng nhưng câu trả lời nêu từ hai giá trị cùng đơn vị đáp án, cần xem tay: {', '.join(review) if review else 'không'}."
     )
     lines.append("- Tử/mẫu từng metric được lưu trong JSON đi kèm.")
     return "\n".join(lines) + "\n"

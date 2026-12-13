@@ -15,7 +15,9 @@ test("thông báo đăng ký nêu đủ: lưu gì, để làm gì, giữ bao lâ
   assert.match(REGISTER_NOTICE, /email/);
   assert.match(REGISTER_NOTICE, /thống kê/);
   assert.ok(REGISTER_NOTICE.includes(`${RETENTION_DAYS} ngày`));
-  assert.match(REGISTER_NOTICE, /trang Hồ sơ/);
+  assert.match(REGISTER_NOTICE, /trang Thông tin cá nhân/);
+  // Bản rút gọn: một câu trên form, phần chi tiết ở trang Giới thiệu
+  assert.ok(REGISTER_NOTICE.length <= 140, `${REGISTER_NOTICE.length} ký tự`);
 });
 
 test("câu chữ cho khách và ô hỏi không hứa 'không lưu' khi câu hỏi vẫn được lưu", () => {

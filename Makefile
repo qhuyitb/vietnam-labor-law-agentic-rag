@@ -1,4 +1,4 @@
-.PHONY: setup lock lint format test test-all up down gateway-check discover crawl coverage delta update-check update-fetch process generate-article-metadata metadata-pull metadata-push knowledge formula-audit formula-scope formula-cards-check corpus-stats migrate migration index index-payload index-sync validity-roll load-db reindex llm-check langfuse-check data-pull data-pull-raw data-push index-pull index-ensure index-push search rerank-check testset eval-retrieval eval-tune eval-plots eval-citations eval-compare eval-cv eval-answers judge-sheet judge-agree baseline-dev agent-dev testset-batch4 testset-hitl agent-hitl api demo-fallback demo-primary modal-up modal-down judge-up judge-down create-admin reset-password purge-old api-up api-down monitoring-up monitoring-down loadtest-api loadtest loadtest-report admin-traffic airflow-up airflow-down mail-up mail-down
+.PHONY: setup lock lint format test test-all up down gateway-check discover crawl coverage delta update-check update-fetch process generate-article-metadata metadata-pull metadata-push knowledge formula-audit formula-scope formula-cards-check corpus-stats migrate migration index index-payload index-sync validity-roll load-db reindex llm-check langfuse-check data-pull data-pull-raw data-push index-pull index-ensure index-push search rerank-check testset eval-retrieval eval-tune eval-plots eval-citations eval-compare eval-cv eval-answers judge-sheet judge-agree baseline-dev agent-dev testset-batch4 testset-hitl agent-hitl api demo-fallback demo-primary modal-up modal-down judge-up judge-down create-admin reset-password purge-old api-up api-down monitoring-up monitoring-down loadtest-api loadtest loadtest-report admin-traffic airflow-up airflow-down mail-up mail-down eval-repeats
 
 PY ?= .venv/bin/python
 PIP ?= .venv/bin/pip
@@ -188,6 +188,9 @@ eval-compare:     ## Phase 6: per-question A vs B (agent vs baseline): win/loss/
 eval-cv:          ## Phase 6: stratified 5-fold CV over all questions: mean ± std per fold, bootstrap CI, McNemar (deviation #91)
 	$(PY) -m lawrag.eval.cv $(ARGS)
 
+eval-repeats:     ## Phase 6: repeated runs on the balanced split: mean ± std over runs, McNemar vs the first label (deviation #97)
+	$(PY) -m lawrag.eval.repeats $(ARGS)
+
 eval-answers:     ## Phase 6: answer quality with TypeSafe Jev (score|summary|compare|check) -> docs/results/judge
 	$(PY) -m lawrag.eval.answer_eval $(ARGS)
 
@@ -292,7 +295,7 @@ demo-primary:     ## Phase 6: back to the self-hosted vLLM in .env (removes .env
 	@echo "đang dùng LLM trong .env (vLLM tự host)"
 	$(restart_api)
 
-# GPU trên Modal (deviation #97): vLLM + reranker chung một card A10, app ở deploy/modal_gpu.py.
+# GPU trên Modal (deviation #99): vLLM + reranker chung một card A10, app ở deploy/modal_gpu.py.
 # Cần modal CLI (uv tool install modal), `modal token new` và secret lawrag-gpu (docs/huong-dan-chay.md
 # mục 3.7.2). Container còn sống là tính tiền GPU; rảnh 10 phút thì Modal tự tắt, xong buổi thì modal-down.
 MODAL ?= modal

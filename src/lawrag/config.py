@@ -133,7 +133,10 @@ class Settings(BaseSettings):
     # Cấu hình ablation của graph agent (deviation #62), đổi qua env, không sửa code giữa các lượt:
     # 5a tắt CRAG (bỏ grade_context và expand_or_rewrite, một vòng truy xuất rồi sinh); 5b tắt
     # Self-RAG (bỏ self_critique); 5c tắt multi-hop (gỡ get_related_documents khỏi tool, không
-    # tách câu con); 6 gỡ tool calculate (đo trên nhóm 5).
+    # tách câu con); 6 gỡ tool calculate (đo trên nhóm 5). Bỏ Adaptive RAG: intake vẫn viết câu
+    # độc lập và `as_of` nhưng bỏ route (mọi câu đi truy xuất, không từ chối hay hỏi lại) và không
+    # tách câu con; tool `get_related_documents` vẫn giữ (thay 5c trong bảng ablation, deviation #62).
+    adaptive_enabled: bool = True
     crag_enabled: bool = True
     self_critique_enabled: bool = True
     multihop_enabled: bool = True

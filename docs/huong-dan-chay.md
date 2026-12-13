@@ -795,8 +795,17 @@ make agent-dev ARGS="--limit 0"                 # cả 45 câu dev (43 retrieve 
 # Cấu hình ablation (deviation #62): tắt một thành phần bằng cờ env, tên file có hậu tố no-...
 CRAG_ENABLED=false make agent-dev ARGS="--split test --limit 0"           # 5a -> agent-no-crag-test-<giờ>.jsonl
 SELF_CRITIQUE_ENABLED=false make agent-dev ARGS="--split test --limit 0"  # 5b -> agent-no-selfrag-...
-MULTIHOP_ENABLED=false make agent-dev ARGS="--split test --limit 0"       # 5c -> agent-no-multihop-...
+ADAPTIVE_ENABLED=false make agent-dev ARGS="--split test --limit 0"       # 5c bỏ Adaptive RAG -> agent-no-adaptive-...
+MULTIHOP_ENABLED=false make agent-dev ARGS="--split test --limit 0"       # (cũ, chỉ để tái lập số trước 13/12) -> agent-no-multihop-...
 CALCULATE_ENABLED=false make agent-dev ARGS="--split test --limit 0 --ids <câu nhóm 5>"  # 6
+# Tập test nằm ở nhiều file và có file chia riêng (multihop_split.json): một lệnh cho đủ 150 câu.
+# --split-file lấy id test từ file chia, không theo trường split trong jsonl (26 câu ghi dev nhưng
+# thuộc test); thiếu id hoặc trùng id giữa các file thì dừng với mã 1
+Q="data/testset/questions.jsonl data/testset/questions_batch3.jsonl data/testset/questions_batch4.jsonl data/testset/questions_multihop.jsonl"
+make agent-dev ARGS="--file $Q --split test --split-file data/testset/multihop_split.json --limit 0"
+ADAPTIVE_ENABLED=false make agent-dev ARGS="--file $Q --split test --split-file data/testset/multihop_split.json --limit 0"
+# Kiểm đủ 150 câu: wc -l bằng 150 và không dòng nào có error
+wc -l docs/results/<file vừa ghi>.jsonl
 # Thinking chỉ ở agent_retrieve (dựng phép tính; deviation #60) -> agent-think-retrieve-<split>-<giờ>.jsonl
 AGENT_RETRIEVE_THINKING=true make agent-dev ARGS="--limit 0"
 # Bảng trường hợp cho câu tính toán (deviation #78) -> agent-calc-table-<split>-<giờ>.jsonl;
@@ -824,6 +833,14 @@ make eval-compare ARGS="--a docs/results/baseline/agent-test-<giờ>.jsonl --b d
 # in trung bình ± độ lệch chuẩn của 5 fold, KTC bootstrap 95%, McNemar run đầu với từng run sau
 make eval-cv ARGS="--run agent=<agent-all>.jsonl,<b3-agent>.jsonl --run cs=<cs-all>.jsonl,<b3-cs>.jsonl --out docs/results/cv-<nhãn>.md"
 # Kiểm: "Cỡ fold: 66, 66, 66, 65, 65" và dòng "thiếu N câu" đúng bằng số câu chưa chạy của run đó
+# Đo lặp trên tập cân bằng (deviation #97): cùng nhãn là các lượt của một cấu hình (đổi LLM_SEED mỗi lượt)
+make eval-repeats ARGS="--run agent=<seed42>.jsonl --run agent=<seed43>.jsonl --run cs=<cs-seed42>.jsonl --run cs=<cs-seed43>.jsonl --out docs/results/repeats-<nhãn>.md"
+# Kiểm: cột "Số lượt" đúng số file đã đưa vào; thiếu câu thì lệnh báo id câu thiếu và dừng
+# Bảng "Theo node" (deviation #98) đặt agent đủ cạnh từng ablation và RAG truyền thống: thứ tự dòng là thứ
+# tự --run, nên đưa agent đầy đủ trước, rồi ablation (bỏ Adaptive/CRAG/Self-RAG/calculate), rồi RAG một
+# lần, chỉ semantic, không RAG. Tập câu khác: thêm --split-file data/testset/multihop_split.json
+# (và --questions gồm file câu hỏi mới). Kiểm: cột "Thành phần" khớp cấu hình đã chạy; ô CRAG/Self-RAG
+# là "–" ở cấu hình không có node đó
 # Bản cơ sở chạy cả câu ngoài phạm vi (không có route) để so "không trả lời câu ngoài phạm vi"
 make baseline-dev ARGS="--verify --split test --limit 0 --include-refuse"
 ```
@@ -848,7 +865,7 @@ chỉ agent có nên nằm ở "Chỉ có ở A"); cột `Kết luận` chỉ gh
    → `no_basis`.
 5. `generate` (có khối KẾT QUẢ TÍNH khi tool `calculate` đã chạy) → `verify_citations` (sinh lại tối đa
    1 lần) → `self_critique` (chưa bám ngữ cảnh → sinh lại 1 lần; thiếu ý → thêm một vòng truy xuất nếu
-   còn) → `finalize` → `record_escalation` (ghi bảng `escalations` khi có PostgreSQL).
+   còn) → `finalize` → `record_escalation` (API ghi bảng `escalations`; lượt đo `run_baseline` không ghi).
 
 Graph này chạy cả câu kỳ vọng `refuse`: `--limit` chỉ áp lên câu truy xuất, nên mặc định là 10 câu truy
 xuất + mọi câu từ chối của split (12 câu ở dev) và `--limit 0` là 45 câu. Lệnh luôn chạy với
@@ -880,8 +897,8 @@ chạm kho; nhóm 3 (hiệu lực theo thời điểm) có `as_of` đúng 6/6 v�
 `dev-20261022-141447.jsonl`, q3-06 có `as_of` 2024-07-01 và trả lời theo văn bản cũ; nhóm 4 (không có
 căn cứ) ít `answered` hơn bản cơ sở (4/5); không nhóm nào tụt. `p95` lượt tool dùng để chỉnh ngân sách
 (đề cương: hiệu chỉnh theo phân vị 95). Soát `tool_trace` tìm tool call hỏng do parser hermes, và câu có
-cảnh báo `mô hình không gọi tool` (prompt ReAct chưa đủ rõ). Câu `no_basis` có `escalation_reason` và có
-dòng trong bảng `escalations` (`psql ... -c "select reason, count(*) from escalations group by 1"`).
+cảnh báo `mô hình không gọi tool` (prompt ReAct chưa đủ rõ). Câu `no_basis` có `escalation_reason` trong
+file kết quả; lượt đo không ghi bảng `escalations`, để câu testset không lẫn vào hàng đợi trên trang quản trị.
 
 #### 3.7.1. Bật vLLM trên GPU thuê theo buổi (Vast.ai)
 
@@ -964,9 +981,9 @@ lời, trích dẫn, `citations_in_context` (số trích dẫn có `passage_id` 
 `LLM_BASE_URL` rồi `make llm-check`. Nếu có khóa Langfuse trong `.env` thì mỗi câu có một trace, thiếu
 khóa thì chạy không trace.
 
-#### 3.7.2. Bật vLLM + reranker trên Modal (credit miễn phí, deviation #97)
+#### 3.7.2. Bật vLLM + reranker trên Modal (credit miễn phí, deviation #99)
 
-Thay cho máy Vast ở mục 3.7.1 khi dùng credit 30 USD/tháng của Modal. `deploy/modal_gpu.py` chạy trên
+Thêm một lựa chọn bên cạnh máy Vast ở mục 3.7.1 (không thay, Vast vẫn là đường chính): dùng khi có credit 30 USD/tháng của Modal. `deploy/modal_gpu.py` chạy trên
 **một card A10 24 GB** (cùng kiến trúc sm86, cùng 24 GB với RTX 3090) đúng bố cục đã đo trên Vast
 (deviation #53): Qwen3-14B-AWQ trên vLLM 0.11.0 (image `vllm/vllm-openai:v0.11.0`, cờ y như mục
 3.7.1 trừ `--gpu-memory-utilization 0.80`) bật trước, rồi reranker `vllm serve BAAI/bge-reranker-v2-m3
@@ -1031,7 +1048,56 @@ Chi phí (bảng giá modal.com/pricing xem ngày 13/12/2026, tính theo giây):
 24 GiB nên khoảng **1,37 USD/giờ** khi container sống (kể cả lúc rảnh chờ 10 phút trước khi tắt và lúc
 khởi động), tức 30 USD credit được khoảng 21 giờ. Kiểm số thật ở trang Usage của Modal sau buổi.
 
-#### 3.7.3. Bật judge Qwen3-32B-AWQ (Modal hoặc Vast, deviation #79)
+#### 3.7.3. Danh sách đo trên GPU: tập test 150 câu theo node (13/12)
+
+Số chính của đồ án đo trên **tập test 150 câu** của `data/testset/node_split.json` (30 câu mỗi nhóm; dev
+125 câu không đo lại ở buổi này). Mọi cấu hình **chạy lại từ đầu**, không dùng lại file của lượt
+06–08/12. Judge không nằm trong danh sách này: chấm Qwen3-32B chạy sau, trên các file jsonl đã lưu.
+
+**Chuẩn bị (một lần mỗi buổi)**, endpoint là Vast.ai (mục 3.7.1, tunnel `localhost:8000`) hoặc Modal
+(mục 3.7.2, `make modal-up`; hai đường như nhau với các lệnh đo bên dưới):
+
+```bash
+make up
+# Vast: export LLM_BASE_URL=http://localhost:8000/v1 LLM_MODEL=Qwen/Qwen3-14B-AWQ LLM_API_KEY=EMPTY LLM_PROVIDER_KIND=vllm
+# Modal: set -a; . ./.env.modal; set +a; make modal-up   rồi chép hai dòng export nó in ra
+make llm-check                      # phải 4/4
+make rerank-check                   # phải KHỚP (TEI/vLLM trên GPU box cạnh vLLM), KHÔNG KHỚP thì không đo
+# Cache truy xuất tắt: run_baseline tự ép cache_enabled=false; HITL tắt sẵn ở graph agent
+# Bật bảng tính và thẻ công thức như lượt số chính 06/12 (mặc định trong config là tắt)
+export CALC_TABLE_ENABLED=true FORMULA_CARDS_ENABLED=true
+Q="data/testset/questions.jsonl data/testset/questions_batch3.jsonl data/testset/questions_batch4.jsonl data/testset/questions_multihop.jsonl data/testset/questions_nodes.jsonl"
+S="--file $Q --split test --split-file data/testset/node_split.json --limit 0 --workers 4"
+```
+
+Kiểm mỗi lượt: `wc -l docs/results/baseline/<file>.jsonl` bằng 150 (nhóm 5 một mình: 30) và không dòng nào có
+trường `error`; `config.index_id` là `2026-12-06-v2`. Đổi seed bằng biến `LLM_SEED` (mặc định 42).
+
+| # | Cấu hình | Số lượt | Lệnh |
+|---|---|---|---|
+| 1 | Agent đầy đủ | 5 (seed 42–46) | `for s in 42 43 44 45 46; do LLM_SEED=$s make agent-dev ARGS="$S"; done` |
+| 2 | RAG truyền thống (hybrid + rerank một lần, có `verify_citations`) | 5 (seed 42–46) | `for s in 42 43 44 45 46; do LLM_SEED=$s make baseline-dev ARGS="$S --graph baseline --verify --include-refuse"; done` |
+| 3 | Bỏ Adaptive RAG | 1 | `ADAPTIVE_ENABLED=false make agent-dev ARGS="$S"` |
+| 4 | Bỏ CRAG | 1 | `CRAG_ENABLED=false make agent-dev ARGS="$S"` |
+| 5 | Bỏ Self-RAG | 1 | `SELF_CRITIQUE_ENABLED=false make agent-dev ARGS="$S"` |
+| 6 | Chỉ semantic | 1 | `make baseline-dev ARGS="$S --graph semantic --include-refuse"` |
+| 7 | Không RAG | 1 | `make baseline-dev ARGS="$S --graph no-rag --include-refuse"` |
+| 8 | Bỏ calculate (chỉ nhóm 5) | 1 | xem dưới |
+
+Cấu hình 8 chỉ chạy 30 câu nhóm 5 của tập test:
+
+```bash
+IDS=$(python3 -c "import json;print(','.join(i for i in json.load(open('data/testset/node_split.json'))['test'] if i.startswith('q5-')))")
+CALCULATE_ENABLED=false make agent-dev ARGS="$S --ids $IDS"
+```
+
+Tổng 5 + 5 + 1 + 1 + 1 + 1 + 1 + 1 = 16 lượt. Chạy theo thứ tự bảng; agent đầy đủ lượt seed 42 làm mốc cho
+bảng so sánh. Gộp bảng bằng `make eval-repeats` (mục 3.7), đưa agent trước rồi các ablation, RAG, chỉ
+semantic, không RAG, thêm `--split-file data/testset/node_split.json` và `--questions` gồm đủ năm file câu
+hỏi. Đo tải và độ trễ không nằm ở đây (`--workers 4` làm độ trễ từng câu không dùng để báo cáo). Xong
+buổi: Vast `vastai destroy instance <ID> -y`, Modal `make modal-down`.
+
+#### 3.7.4. Bật judge Qwen3-32B-AWQ (Modal hoặc Vast, deviation #79)
 
 Judge chấm câu trả lời (mục 3.8 "Chấm chất lượng câu trả lời") là Qwen3-32B-AWQ tự host bằng vLLM
 0.11.0. Code chỉ đọc `JUDGE_BASE_URL`, `JUDGE_MODEL`, `JUDGE_API_KEY` (`JUDGE_BACKEND=qwen` là mặc
@@ -1426,7 +1492,7 @@ make admin-traffic                    # khoảng 25 s mỗi câu; ARGS="--seed 1
 
 ### 3.8. Chấm chất lượng câu trả lời bằng judge Qwen3-32B (GĐ 6, deviation #79)
 
-Judge mặc định (`JUDGE_BACKEND=qwen`) là Qwen3-32B-AWQ tự host: bật theo mục 3.7.3 (Modal hoặc Vast)
+Judge mặc định (`JUDGE_BACKEND=qwen`) là Qwen3-32B-AWQ tự host: bật theo mục 3.7.4 (Modal hoặc Vast)
 và export `JUDGE_BASE_URL`, `JUDGE_MODEL`, `JUDGE_API_KEY`. Muốn chạy lại kết quả Jev cũ thì
 `JUDGE_BACKEND=jev` và `TYPESAFE_API_KEY` trong `.env`. Chỉ câu `answered` ngoài nhóm 4 được chấm.
 Hai backend hỏi cùng các câu hỏi nguyên tử và tính chỉ số y hệt; Qwen trả phán quyết cứng (1/0)

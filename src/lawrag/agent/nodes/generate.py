@@ -256,9 +256,12 @@ def fit_context(
     return kept, len(passages) - len(kept)
 
 
-VERIFIED_HEAD = (
-    "KẾT QUẢ TÍNH (đã kiểm theo bảng trường hợp; chép đúng con số, trích dẫn đoạn chứa công thức):"
-)
+# Tiêu đề khối KẾT QUẢ TÍNH nhắc cả quy tắc 9 và 11 của prompt: buổi đo 07/12 (5 lượt, tập cân
+# bằng), câu có bảng trường hợp đạt chỉ còn một câu kết luận trích đúng đoạn công thức (trung bình
+# 1,2 trích dẫn, trung vị 85 ký tự), bỏ mất Điều quy định cách tính thời gian, tiền lương dù đoạn
+# đó có trong ngữ cảnh
+_CALC_CITE = "trích dẫn đoạn chứa công thức và mọi đoạn khác đã dùng, nêu căn cứ theo từng ý"
+VERIFIED_HEAD = f"KẾT QUẢ TÍNH (đã kiểm theo bảng trường hợp; chép đúng con số, {_CALC_CITE}):"
 WITHHELD_BLOCK = (
     "CHƯA TÍNH ĐƯỢC CHẮC CHẮN: phép tính chưa qua bước kiểm ({reason}). Đây là giới hạn của bước "
     "tính, không phải ngữ cảnh thiếu căn cứ: nếu các đoạn có quy định trả lời được câu hỏi thì "
@@ -295,7 +298,7 @@ def calculations_block(state: State) -> str:
             f"(công thức từ passage_id={c.passage_id})"
         )
         lines += [f"  CHÚ Ý: {note.removeprefix('LƯU Ý: ')}" for note in c.notes]
-    head = "KẾT QUẢ TÍNH (chép đúng con số, trích dẫn đoạn chứa công thức):"
+    head = f"KẾT QUẢ TÍNH (chép đúng con số, {_CALC_CITE}):"
     if any(c.notes for c in calculations):
         head += (
             "\nPhép tính có dòng CHÚ Ý có thể thiếu dữ kiện hoặc dùng sai tỷ lệ: có phép tính khác"

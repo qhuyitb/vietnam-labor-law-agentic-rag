@@ -7,7 +7,7 @@ export const metadata: Metadata = { title: "Đăng nhập · Hỏi đáp pháp l
 
 export default function LoginPage() {
   return (
-    <div className="page narrow">
+    <div className="auth-form">
       {/* Suspense vì form đọc `?next=` (cacheComponents) */}
       <Suspense fallback={<p className="muted">Đang tải…</p>}>
         <LoginForm />

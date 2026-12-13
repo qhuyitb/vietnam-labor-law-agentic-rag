@@ -14,7 +14,7 @@ vĩnh viễn sang đường mới, giữ query string (`redirects()` trong `next
 
 - **Trang chủ (`/`).** Ô hỏi nhanh (gửi sang `/chat?q=`, khung chat tự gửi một lần rồi xóa
   `?q`), bản xem trước một câu trả lời, số liệu kho, sáu chủ đề thường gặp (bấm là hỏi câu mẫu),
-  văn bản mới ban hành, phạm vi và giới hạn. Viết cho người dùng; phần kỹ thuật ở `/about`. Các trang trừ khung chat có header và footer chung (`app/(public)/(site)/layout.tsx`).
+  văn bản mới ban hành, phạm vi và giới hạn. Viết cho người dùng; phần kỹ thuật ở `/about`. Các trang trừ khung chat và các trang đăng nhập, đăng ký, quên và đặt lại mật khẩu, xác minh email có header và footer chung (`app/(public)/(site)/layout.tsx`).
 - **Chatbot ở góc màn hình (#160).** Mọi trang có header và footer (trừ `/login`, `/register`) có nút
   tròn mascot ở góc phải dưới; khoảng 3 giây sau khi vào trang nút lắc và chào một lần mỗi phiên trình
   duyệt (trang chủ không chào). Bấm mở cửa sổ chat nhỏ (nạp lười, màn dưới 640px thành sheet toàn
@@ -75,13 +75,23 @@ vĩnh viễn sang đường mới, giữ query string (`redirects()` trong `next
   bổ sung" và tin nhắn tiếp theo gọi `/resume/stream` (SSE như `/stream`: lượt bổ sung chạy lại cả vòng
   truy xuất nên cũng hiện từng bước, review #133 W12). Hỏi lại kiểu `awaiting_reply: false` (intake thấy câu
   thiếu ý) thì tin nhắn tiếp theo là câu hỏi mới cùng `session_id`.
-- **Tài khoản (US01–US04).** `/register` (có ô nhập lại mật khẩu), `/login`. Trên mọi trang, kể cả
-  hỏi đáp, bấm avatar ở góc phải header mở menu: Thông tin cá nhân & Đổi mật khẩu (cửa sổ hai tab
-  `ProfileModal`, mở tại chỗ nên không mất hội thoại đang dở), Trang quản trị (admin), Đăng xuất. Trang
-  `/profile` vẫn có cùng các form. Tab/mục thứ ba **Xóa tài khoản** (`DELETE /auth/me`): nhập lại mật
-  khẩu và tích xác nhận; quản trị viên chỉ thấy hướng dẫn thu hồi quyền admin trước (backend không cho
-  admin tự xóa qua API). Form đăng ký có đoạn thông báo xử lý dữ liệu và ô "Tôi đã đọc và đồng ý"
-  (chưa tích thì nút bị vô hiệu); ô hỏi nhắc không nhập thông tin định danh; trang Giới thiệu mục
+- **Tài khoản (US01–US04).** `/register`, `/login` có link "← Quay lại Hỏi đáp" ở đầu khung. Mọi ô
+  mật khẩu có nút con mắt ẩn/hiện (`Field.tsx`); lỗi hiện ngay dưới đúng ô: email sai dạng (kiểm khi
+  rời ô, cùng quy tắc với backend, `lib/validation.ts`), mật khẩu dưới 8 ký tự, hai ô chưa khớp, trùng
+  mật khẩu cũ, sai email hoặc mật khẩu (dưới ô mật khẩu), trùng tên hay trùng email (mã `name_taken`,
+  `email_taken` từ backend). Trên mọi trang, kể cả hỏi đáp, bấm avatar ở góc phải header mở menu:
+  Thông tin cá nhân (sang trang `/profile`, không còn cửa sổ nổi), Trang quản trị (admin), Đăng xuất.
+  **`/profile`** (`AccountPage.tsx`) có cột trái (thẻ tóm tắt: avatar, tên hiển thị, email kèm nhãn đã
+  xác minh, vai trò; menu dọc; link quay lại Hỏi đáp) và cột phải hiện một mục, mục đang mở nằm trên
+  địa chỉ (`?muc=mat-khau`, `?muc=xoa-tai-khoan`) để tải lại trang vẫn đúng chỗ; ở trang này nút tài
+  khoản trên header sáng như mục đang xem. Thông tin cơ bản: sửa tên hiển thị (nút "Lưu thay đổi" chỉ
+  sáng khi tên đổi), email chỉ đọc. Đổi mật khẩu xong hiện banner ở đầu trang. Mục **Xóa tài khoản**
+  (`DELETE /auth/me`) trong khung viền đỏ: nhập lại mật khẩu và tích xác nhận; quản trị viên chỉ thấy
+  hướng dẫn thu hồi quyền admin trước (backend không cho admin tự xóa qua API). Rời trang hỏi đáp để
+  sang `/profile` thì câu đang trả lời dở bị dừng; hội thoại đã lưu mở lại được từ lịch sử. Form đăng
+  ký có đoạn thông báo xử lý dữ liệu rút gọn (chi tiết ở trang Giới thiệu) và ô "Tôi đã đọc và đồng ý"
+  (chưa tích thì nút bị khóa, dòng nhắc nằm dưới nút); màn "Kiểm tra hộp thư" có link đăng ký lại với
+  email khác; ô hỏi nhắc không nhập thông tin định danh; trang Giới thiệu mục
   "Dữ liệu của bạn" nêu đúng lưu gì, bao lâu, xóa thế nào. Mọi câu chữ này ở `lib/privacy.ts`, khớp
   mục "Dữ liệu cá nhân" của `src/lawrag/api/README.md` (review #133). Phiên nằm trong cookie httpOnly do backend
   đặt; giao diện hỏi `/auth/me` khi mở trang để biết ai đang đăng nhập.
@@ -118,13 +128,16 @@ vĩnh viễn sang đường mới, giữ query string (`redirects()` trong `next
 |---|---|
 | `app/(public)/layout.tsx`, `app/(admin)/layout.tsx`, `app/components/DocumentHead.tsx`, `AuthProvider.tsx`, `SiteHeader.tsx` | Hai root layout (trang công khai nạp `globals.css`, khu quản trị nạp `admin.css`; chuyển giữa hai khu là tải lại trang), phần `<head>` chung, người đang đăng nhập (`/auth/me`), header công khai. `app/global-not-found.tsx` là trang 404 chung (cờ `experimental.globalNotFound`). |
 | `app/(public)/chat/page.tsx`, `app/components/Home.tsx`, `chat/ChatApp.tsx` | Trang hỏi đáp: phiên (`session_id`), gửi câu hỏi qua `/stream`, câu bổ sung qua `/resume/stream`, nút dừng. `ChatApp` dựng lại khi đổi người dùng. |
-| `app/(public)/(site)/` | Nhóm trang có header chung (đăng nhập, đăng ký, hồ sơ, giới thiệu, tra cứu văn bản); trang hỏi đáp `/chat` nằm ngoài nhóm (có header chung nhưng không có footer, khung chat chiếm phần còn lại của màn hình). |
+| `app/(public)/(auth)/` | Đăng nhập, đăng ký, quên và đặt lại mật khẩu, xác minh email: bố cục chia đôi `AuthSplit` (form trái, panel nền navy có lưới như hero trang chủ bên phải, màn < 900px ẩn panel), không có header và footer của site. |
+| `app/(public)/(site)/` | Nhóm trang có header chung (hồ sơ, giới thiệu, tra cứu văn bản, góp ý); trang hỏi đáp `/chat` nằm ngoài nhóm (có header chung nhưng không có footer, khung chat chiếm phần còn lại của màn hình). |
 | `app/components/portal/` | `HomePage`, `FeedbackPage`, `SiteFeedbackForm`, `DocumentSearch`, `DocumentView`; `SiteHeader`, `SiteFooter` ở `app/components/`. |
-| `app/components/chat/` | `useChat` (hook hội thoại dùng chung cho `/chat` và cửa sổ nhỏ: gửi qua `/stream`, bổ sung qua `/resume/stream`, dừng, nạp lại, số lượt khách, giữ hội thoại khách trong `sessionStorage`), `GuestQuota` (dòng số lượt còn lại, thẻ hết lượt), `FeedbackBar` (Hữu ích / Chưa tốt), `Sidebar` (tạo mới, lịch sử, sửa tên, xóa), `CitationPanel`, `Composer` (ô nhập tự giãn; `compact` cho cửa sổ nhỏ), `ProfileModal` (cửa sổ hồ sơ, mở từ menu tài khoản trên header), `icons` (SVG viết tay, avatar). |
+| `app/components/chat/` | `useChat` (hook hội thoại dùng chung cho `/chat` và cửa sổ nhỏ: gửi qua `/stream`, bổ sung qua `/resume/stream`, dừng, nạp lại, số lượt khách, giữ hội thoại khách trong `sessionStorage`), `GuestQuota` (dòng số lượt còn lại, thẻ hết lượt), `FeedbackBar` (Hữu ích / Chưa tốt), `Sidebar` (tạo mới, lịch sử, sửa tên, xóa), `CitationPanel`, `Composer` (ô nhập tự giãn; `compact` cho cửa sổ nhỏ), `icons` (SVG viết tay, avatar). |
 | `app/components/widget/` | Chatbot ở góc màn hình (#160): `WidgetProvider` (context trong layout `(site)`: mở/đóng, hội thoại, câu đang gõ, chấm đỏ, văn bản đang xem), `ChatLauncher` (nút tròn, lắc, bong bóng chào, ẩn ở `/login`, `/register`), `ChatWidget` (cửa sổ chat nhỏ, nạp lười bằng `next/dynamic`), `Mascot` (SVG con robot), `widget.module.css`. Hiệu ứng mở/đóng dùng `motion`. |
-| `app/login`, `app/register`, `app/profile`, `app/components/AuthForms.tsx` | Đăng nhập, đăng ký, hồ sơ và đổi mật khẩu. |
-| `app/verify-email`, `app/forgot-password`, `app/reset-password`, `app/components/AuthEmailForms.tsx` | Luồng qua email: màn "kiểm tra hộp thư" sau đăng ký và nút gửi lại mail xác minh (cũng hiện ở trang đăng nhập khi backend trả 403 `email_unverified`), trang mở link xác minh (gửi token một lần rồi vào `/chat`), quên mật khẩu, đặt mật khẩu mới từ link trong mail. |
-| `app/components/SubmitButton.tsx` | Nút gửi form dùng chung (góp ý, đăng nhập, đăng ký, hồ sơ): sẵn sàng, đang gửi (vòng xoay, `aria-busy`), khóa (viền đứt nét kèm dòng nói còn thiếu gì). |
+| `app/login`, `app/register`, `app/components/AuthForms.tsx` | Đăng nhập, đăng ký; các form của trang tài khoản (tên hiển thị, đổi mật khẩu, xóa tài khoản). |
+| `app/profile`, `app/components/AccountPage.tsx` | Trang tài khoản hai cột thay cho cửa sổ nổi cũ: thẻ tóm tắt, menu dọc, một mục mỗi lần (`?muc=`). |
+| `app/components/Field.tsx`, `lib/validation.ts` | Ô mật khẩu có nút ẩn/hiện, dòng lỗi dưới ô; kiểm tra email, độ dài và khớp mật khẩu (cùng quy tắc backend). |
+| `app/verify-email`, `app/forgot-password`, `app/reset-password`, `app/components/AuthEmailForms.tsx` | Luồng qua email: màn "kiểm tra hộp thư" sau đăng ký và nút gửi lại mail xác minh (cũng hiện ở trang đăng nhập khi backend trả 403 `email_unverified`), trang mở link xác minh (gửi token một lần rồi hiện thẻ kích hoạt thành công, có nút vào `/chat`), quên mật khẩu, đặt mật khẩu mới từ link trong mail. |
+| `app/components/SubmitButton.tsx` | Nút gửi form dùng chung (góp ý, đăng nhập, đăng ký, hồ sơ): sẵn sàng, đang gửi (vòng xoay, `aria-busy`), khóa (viền liền, nền tối mờ, chữ xám, con trỏ not-allowed; dòng nói còn thiếu gì nằm dưới nút). Sẵn sàng là màu nhấn xanh ngọc; `danger` đỏ đặc. |
 | `app/components/StepList.tsx`, `AnswerView.tsx` | Các bước của Agent; câu trả lời theo outcome, thẻ trích dẫn, cảnh báo. |
 | `app/(admin)/admin/`, `app/components/admin/` | Khu quản trị: `(panel)/<mục>/page.tsx` trong khung `AdminShell` (sidebar, chặn theo vai trò, số đếm), `login/` ngoài khung; mỗi mục một component (`AdminOverview`, `Questions`, `Unanswered`, `Feedback`, `Documents`, `Users`, `AdminLog`, `System`), `Dialog`, `Drawer`, `charts/DayCharts`, khối dựng chung `ui.tsx`. Hook `useLoad` (`app/components/`) tải theo bộ lọc, bỏ phản hồi cũ về muộn. |
 | `components/ui/`, `hooks/`, `components.json`, `lib/utils.ts` | Component shadcn/ui sinh bằng `npx shadcn@latest add <tên>` (Base UI, style nova). Giữ bản sinh ra, chỉ sửa token hoặc chữ tiếng Việt; `sonner.tsx` đọc sáng/tối từ `data-theme` thay `next-themes`. ESLint bỏ qua hai thư mục này. |

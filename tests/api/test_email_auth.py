@@ -75,6 +75,9 @@ def test_dang_ky_chua_dang_nhap_va_gui_mail_xac_minh() -> None:
     [mail] = mailer.sent
     assert mail.to == EMAIL and "Xác minh" in mail.subject
     assert token_of(mail, "/verify-email") in mail.html
+    assert EMAIL in mail.html and "<em>Thông tin tài khoản:</em>" in mail.html
+    assert re.search(r"- Ngày tạo: \d{2}/\d{2}/\d{4} \d{2}:\d{2}:\d{2}\n", mail.text)
+    assert "chưa xác minh thì chưa đăng nhập được" in mail.text
 
 
 def test_chua_xac_minh_thi_dang_nhap_bi_chan_co_ma_rieng() -> None:
@@ -349,6 +352,42 @@ def test_bang_chi_giu_ban_bam_cua_link() -> None:
 def test_email_sai_dang_thi_422(email) -> None:
     client, _, _ = verifying_client()
     assert register(client, email=email).status_code == 422
+
+
+@pytest.mark.parametrize(
+    "email",
+    [
+        "a@gmail.co",
+        "a@gmail.xom",
+        "A@Gmail.Con",
+        "a@gmail.com.vn",
+        "a@gmai.com",
+        "a@gmial.com",
+        "a@yahoo.co",
+        "a@congty.xom",
+    ],
+)
+def test_ten_mien_go_nham_thi_422(email) -> None:
+    client, _, mailer = verifying_client()
+    assert register(client, email=email).status_code == 422
+    assert mailer.sent == []
+
+
+@pytest.mark.parametrize(
+    "email",
+    [
+        "a@gmail.com",
+        "A@Gmail.COM",
+        "a@congty.co",
+        "a@yahoo.com.vn",
+        "a@hotmail.co.uk",
+        "a@outlook.fr",
+        "a@stu.ptit.edu.vn",
+    ],
+)
+def test_ten_mien_that_van_dang_ky_duoc(email) -> None:
+    client, _, _ = verifying_client()
+    assert register(client, email=email).status_code == 201
 
 
 def test_ten_trung_khong_phan_biet_hoa_thuong_khoang_trang() -> None:

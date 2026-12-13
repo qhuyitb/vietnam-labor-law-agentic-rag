@@ -36,7 +36,7 @@ export function ConfirmDialog({
   const closeBtn = useRef<HTMLButtonElement>(null);
   // chiều cao hộp lúc bấm xác nhận: hộp thông báo kết quả giữ đúng cỡ đó, chỉ đổi nội dung bên trong
   const [frozenHeight, setFrozenHeight] = useState<number | undefined>(undefined);
-  // giữ hàm mới nhất trong ref để effect chỉ chạy một lần khi mở (xem ProfileModal)
+  // giữ hàm mới nhất trong ref để effect chỉ chạy một lần khi mở
   const cancel = useRef(onCancel);
   const isBusy = useRef(busy);
   useEffect(() => {
