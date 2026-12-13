@@ -56,6 +56,8 @@ function validationDetail(items: unknown[]): string {
       ? "Mật khẩu phải có ít nhất 8 ký tự."
       : "Mật khẩu không hợp lệ.";
   }
+  if (field === "display_name") return "Tên hiển thị tối đa 120 ký tự.";
+  if (field === "token") return "Link không hợp lệ. Mở lại đúng link trong mail.";
   if (field === "question" || field === "reply") return "Nội dung không được để trống.";
   if (field === "reason") return "Lý do tối đa 500 ký tự.";
   if (field === "note") return "Ghi chú tối đa 1000 ký tự.";
@@ -231,6 +233,20 @@ export const register = (email: string, password: string, displayName: string) =
   request<User>("POST", "auth/register", { email, password, display_name: displayName });
 
 export const logout = () => request<void>("POST", "auth/logout");
+
+// Xác minh email và đặt lại mật khẩu bằng link một lần trong mail (token lấy từ `?token=` của trang)
+export const verifyEmail = (token: string) =>
+  request<User>("POST", "auth/verify-email", { token });
+
+// Gửi lại mail xác minh, quên mật khẩu: backend luôn trả 204 dù email có tài khoản hay không
+export const resendVerification = (email: string) =>
+  request<void>("POST", "auth/resend-verification", { email });
+
+export const forgotPassword = (email: string) =>
+  request<void>("POST", "auth/forgot-password", { email });
+
+export const resetPassword = (token: string, newPassword: string) =>
+  request<void>("POST", "auth/reset-password", { token, new_password: newPassword });
 
 export const updateProfile = (displayName: string) =>
   request<User>("PATCH", "auth/me", { display_name: displayName });
@@ -490,6 +506,8 @@ export function errorMessage(e: unknown): string {
     if (status === 429 && code === "guest_quota") {
       return detail || "Bạn đã dùng hết câu hỏi miễn phí trong 24 giờ. Đăng nhập để hỏi tiếp.";
     }
+    // Đăng ký lại ngay sau khi vừa gửi mail xác minh: câu của backend nói rõ lý do và số giây
+    if (status === 429 && code === "mail_cooldown") return capitalize(detail);
     if (status === 429) {
       return `Bạn thao tác quá nhanh, vui lòng thử lại sau ${retry_after_s ?? "ít"} giây.`;
     }
