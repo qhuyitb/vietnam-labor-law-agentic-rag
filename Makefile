@@ -1,4 +1,4 @@
-.PHONY: setup lock lint format test test-all up down gateway-check discover crawl coverage delta update-check update-fetch process generate-article-metadata metadata-pull metadata-push knowledge formula-audit formula-scope formula-cards-check corpus-stats migrate migration index index-payload index-sync validity-roll load-db reindex llm-check langfuse-check data-pull data-pull-raw data-push index-pull index-ensure index-push search rerank-check testset eval-retrieval eval-tune eval-plots eval-citations eval-compare eval-cv eval-answers judge-sheet judge-agree baseline-dev agent-dev testset-batch4 testset-hitl agent-hitl api demo-fallback demo-primary modal-up modal-down judge-up judge-down create-admin reset-password purge-old api-up api-down monitoring-up monitoring-down loadtest-api loadtest loadtest-report admin-traffic airflow-up airflow-down mail-up mail-down eval-repeats
+.PHONY: setup lock lint format test test-all up down gateway-check discover crawl coverage delta update-check update-fetch process generate-article-metadata metadata-pull metadata-push knowledge formula-audit formula-scope formula-cards-check corpus-stats migrate migration index index-payload index-sync validity-roll load-db reindex llm-check langfuse-check data-pull data-pull-raw data-push index-pull index-ensure index-push search rerank-check testset eval-retrieval eval-tune eval-plots eval-citations eval-compare eval-cv eval-answers judge-sheet judge-agree baseline-dev agent-dev testset-batch4 testset-hitl agent-hitl api demo-fallback demo-primary modal-up modal-down judge-up judge-down modal-session create-admin reset-password purge-old api-up api-down monitoring-up monitoring-down loadtest-api loadtest loadtest-report admin-traffic airflow-up airflow-down mail-up mail-down eval-repeats
 
 PY ?= .venv/bin/python
 PIP ?= .venv/bin/pip
@@ -352,6 +352,11 @@ judge-up:         ## Phase 5: deploy the Qwen3-32B judge on one Modal L40S, wake
 judge-down:       ## Phase 5: stop the Modal judge app (no GPU billed afterwards; weights stay in the Volume)
 	$(MODAL) app stop $(JUDGE_APP) -y
 	@echo "đã dừng; kiểm bằng: $(MODAL) app list (lawrag-judge phải là stopped)"
+
+# Một buổi GPU trên Modal không cần ngồi canh: hàng đợi job (deploy/session_jobs.toml), chặn chi phí ước
+# lượng ở 29 USD (credit 30), tự dừng app khi xong, bị ngắt hay chạm ngưỡng. Cần LLM_API_KEY trong shell.
+modal-session:    ## Phase 6: run the queued Modal GPU jobs under a spend cap, stop the apps when done (ARGS="--phase measure|judge --dry-run")
+	$(PY) deploy/modal_session.py $(ARGS)
 
 # Buổi đo tải (deviation #24): monitoring-up -> loadtest-api -> loadtest (lặp với USERS khác) -> monitoring-down.
 # VLLM_METRICS: địa chỉ /metrics của vLLM trên GPU thuê, ví dụ http://1.2.3.4:41234 (cổng public của Vast)

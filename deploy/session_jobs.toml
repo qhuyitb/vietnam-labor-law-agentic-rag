@@ -1,0 +1,164 @@
+# Danh sách việc cho `make modal-session` (deploy/modal_session.py), theo docs/huong-dan-chay.md
+# mục 3.7.3 (16 lượt đo trên tập test 150 câu + lượt HITL) và 3.7.4 (judge chấm từng file).
+# Mỗi job là một lệnh bash chạy ở gốc repo, env = env của shell + `env` của phase + các dòng
+# `export` mà lệnh `up` in ra. Đổi lệnh của job thì job đó chạy lại; trạng thái ở logs/modal-session/.
+# File kết quả đặt tên cố định (--out) để phase judge trỏ thẳng vào.
+
+[[phase]]
+name = "measure"
+app = "lawrag-gpu"
+up = "make modal-up"
+down = "make modal-down"
+# 4 lượt × --workers 4 = 16 request đồng thời; app nhắm 8 request/card, tối đa 4 card A10
+concurrency = 4
+preflight = ["make llm-check", "make rerank-check"]
+
+[phase.env]
+CALC_TABLE_ENABLED = "true"
+FORMULA_CARDS_ENABLED = "true"
+S = "--file data/testset/questions.jsonl data/testset/questions_batch3.jsonl data/testset/questions_batch4.jsonl data/testset/questions_multihop.jsonl data/testset/questions_nodes.jsonl --split test --split-file data/testset/node_split.json --limit 0 --workers 4"
+
+[[phase.jobs]]
+id = "agent-s42"
+cmd = 'LLM_SEED=42 make agent-dev ARGS="$S --out docs/results/baseline/node150-agent-s42.jsonl"'
+
+[[phase.jobs]]
+id = "agent-s43"
+cmd = 'LLM_SEED=43 make agent-dev ARGS="$S --out docs/results/baseline/node150-agent-s43.jsonl"'
+
+[[phase.jobs]]
+id = "agent-s44"
+cmd = 'LLM_SEED=44 make agent-dev ARGS="$S --out docs/results/baseline/node150-agent-s44.jsonl"'
+
+[[phase.jobs]]
+id = "agent-s45"
+cmd = 'LLM_SEED=45 make agent-dev ARGS="$S --out docs/results/baseline/node150-agent-s45.jsonl"'
+
+[[phase.jobs]]
+id = "agent-s46"
+cmd = 'LLM_SEED=46 make agent-dev ARGS="$S --out docs/results/baseline/node150-agent-s46.jsonl"'
+
+[[phase.jobs]]
+id = "rag-s42"
+cmd = 'LLM_SEED=42 make baseline-dev ARGS="$S --graph baseline --verify --include-refuse --out docs/results/baseline/node150-rag-s42.jsonl"'
+
+[[phase.jobs]]
+id = "rag-s43"
+cmd = 'LLM_SEED=43 make baseline-dev ARGS="$S --graph baseline --verify --include-refuse --out docs/results/baseline/node150-rag-s43.jsonl"'
+
+[[phase.jobs]]
+id = "rag-s44"
+cmd = 'LLM_SEED=44 make baseline-dev ARGS="$S --graph baseline --verify --include-refuse --out docs/results/baseline/node150-rag-s44.jsonl"'
+
+[[phase.jobs]]
+id = "rag-s45"
+cmd = 'LLM_SEED=45 make baseline-dev ARGS="$S --graph baseline --verify --include-refuse --out docs/results/baseline/node150-rag-s45.jsonl"'
+
+[[phase.jobs]]
+id = "rag-s46"
+cmd = 'LLM_SEED=46 make baseline-dev ARGS="$S --graph baseline --verify --include-refuse --out docs/results/baseline/node150-rag-s46.jsonl"'
+
+[[phase.jobs]]
+id = "no-adaptive"
+cmd = 'ADAPTIVE_ENABLED=false make agent-dev ARGS="$S --out docs/results/baseline/node150-no-adaptive.jsonl"'
+
+[[phase.jobs]]
+id = "no-crag"
+cmd = 'CRAG_ENABLED=false make agent-dev ARGS="$S --out docs/results/baseline/node150-no-crag.jsonl"'
+
+[[phase.jobs]]
+id = "no-selfrag"
+cmd = 'SELF_CRITIQUE_ENABLED=false make agent-dev ARGS="$S --out docs/results/baseline/node150-no-selfrag.jsonl"'
+
+[[phase.jobs]]
+id = "semantic"
+cmd = 'make baseline-dev ARGS="$S --graph semantic --include-refuse --out docs/results/baseline/node150-semantic.jsonl"'
+
+[[phase.jobs]]
+id = "no-rag"
+cmd = 'make baseline-dev ARGS="$S --graph no-rag --include-refuse --out docs/results/baseline/node150-no-rag.jsonl"'
+
+[[phase.jobs]]
+id = "no-calc"
+cmd = '''IDS=$(python3 -c "import json;print(','.join(i for i in json.load(open('data/testset/node_split.json'))['test'] if i.startswith('q5-')))") && CALCULATE_ENABLED=false make agent-dev ARGS="$S --ids $IDS --out docs/results/baseline/node150-no-calc.jsonl"'''
+
+[[phase.jobs]]
+id = "hitl"
+cmd = 'make agent-hitl ARGS="--out docs/results/baseline/node150-agent-hitl.jsonl"'
+
+[[phase]]
+name = "judge"
+app = "lawrag-judge"
+up = "make judge-up"
+down = "make judge-down"
+# Một card L40S: 2 lượt × --workers 4 = 8 request đồng thời, không quá 8 (mục 3.7.4)
+concurrency = 2
+preflight = ['make eval-answers ARGS="check --file docs/results/baseline/node150-agent-s42.jsonl"']
+
+[[phase.jobs]]
+id = "agent-s42"
+cmd = 'make eval-answers ARGS="score --file docs/results/baseline/node150-agent-s42.jsonl --workers 4"'
+
+[[phase.jobs]]
+id = "agent-s43"
+cmd = 'make eval-answers ARGS="score --file docs/results/baseline/node150-agent-s43.jsonl --workers 4"'
+
+[[phase.jobs]]
+id = "agent-s44"
+cmd = 'make eval-answers ARGS="score --file docs/results/baseline/node150-agent-s44.jsonl --workers 4"'
+
+[[phase.jobs]]
+id = "agent-s45"
+cmd = 'make eval-answers ARGS="score --file docs/results/baseline/node150-agent-s45.jsonl --workers 4"'
+
+[[phase.jobs]]
+id = "agent-s46"
+cmd = 'make eval-answers ARGS="score --file docs/results/baseline/node150-agent-s46.jsonl --workers 4"'
+
+[[phase.jobs]]
+id = "rag-s42"
+cmd = 'make eval-answers ARGS="score --file docs/results/baseline/node150-rag-s42.jsonl --workers 4"'
+
+[[phase.jobs]]
+id = "rag-s43"
+cmd = 'make eval-answers ARGS="score --file docs/results/baseline/node150-rag-s43.jsonl --workers 4"'
+
+[[phase.jobs]]
+id = "rag-s44"
+cmd = 'make eval-answers ARGS="score --file docs/results/baseline/node150-rag-s44.jsonl --workers 4"'
+
+[[phase.jobs]]
+id = "rag-s45"
+cmd = 'make eval-answers ARGS="score --file docs/results/baseline/node150-rag-s45.jsonl --workers 4"'
+
+[[phase.jobs]]
+id = "rag-s46"
+cmd = 'make eval-answers ARGS="score --file docs/results/baseline/node150-rag-s46.jsonl --workers 4"'
+
+[[phase.jobs]]
+id = "no-adaptive"
+cmd = 'make eval-answers ARGS="score --file docs/results/baseline/node150-no-adaptive.jsonl --workers 4"'
+
+[[phase.jobs]]
+id = "no-crag"
+cmd = 'make eval-answers ARGS="score --file docs/results/baseline/node150-no-crag.jsonl --workers 4"'
+
+[[phase.jobs]]
+id = "no-selfrag"
+cmd = 'make eval-answers ARGS="score --file docs/results/baseline/node150-no-selfrag.jsonl --workers 4"'
+
+[[phase.jobs]]
+id = "semantic"
+cmd = 'make eval-answers ARGS="score --file docs/results/baseline/node150-semantic.jsonl --workers 4"'
+
+[[phase.jobs]]
+id = "no-rag"
+cmd = 'make eval-answers ARGS="score --file docs/results/baseline/node150-no-rag.jsonl --workers 4"'
+
+[[phase.jobs]]
+id = "no-calc"
+cmd = 'make eval-answers ARGS="score --file docs/results/baseline/node150-no-calc.jsonl --workers 4"'
+
+[[phase.jobs]]
+id = "hitl"
+cmd = 'make eval-answers ARGS="score --file docs/results/baseline/node150-agent-hitl.jsonl --questions data/testset/questions_hitl.jsonl --workers 4"'
