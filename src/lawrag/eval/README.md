@@ -54,6 +54,9 @@ eval-plots` đọc `docs/results/retrieval/*.json` nên cần chạy `make eval-
 make testset                                     # CSV -> questions.jsonl, kiểm nhãn với kho
 make eval-retrieval                              # ba cấu hình, cả 42 câu; hybrid mất ~40 s/câu trên CPU
 make eval-retrieval ARGS="--modes semantic,no-rerank --split dev"
+# Nhiều file câu hỏi + chia dev/test theo file riêng (`--split-file`, id lấy từ file thay cho trường
+# `split`; id thiếu hoặc trùng giữa các file thì thoát với mã 1); tên file kết quả có thêm tên file chia
+make eval-retrieval ARGS="--file data/testset/questions.jsonl data/testset/questions_batch3.jsonl data/testset/questions_batch4.jsonl data/testset/questions_multihop.jsonl data/testset/questions_nodes.jsonl --split test --split-file data/testset/node_split.json --modes semantic,no-rerank,hybrid"
 # Đo bước mở rộng viết tắt (deviation #37): bộ có 160 câu độc lập + 12 biến thể. Biến thể có cột
 # `bien_the_cua` (id dạng `q1-16v`, split theo câu gốc) và mọi lệnh đo mặc định bỏ chúng vì
 # `read_questions` loại biến thể (nhãn chép từ câu gốc, tính vào sẽ trùng nhãn).

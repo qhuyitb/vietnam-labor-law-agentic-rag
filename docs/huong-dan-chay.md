@@ -755,7 +755,14 @@ make eval-tune          # lưới top_k × rrf_k × có/không rerank, chọn th
 `make testset` in số câu theo nhóm, số câu thuộc dev, số câu dùng để đo truy xuất, rồi `wrote 50
 câu`; nhãn nào không có trong kho thì in `lỗi:` và không ghi file. `make eval-retrieval` cần Qdrant
 có index và nhóm `models`; cấu hình `hybrid` có rerank nên mất khoảng 40 giây mỗi câu trên CPU, chạy
-riêng hai cấu hình nhanh bằng `ARGS="--modes semantic,no-rerank"`. Ghi kết quả và nhận xét vào
+riêng hai cấu hình nhanh bằng `ARGS="--modes semantic,no-rerank"`. Đo trên nhiều file câu hỏi với
+tập chia dev/test riêng (`--file` nhận nhiều file, `--split-file` lấy id từ file chia):
+
+```bash
+make eval-retrieval ARGS="--file data/testset/questions.jsonl data/testset/questions_batch3.jsonl data/testset/questions_batch4.jsonl data/testset/questions_multihop.jsonl data/testset/questions_nodes.jsonl --split test --split-file data/testset/node_split.json --modes semantic,no-rerank,hybrid"
+```
+
+Ghi kết quả và nhận xét vào
 `docs/notes/retrieval-results.md`.
 
 `make eval-tune` chạy 32 cấu hình (`top_k` 10/20/30/40 × `rrf_k` 10/30/60/100 × có/không rerank) trên
