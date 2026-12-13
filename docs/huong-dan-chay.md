@@ -1179,6 +1179,54 @@ make eval-answers ARGS="score --file <run.jsonl> --workers 4"
 vastai destroy instance <INSTANCE> -y                          # xong thì hủy máy
 ```
 
+#### 3.7.5. Chạy cả buổi Modal bằng hàng đợi có chặn chi phí (`make modal-session`)
+
+`deploy/modal_session.py` chạy hết danh sách đo của mục 3.7.3 rồi danh sách chấm của mục 3.7.4 mà không
+cần ngồi canh, và không để tiêu quá credit 30 USD/tháng. Danh sách việc ở `deploy/session_jobs.toml`
+(phase `measure` dùng app `lawrag-gpu`: 16 lượt + lượt HITL, file kết quả cố định
+`docs/results/baseline/node150-<id>.jsonl`; phase `judge` dùng app `lawrag-judge`: chấm đúng 17 file đó).
+
+**Trước tiên, một lần:** đặt ngưỡng cứng trên Modal, đây mới là lớp chặn chắc chắn. Trang Settings >
+Usage & Billing (modal.com/settings/usage): đặt **spend limit = 0 USD** (tiền trả ngoài credit; chạm thì
+Modal dừng mọi workload sẽ tính vào thẻ) và workspace budget (usage limit) = 30 USD. Script dưới đây là
+lớp thứ hai, chỉ ước lượng.
+
+```bash
+make up
+set -a; . ./.env.modal; set +a                     # LLM_API_KEY (script tự lấy URL từ dòng export của modal-up/judge-up)
+make modal-session ARGS="--dry-run"                # in các job còn phải chạy, không gọi Modal
+tmux new -s gpu                                    # nên chạy trong tmux: đóng terminal không giết buổi
+make modal-session                                 # measure rồi judge; hoặc ARGS="--phase measure"
+modal app list                                     # sau buổi: lawrag-gpu và lawrag-judge phải là stopped
+```
+
+Mỗi phase: `up` (`make modal-up` / `judge-up`) → đọc các dòng `export` nó in ra làm env của job →
+preflight tuần tự (`llm-check`, `rerank-check`; judge: `eval-answers check`), lỗi thì dừng phase →
+chạy job song song tối đa `concurrency` (measure 4, khớp `max_containers=4`; judge 2 × `--workers 4`),
+job xong thì job kế vào ngay → `down` và kiểm `modal app list` rồi mới sang phase sau (hai app không
+cùng sống).
+
+- **Log và chạy tiếp:** `logs/modal-session/session.log` (cả ước lượng chi phí mỗi 5 phút),
+  `logs/modal-session/<phase>/<id>.log` mỗi job, trạng thái `logs/modal-session/state.json`. Job thoát
+  khác 0 được chạy lại một lần (xếp cuối hàng). Chạy lại lệnh thì bỏ qua job đã thoát 0 với đúng lệnh
+  đó; muốn đo lại từ đầu thì xóa `state.json`. Log preflight `rerank-check` có `RERANKER_URL` chứa khóa:
+  `logs/` không commit, không dán ra ngoài.
+- **Ước lượng chi phí:** đầu buổi đọc `modal billing summary --json` (`metered_cost`, tiền dùng trong
+  tháng trước khi trừ credit) và `modal billing rates --json` (đơn giá; lỗi thì dùng số 14/12/2026:
+  A10 0,99, L40S 1,99 USD/giờ, CPU 0,0473 USD/nhân/giờ, RAM 0,008 USD/GiB/giờ). Mỗi 60 giây đếm container
+  từng app bằng `modal container list --json`, cộng max(số lần trước, số lần này) × USD/giờ của một
+  container (A10 + 4 nhân + 24 GiB ≈ 1,37; L40S + 4 nhân + 32 GiB ≈ 2,44) × thời gian. Không đếm được thì
+  tính như app đang bật chạy đủ `max_containers`. Mỗi 10 phút đọc lại billing summary (gom theo giờ nên
+  trễ) và lấy số lớn hơn.
+- **Chạm ngưỡng** (`--stop-at`, mặc định 29 USD; `--cap` 30): không mở job mới, giết job đang chạy,
+  `modal app stop` cả `lawrag-gpu` lẫn `lawrag-judge`, kiểm `modal app list`, thoát mã 3. Đầu buổi đã quá
+  ngưỡng thì không bật gì.
+- **Dọn dẹp:** hết job, Ctrl+C, SIGTERM/SIGHUP hay lỗi đều dừng app đã bật và kiểm lại. Mã thoát: 0 xong
+  hết, 1 có job lỗi sau 2 lượt, 2 lỗi cấu hình/up/preflight, 3 chạm ngưỡng chi phí, 4 không kiểm được app
+  đã dừng (chạy tay `modal app stop <tên> -y`), 130 bị ngắt. `kill -9` thì không dọn được: chạy
+  `make modal-down judge-down`.
+- Thêm hay bớt lượt: sửa `deploy/session_jobs.toml` (mỗi job `id` + `cmd` bash, `$S` lấy từ `[phase.env]`).
+
 ### 3.8. Chạy backend API (GĐ 5)
 
 `make api` chạy FastAPI bọc graph agentic, cho giao diện Next.js và trang quản trị gọi. Chi tiết
