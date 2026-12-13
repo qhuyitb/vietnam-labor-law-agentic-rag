@@ -13,6 +13,7 @@ from lawrag.eval.citation_eval import (
     evaluate,
     main,
     number_correct,
+    number_needs_review,
     numbers_in,
     read_run_rows,
     render_markdown,
@@ -188,6 +189,40 @@ def test_numbers_echoed_from_question_do_not_count() -> None:
         )
         is True
     )
+
+
+def test_unit_rejects_intermediate_and_other_unit_numbers() -> None:
+    """Hai lỗi chấm số trong audit 12/12 (deviation #97), đều đúng oan khi không xét đơn vị."""
+    # q5-48: đáp án 6.000.000 đồng, câu trả lời kết luận 12.000.000 đồng; 6.000.000 chỉ là thừa số
+    wrong = "Tiền lương ngừng việc là 2 x 6.000.000 = 12.000.000 đồng."
+    assert number_correct(wrong, 6_000_000) is True
+    assert number_correct(wrong, 6_000_000, unit="đồng") is False
+    # Đáp án 12 ngày, câu trả lời "chưa thể tính được" chỉ nhắc 12 tháng (không có trong câu hỏi)
+    vague = "Cần làm đủ 12 tháng mới tính, nên chưa thể tính được số ngày nghỉ."
+    assert number_correct(vague, 12, question="Được nghỉ bao nhiêu ngày?") is True
+    assert number_correct(vague, 12, question="Được nghỉ bao nhiêu ngày?", unit="ngày") is False
+    # Đáp án thật vẫn đúng: "28 triệu đồng", đơn vị ghép "đồng/tháng"
+    assert number_correct("Mức trợ cấp là 28 triệu đồng.", 28_000_000, unit="đồng") is True
+    assert number_correct("Lương 6.000.000 đồng/tháng", 6_000_000, unit="đồng/tháng") is True
+
+
+def test_number_review_flags_two_values_with_answer_unit() -> None:
+    q = question(
+        "q5-01",
+        5,
+        gold=[GoldRef(doc_num="45/2019/QH14", article="98", clause=None)],
+        numeric_answer=NumericAnswer(value=12_000_000, unit="đồng"),
+    )
+    two = run_row(q, final_answer="Lương 6.000.000 đồng, được trả 12.000.000 đồng.")
+    one = run_row(q, final_answer="Được trả 12.000.000 đồng (2 x 6.000.000).")
+    assert number_needs_review(two.final_answer or "", "đồng") is True
+    assert number_needs_review(one.final_answer or "", "đồng") is False
+    # Gắn cờ, không chấm sai: số đúng vẫn là 1/1
+    report = evaluate([two], [q])
+    assert report["number_review_ids"] == ["q5-01"]
+    assert report["groups"]["5"]["number_counts"] == {"correct": 1, "total": 1}
+    assert "cần xem tay: q5-01" in render_markdown(report, run_file="x.jsonl")
+    assert evaluate([one], [q])["number_review_ids"] == []
 
 
 def test_refuse_accuracy_counts_only_expected_refuse_questions() -> None:

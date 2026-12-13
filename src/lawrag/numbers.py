@@ -8,6 +8,7 @@ của tool `calculate` có bỏ sót dữ kiện số của câu hỏi không. �
 from __future__ import annotations
 
 import re
+import unicodedata
 
 from lawrag.docnum import DOC_NUM_ANYCASE_RE
 
@@ -40,10 +41,38 @@ def numbers_in(text: str) -> list[float]:
     """
     values: list[float] = []
     for whole, fraction, word in _NUMBER_RE.findall(strip_reference_numbers(text)):
-        digits = re.sub(r"[.,]", "", whole)
-        try:
-            value = float(digits + ("." + fraction if fraction else ""))
-        except ValueError:
+        value = _value(whole, fraction, word)
+        if value is not None:
+            values.append(value)
+    return values
+
+
+def _value(whole: str, fraction: str, word: str) -> float | None:
+    digits = re.sub(r"[.,]", "", whole)
+    try:
+        value = float(digits + ("." + fraction if fraction else ""))
+    except ValueError:
+        return None
+    return value * _NUMBER_WORDS.get(word.casefold(), 1)
+
+
+def numbers_with_unit(text: str, unit: str) -> list[float]:
+    """Như `numbers_in` nhưng chỉ lấy số có đơn vị `unit` đứng ngay sau ("12.000.000 đồng",
+    "28 triệu đồng", "14 ngày").
+
+    Đơn vị ghép như "đồng/tháng" so theo từ đầu ("đồng"). Số trung gian của phép tính
+    ("2 x 6.000.000 = ...") hay số khác đơn vị ("12 tháng" khi đáp án là ngày) bị bỏ.
+    """
+    head = re.split(r"[/\s]+", unicodedata.normalize("NFC", unit).strip())[0]
+    if not head:
+        return numbers_in(text)
+    after = re.compile(r"\s*" + re.escape(head) + r"(?!\w)", re.IGNORECASE)
+    stripped = strip_reference_numbers(unicodedata.normalize("NFC", text or ""))
+    values: list[float] = []
+    for match in _NUMBER_RE.finditer(stripped):
+        if not after.match(stripped, match.end()):
             continue
-        values.append(value * _NUMBER_WORDS.get(word.casefold(), 1))
+        value = _value(*match.groups(default=""))
+        if value is not None:
+            values.append(value)
     return values

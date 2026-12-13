@@ -827,6 +827,11 @@ make eval-cv ARGS="--run agent=<agent-all>.jsonl,<b3-agent>.jsonl --run cs=<cs-a
 # Đo lặp trên tập cân bằng (deviation #96): cùng nhãn là các lượt của một cấu hình (đổi LLM_SEED mỗi lượt)
 make eval-repeats ARGS="--run agent=<seed42>.jsonl --run agent=<seed43>.jsonl --run cs=<cs-seed42>.jsonl --run cs=<cs-seed43>.jsonl --out docs/results/repeats-<nhãn>.md"
 # Kiểm: cột "Số lượt" đúng số file đã đưa vào; thiếu câu thì lệnh báo id câu thiếu và dừng
+# Bảng "Theo node" (deviation #97) đặt agent đủ cạnh từng ablation và RAG truyền thống: thứ tự dòng là thứ
+# tự --run, nên đưa agent đầy đủ trước, rồi ablation (bỏ Adaptive/CRAG/Self-RAG/calculate), rồi RAG một
+# lần, chỉ semantic, không RAG. Tập câu khác: thêm --split-file data/testset/multihop_split.json
+# (và --questions gồm file câu hỏi mới). Kiểm: cột "Thành phần" khớp cấu hình đã chạy; ô CRAG/Self-RAG
+# là "–" ở cấu hình không có node đó
 # Bản cơ sở chạy cả câu ngoài phạm vi (không có route) để so "không trả lời câu ngoài phạm vi"
 make baseline-dev ARGS="--verify --split test --limit 0 --include-refuse"
 ```
