@@ -795,8 +795,17 @@ make agent-dev ARGS="--limit 0"                 # cả 45 câu dev (43 retrieve 
 # Cấu hình ablation (deviation #62): tắt một thành phần bằng cờ env, tên file có hậu tố no-...
 CRAG_ENABLED=false make agent-dev ARGS="--split test --limit 0"           # 5a -> agent-no-crag-test-<giờ>.jsonl
 SELF_CRITIQUE_ENABLED=false make agent-dev ARGS="--split test --limit 0"  # 5b -> agent-no-selfrag-...
-MULTIHOP_ENABLED=false make agent-dev ARGS="--split test --limit 0"       # 5c -> agent-no-multihop-...
+ADAPTIVE_ENABLED=false make agent-dev ARGS="--split test --limit 0"       # 5c bỏ Adaptive RAG -> agent-no-adaptive-...
+MULTIHOP_ENABLED=false make agent-dev ARGS="--split test --limit 0"       # (cũ, chỉ để tái lập số trước 13/12) -> agent-no-multihop-...
 CALCULATE_ENABLED=false make agent-dev ARGS="--split test --limit 0 --ids <câu nhóm 5>"  # 6
+# Tập test nằm ở nhiều file và có file chia riêng (multihop_split.json): một lệnh cho đủ 150 câu.
+# --split-file lấy id test từ file chia, không theo trường split trong jsonl (26 câu ghi dev nhưng
+# thuộc test); thiếu id hoặc trùng id giữa các file thì dừng với mã 1
+Q="data/testset/questions.jsonl data/testset/questions_batch3.jsonl data/testset/questions_batch4.jsonl data/testset/questions_multihop.jsonl"
+make agent-dev ARGS="--file $Q --split test --split-file data/testset/multihop_split.json --limit 0"
+ADAPTIVE_ENABLED=false make agent-dev ARGS="--file $Q --split test --split-file data/testset/multihop_split.json --limit 0"
+# Kiểm đủ 150 câu: wc -l bằng 150 và không dòng nào có error
+wc -l docs/results/<file vừa ghi>.jsonl
 # Thinking chỉ ở agent_retrieve (dựng phép tính; deviation #60) -> agent-think-retrieve-<split>-<giờ>.jsonl
 AGENT_RETRIEVE_THINKING=true make agent-dev ARGS="--limit 0"
 # Bảng trường hợp cho câu tính toán (deviation #78) -> agent-calc-table-<split>-<giờ>.jsonl;
@@ -856,7 +865,7 @@ chỉ agent có nên nằm ở "Chỉ có ở A"); cột `Kết luận` chỉ gh
    → `no_basis`.
 5. `generate` (có khối KẾT QUẢ TÍNH khi tool `calculate` đã chạy) → `verify_citations` (sinh lại tối đa
    1 lần) → `self_critique` (chưa bám ngữ cảnh → sinh lại 1 lần; thiếu ý → thêm một vòng truy xuất nếu
-   còn) → `finalize` → `record_escalation` (ghi bảng `escalations` khi có PostgreSQL).
+   còn) → `finalize` → `record_escalation` (API ghi bảng `escalations`; lượt đo `run_baseline` không ghi).
 
 Graph này chạy cả câu kỳ vọng `refuse`: `--limit` chỉ áp lên câu truy xuất, nên mặc định là 10 câu truy
 xuất + mọi câu từ chối của split (12 câu ở dev) và `--limit 0` là 45 câu. Lệnh luôn chạy với
@@ -888,8 +897,8 @@ chạm kho; nhóm 3 (hiệu lực theo thời điểm) có `as_of` đúng 6/6 v�
 `dev-20261022-141447.jsonl`, q3-06 có `as_of` 2024-07-01 và trả lời theo văn bản cũ; nhóm 4 (không có
 căn cứ) ít `answered` hơn bản cơ sở (4/5); không nhóm nào tụt. `p95` lượt tool dùng để chỉnh ngân sách
 (đề cương: hiệu chỉnh theo phân vị 95). Soát `tool_trace` tìm tool call hỏng do parser hermes, và câu có
-cảnh báo `mô hình không gọi tool` (prompt ReAct chưa đủ rõ). Câu `no_basis` có `escalation_reason` và có
-dòng trong bảng `escalations` (`psql ... -c "select reason, count(*) from escalations group by 1"`).
+cảnh báo `mô hình không gọi tool` (prompt ReAct chưa đủ rõ). Câu `no_basis` có `escalation_reason` trong
+file kết quả; lượt đo không ghi bảng `escalations`, để câu testset không lẫn vào hàng đợi trên trang quản trị.
 
 #### 3.7.1. Bật vLLM trên GPU thuê theo buổi (Vast.ai)
 
