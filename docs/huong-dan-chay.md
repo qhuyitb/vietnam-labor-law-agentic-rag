@@ -1263,7 +1263,9 @@ make monitoring-down && make api-down # xong buổi; `make api-up` lại nếu c
 
 Hỏi thật qua API để các trang `/admin` có dữ liệu chụp màn hình cho báo cáo; script chỉ gọi endpoint
 công khai, không ghi thẳng vào database. Cần GPU đang chạy vLLM và API **bình thường** (`make api` hoặc
-`make api-up`): HITL bật để có câu hỏi lại, không dùng `make loadtest-api` (nó tắt HITL).
+`make api-up`): HITL bật để có câu hỏi lại, không dùng `make loadtest-api` (nó tắt HITL). API phải
+chạy với `AUTH_EMAIL_VERIFICATION=false` (tài khoản thử dùng email `@example.com`, không nhận được mail
+xác minh); còn bật thì script dừng ngay ở bước đăng ký.
 
 ```bash
 make admin-traffic ARGS=--dry-run     # in 48 phiên / 50 câu sẽ hỏi, không gọi API
