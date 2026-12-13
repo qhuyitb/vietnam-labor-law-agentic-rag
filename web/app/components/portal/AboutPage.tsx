@@ -198,7 +198,7 @@ export function AboutPage() {
                 đặt lại mật khẩu khi bạn yêu cầu, và mail xác nhận đã nhận góp ý. Không gửi quảng cáo.
               </li>
               <li>
-                Bạn xóa được tài khoản bất cứ lúc nào ở trang <Link href="/profile">Hồ sơ</Link> (cần
+                Bạn xóa được tài khoản bất cứ lúc nào ở trang <Link href="/profile">Thông tin cá nhân</Link> (cần
                 nhập lại mật khẩu): tài khoản, phiên đăng nhập và mọi hội thoại bị xóa. Đánh giá và góp ý
                 còn lại không gắn với bạn và không còn email.
               </li>
