@@ -291,7 +291,8 @@ def test_shipped_job_file_matches_runbook() -> None:
     measure, judge = phases
     # mục 3.7.3: 16 lượt + HITL; judge chấm đúng từng file mà phase đo ghi ra
     assert len(measure.jobs) == 17
-    assert measure.concurrency == ms.APPS["lawrag-gpu"].max_containers
+    # 8 lượt × --workers 4 = 32 request = 4 card × 8 request mỗi card (target_inputs)
+    assert measure.concurrency * 4 == ms.APPS["lawrag-gpu"].max_containers * 8
     outs = {j.cmd.split("--out ")[1].split('"')[0] for j in measure.jobs}
     scored = {j.cmd.split("--file ")[1].split(" ")[0] for j in judge.jobs}
     assert outs == scored and len(outs) == 17
@@ -398,3 +399,9 @@ def test_session_refuses_to_start_over_budget_and_stops_apps(
     calls = (tmp_path / "calls.log").read_text()
     # chạm ngưỡng thì dừng cả hai app của dự án, dù chưa bật app nào
     assert "app stop lawrag-gpu -y" in calls and "app stop lawrag-judge -y" in calls
+
+
+def test_child_env_drops_outer_make_variables():
+    # Chạy qua `make modal-session ARGS=...` thì make con trong job không được nhận ARGS đó
+    env = ms.child_env({"ARGS": "--phase measure", "MAKEFLAGS": "w -- ARGS=x", "PATH": "/bin"})
+    assert env == {"PATH": "/bin"}

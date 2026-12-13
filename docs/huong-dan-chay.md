@@ -1210,7 +1210,7 @@ modal app list                                     # sau buổi: lawrag-gpu và 
 
 Mỗi phase: `up` (`make modal-up` / `judge-up`) → đọc các dòng `export` nó in ra làm env của job →
 preflight tuần tự (`llm-check`, `rerank-check`; judge: `eval-answers check`), lỗi thì dừng phase →
-chạy job song song tối đa `concurrency` (measure 4, khớp `max_containers=4`; judge 2 × `--workers 4`),
+chạy job song song tối đa `concurrency` (measure 8 lượt × `--workers 4` = 32 request, đủ để app bật 4 card với `target_inputs=8`; judge 2 × `--workers 4`),
 job xong thì job kế vào ngay → `down` và kiểm `modal app list` rồi mới sang phase sau (hai app không
 cùng sống).
 

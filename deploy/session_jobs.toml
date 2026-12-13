@@ -9,8 +9,8 @@ name = "measure"
 app = "lawrag-gpu"
 up = "make modal-up"
 down = "make modal-down"
-# 4 lượt × --workers 4 = 16 request đồng thời; app nhắm 8 request/card, tối đa 4 card A10
-concurrency = 4
+# 8 lượt × --workers 4 = 32 request đồng thời; app nhắm 8 request/card nên bật đủ 4 card A10
+concurrency = 8
 preflight = ["make llm-check", "make rerank-check"]
 
 [phase.env]
