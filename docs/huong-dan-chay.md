@@ -1148,6 +1148,9 @@ make judge-down                        # xong buổi: dừng app, hết tính ti
 modal app list                         # lawrag-judge phải là stopped
 ```
 
+- Run gộp câu từ nhiều file (bộ `node_split.json` gồm 5 file) thì thêm `--questions` với đủ các
+  file đó (`--questions a.jsonl b.jsonl ...`), cả cho `judge-sheet`. Thiếu file nào thì câu của file
+  đó bị bỏ với lý do `no_question`, không được chấm.
 - URL giữ nguyên giữa các lần deploy, có thể thêm dòng `JUDGE_BASE_URL=...` vào `.env.modal` (sau dòng
   khóa, kèm `JUDGE_API_KEY=${LLM_API_KEY}`).
 - `make judge-up` in `judge sẵn sàng, LLM_API_KEY trong shell khớp secret` khi container chạy và khóa
