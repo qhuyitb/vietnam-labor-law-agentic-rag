@@ -12,13 +12,15 @@ import json
 from datetime import datetime
 from typing import Literal
 
-from fastapi import APIRouter, Query, Request, Response
+from fastapi import APIRouter, BackgroundTasks, Query, Request, Response
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from lawrag.api import emails
 from lawrag.api.auth import _EMAIL, AuthUser, current_user, normalize_email
 from lawrag.api.deps import client_ip, runtime_of, utcnow
+from lawrag.api.mailer import deliver
 from lawrag.api.runtime import Runtime, ServiceError, raise_mapped
 from lawrag.storage.models import AnswerFeedback, QueryLog, SiteFeedback
 from lawrag.storage.models import Session as Conversation
@@ -195,8 +197,14 @@ class SiteFeedbackOut(BaseModel):
 
 
 @router.post("/site", response_model=SiteFeedbackOut, status_code=201)
-def send_site_feedback(body: SiteFeedbackRequest, request: Request) -> SiteFeedbackOut:
-    """Góp ý chung về hệ thống. Tài khoản thì không cần điền email (dùng email tài khoản)."""
+def send_site_feedback(
+    body: SiteFeedbackRequest, request: Request, background: BackgroundTasks
+) -> SiteFeedbackOut:
+    """Góp ý chung về hệ thống. Tài khoản thì không cần điền email (dùng email tài khoản).
+
+    Tài khoản đã xác minh email nhận một mail tự động xác nhận đã nhận góp ý. Khách không nhận mail
+    dù có điền email: email khách gõ chưa được xác minh, gửi mail tới đó thì ai cũng dùng được form
+    này để bắn mail của hệ thống tới địa chỉ bất kỳ."""
     runtime = runtime_of(request)
     user = current_user(request)
     check_feedback_rate(runtime, request, user)
@@ -212,6 +220,10 @@ def send_site_feedback(body: SiteFeedbackRequest, request: Request) -> SiteFeedb
             )
             db.add(row)
             db.commit()
-            return SiteFeedbackOut(id=row.id, created_at=row.created_at)
+            out = SiteFeedbackOut(id=row.id, created_at=row.created_at)
     except Exception as exc:
         raise_mapped(exc)
+    if user is not None and user.email_verified:
+        mail = emails.feedback_received(user.email, user.display_name, body.kind, body.content)
+        background.add_task(deliver, runtime.mailer, mail)
+    return out

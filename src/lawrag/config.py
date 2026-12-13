@@ -184,6 +184,30 @@ class Settings(BaseSettings):
     # khẩu; 0 là tắt
     auth_rate_limit_attempts: int = Field(default=10, ge=0)
     auth_rate_limit_window_s: int = Field(default=300, ge=1)
+    # Đăng ký phải bấm link xác minh gửi qua email rồi mới đăng nhập được. Tắt (false) thì đăng ký
+    # xong đăng nhập luôn như trước, dùng khi đo tải hay chạy thử không có máy gửi mail
+    auth_email_verification: bool = True
+    # Hạn của link xác minh email (giờ) và link đặt lại mật khẩu (phút)
+    email_verify_ttl_hours: int = Field(default=24, ge=1)
+    # Mỗi tài khoản nhận tối đa một mail xác minh (và một mail đặt lại mật khẩu) trong chừng này giây;
+    # 0 là tắt. Giao diện đếm ngược cùng số này (RESEND_COOLDOWN_S ở web/app/components/AuthEmailForms.tsx)
+    email_resend_cooldown_s: int = Field(default=60, ge=0)
+    password_reset_ttl_minutes: int = Field(default=30, ge=5)
+    # Gửi email: `log` chỉ ghi nội dung mail vào log (mặc định, không cần máy chủ mail; dev copy link
+    # từ log), `smtp` gửi thật qua SMTP. Dev dùng Mailpit (`make mail-up`, SMTP cổng 1025, xem mail ở
+    # http://localhost:8025), demo dùng Gmail SMTP với app password (smtp.gmail.com:587, STARTTLS)
+    mail_backend: Literal["log", "smtp"] = "log"
+    smtp_host: str = "localhost"
+    smtp_port: int = Field(default=1025, ge=1, le=65535)
+    smtp_user: str = ""
+    smtp_password: str = ""
+    # `starttls` (cổng 587, Gmail), `ssl` (cổng 465) hoặc `none` (Mailpit)
+    smtp_security: Literal["none", "starttls", "ssl"] = "none"
+    smtp_timeout_s: int = Field(default=15, ge=1)
+    # Địa chỉ người gửi hiện trong mail; với Gmail phải trùng tài khoản đăng nhập SMTP
+    mail_from: str = "Hỏi đáp pháp luật lao động <no-reply@lawrag.local>"
+    # Địa chỉ trang web mà link trong mail trỏ về (trang /verify-email, /reset-password)
+    web_base_url: str = "http://localhost:3000"
     # Số lần gửi đánh giá câu trả lời và góp ý mỗi IP (hoặc tài khoản) trong một cửa sổ, chống spam;
     # 0 là tắt
     feedback_rate_limit_attempts: int = Field(default=30, ge=0)
