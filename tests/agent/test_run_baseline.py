@@ -95,6 +95,37 @@ def test_gold_hit_tra_so_hieu_tu_context_khi_chua_verify() -> None:
     assert gold_hit(q("q1-01"), [unchecked], [Passage.from_chunk(CHUNK)])
 
 
+def test_main_split_file_lay_id_tu_file_chia_tren_nhieu_file_cau_hoi(tmp_path) -> None:
+    """Câu ghi split=dev trong jsonl nhưng thuộc test của file chia vẫn được chạy."""
+    (tmp_path / "a").mkdir()
+    (tmp_path / "b").mkdir()
+    a = write(tmp_path / "a", [q("q1-01"), q("q1-02")])
+    b = write(tmp_path / "b", [q("q3-101", group=3)])
+    split = tmp_path / "split.json"
+    split.write_text(json.dumps({"dev": ["q1-02"], "test": ["q1-01", "q3-101"]}), encoding="utf-8")
+    llm = ScriptedChat(
+        replies=[answer_json("Ít nhất 150%.", [("139264:98", "ít nhất bằng 150%")])] * 2
+    )
+    d = AgentDeps(settings=settings(), retriever=make_retriever([CHUNK]), llm=llm)
+    out = tmp_path / "out.jsonl"
+    args = ["--file", str(a), str(b), "--split", "test", "--split-file", str(split), "--limit", "0"]
+    code = main([*args, "--out", str(out), "--no-checkpoint"], deps=d)
+    rows = [json.loads(line) for line in out.read_text(encoding="utf-8").splitlines()]
+    assert code == 0 and sorted(r["id"] for r in rows) == ["q1-01", "q3-101"]
+
+
+def test_main_split_file_thieu_id_hoac_trung_id_thi_tra_1(tmp_path, capsys) -> None:
+    d = AgentDeps(settings=settings(), retriever=make_retriever([CHUNK]), llm=ScriptedChat())
+    path = write(tmp_path, [q("q1-01")])
+    split = tmp_path / "split.json"
+    split.write_text(json.dumps({"dev": [], "test": ["q1-01", "q9-99"]}), encoding="utf-8")
+    base = ["--split", "test", "--no-checkpoint", "--out", str(tmp_path / "o.jsonl")]
+    assert main(["--file", str(path), "--split-file", str(split), *base], deps=d) == 1
+    assert "1 id trong" in capsys.readouterr().err
+    assert main(["--file", str(path), str(path), *base], deps=d) == 1
+    assert "id trùng giữa các file: q1-01" in capsys.readouterr().err
+
+
 def test_main_khong_co_cau_nao_khop_thi_tra_1_khong_tao_file(tmp_path, capsys) -> None:
     d = AgentDeps(settings=settings(), retriever=make_retriever([CHUNK]), llm=ScriptedChat())
     out = tmp_path / "out.jsonl"
@@ -148,6 +179,7 @@ def test_main_ghi_jsonl_va_loi_mot_cau_khong_dung(tmp_path) -> None:
     assert rows[0]["outcome"] == "answered" and rows[0]["error"] is None
     assert rows[1]["error"] and rows[1]["outcome"] is None
     assert rows[0]["config"]["verify"] is False
+    assert rows[0]["config"]["cache_enabled"] is False
     assert rows[0]["citations_in_context"] == 1
 
 
@@ -724,3 +756,34 @@ def test_submit_order_nhom_lau_truoc_giu_thu_tu_trong_nhom() -> None:
     ids = ["q1-01", "q4-01", "q5-02", "q2-01", "q5-01", "q3-01"]
     order = [x.id for x in submit_order([in_group(i) for i in ids])]
     assert order == ["q5-02", "q5-01", "q2-01", "q3-01", "q1-01", "q4-01"]
+
+
+def test_main_khong_ghi_hang_doi_leo_thang_ke_ca_khi_co_postgres(tmp_path, monkeypatch) -> None:
+    """Lượt đo không được ghi vào hàng đợi leo thang thật (lượt 22/11 để lại 313 câu testset trên
+    trang quản trị); outcome và escalation_reason đã nằm trong file kết quả."""
+    from sqlalchemy import create_engine, func, select
+
+    from lawrag.storage.models import Base, Escalation
+
+    engine = create_engine("sqlite://")
+    Base.metadata.create_all(engine)
+    monkeypatch.setattr(
+        "lawrag.agent.run_baseline.postgres_checkpointer",
+        lambda _settings: contextlib.nullcontext(None),
+    )
+    llm = ScriptedChat(
+        replies=[intake_json("Sang tên sổ đỏ?", "refuse", refuse_kind="out_of_scope")]
+    )
+    d = AgentDeps(
+        settings=settings(),
+        retriever=make_retriever([CHUNK]),
+        llm=llm,
+        escalation_engine=engine,
+    )
+    out = tmp_path / "out.jsonl"
+    path = write(tmp_path, [q("q4-01", route="refuse", group=4, gold=[])])
+    assert main(["--graph", "agent", "--file", str(path), "--out", str(out)], deps=d) == 0
+    row = json.loads(out.read_text(encoding="utf-8").splitlines()[0])
+    assert row["escalation_reason"] == "out_of_scope"
+    with engine.connect() as conn:
+        assert conn.scalar(select(func.count()).select_from(Escalation)) == 0
