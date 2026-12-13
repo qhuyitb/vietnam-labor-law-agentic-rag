@@ -6,7 +6,7 @@ export const metadata: Metadata = { title: "Quên mật khẩu · Hỏi đáp ph
 
 export default function ForgotPasswordPage() {
   return (
-    <div className="page narrow">
+    <div className="auth-form">
       <ForgotPasswordForm />
     </div>
   );

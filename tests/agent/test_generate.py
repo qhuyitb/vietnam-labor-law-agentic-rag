@@ -436,6 +436,30 @@ def test_bang_dat_thi_dung_ket_qua_cua_bang() -> None:
     assert "đã kiểm theo bảng trường hợp" in prompt and "150000" in prompt
 
 
+def test_khoi_ket_qua_tinh_doi_trich_moi_doan_da_dung() -> None:
+    """Buổi đo 07/12: bảng đạt thì câu trả lời chỉ trích đoạn công thức, bỏ Điều quy định cách tính
+    thời gian, tiền lương dù có trong ngữ cảnh. Cả hai dạng khối và prompt đều đòi trích đủ."""
+    from lawrag.agent.llm import load_prompt
+    from lawrag.agent.nodes.generate import calculations_block
+
+    out, llm = run_calc([overtime_table(), CALC_ANSWER])
+    assert out["calc_table"].status == "verified"
+    assert "mọi đoạn khác đã dùng" in llm.seen[1][-1].content
+    calc = Calculation(
+        expression="luong_gio * 150%",
+        variables={"luong_gio": 60000},
+        passage_id="139264:98",
+        doc_id="139264",
+        result_text="90000",
+    )
+    assert "mọi đoạn khác đã dùng" in calculations_block(
+        {**new_state(CALC_Q), "calculations": [calc]}
+    )
+    system, _ = load_prompt("generate")
+    assert "11. Trích dẫn đủ" in system
+    assert "không chỉ đoạn chứa công thức" in system
+
+
 def test_bang_khong_dat_thi_khong_dua_con_so() -> None:
     out, llm = run_calc([BAD_TABLE, BAD_TABLE, CALC_ANSWER])
     assert out["calc_table"].status == "withheld" and out["calculations"] == []

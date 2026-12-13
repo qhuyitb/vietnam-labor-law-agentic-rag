@@ -1,5 +1,5 @@
 """Modal app: Qwen3-14B-AWQ (vLLM) và reranker bge-reranker-v2-m3 (vLLM `--task score`) trên một
-card A10 24 GB, thay máy Vast thuê tay khi dùng credit Modal (deviation #97).
+card A10 24 GB, thêm lựa chọn bên cạnh máy Vast thuê tay khi dùng credit Modal (deviation #99).
 
 Bố cục giống cách đã đo trên Vast RTX 3090 (deviation #53, `docs/results/freeze-20261122.md`): hai
 tiến trình vLLM chung một card, LLM 0,80 VRAM bật trước, reranker 0,08 bật sau. Lệnh vLLM ở

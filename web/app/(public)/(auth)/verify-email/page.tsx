@@ -7,7 +7,7 @@ export const metadata: Metadata = { title: "Xác minh email · Hỏi đáp pháp
 
 export default function VerifyEmailPage() {
   return (
-    <div className="page narrow">
+    <div className="auth-form">
       {/* Suspense vì trang đọc `?token=` (cacheComponents) */}
       <Suspense fallback={<p className="muted">Đang tải…</p>}>
         <VerifyEmail />
