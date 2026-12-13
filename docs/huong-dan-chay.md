@@ -981,6 +981,73 @@ lời, trích dẫn, `citations_in_context` (số trích dẫn có `passage_id` 
 `LLM_BASE_URL` rồi `make llm-check`. Nếu có khóa Langfuse trong `.env` thì mỗi câu có một trace, thiếu
 khóa thì chạy không trace.
 
+#### 3.7.2. Bật vLLM + reranker trên Modal (credit miễn phí, deviation #99)
+
+Thêm một lựa chọn bên cạnh máy Vast ở mục 3.7.1 (không thay, Vast vẫn là đường chính): dùng khi có credit 30 USD/tháng của Modal. `deploy/modal_gpu.py` chạy trên
+**một card A10 24 GB** (cùng kiến trúc sm86, cùng 24 GB với RTX 3090) đúng bố cục đã đo trên Vast
+(deviation #53): Qwen3-14B-AWQ trên vLLM 0.11.0 (image `vllm/vllm-openai:v0.11.0`, cờ y như mục
+3.7.1 trừ `--gpu-memory-utilization 0.80`) bật trước, rồi reranker `vllm serve BAAI/bge-reranker-v2-m3
+--task score` (0.08) trên cùng card, nên `RERANKER_BACKEND=vllm` như lượt đo chính. Qdrant,
+PostgreSQL, embedding câu hỏi vẫn ở máy cá nhân; máy cá nhân gọi thẳng hai URL `*.modal.run`
+(HTTPS, không cần SSH tunnel). Trọng số nằm trong Volume `lawrag-hf-cache`, cache biên dịch trong
+`lawrag-vllm-cache`, nên chỉ lần đầu phải tải.
+
+Hai URL là công khai nên mọi request phải mang khóa `LLM_API_KEY` (Modal Secret `lawrag-gpu`): LLM qua
+header `Authorization: Bearer` mà client đã gửi sẵn; reranker không gửi header nên khóa nằm trong
+đường dẫn, `RERANKER_URL=https://...--lawrag-rerank.modal.run/<khóa>`. Thiếu khóa thì trả 401
+(`deploy/modal_guard.py`).
+
+Một lần trên máy:
+
+```bash
+uv tool install modal                  # hoặc pipx install modal; CLI riêng, không cài vào .venv
+modal token new                        # đăng nhập trên trình duyệt, token lưu ở ~/.modal.toml
+# Sinh khóa vào .env.modal (khớp .env.* trong .gitignore, không commit), không in khóa ra màn hình
+(umask 077; echo "LLM_API_KEY=$(openssl rand -hex 24)" > .env.modal)
+set -a; . ./.env.modal; set +a
+modal secret create lawrag-gpu LLM_API_KEY="$LLM_API_KEY" --force
+```
+
+Mỗi buổi:
+
+```bash
+make up
+set -a; . ./.env.modal; set +a         # nạp LLM_API_KEY vào shell này
+make modal-up                          # deploy, đánh thức container, in hai URL và hai dòng export
+# chép hai dòng export mà modal-up in ra, dạng:
+export LLM_BASE_URL=https://<workspace>--lawrag-llm.modal.run/v1 LLM_MODEL=Qwen/Qwen3-14B-AWQ LLM_PROVIDER_KIND=vllm
+export RERANKER_BACKEND=vllm RERANKER_URL="https://<workspace>--lawrag-rerank.modal.run/$LLM_API_KEY"
+make llm-check                         # phải 4/4
+make rerank-check                      # phải KHỚP; KHÔNG KHỚP thì không đo
+# ... các lệnh đo ở mục 3.7 và 3.8 (eval) như khi dùng Vast
+make modal-down                        # xong buổi: dừng app, hết tính tiền GPU
+modal app list                         # lawrag-gpu phải là stopped
+```
+
+- Hai URL giữ nguyên giữa các lần deploy (gắn với `label`), nên có thể thêm một lần vào `.env.modal`
+  các dòng `LLM_BASE_URL=...`, `LLM_MODEL=Qwen/Qwen3-14B-AWQ`, `LLM_PROVIDER_KIND=vllm`,
+  `RERANKER_BACKEND=vllm`, `RERANKER_URL=https://<workspace>--lawrag-rerank.modal.run/${LLM_API_KEY}`
+  (dòng khóa đứng trước); các buổi sau chỉ cần `set -a; . ./.env.modal; set +a`. Không sửa `.env`.
+- `make modal-up` in `LLM sẵn sàng, LLM_API_KEY trong shell khớp secret` khi container đã chạy và khóa
+  đúng; `401` là chưa nạp `.env.modal` hoặc secret đã đổi khóa (tạo lại secret thì `make modal-down`
+  rồi `make modal-up` để container mới nhận khóa mới).
+- `make rerank-check` in `RERANKER_URL` ở dòng đầu, tức có khóa: không dán dòng đó vào đâu.
+- Lần đầu container tải khoảng 12 GB trọng số vào Volume (tới 20 phút). Các lần sau khởi động lại vài
+  phút. Xem log: `modal app logs lawrag-gpu`.
+- Container không có request trong 10 phút thì Modal tự tắt (`scaledown_window`); request sau đó khởi
+  động lại container. Muốn chạy tiếp sau khi nghỉ lâu thì `make modal-up` lại trước `llm-check`.
+- Modal ngắt mỗi request HTTP sau 150 giây (trả chuyển hướng 303). Lượt đo bình thường dưới mức đó
+  (p95 06/12 là 63 s mỗi câu, mỗi câu nhiều request); chạy `--workers` lớn làm request chờ lâu hơn, nên
+  giữ số luồng như các lượt trước.
+- `config` trong jsonl không ghi loại card. Số độ trễ đo trên A10 không so thẳng với số đo trên RTX
+  3090 (A10 băng thông bộ nhớ thấp hơn); độ đo đúng/sai so được vì cùng mô hình, cùng cờ, cùng backend
+  reranker sau khi `rerank-check` KHỚP. Ghi "Modal A10" vào file kết quả của buổi.
+
+Chi phí (bảng giá modal.com/pricing xem ngày 13/12/2026, tính theo giây): A10 0,000275 USD/giây
+(0,99 USD/giờ), CPU 0,0000131 USD/nhân/giây, RAM 0,00000222 USD/GiB/giây. Container xin 4 nhân và
+24 GiB nên khoảng **1,37 USD/giờ** khi container sống (kể cả lúc rảnh chờ 10 phút trước khi tắt và lúc
+khởi động), tức 30 USD credit được khoảng 21 giờ. Kiểm số thật ở trang Usage của Modal sau buổi.
+
 ### 3.8. Chạy backend API (GĐ 5)
 
 `make api` chạy FastAPI bọc graph agentic, cho giao diện Next.js và trang quản trị gọi. Chi tiết

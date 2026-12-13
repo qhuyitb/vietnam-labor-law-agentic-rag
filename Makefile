@@ -1,4 +1,4 @@
-.PHONY: setup lock lint format test test-all up down gateway-check discover crawl coverage delta update-check update-fetch process generate-article-metadata metadata-pull metadata-push knowledge formula-audit formula-scope formula-cards-check corpus-stats migrate migration index index-payload index-sync validity-roll load-db reindex llm-check langfuse-check data-pull data-pull-raw data-push index-pull index-ensure index-push search rerank-check testset eval-retrieval eval-tune eval-plots eval-citations eval-compare eval-cv eval-repeats eval-answers judge-sheet judge-agree baseline-dev agent-dev testset-batch4 testset-hitl agent-hitl api demo-fallback demo-primary create-admin reset-password purge-old api-up api-down monitoring-up monitoring-down loadtest-api loadtest loadtest-report admin-traffic airflow-up airflow-down mail-up mail-down
+.PHONY: setup lock lint format test test-all up down gateway-check discover crawl coverage delta update-check update-fetch process generate-article-metadata metadata-pull metadata-push knowledge formula-audit formula-scope formula-cards-check corpus-stats migrate migration index index-payload index-sync validity-roll load-db reindex llm-check langfuse-check data-pull data-pull-raw data-push index-pull index-ensure index-push search rerank-check testset eval-retrieval eval-tune eval-plots eval-citations eval-compare eval-cv eval-repeats eval-answers judge-sheet judge-agree baseline-dev agent-dev testset-batch4 testset-hitl agent-hitl api demo-fallback demo-primary create-admin reset-password purge-old api-up api-down monitoring-up monitoring-down loadtest-api loadtest loadtest-report admin-traffic airflow-up airflow-down mail-up mail-down modal-up modal-down
 
 PY ?= .venv/bin/python
 PIP ?= .venv/bin/pip
@@ -294,6 +294,37 @@ demo-primary:     ## Phase 6: back to the self-hosted vLLM in .env (removes .env
 	rm -f .env.override
 	@echo "đang dùng LLM trong .env (vLLM tự host)"
 	$(restart_api)
+
+# GPU trên Modal (deviation #99): vLLM + reranker chung một card A10, app ở deploy/modal_gpu.py.
+# Cần modal CLI (uv tool install modal), `modal token new` và secret lawrag-gpu (docs/huong-dan-chay.md
+# mục 3.7.2). Container còn sống là tính tiền GPU; rảnh 10 phút thì Modal tự tắt, xong buổi thì modal-down.
+MODAL ?= modal
+MODAL_APP ?= lawrag-gpu
+
+modal-up:         ## Phase 6: deploy vLLM + reranker on one Modal A10, wake the container, print the env vars to export
+	@command -v $(MODAL) >/dev/null || { echo "chưa có modal CLI: uv tool install modal (rồi modal token new)"; exit 1; }
+	@log=$$(mktemp); $(MODAL) deploy deploy/modal_gpu.py 2>&1 | tee $$log; \
+	llm=$$(grep -o 'https://[^ ]*lawrag-llm[^ ]*\.modal\.run' $$log | head -1); \
+	rerank=$$(grep -o 'https://[^ ]*lawrag-rerank[^ ]*\.modal\.run' $$log | head -1); rm -f $$log; \
+	if [ -z "$$llm" ] || [ -z "$$rerank" ]; then echo "không thấy hai URL *.modal.run: deploy lỗi, xem log phía trên"; exit 1; fi; \
+	echo "đánh thức container (lần đầu tải ~12 GB trọng số vào Volume, tới 20 phút; các lần sau vài phút)..."; \
+	code=000; for i in $$(seq 1 15); do \
+		code=$$(curl -s -o /dev/null -w '%{http_code}' -m 170 -H "Authorization: Bearer $${LLM_API_KEY:-none}" "$$llm/health"); \
+		if [ "$$code" = 200 ] || [ "$$code" = 401 ]; then break; fi; sleep 10; done; \
+	case $$code in \
+		200) echo "LLM sẵn sàng, LLM_API_KEY trong shell khớp secret";; \
+		401) echo "LLM sẵn sàng nhưng trả 401: chưa export LLM_API_KEY hoặc khác giá trị trong secret lawrag-gpu";; \
+		*) echo "chưa sẵn sàng (HTTP $$code): xem log bằng 'modal app logs $(MODAL_APP)', chạy lại make modal-up"; exit 1;; \
+	esac; \
+	echo ""; echo "LLM:      $$llm/v1"; echo "Reranker: $$rerank/<LLM_API_KEY>"; \
+	echo "Trong shell đã export LLM_API_KEY (giá trị của secret), đặt thêm:"; \
+	echo "  export LLM_BASE_URL=$$llm/v1 LLM_MODEL=Qwen/Qwen3-14B-AWQ LLM_PROVIDER_KIND=vllm"; \
+	echo "  export RERANKER_BACKEND=vllm RERANKER_URL=\"$$rerank/\$$LLM_API_KEY\""; \
+	echo "rồi make llm-check && make rerank-check trước khi đo; xong buổi: make modal-down"
+
+modal-down:       ## Phase 6: stop the Modal app (no GPU billed afterwards; weights stay in the Volume)
+	$(MODAL) app stop $(MODAL_APP) -y
+	@echo "đã dừng; kiểm bằng: $(MODAL) app list (lawrag-gpu phải là stopped)"
 
 # Buổi đo tải (deviation #24): monitoring-up -> loadtest-api -> loadtest (lặp với USERS khác) -> monitoring-down.
 # VLLM_METRICS: địa chỉ /metrics của vLLM trên GPU thuê, ví dụ http://1.2.3.4:41234 (cổng public của Vast)
