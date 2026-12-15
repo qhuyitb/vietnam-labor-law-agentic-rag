@@ -13,6 +13,8 @@ Cách dùng:
     make judge-agree ARGS="--labels data/testset/judge_labels.csv --labels2 data/testset/judge_labels_2.csv \\
         --scores docs/results/judge/labelled/<run>.jev-en.jsonl \\
         --scores docs/results/judge/labelled/<run>.jev-vi.jsonl"
+    # so judge với `đúng tổng hợp` tất định trên mọi câu đã chấm, không cần nhãn người:
+    make judge-det ARGS="--scores docs/results/judge/<run>.qwen-en.jsonl --questions <file câu hỏi>..."
 """
 
 from __future__ import annotations
@@ -30,9 +32,15 @@ import numpy as np
 
 from lawrag.config import get_settings
 from lawrag.eval.answer_eval import metric_value, read_scored
+from lawrag.eval.citation_eval import RunRow, read_run_rows
+from lawrag.eval.compare_runs import composite_score
 from lawrag.eval.judge_items import JudgeItem, build_items
+from lawrag.eval.testset import Question, read_questions
 
 JUDGED_GROUPS = (1, 2, 3, 5)
+# Judge nói "đúng" khi level >= 3 (khớp đáp án mẫu, chỉ thiếu chi tiết nhỏ); cố định trước khi xem
+LEVEL_CORRECT = 3
+DET_TOP = 15
 EXCERPT_CHARS = 300
 FAITH_THRESHOLD = 1.0
 RELEVANCY_THRESHOLD = 0.5
@@ -355,6 +363,113 @@ def agreement_report(
     return "\n".join(out)
 
 
+# --- judge so với độ đúng tất định trên toàn bộ câu ---------------------------------------
+
+
+def det_pairs(
+    rows: list[RunRow], scored: dict[str, dict], questions: dict[str, Question]
+) -> tuple[list[tuple[str, int, int, int]], int]:
+    """([(id, nhóm, đúng tổng hợp 0/1, level judge 0–4)], số câu judge lỗi/thiếu điểm).
+
+    Chỉ lấy câu judge đã chấm (judge bỏ câu không trả lời và nhóm 4); câu không có trong tập câu
+    hỏi hiện tại là lỗi dừng, vì run cũ chấm theo nhãn mới sẽ sai mà không ai biết.
+    """
+    by_id = {r.id: r for r in rows}
+    pairs: list[tuple[str, int, int, int]] = []
+    missing = 0
+    for qid in sorted(scored):
+        if qid not in by_id or qid not in questions:
+            raise ValueError(f"{qid}: có điểm judge nhưng không có trong run hoặc tập câu hỏi")
+        level = metric_value(scored[qid], "correctness_level")
+        if level is None:
+            missing += 1
+            continue
+        det = int(composite_score(by_id[qid], questions[qid]))
+        pairs.append((qid, questions[qid].group, det, int(level)))
+    return pairs, missing
+
+
+def _det_row(name: str, pairs: list[tuple[str, int, int, int]]) -> str:
+    det = [p[2] for p in pairs]
+    level = [p[3] for p in pairs]
+    judge = [int(lv >= LEVEL_CORRECT) for lv in level]
+    both = sum(d and j for d, j in zip(det, judge, strict=True))
+    det_only = sum(d and not j for d, j in zip(det, judge, strict=True))
+    judge_only = sum(j and not d for d, j in zip(det, judge, strict=True))
+    lv1 = [lv for d, lv in zip(det, level, strict=True) if d]
+    lv0 = [lv for d, lv in zip(det, level, strict=True) if not d]
+    return (
+        f"| {name} | {len(pairs)} | {_num(100 * np.mean(det), 1)} | {_num(100 * np.mean(judge), 1)} "
+        f"| {_num(accuracy(det, judge))} | {_num(cohen_kappa(det, judge))} "
+        f"| {_num(spearman(det, level))} | {both} | {det_only} | {judge_only} "
+        f"| {len(pairs) - both - det_only - judge_only} "
+        f"| {_num(float(np.mean(lv1)) if lv1 else None, 1)} "
+        f"| {_num(float(np.mean(lv0)) if lv0 else None, 1)} |"
+    )
+
+
+DET_HEADER = [
+    "| Run | n | đúng tổng hợp % | judge đúng % | độ khớp | kappa | Spearman (level) "
+    "| cả hai đúng | chỉ tất định | chỉ judge | cả hai sai | level TB khi đúng | level TB khi sai |",
+    "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
+]
+
+
+def det_report(runs: dict[str, tuple[list[tuple[str, int, int, int]], int]]) -> str:
+    """Bảng judge so với `đúng tổng hợp` theo run, theo nhóm và danh sách câu lệch nhiều nhất."""
+    pooled = [p for pairs, _ in runs.values() for p in pairs]
+    out = [
+        "# Judge so với độ đúng tất định",
+        "",
+        f"Judge nói đúng khi `correctness_level` >= {LEVEL_CORRECT} (khớp đáp án mẫu, chỉ thiếu chi "
+        "tiết nhỏ); ngưỡng cố định trước khi xem kết quả. Độ đúng tất định là `đúng tổng hợp` "
+        "(trích dẫn trúng nhãn, nhóm 5 thêm kết quả số đúng). Chỉ so câu judge đã chấm: câu đã "
+        "trả lời, nhóm 1, 2, 3, 5. Kappa Cohen trên hai nhãn đúng/sai; Spearman giữa `đúng tổng "
+        "hợp` và level 0–4.",
+        "",
+        "## Theo run",
+        "",
+        *DET_HEADER,
+        *(_det_row(name, pairs) for name, (pairs, _) in runs.items()),
+        _det_row("**gộp**", pooled),
+        "",
+        "Judge lỗi hoặc thiếu điểm: "
+        + ", ".join(f"{name} {miss}" for name, (_, miss) in runs.items() if miss)
+        if any(miss for _, miss in runs.values())
+        else "Judge lỗi hoặc thiếu điểm: 0.",
+        "",
+        "## Theo nhóm (gộp mọi run)",
+        "",
+        *DET_HEADER,
+        *(
+            _det_row(f"nhóm {g}", [p for p in pooled if p[1] == g])
+            for g in JUDGED_GROUPS
+            if any(p[1] == g for p in pooled)
+        ),
+        "",
+        "## Câu lệch nhiều nhất (số run lệch / số run có câu đó)",
+        "",
+    ]
+    seen: dict[str, int] = defaultdict(int)
+    det_only: dict[str, int] = defaultdict(int)
+    judge_only: dict[str, int] = defaultdict(int)
+    for qid, _, det, level in pooled:
+        seen[qid] += 1
+        judge = level >= LEVEL_CORRECT
+        if det and not judge:
+            det_only[qid] += 1
+        elif judge and not det:
+            judge_only[qid] += 1
+    for title, counts in (
+        ("Tất định đúng, judge sai", det_only),
+        ("Judge đúng, tất định sai", judge_only),
+    ):
+        top = sorted(counts, key=lambda q: (-counts[q], q))[:DET_TOP]
+        listed = ", ".join(f"{q} {counts[q]}/{seen[q]}" for q in top) or "không có"
+        out += [f"- {title} ({len(counts)} câu): {listed}", ""]
+    return "\n".join(out)
+
+
 def main(argv: list[str] | None = None) -> int:
     settings = get_settings()
     parser = argparse.ArgumentParser(
@@ -392,7 +507,43 @@ def main(argv: list[str] | None = None) -> int:
         help="JSONL điểm Jev, lặp lại cho en/vi",
     )
     p_agree.add_argument("--out", type=Path, default=Path("docs/results/judge/agreement.md"))
+    p_det = sub.add_parser("det", help="so judge với `đúng tổng hợp` trên mọi câu đã chấm")
+    p_det.add_argument(
+        "--scores", type=Path, nargs="+", required=True, help="JSONL điểm judge của các run"
+    )
+    p_det.add_argument(
+        "--run-dir",
+        type=Path,
+        default=Path("docs/results/baseline"),
+        help="thư mục chứa JSONL run (tên lấy từ trường `run_file` của dòng điểm judge)",
+    )
+    p_det.add_argument(
+        "--questions", type=Path, nargs="+", required=True, help="các file câu hỏi của run"
+    )
+    p_det.add_argument("--out", type=Path, default=Path("docs/results/judge/judge-vs-det.md"))
     args = parser.parse_args(argv)
+
+    if args.command == "det":
+        questions = {q.id: q for path in args.questions for q in read_questions(path)}
+        runs: dict[str, tuple[list[tuple[str, int, int, int]], int]] = {}
+        for path in args.scores:
+            scored = read_scored(path)
+            run_files = {r.get("run_file") for r in scored.values()}
+            if len(run_files) != 1 or None in run_files:
+                parser.error(f"{path}: cần đúng một `run_file`, thấy {sorted(map(str, run_files))}")
+            run_path = args.run_dir / run_files.pop()
+            if not run_path.is_file():
+                parser.error(f"không thấy file run: {run_path}")
+            try:
+                runs[run_path.stem] = det_pairs(read_run_rows(run_path), scored, questions)
+            except ValueError as exc:
+                parser.error(str(exc))
+        text = det_report(runs)
+        args.out.parent.mkdir(parents=True, exist_ok=True)
+        args.out.write_text(text, encoding="utf-8")
+        print(text)
+        print(f"Đã ghi {args.out}")
+        return 0
 
     if args.command == "sheet":
         for path in (args.file, *args.questions, args.chunks):

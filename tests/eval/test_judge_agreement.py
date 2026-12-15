@@ -8,11 +8,13 @@ import math
 from pathlib import Path
 
 import pytest
+from tests.eval.test_citation_eval import question, run_row
 
 from lawrag.eval.judge_agreement import (
     _pairs,
     bootstrap_ci,
     cohen_kappa,
+    det_pairs,
     false_accept_rate,
     main,
     sample_items,
@@ -21,6 +23,7 @@ from lawrag.eval.judge_agreement import (
     write_sheet,
 )
 from lawrag.eval.judge_items import JudgeItem
+from lawrag.eval.testset import GoldRef, write_questions
 
 
 def make_item(qid: str, group: int, passages: list[str] | None = None) -> JudgeItem:
@@ -194,3 +197,47 @@ def test_pairs_keeps_unparsed_row_with_metric_and_drops_repeats_zero():
     }
     human, jev, unlabelled, missing = _pairs(labels, scored, "h", "faithfulness")
     assert (human, jev, unlabelled, missing) == ([1], [1.0], 0, 3)
+
+
+def test_det_so_judge_voi_dung_tong_hop_tren_moi_cau(tmp_path):
+    gold = [GoldRef(doc_num="45/2019/QH14", article="98", clause="1")]
+    hit = [{"passage_id": "139264:98:1", "doc_num": "45/2019/QH14", "article_number": "98"}]
+    qs = [question(f"q1-0{i}", 1, gold=gold) for i in range(1, 5)]
+    rows = [
+        run_row(qs[0], citations=hit),  # tất định đúng, judge 4 -> cả hai đúng
+        run_row(qs[1], citations=hit),  # tất định đúng, judge 1 -> chỉ tất định
+        run_row(qs[2]),  # tất định sai, judge 3 -> chỉ judge
+        run_row(qs[3]),  # judge lỗi -> bỏ
+    ]
+    qfile = tmp_path / "questions.jsonl"
+    write_questions(qfile, qs)
+    run_dir = tmp_path / "baseline"
+    run_dir.mkdir()
+    (run_dir / "r1.jsonl").write_text(
+        "\n".join(r.model_dump_json() for r in rows), encoding="utf-8"
+    )
+    judged = [
+        {**_score_row(q.id, lv, None, None, None), "run_file": "r1.jsonl"}
+        for q, lv in zip(qs[:3], (4, 1, 3), strict=True)
+    ] + [{"id": qs[3].id, "run_file": "r1.jsonl", "scores": {"repeats": 0}}]
+    scores = tmp_path / "r1.qwen-en.jsonl"
+    scores.write_text("\n".join(json.dumps(r) for r in judged), encoding="utf-8")
+    out = tmp_path / "det.md"
+    rc = main(
+        ["det", "--scores", str(scores), "--run-dir", str(run_dir)]
+        + ["--questions", str(qfile), "--out", str(out)]
+    )
+    assert rc == 0
+    text = out.read_text(encoding="utf-8")
+    # n = 3; tất định 2/3, judge 2/3, khớp 1/3; mỗi ô lệch một câu
+    assert "| r1 | 3 | 66,7 | 66,7 | 0,33 |" in text
+    assert "| 1 | 1 | 1 | 0 |" in text
+    assert "Judge lỗi hoặc thiếu điểm: r1 1" in text
+    assert "Tất định đúng, judge sai (1 câu): q1-02 1/1" in text
+    assert "Judge đúng, tất định sai (1 câu): q1-03 1/1" in text
+
+
+def test_det_tu_choi_cau_khong_co_trong_run():
+    q = question("q1-01", 1, gold=[GoldRef(doc_num="45/2019/QH14", article="98")])
+    with pytest.raises(ValueError, match="q1-99"):
+        det_pairs([run_row(q)], {"q1-99": _score_row("q1-99", 4, None, None, None)}, {q.id: q})
