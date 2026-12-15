@@ -1605,6 +1605,21 @@ Kiểm: mỗi mục ghi `n` và số câu chưa gán nhãn / Jev lỗi; có kapp
 (Jev nói có khi người nói không; "không có câu" nếu người không đánh dấu câu nào là 0) và mục
 Người–người khi có `--labels2`.
 
+So judge với độ đúng tất định trên mọi câu đã chấm (không cần nhãn người, không cần GPU). Tên file
+run lấy từ trường `run_file` của dòng điểm judge, tìm trong `--run-dir`; `--questions` phải gồm mọi
+file câu hỏi của các run (run HITL cần thêm `questions_hitl.jsonl`):
+
+```bash
+make judge-det ARGS="--scores docs/results/judge/node150-*.qwen-en.jsonl \
+  --questions data/testset/questions.jsonl data/testset/questions_batch3.jsonl data/testset/questions_batch4.jsonl \
+  data/testset/questions_multihop.jsonl data/testset/questions_nodes.jsonl data/testset/questions_hitl.jsonl \
+  --out docs/results/judge/judge-vs-det-node150-20261214.md"
+```
+
+Đầu ra: bảng theo run, theo nhóm và danh sách câu lệch nhiều nhất. Judge nói đúng khi
+`correctness_level` >= 3. Kiểm: dòng **gộp** có `n` bằng tổng số câu judge đã chấm của các run, và
+dòng "Judge lỗi hoặc thiếu điểm" khớp số câu lỗi trong file `.md` của từng run.
+
 ## 4. Cơ sở dữ liệu và dịch vụ nền
 
 Cần Docker. Bản đầy đủ gồm cài Docker, tạo khóa Langfuse Cloud, hình dạng collection Qdrant, sao lưu và sự cố hay gặp nằm ở
