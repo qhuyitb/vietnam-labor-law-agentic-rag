@@ -23,6 +23,7 @@ from qdrant_client.http.exceptions import ResponseHandlingException
 from sqlalchemy import Engine, create_engine
 
 from lawrag.agent.graph import build_agent_graph, flush_langfuse, langfuse_callbacks
+from lawrag.api.mailer import Mailer, make_mailer
 from lawrag.api.ratelimit import RateLimiter, make_rate_limiter
 from lawrag.config import Settings
 from lawrag.storage.db import engine_url
@@ -154,8 +155,12 @@ class Runtime:
         checkpointer: Any = None,
         qdrant: Callable[[], QdrantInfo | None] | None = None,
         probes: dict[str, Callable[[], Any]] | None = None,
+        mailer: Mailer | None = None,
     ) -> None:
         self.settings = settings
+        # Gửi email xác minh, đặt lại mật khẩu, xác nhận góp ý (api/mailer.py); mặc định theo
+        # MAIL_BACKEND, test truyền LogMailer để đọc lại mail
+        self.mailer: Mailer = mailer or make_mailer(settings)
         # create_engine chưa mở kết nối nên PostgreSQL tắt lúc khởi động cũng không sao
         self.engine = engine if engine is not None else _make_api_engine(settings.postgres_dsn)
         # Câu hỏi: mỗi tài khoản (khóa `u:<id>`) và tổng mỗi IP cho cả khách lẫn tài khoản (`ip:<ip>`)

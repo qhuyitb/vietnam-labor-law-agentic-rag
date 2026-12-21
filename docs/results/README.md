@@ -5,6 +5,7 @@ Chỉ giữ kết quả dùng cho báo cáo:
 | File | Nội dung |
 |---|---|
 | `gpu-session-20261206.md` | **Số chính** và độ trễ, đo tải, điều kiện đo của bản cuối (06/12) |
+| `repeats-20261208-balanced.md` | Đo lặp 5 lượt trên tập kiểm thử cân bằng 150 câu, ablation trên bản cuối (08/12) |
 | `cv-20261206-final.md` | Bảng đầy đủ của số chính: 375 câu, 5-fold, agent so với bản cơ sở |
 | `agent-eval-20261122-batch3.md` | Lần đo trên 150 câu đợt 3 ngay sau khi khóa hệ thống (22/11), gồm các cấu hình ablation và phân tích câu sai |
 | `freeze-20261122.md` | Bản khóa dùng cho lần đo 22/11 |

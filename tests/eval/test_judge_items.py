@@ -282,3 +282,22 @@ def test_generator_dropped_passages_are_counted_but_context_is_not_cut_again(tmp
     assert len(item.passages) == 2
     (clean,), _ = build(setup(tmp_path, [run_row("q1-01", 1, [ctx("d:97", ART97)])]))
     assert clean.dropped_by_generator == 0
+
+
+def test_questions_from_several_files_are_merged(tmp_path):
+    # Run gộp câu từ nhiều file: câu ở file thứ hai không được bỏ với lý do no_question
+    run_path, questions_path, chunks_path = setup(
+        tmp_path,
+        [run_row("q1-01", 1, [ctx("d:97", ART97)]), run_row("q2-09", 2, [ctx("d:97", ART97)])],
+    )
+    extra_path = tmp_path / "questions_nodes.jsonl"
+    write_questions(extra_path, [question("q2-09", 2)])
+    items, skipped = build_items(
+        run_path, [questions_path, extra_path], chunks_path, split="all", context_chars=100000
+    )
+    assert [item.id for item in items] == ["q1-01", "q2-09"]
+    assert skipped == []
+    _, skipped_one = build_items(
+        run_path, questions_path, chunks_path, split="all", context_chars=100000
+    )
+    assert [s.id for s in skipped_one] == ["q2-09"]

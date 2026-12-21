@@ -1,4 +1,4 @@
-.PHONY: setup lock lint format test test-all up down gateway-check discover crawl coverage delta update-check update-fetch process generate-article-metadata metadata-pull metadata-push knowledge formula-audit formula-scope formula-cards-check corpus-stats migrate migration index index-payload index-sync validity-roll load-db reindex llm-check langfuse-check data-pull data-pull-raw data-push index-pull index-ensure index-push search rerank-check testset eval-retrieval eval-tune eval-plots eval-citations eval-compare eval-cv eval-answers judge-sheet judge-agree baseline-dev agent-dev testset-batch4 testset-hitl agent-hitl api demo-fallback demo-primary create-admin reset-password purge-old api-up api-down monitoring-up monitoring-down loadtest-api loadtest loadtest-report admin-traffic airflow-up airflow-down
+.PHONY: setup lock lint format test test-all up down gateway-check discover crawl coverage delta update-check update-fetch process generate-article-metadata metadata-pull metadata-push knowledge formula-audit formula-scope formula-cards-check corpus-stats migrate migration index index-payload index-sync validity-roll load-db reindex llm-check langfuse-check data-pull data-pull-raw data-push index-pull index-ensure index-push search rerank-check testset eval-retrieval eval-tune eval-plots eval-citations eval-compare eval-cv eval-answers judge-sheet judge-agree judge-det baseline-dev agent-dev testset-batch4 testset-hitl agent-hitl api demo-fallback demo-primary modal-up modal-down judge-up judge-down modal-session create-admin reset-password purge-old api-up api-down monitoring-up monitoring-down loadtest-api loadtest loadtest-report admin-traffic airflow-up airflow-down mail-up mail-down eval-repeats
 
 PY ?= .venv/bin/python
 PIP ?= .venv/bin/pip
@@ -188,6 +188,9 @@ eval-compare:     ## Phase 6: per-question A vs B (agent vs baseline): win/loss/
 eval-cv:          ## Phase 6: stratified 5-fold CV over all questions: mean ± std per fold, bootstrap CI, McNemar (deviation #91)
 	$(PY) -m lawrag.eval.cv $(ARGS)
 
+eval-repeats:     ## Phase 6: repeated runs on the balanced split: mean ± std over runs, McNemar vs the first label (deviation #97)
+	$(PY) -m lawrag.eval.repeats $(ARGS)
+
 eval-answers:     ## Phase 6: answer quality with TypeSafe Jev (score|summary|compare|check) -> docs/results/judge
 	$(PY) -m lawrag.eval.answer_eval $(ARGS)
 
@@ -196,6 +199,9 @@ judge-sheet:     ## Phase 6: sample 30 answers for hand labelling -> data/testse
 
 judge-agree:     ## Phase 6: Jev vs hand labels, kappa/Spearman/false-accept -> docs/results/judge/agreement.md
 	$(PY) -m lawrag.eval.judge_agreement agree $(ARGS)
+
+judge-det:       ## Phase 6: judge vs deterministic composite correctness on every judged answer -> docs/results/judge/judge-vs-det.md
+	$(PY) -m lawrag.eval.judge_agreement det $(ARGS)
 
 testset-hitl:     ## Phase 6: clarify (HITL) sheet -> data/testset/questions_hitl.jsonl, labels checked against the corpus
 	SNAPSHOT_DATE=$${SNAPSHOT_DATE:-2026-01-01} $(PY) -m lawrag.eval.testset --csv data/testset/questions_hitl.csv --out data/testset/questions_hitl.jsonl $(ARGS)
@@ -292,6 +298,69 @@ demo-primary:     ## Phase 6: back to the self-hosted vLLM in .env (removes .env
 	@echo "đang dùng LLM trong .env (vLLM tự host)"
 	$(restart_api)
 
+# GPU trên Modal (deviation #99): vLLM + reranker chung một card A10, app ở deploy/modal_gpu.py.
+# Cần modal CLI (uv tool install modal), `modal token new` và secret lawrag-gpu (docs/huong-dan-chay.md
+# mục 3.7.2). Container còn sống là tính tiền GPU; rảnh 10 phút thì Modal tự tắt, xong buổi thì modal-down.
+MODAL ?= modal
+MODAL_APP ?= lawrag-gpu
+
+modal-up:         ## Phase 6: deploy vLLM + reranker on one Modal A10, wake the container, print the env vars to export
+	@command -v $(MODAL) >/dev/null || { echo "chưa có modal CLI: uv tool install modal (rồi modal token new)"; exit 1; }
+	@log=$$(mktemp); $(MODAL) deploy deploy/modal_gpu.py 2>&1 | tee $$log; \
+	llm=$$(grep -o 'https://[^ ]*lawrag-llm[^ ]*\.modal\.run' $$log | head -1); \
+	rerank=$$(grep -o 'https://[^ ]*lawrag-rerank[^ ]*\.modal\.run' $$log | head -1); rm -f $$log; \
+	if [ -z "$$llm" ] || [ -z "$$rerank" ]; then echo "không thấy hai URL *.modal.run: deploy lỗi, xem log phía trên"; exit 1; fi; \
+	echo "đánh thức container (lần đầu tải ~12 GB trọng số vào Volume, tới 20 phút; các lần sau vài phút)..."; \
+	code=000; for i in $$(seq 1 15); do \
+		code=$$(curl -s -o /dev/null -w '%{http_code}' -m 170 -H "Authorization: Bearer $${LLM_API_KEY:-none}" "$$llm/health"); \
+		if [ "$$code" = 200 ] || [ "$$code" = 401 ]; then break; fi; sleep 10; done; \
+	case $$code in \
+		200) echo "LLM sẵn sàng, LLM_API_KEY trong shell khớp secret";; \
+		401) echo "LLM sẵn sàng nhưng trả 401: chưa export LLM_API_KEY hoặc khác giá trị trong secret lawrag-gpu";; \
+		*) echo "chưa sẵn sàng (HTTP $$code): xem log bằng 'modal app logs $(MODAL_APP)', chạy lại make modal-up"; exit 1;; \
+	esac; \
+	echo ""; echo "LLM:      $$llm/v1"; echo "Reranker: $$rerank/<LLM_API_KEY>"; \
+	echo "Trong shell đã export LLM_API_KEY (giá trị của secret), đặt thêm:"; \
+	echo "  export LLM_BASE_URL=$$llm/v1 LLM_MODEL=Qwen/Qwen3-14B-AWQ LLM_PROVIDER_KIND=vllm"; \
+	echo "  export RERANKER_BACKEND=vllm RERANKER_URL=\"$$rerank/\$$LLM_API_KEY\""; \
+	echo "rồi make llm-check && make rerank-check trước khi đo; xong buổi: make modal-down"
+
+modal-down:       ## Phase 6: stop the Modal app (no GPU billed afterwards; weights stay in the Volume)
+	$(MODAL) app stop $(MODAL_APP) -y
+	@echo "đã dừng; kiểm bằng: $(MODAL) app list (lawrag-gpu phải là stopped)"
+
+# Judge Qwen3-32B-AWQ trên Modal (deviation #79): app riêng lawrag-judge, một card L40S, deploy/modal_judge.py.
+# Dùng chung secret lawrag-gpu với modal-up; rảnh 5 phút thì Modal tự tắt, xong buổi chấm thì judge-down.
+JUDGE_APP ?= lawrag-judge
+
+judge-up:         ## Phase 5: deploy the Qwen3-32B judge on one Modal L40S, wake the container, print the env vars to export
+	@command -v $(MODAL) >/dev/null || { echo "chưa có modal CLI: uv tool install modal (rồi modal token new)"; exit 1; }
+	@log=$$(mktemp); $(MODAL) deploy deploy/modal_judge.py 2>&1 | tee $$log; \
+	url=$$(grep -o 'https://[^ ]*lawrag-judge[^ ]*\.modal\.run' $$log | head -1); rm -f $$log; \
+	if [ -z "$$url" ]; then echo "không thấy URL *.modal.run: deploy lỗi, xem log phía trên"; exit 1; fi; \
+	echo "đánh thức container (lần đầu tải ~19 GB trọng số vào Volume, tới 20 phút; các lần sau vài phút)..."; \
+	code=000; for i in $$(seq 1 15); do \
+		code=$$(curl -s -o /dev/null -w '%{http_code}' -m 170 -H "Authorization: Bearer $${LLM_API_KEY:-none}" "$$url/health"); \
+		if [ "$$code" = 200 ] || [ "$$code" = 401 ]; then break; fi; sleep 10; done; \
+	case $$code in \
+		200) echo "judge sẵn sàng, LLM_API_KEY trong shell khớp secret";; \
+		401) echo "judge sẵn sàng nhưng trả 401: chưa export LLM_API_KEY hoặc khác giá trị trong secret lawrag-gpu";; \
+		*) echo "chưa sẵn sàng (HTTP $$code): xem log bằng 'modal app logs $(JUDGE_APP)', chạy lại make judge-up"; exit 1;; \
+	esac; \
+	echo ""; echo "Judge: $$url/v1"; \
+	echo "Trong shell đã export LLM_API_KEY (giá trị của secret), đặt thêm:"; \
+	echo "  export JUDGE_BACKEND=qwen JUDGE_BASE_URL=$$url/v1 JUDGE_MODEL=Qwen/Qwen3-32B-AWQ JUDGE_API_KEY=\"\$$LLM_API_KEY\""; \
+	echo "rồi make eval-answers ARGS=\"check --file <run.jsonl>\" trước khi chấm; xong buổi: make judge-down"
+
+judge-down:       ## Phase 5: stop the Modal judge app (no GPU billed afterwards; weights stay in the Volume)
+	$(MODAL) app stop $(JUDGE_APP) -y
+	@echo "đã dừng; kiểm bằng: $(MODAL) app list (lawrag-judge phải là stopped)"
+
+# Một buổi GPU trên Modal không cần ngồi canh: hàng đợi job (deploy/session_jobs.toml), chặn chi phí ước
+# lượng ở 29 USD (credit 30), tự dừng app khi xong, bị ngắt hay chạm ngưỡng. Cần LLM_API_KEY trong shell.
+modal-session:    ## Phase 6: run the queued Modal GPU jobs under a spend cap, stop the apps when done (ARGS="--phase measure|judge --dry-run")
+	$(PY) deploy/modal_session.py $(ARGS)
+
 # Buổi đo tải (deviation #24): monitoring-up -> loadtest-api -> loadtest (lặp với USERS khác) -> monitoring-down.
 # VLLM_METRICS: địa chỉ /metrics của vLLM trên GPU thuê, ví dụ http://1.2.3.4:41234 (cổng public của Vast)
 # hoặc http://host.docker.internal:8000 (SSH tunnel bind 0.0.0.0 trên máy); để trống thì chỉ đo API.
@@ -303,6 +372,12 @@ LOADTEST_ENDPOINT ?= invoke
 # Cache truy xuất của API khi đo: true|false; `make loadtest-api CACHE=...` rồi `make loadtest CACHE=...`
 CACHE ?= false
 LABEL ?= $(shell date +%Y%m%d)-$(LOADTEST_ENDPOINT)-cache-$(CACHE)
+
+mail-up:          ## Mailpit for dev mail (SMTP 127.0.0.1:1025, inbox http://localhost:8025); set MAIL_BACKEND=smtp in .env
+	docker compose -f docker/docker-compose.yml --profile mail up -d mailpit
+
+mail-down:        ## Stop Mailpit (caught mails are dropped)
+	docker compose -f docker/docker-compose.yml --profile mail rm -s -f mailpit
 
 monitoring-up:    ## Phase 5: Prometheus (127.0.0.1:9090) + Grafana (127.0.0.1:3001) for a load-test session: make monitoring-up VLLM_METRICS=http://<ip>:<port>
 	@mkdir -p docker/monitoring/targets

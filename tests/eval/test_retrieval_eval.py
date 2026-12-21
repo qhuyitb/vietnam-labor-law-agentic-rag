@@ -106,3 +106,23 @@ def test_variants_are_selected_only_by_only_variants():
     assert [
         q.id for q in select_questions(questions, split="dev", only_variants=False, limit=1)
     ] == ["q1-16"]
+
+
+def test_split_ids_override_question_split_field():
+    from lawrag.eval.retrieval_eval import duplicate_ids, missing_split_ids, select_questions
+
+    a = _question("q1-1", 1)
+    b = _question("q1-2", 1)
+    c = _question("q1-3", 1)
+    questions = [a, b, c]
+
+    picked = select_questions(
+        questions, split="test", only_variants=False, split_ids={"q1-1", "q1-3"}
+    )
+    assert [q.id for q in picked] == ["q1-1", "q1-3"]
+    limited = select_questions(
+        questions, split="test", only_variants=False, split_ids={"q1-2", "q1-3"}, limit=1
+    )
+    assert [q.id for q in limited] == ["q1-2"]
+    assert missing_split_ids({"q1-1", "zz", "aa"}, questions) == ["aa", "zz"]
+    assert duplicate_ids(questions + [a]) == ["q1-1"]

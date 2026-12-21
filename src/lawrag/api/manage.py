@@ -1,5 +1,6 @@
 """Lệnh quản trị chạy trên máy: cấp và thu hồi quyền admin (nghiệp vụ AD01 "tài khoản Admin được cấp"),
-đặt lại mật khẩu cho người quên mật khẩu (hệ thống chưa gửi email nên người dùng không tự đặt lại được).
+đặt lại mật khẩu thay người dùng (người dùng tự đặt lại được qua "Quên mật khẩu" khi hệ thống gửi được
+email; lệnh này cho lúc chưa cấu hình mail hay tài khoản admin).
 
 Không có endpoint nào biến tài khoản thường thành admin, nên quyền admin chỉ cấp được bởi người có
 quyền chạy lệnh trên máy chủ.
@@ -26,7 +27,16 @@ from sqlalchemy import Engine, delete, select
 from sqlalchemy.orm import Session
 
 from lawrag.api.audit import CLI, log_action
-from lawrag.api.auth import ROLE_ADMIN, ROLE_USER, RegisterRequest, normalize_email
+from lawrag.api.auth import (
+    ROLE_ADMIN,
+    ROLE_USER,
+    Credentials,
+    clean_name,
+    free_default_name,
+    name_taken,
+    normalize_email,
+)
+from lawrag.api.deps import utcnow
 from lawrag.api.passwords import hash_password
 from lawrag.api.retention import purge_old
 from lawrag.config import get_settings
@@ -38,9 +48,9 @@ class ManageError(Exception):
     """Lỗi người dùng nhập (email sai, mật khẩu ngắn, tài khoản không có)."""
 
 
-def _validated(email: str, password: str) -> RegisterRequest:
+def _validated(email: str, password: str) -> Credentials:
     try:
-        return RegisterRequest(email=email, password=password)
+        return Credentials(email=email, password=password)
     except ValidationError as exc:
         reasons = "; ".join(err["msg"].removeprefix("Value error, ") for err in exc.errors())
         raise ManageError(reasons) from exc
@@ -62,18 +72,28 @@ def create_admin(
             user.role = ROLE_ADMIN
             user.is_active = True
             user.locked_at = user.locked_by = user.lock_reason = None
-            if display_name.strip():
-                user.display_name = display_name.strip()
+            # Admin do người vận hành cấp: coi như đã xác minh email
+            user.email_verified_at = user.email_verified_at or utcnow()
+            name = clean_name(display_name)
+            if name:
+                if name_taken(db, name, except_user_id=user.id):
+                    raise ManageError(f"tên hiển thị {name!r} đã có người dùng")
+                user.display_name = name
             log_action(db, None, "user.grant_admin", "user", user.id, label=user.email, detail=CLI)
             db.commit()
             return user, False
         if password is None:
             raise ManageError("tài khoản chưa có, cần mật khẩu để tạo mới")
         body = _validated(email, password)
+        name = clean_name(display_name)
+        if name and name_taken(db, name):
+            raise ManageError(f"tên hiển thị {name!r} đã có người dùng")
+        name = name or free_default_name(db, body.email)
         user = User(
             email=body.email,
             password_hash=hash_password(body.password),
-            display_name=display_name.strip() or body.email.split("@")[0],
+            display_name=name,
+            email_verified_at=utcnow(),
             role=ROLE_ADMIN,
         )
         db.add(user)

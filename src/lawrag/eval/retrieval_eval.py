@@ -17,6 +17,9 @@ sparse + RRF + rerank, cấu hình số 3). Rerank trên CPU mất khoảng 40 g
 Cách chạy:
     make eval-retrieval
     python -m lawrag.eval.retrieval_eval --modes semantic,no-rerank,hybrid --split all
+    # nhiều file câu hỏi + chia dev/test theo file riêng (id lấy từ file, không theo trường split)
+    make eval-retrieval ARGS="--file data/testset/questions.jsonl data/testset/questions_nodes.jsonl \\
+        --split test --split-file data/testset/node_split.json"
 """
 
 from __future__ import annotations
@@ -25,7 +28,7 @@ import argparse
 import json
 import math
 import sys
-from collections import defaultdict
+from collections import Counter, defaultdict
 from dataclasses import asdict, dataclass, field
 from datetime import datetime
 from pathlib import Path
@@ -170,14 +173,32 @@ def resolve(questions: list[Question], index: CorpusIndex) -> dict[str, list[tup
     return resolved
 
 
+def missing_split_ids(split_ids: set[str], questions: list[Question]) -> list[str]:
+    """Id có trong file chia nhưng không có trong các file câu hỏi đã đọc (đã sắp xếp)."""
+    return sorted(split_ids - {q.id for q in questions})
+
+
+def duplicate_ids(questions: list[Question]) -> list[str]:
+    """Id xuất hiện nhiều lần giữa các file câu hỏi (đã sắp xếp)."""
+    return sorted(i for i, n in Counter(q.id for q in questions).items() if n > 1)
+
+
 def select_questions(
-    questions: list[Question], *, split: str, only_variants: bool, limit: int = 0
+    questions: list[Question],
+    *,
+    split: str,
+    only_variants: bool,
+    limit: int = 0,
+    split_ids: set[str] | None = None,
 ) -> list[Question]:
     """Câu cần đo. Việc loại biến thể viết tắt nằm ở `read_questions` (mặc định bỏ, dùng chung cho
     mọi lệnh đo); `only_variants` ở đây chỉ giữ biến thể (đo bước mở rộng viết tắt, deviation #37)
-    và cần đọc file với `include_variants=True`."""
+    và cần đọc file với `include_variants=True`. `split_ids` (từ `--split-file`) thay cho trường
+    `split` của từng câu: chỉ giữ câu có id trong tập đó."""
     chosen = [q for q in questions if q.is_retrieval_case and q.is_variant == only_variants]
-    if split != "all":
+    if split_ids is not None:
+        chosen = [q for q in chosen if q.id in split_ids]
+    elif split != "all":
         chosen = [q for q in chosen if q.split == split]
     return chosen[:limit] if limit else chosen
 
@@ -187,9 +208,22 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawTextHelpFormatter
     )
-    parser.add_argument("--file", type=Path, default=Path("data/testset/questions.jsonl"))
+    parser.add_argument(
+        "--file",
+        type=Path,
+        nargs="+",
+        default=[Path("data/testset/questions.jsonl")],
+        help="một hoặc nhiều file câu hỏi; id không được trùng giữa các file",
+    )
     parser.add_argument("--modes", default="semantic,no-rerank,hybrid")
     parser.add_argument("--split", choices=["dev", "test", "all"], default="all")
+    parser.add_argument(
+        "--split-file",
+        type=Path,
+        default=None,
+        help="file chia dev/test dạng {dev: [id], test: [id]}; --split lấy id từ file này thay cho "
+        "trường split của từng câu",
+    )
     parser.add_argument("--limit", type=int, default=0, help="chỉ chạy N câu đầu, để thử")
     parser.add_argument(
         "--chunks", type=Path, default=settings.data_dir / "processed" / "chunks.jsonl"
@@ -210,11 +244,28 @@ def main(argv: list[str] | None = None) -> int:
     modes = [m.strip() for m in args.modes.split(",") if m.strip()]
     if unknown := set(modes) - set(MODES):
         parser.error(f"cấu hình lạ: {sorted(unknown)}")
+    loaded = [q for f in args.file for q in read_questions(f, include_variants=args.only_variants)]
+    if dup := duplicate_ids(loaded):
+        print(f"id trùng giữa các file: {', '.join(dup[:5])}", file=sys.stderr)
+        return 1
+    split_ids = None
+    if args.split_file:
+        if args.split == "all":
+            parser.error("--split-file cần --split dev hoặc test")
+        split_ids = set(json.loads(args.split_file.read_text(encoding="utf-8"))[args.split])
+        if missing := missing_split_ids(split_ids, loaded):
+            print(
+                f"{len(missing)} id trong {args.split_file} không có trong --file: "
+                f"{', '.join(missing[:5])}",
+                file=sys.stderr,
+            )
+            return 1
     questions = select_questions(
-        read_questions(args.file, include_variants=args.only_variants),
+        loaded,
         split=args.split,
         only_variants=args.only_variants,
         limit=args.limit,
+        split_ids=split_ids,
     )
     refs = resolve(questions, load_index(args.chunks))
 
@@ -230,10 +281,15 @@ def main(argv: list[str] | None = None) -> int:
     table = report(results)
     print(format_report(table))
     args.out_dir.mkdir(parents=True, exist_ok=True)
-    tags = ("-variants" if args.only_variants else "") + ("-noabbrev" if args.no_abbrev else "")
+    tags = (
+        (f"-{args.split_file.stem}" if args.split_file else "")
+        + ("-variants" if args.only_variants else "")
+        + ("-noabbrev" if args.no_abbrev else "")
+    )
     out = args.out_dir / f"{datetime.now():%Y-%m-%dT%H%M}-{args.split}{tags}.json"
     payload = {
-        "file": str(args.file),
+        "files": [str(f) for f in args.file],
+        "split_file": str(args.split_file) if args.split_file else None,
         "split": args.split,
         "only_variants": args.only_variants,
         "expand_abbreviations": not args.no_abbrev,

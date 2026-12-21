@@ -228,6 +228,10 @@ def intake(state: State, deps: AgentDeps) -> dict[str, Any]:
             "warnings": [f"intake lỗi, dùng câu gốc: {type(exc).__name__}", *warnings],
         }
     standalone = result.standalone_question.strip()
+    if not deps.settings.adaptive_enabled:
+        # Bỏ Adaptive RAG (deviation #62): bỏ nhãn route và câu con, mọi câu truy xuất câu độc lập
+        result.route_label = "retrieve"
+        result.sub_questions = []
     out: dict[str, Any] = {
         "standalone_question": standalone,
         "route_label": result.route_label,
