@@ -37,6 +37,7 @@ from lawrag.storage.models import (
     AdminAction,
     AnswerFeedback,
     AuthToken,
+    EmailToken,
     SiteFeedback,
     User,
 )
@@ -94,6 +95,7 @@ def delete_account(body: DeleteAccountRequest, request: Request, user: CurrentUs
                 .values(target_label=DELETED_LABEL, detail=None)
             )
             db.execute(delete(AuthToken).where(AuthToken.user_id == user.id))
+            db.execute(delete(EmailToken).where(EmailToken.user_id == user.id))
             db.execute(delete(User).where(User.id == user.id))
             # Chỉ ghi id, không ghi email
             log_action(db, None, "user.delete_self", "user", user.id, detail="tự xóa tài khoản")

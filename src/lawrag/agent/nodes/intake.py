@@ -57,6 +57,8 @@ class IntakeResult(BaseModel):
     standalone_question: str = Field(min_length=1)
     route_label: Literal["retrieve", "refuse", "clarify"]
     refuse_kind: Literal["out_of_scope", "chitchat"] | None = None
+    chitchat_reply: str | None = None
+    is_followup: bool = False
     sub_questions: list[str] = Field(default_factory=list)
     clarify_question: str | None = None
     as_of: str | None = None
@@ -218,23 +220,35 @@ def intake(state: State, deps: AgentDeps) -> dict[str, Any]:
             "route_label": "retrieve",
             "route_reason": None,
             "refuse_kind": None,
+            "chitchat_reply": None,
+            "is_followup": False,
             "sub_questions": [],
             "clarify_question": None,
             "as_of": as_of,
             "warnings": [f"intake lỗi, dùng câu gốc: {type(exc).__name__}", *warnings],
         }
     standalone = result.standalone_question.strip()
+    if not deps.settings.adaptive_enabled:
+        # Bỏ Adaptive RAG (deviation #62): bỏ nhãn route và câu con, mọi câu truy xuất câu độc lập
+        result.route_label = "retrieve"
+        result.sub_questions = []
     out: dict[str, Any] = {
         "standalone_question": standalone,
         "route_label": result.route_label,
         "route_reason": result.reason.strip() or None,
         "refuse_kind": None,
+        "chitchat_reply": None,
+        "is_followup": bool(history) and result.is_followup,
         "sub_questions": [],
         "clarify_question": None,
         "as_of": None,
     }
     if result.route_label == "refuse":
-        out["refuse_kind"] = result.refuse_kind or "out_of_scope"
+        kind = result.refuse_kind or "out_of_scope"
+        out["refuse_kind"] = kind
+        if kind == "chitchat":
+            out["chitchat_reply"] = (result.chitchat_reply or "").strip() or None
+        out["is_followup"] = False
     elif result.route_label == "clarify":
         asked = (result.clarify_question or "").strip()
         out["clarify_question"] = asked or refusal_message("clarify_default")

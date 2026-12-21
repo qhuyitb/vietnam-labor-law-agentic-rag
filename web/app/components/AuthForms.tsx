@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useState, type FormEvent } from "react";
 
 import {
+  ApiFailure,
   changePassword,
   deleteAccount,
   errorMessage,
@@ -18,11 +19,32 @@ import { safeNext } from "@/lib/nav.ts";
 import { roleLabel } from "@/lib/labels.ts";
 import { CONSENT_LABEL, REGISTER_NOTICE, RETENTION_DAYS } from "@/lib/privacy.ts";
 import type { User } from "@/lib/types.ts";
+import {
+  EMAIL_FORMAT_ERROR,
+  confirmError,
+  isEmail,
+  newPasswordError,
+  passwordPairOk,
+} from "@/lib/validation.ts";
 
+import { CheckInbox, ResendVerification } from "./AuthEmailForms";
 import { useAuth } from "./AuthProvider";
+import { ArrowLeftIcon, LockIcon } from "./chat/icons";
+import { FieldError, FieldOk, PasswordInput } from "./Field";
 import { SubmitButton } from "./SubmitButton";
 
-const MIN_PASSWORD = 8;
+// Mã lỗi của backend (ErrorOut.code), dùng để đặt lỗi dưới đúng ô
+const codeOf = (err: unknown) => (err instanceof ApiFailure ? err.error.code : null);
+const statusOf = (err: unknown) => (err instanceof ApiFailure ? err.error.status : null);
+
+// "← Quay lại Hỏi đáp": người muốn hỏi ngay mà không cần tài khoản về được trang chat bằng một lần bấm
+export function BackToChat() {
+  return (
+    <Link href="/chat" className="back-link">
+      <ArrowLeftIcon /> Quay lại Hỏi đáp
+    </Link>
+  );
+}
 
 // Đang đăng nhập mà mở trang đăng nhập/đăng ký: nói rõ là ai, muốn dùng tài khoản khác thì đăng
 // xuất trước. Không để form trống, vì đăng nhập tài khoản khác sẽ thay phiên hiện tại mà người dùng
@@ -64,7 +86,7 @@ const Redirecting = () => <p className="muted">Thành công, đang chuyển tran
 // Next 16 bật `cacheComponents` giữ trang đã rời ở trạng thái ẩn để quay lại nhanh, nên state của
 // form còn nguyên khi quay lại: đăng nhập xong (form đang "đang chuyển trang"), đăng xuất, mở lại
 // /login thì kẹt ở form cũ. Gắn `key` theo người dùng: đăng nhập hay đăng xuất là dựng form mới.
-const userKey = (user: User | null) => (user ? `u${user.id}` : "guest");
+export const userKey = (user: User | null) => (user ? `u${user.id}` : "guest");
 
 export function LoginForm() {
   const { user } = useAuth();
@@ -84,22 +106,33 @@ function LoginFormInner() {
   const next = useSearchParams().get("next");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [emailError, setEmailError] = useState<string | null>(null);
+  const [passwordError, setPasswordError] = useState<string | null>(null);
+  // Lỗi không thuộc ô nào (tài khoản bị khóa, mất mạng, thao tác quá nhanh)
   const [error, setError] = useState<string | null>(null);
+  // Đúng mật khẩu nhưng email chưa xác minh (403 `email_unverified`): hiện nút gửi lại mail
+  const [unverified, setUnverified] = useState(false);
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
     if (busy) return;
+    if (!isEmail(email)) return setEmailError(EMAIL_FORMAT_ERROR);
     setBusy(true);
     setError(null);
+    setPasswordError(null);
+    setUnverified(false);
     try {
       const signedIn = await login(email, password);
       setDone(true);
       setUser(signedIn);
       router.push(signedIn.role === "admin" ? "/admin" : safeNext(next));
     } catch (err) {
-      setError(errorMessage(err));
+      // 401 là sai email hoặc mật khẩu (backend không nói cái nào sai): báo ở ô mật khẩu
+      if (statusOf(err) === 401) setPasswordError("Sai email hoặc mật khẩu.");
+      else setError(errorMessage(err));
+      setUnverified(codeOf(err) === "email_unverified");
       setBusy(false);
     }
   }
@@ -108,33 +141,48 @@ function LoginFormInner() {
   if (user) return <SignedInNotice user={user} />;
 
   return (
-    <form className="form-card" onSubmit={onSubmit}>
-      <h1>Đăng nhập</h1>
+    <form className="form-card" onSubmit={onSubmit} noValidate>
+      <BackToChat />
+      <h1>Chào mừng trở lại</h1>
+      <p className="auth-sub">Đăng nhập để xem lại lịch sử hỏi đáp.</p>
       <label htmlFor="login-email">Email</label>
       <input
         id="login-email"
         type="email"
         value={email}
-        onChange={(e) => setEmail(e.target.value)}
+        onChange={(e) => {
+          setEmail(e.target.value);
+          setEmailError(null);
+        }}
+        onBlur={() => setEmailError(email && !isEmail(email) ? EMAIL_FORMAT_ERROR : null)}
         autoComplete="email"
+        placeholder="email@example.com"
         required
+        aria-invalid={emailError ? true : undefined}
+        aria-describedby={emailError ? "login-email-error" : undefined}
       />
+      <FieldError id="login-email-error" text={emailError} />
       <label htmlFor="login-password">Mật khẩu</label>
-      <input
+      <PasswordInput
         id="login-password"
-        type="password"
         value={password}
-        onChange={(e) => setPassword(e.target.value)}
+        onChange={(v) => {
+          setPassword(v);
+          setPasswordError(null);
+        }}
         autoComplete="current-password"
-        required
+        error={passwordError}
       />
+      <p className="small forgot-link">
+        <Link href="/forgot-password">Quên mật khẩu?</Link>
+      </p>
       {error && <p className="error">{error}</p>}
+      {unverified && <ResendVerification email={email} />}
       <SubmitButton busy={busy} ready={Boolean(email && password)} busyLabel="Đang đăng nhập…">
         Đăng nhập
       </SubmitButton>
-      <p className="muted">
-        Chưa có tài khoản? <Link href="/register">Đăng ký</Link>. Không đăng nhập vẫn hỏi được, nhưng
-        không có lịch sử hội thoại; câu hỏi vẫn được lưu để thống kê.
+      <p className="muted auth-switch">
+        Chưa có tài khoản? <Link href="/register">Đăng ký</Link>
       </p>
     </form>
   );
@@ -143,222 +191,314 @@ function LoginFormInner() {
 function RegisterFormInner() {
   const { user, setUser } = useAuth();
   const [done, setDone] = useState(false);
+  // Đăng ký xong nhưng phải xác minh email: chưa có phiên, hiện màn "kiểm tra hộp thư"
+  const [pendingEmail, setPendingEmail] = useState<string | null>(null);
   const router = useRouter();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [agreed, setAgreed] = useState(false);
+  // Lỗi định dạng chỉ báo sau khi rời ô (đang gõ dở thì chưa báo)
+  const [emailTouched, setEmailTouched] = useState(false);
+  const [passwordTouched, setPasswordTouched] = useState(false);
+  // Lỗi backend trả về cho từng ô (trùng tên, trùng email)
+  const [nameError, setNameError] = useState<string | null>(null);
+  const [emailTaken, setEmailTaken] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
+  const emailError = emailTaken ?? (emailTouched && email && !isEmail(email) ? EMAIL_FORMAT_ERROR : null);
+  const passwordError = passwordTouched || confirm ? newPasswordError(password) : null;
+  const mismatch = confirmError(password, confirm);
+  const formOk = isEmail(email) && passwordPairOk(password, confirm);
+
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
-    if (busy) return;
-    if (!agreed) return setError("Bạn cần đọc và đồng ý với cách hệ thống xử lý dữ liệu.");
-    if (password.length < MIN_PASSWORD) return setError("Mật khẩu phải có ít nhất 8 ký tự.");
-    if (password !== confirm) return setError("Hai lần nhập mật khẩu không khớp.");
+    if (busy || !agreed || !formOk) {
+      setEmailTouched(true);
+      setPasswordTouched(true);
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
       const created = await register(email, password, name);
+      if (!created.email_verified) {
+        setPendingEmail(created.email);
+        setBusy(false);
+        return;
+      }
       setDone(true);
       setUser(created);
       router.push("/chat");
     } catch (err) {
-      setError(errorMessage(err));
+      const code = codeOf(err);
+      if (code === "name_taken") setNameError(errorMessage(err));
+      else if (code === "email_taken") setEmailTaken(errorMessage(err));
+      else setError(errorMessage(err));
       setBusy(false);
     }
   }
 
+  // Nhập sai email: quay lại form, giữ tên và mật khẩu, xóa email để gõ lại
+  function restart() {
+    setPendingEmail(null);
+    setEmail("");
+    setEmailTouched(false);
+  }
+
+  if (pendingEmail) return <CheckInbox email={pendingEmail} onRestart={restart} />;
   if (done) return <Redirecting />;
   if (user) return <SignedInNotice user={user} />;
 
   return (
-    <form className="form-card" onSubmit={onSubmit}>
-      <h1>Đăng ký</h1>
+    <form className="form-card" onSubmit={onSubmit} noValidate>
+      <BackToChat />
+      <h1>Tạo tài khoản mới</h1>
+      <p className="auth-sub">Lưu lịch sử hỏi đáp trên mọi thiết bị.</p>
       <label htmlFor="reg-name">Tên hiển thị (không bắt buộc)</label>
       <input
         id="reg-name"
         value={name}
-        onChange={(e) => setName(e.target.value)}
+        onChange={(e) => {
+          setName(e.target.value);
+          setNameError(null);
+        }}
         maxLength={120}
-        autoComplete="name"
+        autoComplete="nickname"
+        placeholder="Để trống thì lấy theo email"
+        aria-invalid={nameError ? true : undefined}
+        aria-describedby={nameError ? "reg-name-error" : undefined}
       />
+      <FieldError id="reg-name-error" text={nameError} />
       <label htmlFor="reg-email">Email</label>
       <input
         id="reg-email"
         type="email"
         value={email}
-        onChange={(e) => setEmail(e.target.value)}
+        onChange={(e) => {
+          setEmail(e.target.value);
+          setEmailTaken(null);
+        }}
+        onBlur={() => setEmailTouched(true)}
         autoComplete="email"
+        placeholder="email@example.com"
         required
+        aria-invalid={emailError ? true : undefined}
+        aria-describedby={emailError ? "reg-email-error" : undefined}
       />
-      <label htmlFor="reg-password">Mật khẩu (ít nhất 8 ký tự)</label>
-      <input
+      <FieldError id="reg-email-error" text={emailError} />
+      <label htmlFor="reg-password">Mật khẩu</label>
+      <PasswordInput
         id="reg-password"
-        type="password"
+        placeholder="Ít nhất 8 ký tự"
         value={password}
-        onChange={(e) => setPassword(e.target.value)}
+        onChange={setPassword}
+        onBlur={() => setPasswordTouched(true)}
         autoComplete="new-password"
-        required
+        error={passwordError}
       />
       <label htmlFor="reg-confirm">Nhập lại mật khẩu</label>
-      <input
+      <PasswordInput
         id="reg-confirm"
-        type="password"
         value={confirm}
-        onChange={(e) => setConfirm(e.target.value)}
+        onChange={setConfirm}
         autoComplete="new-password"
-        required
+        error={mismatch}
       />
-      <p className="muted small consent-notice">
-        {REGISTER_NOTICE} <Link href="/about#data">Xem chi tiết</Link>.
-      </p>
+      {confirm && !mismatch && !passwordError && <FieldOk text="Mật khẩu đã khớp." />}
+      {/* Một dòng đồng ý; câu tóm tắt lưu gì (review #129, #133) gập trong "Lưu những gì?" để form
+          bớt chữ, bản đầy đủ ở trang Giới thiệu */}
       <label className="checkbox consent">
-        <input
-          type="checkbox"
-          checked={agreed}
-          onChange={(e) => setAgreed(e.target.checked)}
-        />
+        <input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} />
         {CONSENT_LABEL}
       </label>
+      <details className="consent-details small">
+        <summary>Lưu những gì?</summary>
+        <p className="muted">
+          {REGISTER_NOTICE} <Link href="/about#data">Xem chi tiết</Link>
+        </p>
+      </details>
       {error && <p className="error">{error}</p>}
       <SubmitButton
         busy={busy}
-        ready={Boolean(agreed && email && password && confirm)}
+        ready={agreed && formOk}
         busyLabel="Đang tạo tài khoản…"
-        hint={agreed ? undefined : "Đánh dấu đồng ý ở trên để đăng ký."}
+        hint={agreed ? undefined : "Tích ô đồng ý để đăng ký."}
         hintId="register-hint"
       >
         Đăng ký
       </SubmitButton>
-      <p className="muted">
+      <p className="muted auth-switch">
         Đã có tài khoản? <Link href="/login">Đăng nhập</Link>
       </p>
     </form>
   );
 }
 
-type Notice = { ok: boolean; text: string } | null;
+// Báo lên trang tài khoản để hiện banner thành công ở đầu trang
+type OnSaved = (text: string) => void;
 
-// Thông tin cơ bản: họ tên sửa được, email và vai trò chỉ xem
-export function ProfileInfoForm({ user }: { user: User }) {
+// Thông tin cơ bản: tên hiển thị sửa được; email, vai trò, ngày tạo chỉ xem
+export function ProfileInfoForm({ user, onSaved }: { user: User; onSaved: OnSaved }) {
   const { setUser } = useAuth();
   const [name, setName] = useState<string | null>(null);
-  const [msg, setMsg] = useState<Notice>(null);
+  const [nameError, setNameError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const shownName = name ?? user.display_name;
+  const changed = shownName.trim() !== user.display_name;
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
-    if (busy) return;
+    if (busy || !changed) return;
     setBusy(true);
-    setMsg(null);
+    setError(null);
     try {
       setUser(await updateProfile(shownName));
       setName(null);
-      setMsg({ ok: true, text: "Đã cập nhật thông tin." });
+      onSaved("Đã lưu tên hiển thị.");
     } catch (err) {
-      setMsg({ ok: false, text: errorMessage(err) });
+      if (codeOf(err) === "name_taken") setNameError(errorMessage(err));
+      else setError(errorMessage(err));
     } finally {
       setBusy(false);
     }
   }
 
   return (
-    <form className="stack" onSubmit={onSubmit}>
-      <label htmlFor="profile-name">Họ tên</label>
+    <form className="stack" onSubmit={onSubmit} noValidate>
+      <label htmlFor="profile-name">Tên hiển thị</label>
       <input
         id="profile-name"
         value={shownName}
-        onChange={(e) => setName(e.target.value)}
+        onChange={(e) => {
+          setName(e.target.value);
+          setNameError(null);
+        }}
         maxLength={120}
-        autoComplete="name"
+        autoComplete="nickname"
+        aria-invalid={nameError ? true : undefined}
+        aria-describedby={nameError ? "profile-name-error" : "profile-name-help"}
       />
+      {nameError ? (
+        <FieldError id="profile-name-error" text={nameError} />
+      ) : (
+        <p id="profile-name-help" className="muted small field-help">
+          Không trùng người khác. Để trống thì lấy phần trước @ của email.
+        </p>
+      )}
       <label htmlFor="profile-email">Email</label>
-      <input id="profile-email" value={user.email} readOnly disabled />
-      <p className="muted small">Email không đổi được vì hệ thống chưa có bước xác minh email.</p>
+      <div className="readonly-field">
+        <LockIcon />
+        <input
+          id="profile-email"
+          value={user.email}
+          readOnly
+          aria-describedby="profile-email-help"
+        />
+      </div>
+      <p id="profile-email-help" className="muted small field-help">
+        {user.email_verified ? "Email đã xác minh." : "Email chưa xác minh."} Hiện chưa hỗ trợ đổi
+        email.
+      </p>
       <dl className="facts">
         <dt>Vai trò</dt>
         <dd>{roleLabel(user.role)}</dd>
-        <dt>Tạo lúc</dt>
+        <dt>Ngày tạo tài khoản</dt>
         <dd>{formatDateTime(user.created_at)}</dd>
       </dl>
-      {msg && <p className={msg.ok ? "success" : "error"}>{msg.text}</p>}
-      <SubmitButton
-        busy={busy}
-        ready={Boolean(shownName.trim()) && shownName !== user.display_name}
-        busyLabel="Đang lưu…"
-      >
-        Cập nhật
+      {error && <p className="error">{error}</p>}
+      <SubmitButton busy={busy} ready={changed} busyLabel="Đang lưu…">
+        Lưu thay đổi
       </SubmitButton>
     </form>
   );
 }
 
 // Đổi mật khẩu: backend đăng xuất các thiết bị khác, giữ phiên hiện tại
-export function PasswordForm() {
+export function PasswordForm({ onSaved }: { onSaved: OnSaved }) {
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
   const [confirm, setConfirm] = useState("");
-  const [msg, setMsg] = useState<Notice>(null);
+  const [nextTouched, setNextTouched] = useState(false);
+  const [currentError, setCurrentError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+
+  // Trùng mật khẩu cũ thì báo ngay; thiếu ký tự thì báo sau khi rời ô hoặc khi đã gõ ô nhập lại
+  const nextError =
+    next && current && next === current
+      ? newPasswordError(next, current)
+      : nextTouched || confirm
+        ? newPasswordError(next, current)
+        : null;
+  const mismatch = confirmError(next, confirm);
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
-    if (busy) return;
-    if (next.length < MIN_PASSWORD) {
-      return setMsg({ ok: false, text: "Mật khẩu mới phải có ít nhất 8 ký tự." });
+    if (busy || !current || !passwordPairOk(next, confirm, current)) {
+      setNextTouched(true);
+      return;
     }
-    if (next !== confirm) return setMsg({ ok: false, text: "Hai lần nhập mật khẩu mới không khớp." });
     setBusy(true);
-    setMsg(null);
+    setError(null);
     try {
       await changePassword(current, next);
       setCurrent("");
       setNext("");
       setConfirm("");
-      setMsg({ ok: true, text: "Đã đổi mật khẩu. Các thiết bị khác đã bị đăng xuất." });
+      setNextTouched(false);
+      onSaved("Đã đổi mật khẩu. Các thiết bị khác đã bị đăng xuất.");
     } catch (err) {
-      setMsg({ ok: false, text: errorMessage(err) });
+      // 400 "mật khẩu hiện tại không đúng" thuộc ô mật khẩu hiện tại
+      if (statusOf(err) === 400 && /hiện tại không đúng/.test(errorMessage(err))) {
+        setCurrentError(errorMessage(err));
+      } else setError(errorMessage(err));
     } finally {
       setBusy(false);
     }
   }
 
   return (
-    <form className="stack" onSubmit={onSubmit}>
+    <form className="stack" onSubmit={onSubmit} noValidate>
       <label htmlFor="pw-current">Mật khẩu hiện tại</label>
-      <input
+      <PasswordInput
         id="pw-current"
-        type="password"
         value={current}
-        onChange={(e) => setCurrent(e.target.value)}
+        onChange={(v) => {
+          setCurrent(v);
+          setCurrentError(null);
+        }}
         autoComplete="current-password"
-        required
+        error={currentError}
       />
       <label htmlFor="pw-next">Mật khẩu mới (ít nhất 8 ký tự)</label>
-      <input
+      <PasswordInput
         id="pw-next"
-        type="password"
         value={next}
-        onChange={(e) => setNext(e.target.value)}
+        onChange={setNext}
+        onBlur={() => setNextTouched(true)}
         autoComplete="new-password"
-        required
+        error={nextError}
       />
       <label htmlFor="pw-confirm">Xác nhận mật khẩu mới</label>
-      <input
+      <PasswordInput
         id="pw-confirm"
-        type="password"
         value={confirm}
-        onChange={(e) => setConfirm(e.target.value)}
+        onChange={setConfirm}
         autoComplete="new-password"
-        required
+        error={mismatch}
       />
-      {msg && <p className={msg.ok ? "success" : "error"}>{msg.text}</p>}
-      <SubmitButton busy={busy} ready={Boolean(current && next && confirm)} busyLabel="Đang lưu…">
-        Lưu thay đổi
+      {confirm && !mismatch && !nextError && <FieldOk text="Mật khẩu đã khớp." />}
+      {error && <p className="error">{error}</p>}
+      <SubmitButton
+        busy={busy}
+        ready={Boolean(current) && passwordPairOk(next, confirm, current)}
+        busyLabel="Đang lưu…"
+      >
+        Đổi mật khẩu
       </SubmitButton>
     </form>
   );
@@ -372,6 +512,7 @@ export function DeleteAccountForm({ user }: { user: User }) {
   const router = useRouter();
   const [password, setPassword] = useState("");
   const [understood, setUnderstood] = useState(false);
+  const [passwordError, setPasswordError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -390,7 +531,7 @@ export function DeleteAccountForm({ user }: { user: User }) {
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
-    if (busy) return;
+    if (busy || !password || !understood) return;
     setBusy(true);
     setError(null);
     try {
@@ -398,26 +539,29 @@ export function DeleteAccountForm({ user }: { user: User }) {
       setUser(null);
       router.push("/");
     } catch (err) {
-      setError(errorMessage(err));
+      if (statusOf(err) === 400) setPasswordError(errorMessage(err));
+      else setError(errorMessage(err));
       setBusy(false);
     }
   }
 
   return (
-    <form className="stack" onSubmit={onSubmit}>
+    <form className="stack" onSubmit={onSubmit} noValidate>
       <p>
         Xóa tài khoản sẽ xóa email, tên hiển thị, mọi hội thoại và phiên đăng nhập của bạn. Việc này
         không hoàn tác được. Đánh giá và góp ý bạn đã gửi vẫn còn nhưng không gắn với bạn và không còn
         email; bản ghi thống kê của các câu hỏi đã hỏi bị xóa chữ sau tối đa {RETENTION_DAYS} ngày.
       </p>
       <label htmlFor="del-password">Nhập lại mật khẩu để xác nhận</label>
-      <input
+      <PasswordInput
         id="del-password"
-        type="password"
         value={password}
-        onChange={(e) => setPassword(e.target.value)}
+        onChange={(v) => {
+          setPassword(v);
+          setPasswordError(null);
+        }}
         autoComplete="current-password"
-        required
+        error={passwordError}
       />
       <label className="checkbox">
         <input
@@ -437,33 +581,5 @@ export function DeleteAccountForm({ user }: { user: User }) {
         Xóa tài khoản
       </SubmitButton>
     </form>
-  );
-}
-
-export function Profile() {
-  const { user, loading } = useAuth();
-  if (loading) return <p className="muted">Đang tải…</p>;
-  if (!user) {
-    return (
-      <p>
-        Bạn chưa đăng nhập. <Link href="/login">Đăng nhập</Link> để xem hồ sơ.
-      </p>
-    );
-  }
-  return (
-    <div className="profile">
-      <section className="form-card">
-        <h1>Thông tin cơ bản</h1>
-        <ProfileInfoForm key={userKey(user)} user={user} />
-      </section>
-      <section className="form-card">
-        <h2>Đổi mật khẩu</h2>
-        <PasswordForm key={userKey(user)} />
-      </section>
-      <section className="form-card">
-        <h2>Xóa tài khoản</h2>
-        <DeleteAccountForm key={userKey(user)} user={user} />
-      </section>
-    </div>
   );
 }

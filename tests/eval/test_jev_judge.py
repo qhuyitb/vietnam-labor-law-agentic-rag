@@ -100,7 +100,7 @@ def answer_all(noul: float = 0.9, supported: float = 0.8, contradicted: float = 
 
 @pytest.fixture
 def jev_settings(settings: Settings) -> Settings:
-    return settings.model_copy(update={"typesafe_api_key": "sk-test"})
+    return settings.model_copy(update={"judge_backend": "jev", "typesafe_api_key": "sk-test"})
 
 
 def test_request_shape_and_pinned_model(jev_settings):
@@ -387,7 +387,9 @@ def test_missing_key_raises_before_request(settings):
     session = FakeSession([])
     with pytest.raises(ValueError, match="thiếu TYPESAFE_API_KEY"):
         judge_item(
-            make_item(), settings.model_copy(update={"typesafe_api_key": ""}), session=session
+            make_item(),
+            settings.model_copy(update={"judge_backend": "jev", "typesafe_api_key": ""}),
+            session=session,
         )
     assert session.calls == []
 
