@@ -11,6 +11,8 @@ không cần GPU. Test nào cần thứ khác thì mang marker, xem mục "Marke
 | `tests/storage/` | 18 bảng, ràng buộc unique, cascade, chuẩn hóa DSN | SQLite trong bộ nhớ |
 | `tests/test_schemas.py` | `Chunk`, `ChunkMetadata` | không cần gì |
 | `tests/test_config.py` | nạp cấu hình | `monkeypatch` biến môi trường |
+| `tests/test_modal_guard.py` | lệnh vLLM và middleware khóa của Modal app (`deploy/modal_guard.py`) | app ASGI giả; không cần cài `modal` |
+| `tests/test_modal_session.py` | hàng đợi, tính tiền và ngưỡng dừng, đọc output modal CLI của `deploy/modal_session.py` | output mẫu chụp từ modal CLI 1.7.0, script `modal` giả; không gọi Modal |
 
 ## Chạy
 

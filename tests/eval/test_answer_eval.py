@@ -46,7 +46,9 @@ def env(tmp_path, monkeypatch):
     monkeypatch.setattr(answer_eval, "build_items", lambda *a, **k: (items, skipped))
     monkeypatch.setattr(answer_eval, "run_config", lambda p: {"k": 1})
     monkeypatch.setattr(
-        answer_eval, "get_settings", lambda: Settings(_env_file=None, typesafe_api_key="key")
+        answer_eval,
+        "get_settings",
+        lambda: Settings(_env_file=None, judge_backend="jev", typesafe_api_key="key"),
     )
     calls: list[tuple[str, int]] = []
 
@@ -201,7 +203,9 @@ def test_summary_subcommand_makes_no_judge_call(env, monkeypatch):
 def test_missing_key_stops_before_any_row(env, monkeypatch):
     run, out_dir, calls, run_cli = env
     monkeypatch.setattr(
-        answer_eval, "get_settings", lambda: Settings(_env_file=None, typesafe_api_key="")
+        answer_eval,
+        "get_settings",
+        lambda: Settings(_env_file=None, judge_backend="jev", typesafe_api_key=""),
     )
     with pytest.raises(SystemExit):
         run_cli("score")
@@ -225,18 +229,20 @@ def test_repeats_one_reasks_uncertain_item(env, monkeypatch):
 
 
 def test_compare_uses_paired_intersection(tmp_path, monkeypatch):
+    """Backend mặc định là qwen: file đọc và ghi mang hậu tố `.qwen-en`, không đụng file `.jev-en`."""
+    monkeypatch.setattr(answer_eval, "get_settings", lambda: Settings(_env_file=None))
     out_dir = tmp_path
-    (tmp_path / "ra.jev-en.jsonl").write_text(
+    (tmp_path / "ra.qwen-en.jsonl").write_text(
         "\n".join(json.dumps(row_of(str(i), 1, v)) for i, v in {1: 1.0, 2: 0.0, 3: 0.0}.items())
     )
-    (tmp_path / "rb.jev-en.jsonl").write_text(
+    (tmp_path / "rb.qwen-en.jsonl").write_text(
         "\n".join(json.dumps(row_of(str(i), 1, v)) for i, v in {2: 1.0, 3: 1.0, 4: 1.0}.items())
     )
     assert main(["compare", "--a", "ra.jsonl", "--b", "rb.jsonl", "--out-dir", str(out_dir)]) == 0
-    md = (tmp_path / "ra-vs-rb.jev-en.md").read_text()
+    md = (tmp_path / "ra-vs-rb.qwen-en.md").read_text()
     assert "n=2" in md
     report = answer_eval.compare(
-        read_scored(tmp_path / "ra.jev-en.jsonl"), read_scored(tmp_path / "rb.jev-en.jsonl")
+        read_scored(tmp_path / "ra.qwen-en.jsonl"), read_scored(tmp_path / "rb.qwen-en.jsonl")
     )
     cell = report["overall"]["faithfulness"]
     assert cell["paired_n"] == 2
@@ -381,3 +387,52 @@ def test_check_exits_1_and_names_unparsed_id(env, monkeypatch, capsys):
 def test_check_exits_1_on_http_error(env, monkeypatch):
     run_cli = _check_env(env, monkeypatch, lambda body: Resp({"error": "bad"}, 400))
     assert run_cli("check") == 1
+
+
+def _qwen_reply(body):
+    """Phản hồi vLLM giả: true cho mọi Noul, `supported`, mức 3; id lấy từ schema của request."""
+    props = body["response_format"]["json_schema"]["schema"]["properties"]
+    verdicts = {
+        qid: {"boolean": True, "string": "supported", "integer": 3}[p["type"]]
+        for qid, p in props.items()
+    }
+    return Resp(
+        {
+            "model": "Qwen/Qwen3-32B-AWQ",
+            "choices": [{"message": {"content": json.dumps(verdicts)}, "finish_reason": "stop"}],
+            "usage": {"prompt_tokens": 10},
+        }
+    )
+
+
+def test_check_qwen_prints_raw_output_and_metrics(env, monkeypatch, capsys):
+    run, out_dir, calls, _ = env
+    monkeypatch.setattr(answer_eval, "get_settings", lambda: Settings(_env_file=None))
+    run_cli = _check_env(env, monkeypatch, _qwen_reply)
+    assert run_cli("check") == 0
+    out = capsys.readouterr().out
+    assert '"relevancy": true' in out and "Id đọc không được: không" in out
+    assert not out_dir.exists()
+
+
+def test_check_qwen_exits_1_on_non_json_output(env, monkeypatch, capsys):
+    monkeypatch.setattr(answer_eval, "get_settings", lambda: Settings(_env_file=None))
+    bad = {"choices": [{"message": {"content": "xin chào"}, "finish_reason": "stop"}]}
+    run_cli = _check_env(env, monkeypatch, lambda body: Resp(bad))
+    assert run_cli("check") == 1
+    assert "không phải JSON" in capsys.readouterr().out
+
+
+def test_score_qwen_writes_qwen_file_with_workers(env, monkeypatch):
+    run, out_dir, calls, run_cli = env
+    monkeypatch.setattr(answer_eval, "get_settings", lambda: Settings(_env_file=None))
+
+    def fake(item, settings, *, session, lang, repeats):
+        return good()
+
+    monkeypatch.setattr(answer_eval, "judge_item", fake)
+    assert run_cli("score", "--workers", "2") == 0
+    rows = (out_dir / f"{run.stem}.qwen-en.jsonl").read_text().splitlines()
+    assert [json.loads(r)["id"] for r in rows] == ["a", "b"]
+    assert "Qwen3-32B" in (out_dir / f"{run.stem}.qwen-en.md").read_text()
+    assert not scored_path(run, out_dir).exists()

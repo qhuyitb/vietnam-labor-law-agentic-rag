@@ -32,13 +32,18 @@ là chuẩn. Xem `TODO.md` để biết việc kế tiếp.
   - **Không dùng API thương mại (Gemini/GPT/Claude) ở bất kỳ khâu nào.** Provider host Qwen3-14B
     (OpenRouter/DeepInfra hoặc tương đương) **chỉ** là **dự phòng khẩn cấp ngày demo** khi pod GPU
     lỗi (`make demo-fallback`, #23), không dùng lúc dev, test hay eval.
-  - LLM-as-judge: TypeSafe Jev qua API (ngoại lệ duy nhất của quy tắc không dùng API thương mại,
-    chỉ để chấm điểm; người dùng chốt 21/11, deviation #79). Độ đo tất định (Recall@k, trích dẫn,
-    kết quả số) là bằng chứng chính, judge chỉ bổ trợ.
+  - LLM-as-judge: Qwen3-32B AWQ tự host bằng vLLM, temperature 0, tắt thinking (người dùng chốt
+    14/12, quay lại đúng đề cương; Jev qua API của deviation #79 đã bỏ, chỉ giữ cờ `JUDGE_BACKEND=jev`
+    để tái lập số cũ). Lưu ý khi báo cáo: Qwen chấm Qwen. Độ đo tất định (Recall@k, trích dẫn,
+    đủ căn cứ, kết quả số) là bằng chứng chính, judge chỉ bổ trợ.
+  - LLM hệ thống giữ temperature 0,1 (gần tất định, tránh greedy) và đổi seed 42–46 giữa các lượt
+    đo lặp để đo độ dao động (người dùng chốt 14/12).
 - **GPU thuê theo buổi, không dài hạn:** RunPod với network volume (trọng số + cache biên dịch)
   và pod template cố định; script `gpu-up` / `gpu-down` qua API; tạo pod mới mỗi lần, terminate
   khi xong, không stop/start. Danh sách card dự phòng 4090 → 3090 → A5000 → L4.
-  Judge không còn cần GPU 48GB: chấm bằng Jev qua API (deviation #79).
+  Vast.ai là đường đã chạy thật; Modal là lựa chọn thêm (`make modal-up` / `modal-down`,
+  deviation #99). Judge Qwen3-32B cần card 48GB (Modal L40S qua `make judge-up` / `judge-down`,
+  hoặc Vast), chạy sau buổi đo trên các file jsonl đã lưu.
 - **Hạ tầng ứng dụng:** Qdrant, PostgreSQL, Redis, FastAPI, giao diện Next.js chạy Docker Compose
   trên máy cá nhân; **không có VPS**, demo mở ra Internet bằng Cloudflare Quick Tunnel,
   CD dừng ở build/push image lên GHCR (deviation #27). Embedding câu hỏi chạy CPU trong tiến trình API,
@@ -87,8 +92,8 @@ là chuẩn. Xem `TODO.md` để biết việc kế tiếp.
 - **Dữ liệu:** vbpl.vn, văn bản trung ương về lao động, ưu tiên văn bản hợp nhất, snapshot
   có ghi ngày. Chunk = 1 Điều, tách xuống Khoản nếu quá dài, gắn chuỗi ngữ cảnh
   (Tên văn bản > Chương > Mục > tên Điều). Trạng thái hiệu lực ở cả cấp văn bản và cấp Điều.
-- **Đánh giá:** bộ kiểm thử 150–200 câu, 5 nhóm, chia dev/test. LLM-as-judge là TypeSafe Jev
-  qua API (ngoại lệ chỉ cho judge, deviation #79). Baseline "LLM không RAG" dùng đúng Qwen3-14B AWQ.
+- **Đánh giá:** bộ kiểm thử 150–200 câu, 5 nhóm, chia dev/test. LLM-as-judge là Qwen3-32B
+  tự host (từ 14/12, deviation #79 cập nhật). Baseline "LLM không RAG" dùng đúng Qwen3-14B AWQ.
 
 ## Nguồn dữ liệu (kết quả khảo sát, chi tiết ở docs/notes/vbpl-survey.md)
 
