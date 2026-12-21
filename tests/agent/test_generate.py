@@ -436,6 +436,30 @@ def test_bang_dat_thi_dung_ket_qua_cua_bang() -> None:
     assert "đã kiểm theo bảng trường hợp" in prompt and "150000" in prompt
 
 
+def test_khoi_ket_qua_tinh_doi_trich_moi_doan_da_dung() -> None:
+    """Buổi đo 07/12: bảng đạt thì câu trả lời chỉ trích đoạn công thức, bỏ Điều quy định cách tính
+    thời gian, tiền lương dù có trong ngữ cảnh. Cả hai dạng khối và prompt đều đòi trích đủ."""
+    from lawrag.agent.llm import load_prompt
+    from lawrag.agent.nodes.generate import calculations_block
+
+    out, llm = run_calc([overtime_table(), CALC_ANSWER])
+    assert out["calc_table"].status == "verified"
+    assert "mọi đoạn khác đã dùng" in llm.seen[1][-1].content
+    calc = Calculation(
+        expression="luong_gio * 150%",
+        variables={"luong_gio": 60000},
+        passage_id="139264:98",
+        doc_id="139264",
+        result_text="90000",
+    )
+    assert "mọi đoạn khác đã dùng" in calculations_block(
+        {**new_state(CALC_Q), "calculations": [calc]}
+    )
+    system, _ = load_prompt("generate")
+    assert "11. Trích dẫn đủ" in system
+    assert "không chỉ đoạn chứa công thức" in system
+
+
 def test_bang_khong_dat_thi_khong_dua_con_so() -> None:
     out, llm = run_calc([BAD_TABLE, BAD_TABLE, CALC_ANSWER])
     assert out["calc_table"].status == "withheld" and out["calculations"] == []
@@ -511,3 +535,29 @@ def test_buoc_bang_van_thay_doan_cong_thuc_khi_dung_sau_doan_dai() -> None:
     out = generate(state, deps, use_calc_table=True)
     assert "[passage_id=139264:98:1]" in llm.seen[0][-1].content
     assert out["calc_table"].status == "verified"
+
+
+def test_cau_mot_luot_giu_nguyen_prompt_da_do() -> None:
+    """Hội thoại nhiều lượt (#172) không đổi prompt của câu một lượt: không có khối lịch sử, quy tắc 6
+    giữ chữ của bản đã đo (freeze 22/11). Hướng dẫn nối mạch chỉ nằm trong khối lịch sử."""
+    from lawrag.agent.llm import load_prompt
+    from lawrag.agent.nodes.generate import followup_history_block
+    from lawrag.agent.state import ChatTurn
+
+    system, user_template = load_prompt("generate")
+    assert "kết luận ngắn trước, rồi căn cứ theo từng ý, cuối cùng là lưu ý" in system
+    assert "LƯỢT HỘI THOẠI TRƯỚC" not in system
+    assert "{history}CÂU HỎI:" in user_template
+
+    history = [
+        ChatTurn(role="user", content="Thử việc tối đa bao lâu?"),
+        ChatTurn(role="assistant", content="Không quá 180 ngày với người quản lý doanh nghiệp."),
+    ]
+    single = new_state("Thử việc tối đa bao lâu?", chat_history=history)
+    assert followup_history_block(single) == ""  # is_followup=False: không có khối nào
+
+    followup = new_state("vậy lương thử việc bao nhiêu?", chat_history=history)
+    followup["is_followup"] = True
+    block = followup_history_block(followup)
+    assert block.startswith("LƯỢT HỘI THOẠI TRƯỚC")
+    assert "không giải thích lặp lại" in block and "user: Thử việc tối đa bao lâu?" in block

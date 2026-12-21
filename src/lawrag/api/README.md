@@ -11,7 +11,9 @@ AD06). GĐ 5 trong `TODO.md`, issue #118.
 |---|---|
 | `main.py` | `create_app(runtime)` dựng FastAPI app: handler lỗi chung, lifespan đóng pool khi tắt. `app` ở cuối module là app chạy thật (`uvicorn lawrag.api.main:app`). |
 | `chat.py` | `POST /invoke`, `POST /stream` (SSE), `POST /resume`, `POST /resume/stream` (SSE); nhận người đăng nhập (nếu có), kiểm quyền sở hữu hội thoại, rate limit trước khi chạy (kèm hạn mức khách theo cookie khách, hoàn lượt khi lượt đó lỗi); ghi `query_logs` và lịch sử hội thoại khi câu chạy xong. |
-| `auth.py` | `/auth/*`: đăng ký, đăng nhập, đăng xuất, xem và sửa hồ sơ, đổi mật khẩu; `current_user` đọc người đăng nhập từ cookie. |
+| `auth.py` | `/auth/*`: đăng ký (gửi mail xác minh), xác minh email, gửi lại mail xác minh, đăng nhập, đăng xuất, xem và sửa hồ sơ (tên không trùng), đổi mật khẩu, quên và đặt lại mật khẩu qua email; `current_user` đọc người đăng nhập từ cookie. |
+| `mailer.py` | Gửi email: `LogMailer` (`MAIL_BACKEND=log`, chỉ ghi log, mặc định và dùng trong test) hoặc `SmtpMailer` (`smtp`, `smtplib` của thư viện chuẩn: Mailpit khi dev, Gmail khi demo). Gửi sau khi đã trả response (`BackgroundTasks`), lỗi gửi chỉ ghi log. |
+| `emails.py` | Nội dung mail xác minh, đặt lại mật khẩu, xác nhận đã nhận góp ý (chữ trơn và HTML, chữ người dùng nhập đều được escape). |
 | `conversations.py` | `/conversations`: liệt kê, đọc, đổi tên, xóa hội thoại của tài khoản; `claim_session` (quyền sở hữu), `record_turn` (ghi lịch sử). |
 | `passwords.py` | Băm và kiểm mật khẩu bằng scrypt của thư viện chuẩn (không thêm dependency). |
 | `deps.py` | `runtime_of`, `client_ip`, `utcnow` dùng chung giữa các router. |
@@ -24,7 +26,7 @@ AD06). GĐ 5 trong `TODO.md`, issue #118.
 | `admin_queries.py` | `GET /admin/queries` (lịch sử câu hỏi: lọc ngày giờ Việt Nam, kết quả, đánh giá, chuỗi con; phân trang) và `GET /admin/queries/{id}` (chi tiết kèm câu trả lời đã lưu, đánh giá, câu chưa trả lời được liên quan). Người hỏi chỉ hiện "Khách" hoặc "Tài khoản #id", không trả email. |
 | `audit.py` | `log_action` ghi nhật ký thao tác quản trị trong cùng phiên với thao tác; `GET /admin/actions` đọc nhật ký. |
 | `public.py` | `/public/*`: số liệu kho, tra cứu văn bản, mục lục và nguyên văn Điều cho cổng thông tin; không cần đăng nhập, ẩn văn bản đang ngừng sử dụng. |
-| `manage.py` | Lệnh trên máy cấp và thu hồi quyền admin (`make create-admin`, `revoke-admin`), đặt lại mật khẩu cho người quên mật khẩu (`make reset-password`, đăng xuất mọi phiên, không đổi vai trò, không mở khóa), dọn dữ liệu quá hạn lưu (`make purge-old`); không có endpoint nào nâng quyền. |
+| `manage.py` | Lệnh trên máy cấp và thu hồi quyền admin (`make create-admin`, `revoke-admin`; admin cấp bằng lệnh coi như đã xác minh email), đặt lại mật khẩu thay người dùng khi chưa cấu hình mail (`make reset-password`, đăng xuất mọi phiên, không đổi vai trò, không mở khóa), dọn dữ liệu quá hạn lưu (`make purge-old`); không có endpoint nào nâng quyền. |
 | `account.py` | `DELETE /auth/me`: người dùng tự xóa tài khoản (nhập lại mật khẩu), xóa hội thoại và checkpoint, tách số liệu khỏi người dùng, che email trong nhật ký quản trị; admin không tự xóa qua API (review #129). |
 | `retention.py` | `purge_old`: dọn dữ liệu quá `RETENTION_DAYS` ngày (xóa chữ `query_logs` giữ số đo, xóa `escalations`, checkpoint và hội thoại của khách, email trong góp ý của khách); mặc định chỉ đếm (review #129). `purge_in_background`: API gọi lúc khởi động, dọn thật trong thread nền, lỗi chỉ log (review #129 ngày 21/11). |
 | `schemas.py` | Hợp đồng request/response: `AskRequest`, `ResumeRequest`, `Answer`, `CitationOut`, `ErrorOut`; `answer_from_state` dựng `Answer` từ state của graph. |
@@ -43,10 +45,14 @@ AD06). GĐ 5 trong `TODO.md`, issue #118.
 | `POST /stream` | Như `/invoke` nhưng trả Server-Sent Events: `step` sau mỗi node, cuối cùng `result` (`Answer`) hoặc `error` (`ErrorOut`). |
 | `POST /resume` | Gửi câu người dùng trả lời cho câu hỏi lại của một phiên đang dừng ở `ask_user` (HITL), chạy tiếp graph, trả `Answer`. |
 | `POST /resume/stream` | Như `/resume` nhưng trả Server-Sent Events như `/stream` (review #129 B8): sau khi bổ sung, graph chạy lại cả vòng truy xuất nên giao diện hiện được từng bước, và ping 15 giây giữ kết nối qua Cloudflare Quick Tunnel (request im lặng khoảng 100 giây bị cắt, lỗi 524). Phiên không chờ bổ sung trả thẳng 409 trước khi mở luồng; không trừ hạn mức câu hỏi. Giao diện nên dùng bản này. |
-| `POST /auth/register` | Tạo tài khoản bằng email và mật khẩu, đăng nhập luôn (đặt cookie). 201 kèm `UserOut`. |
-| `POST /auth/login` | Đăng nhập, đặt cookie phiên. |
+| `POST /auth/register` | Tạo tài khoản bằng email, mật khẩu, tên hiển thị (tùy chọn, không trùng; để trống thì lấy phần trước @ của email, trùng thì thêm số). 201 kèm `UserOut`. Bật xác minh (`AUTH_EMAIL_VERIFICATION=true`, mặc định): gửi mail xác minh, `email_verified` là `false` và **không** đặt cookie; email đã đăng ký mà chưa xác minh thì đăng ký lại được (ghi đè). Tắt: đăng nhập luôn như trước. |
+| `POST /auth/verify-email` | Thân `{"token": "…"}` lấy từ link trong mail. Ghi đã xác minh, đăng nhập luôn (đặt cookie), trả `UserOut`. Link sai, đã dùng, hết hạn (`EMAIL_VERIFY_TTL_HOURS`, mặc định 24 giờ) thì 400 `token_invalid`. |
+| `POST /auth/resend-verification` | Thân `{"email": "…"}`. Gửi lại mail xác minh, link cũ hết dùng được. **Luôn 204** (email không có tài khoản, đã xác minh hay bị khóa cũng vậy) để không dò được email nào đã đăng ký. |
+| `POST /auth/forgot-password` | Thân `{"email": "…"}`. Gửi link đặt lại mật khẩu (hết hạn sau `PASSWORD_RESET_TTL_MINUTES`, mặc định 30 phút) nếu có tài khoản đang hoạt động. Luôn 204 như trên. |
+| `POST /auth/reset-password` | Thân `{"token": "…", "new_password": "…"}`. Đặt mật khẩu mới, đăng xuất **mọi** phiên, link một lần; tài khoản chưa xác minh được ghi là đã xác minh (bấm được link là sở hữu email). 204. |
+| `POST /auth/login` | Đăng nhập, đặt cookie phiên. Đúng mật khẩu nhưng email chưa xác minh thì 403 `email_unverified`. |
 | `POST /auth/logout` | Xóa phiên khỏi cơ sở dữ liệu và xóa cookie. Chưa đăng nhập cũng trả 204. |
-| `GET /auth/me`, `PATCH /auth/me` | Xem hồ sơ; đổi tên hiển thị. |
+| `GET /auth/me`, `PATCH /auth/me` | Xem hồ sơ; đổi tên hiển thị (trùng người khác thì 409 `name_taken`). |
 | `DELETE /auth/me` | Tự xóa tài khoản. Thân `{"password": "…"}` (nhập lại mật khẩu; sai thì 400, quản trị viên thì 409). Xóa tài khoản, phiên đăng nhập, mọi hội thoại và checkpoint; số liệu vận hành giữ nhưng không gắn với người dùng. 204 và xóa cookie. Xem mục "Dữ liệu cá nhân". |
 | `POST /auth/change-password` | Đổi mật khẩu; các phiên đăng nhập khác bị đăng xuất. 204. |
 | `GET /conversations` | Hội thoại của tài khoản, mới cập nhật nhất trước. Tham số `page`, `page_size` (≤ 100). |
@@ -104,6 +110,12 @@ cũ là gửi kèm id của nó**.
 ```jsonc
 // POST /auth/register
 {"email": "quang@example.com", "password": "ít nhất 8 ký tự", "display_name": "Quang"}  // tên tùy chọn
+// POST /auth/verify-email, link trong mail là <WEB_BASE_URL>/verify-email?token=…
+{"token": "…"}
+// POST /auth/resend-verification, POST /auth/forgot-password
+{"email": "quang@example.com"}
+// POST /auth/reset-password, link trong mail là <WEB_BASE_URL>/reset-password?token=…
+{"token": "…", "new_password": "ít nhất 8 ký tự"}
 // POST /auth/login
 {"email": "quang@example.com", "password": "…"}
 // PATCH /auth/me
@@ -118,6 +130,8 @@ cũ là gửi kèm id của nó**.
 {
   "session_id": "a1b2c3",
   "outcome": "answered",          // answered | clarify | refused | no_basis
+  "refuse_kind": null,             // chỉ khi outcome = refused: out_of_scope | chitchat (giao diện
+                                   // không gắn nhãn "Ngoài phạm vi" cho câu xã giao)
   "awaiting_reply": false,         // true: phiên đang dừng ở ask_user, gửi câu trả lời vào /resume
   "final_answer": "…",             // giữ sạch, không ghép "Căn cứ:" hay lời miễn trừ
   "clarify_question": null,        // có khi outcome = clarify
@@ -173,7 +187,8 @@ Hai kiểu hỏi lại, cả hai `outcome = "clarify"` và `final_answer = clari
 
 ```jsonc
 // UserOut: kết quả của /auth/register, /auth/login, /auth/me
-{"id": 7, "email": "quang@example.com", "display_name": "Quang", "created_at": "2026-11-05T03:00:00"}
+{"id": 7, "email": "quang@example.com", "display_name": "Quang", "created_at": "2026-11-05T03:00:00",
+ "role": "user", "email_verified": true}
 
 // GET /conversations
 {"items": [{"id": "a1b2c3", "title": "Làm thêm giờ ngày lễ được trả bao nhiêu?",
@@ -209,16 +224,16 @@ Mỗi sự kiện có `event` và `data` (JSON). Server gửi `ping` mỗi 15 gi
 ### Lỗi
 
 Mọi lỗi (trừ 422 kiểm tra đầu vào của FastAPI) có thân `ErrorOut`:
-`{"status": 503, "detail": "…", "retry_after_s": null, "code": null}`. `code` là mã máy đọc khi cần tách lỗi cùng status; hiện chỉ có `guest_quota`.
+`{"status": 503, "detail": "…", "retry_after_s": null, "code": null}`. `code` là mã máy đọc khi cần tách lỗi cùng status: `guest_quota`, `email_unverified`, `email_taken`, `name_taken`, `token_invalid`, `mail_cooldown`.
 
 | Mã | Khi nào |
 |---|---|
-| 400 | `/auth/change-password`: mật khẩu hiện tại sai, hoặc mật khẩu mới trùng mật khẩu cũ. |
+| 400 | `/auth/change-password`: mật khẩu hiện tại sai, hoặc mật khẩu mới trùng mật khẩu cũ. `/auth/verify-email`, `/auth/reset-password`: link sai, đã dùng hoặc hết hạn (`token_invalid`). |
 | 400 | Quản trị: tự khóa mình, khóa tài khoản admin. |
 | 401 | Sai email hoặc mật khẩu (cùng một thông báo cho cả hai); cần đăng nhập (`/auth/me`, `/conversations`, `/admin/*`). |
-| 403 | Đăng nhập đúng mật khẩu nhưng tài khoản đã bị khóa; tài khoản thường gọi `/admin/*` ("cần quyền quản trị"). |
+| 403 | Đăng nhập đúng mật khẩu nhưng tài khoản đã bị khóa, hoặc email chưa xác minh (`email_unverified`); tài khoản thường gọi `/admin/*` ("cần quyền quản trị"). |
 | 404 | Hội thoại không tồn tại hoặc **không thuộc người đang gọi** (không phân biệt hai trường hợp, để không lộ id nào có thật); quản trị: tài khoản hoặc văn bản không có. |
-| 409 | `/resume` cho phiên không đang chờ câu trả lời; `/auth/register` với email đã đăng ký. |
+| 409 | `/resume` cho phiên không đang chờ câu trả lời; `/auth/register` với email đã đăng ký (`email_taken`) hoặc tên hiển thị đã có người dùng (`name_taken`, so không phân biệt hoa thường và khoảng trắng thừa); `PATCH /auth/me` đổi sang tên đã có người dùng. |
 | 422 | Request sai dạng (câu hỏi rỗng, `session_id` có ký tự lạ, `reason` lạ, email sai dạng, mật khẩu ngắn hơn 8 ký tự). |
 | 429 | Vượt rate limit (câu hỏi, hoặc đăng ký / đăng nhập); header `Retry-After` và `retry_after_s` là số giây phải chờ. Khách hết hạn mức thì `code` là `guest_quota` và `detail` mời đăng nhập (giao diện hiện khác câu "thao tác quá nhanh"). |
 | 502 | LLM trả lỗi HTTP (ví dụ sai `LLM_MODEL`). |
@@ -292,9 +307,9 @@ Mọi lỗi (trừ 422 kiểm tra đầu vào của FastAPI) có thân `ErrorOut
   lên backend và `Set-Cookie` về trình duyệt.
 - **Mật khẩu băm bằng scrypt** (N=2^15, r=8, p=3, theo OWASP), chuẩn hóa NFKC trước khi băm; chuỗi lưu
   mang tham số của chính nó. Đăng nhập sai email hay sai mật khẩu trả cùng thông báo và tốn thời gian
-  như nhau. Đăng ký và đăng nhập có rate limit riêng theo IP (và theo email khi đăng nhập). Đăng ký
+  như nhau. Đăng ký và đăng nhập có rate limit riêng theo IP (và theo email khi đăng ký, đăng nhập). Đăng ký
   trùng email trả 409, tức là lộ email đã đăng ký, đánh đổi để người dùng biết vì sao không đăng ký được.
-- **Chưa có:** xác minh email, quên mật khẩu, đổi email, xóa tài khoản.
+- **Chưa có:** đổi email.
 - **Lịch sử hội thoại lưu ở `messages`, không lấy từ checkpoint**, vì checkpoint chỉ giữ 12 lượt chữ
   của `final_answer`, không có trích dẫn hay cảnh báo. Mỗi lượt trả lời lưu JSON `Answer` đúng như API
   đã trả. Ghi lịch sử lỗi chỉ log cảnh báo, không làm mất câu trả lời.
@@ -338,6 +353,43 @@ Mọi lỗi (trừ 422 kiểm tra đầu vào của FastAPI) có thân `ErrorOut
 - CSV xuất ra vô hiệu hóa ô bắt đầu bằng `= + - @` vì câu hỏi do người dùng gõ.
 - **`final_answer` giữ sạch**, không ghép "Căn cứ:" hay disclaimer; giao diện tự render
   `citations`, `warnings`.
+- **Mật khẩu băm bằng scrypt, không dùng SHA-256** (review nhóm trưởng 06/12 hỏi băm SHA-256).
+  SHA-256 thiết kế để chạy nhanh: lộ bảng `users` thì máy thường thử được hàng tỷ mật khẩu mỗi giây.
+  scrypt cố ý chậm (khoảng 0,2 giây mỗi lần) và tốn bộ nhớ, có muối ngẫu nhiên riêng từng tài khoản
+  nên hai người cùng mật khẩu ra hai bản băm khác nhau. SHA-256 chỉ dùng cho token ngẫu nhiên 256 bit
+  (cookie phiên, link trong mail), loại không thể dò.
+- **Xác minh email và quên mật khẩu** (review nhóm trưởng 06/12): link một lần lưu bản băm trong
+  `email_tokens`; cấp link mới cùng loại thì link cũ hết dùng được; gửi lại mail xác minh và quên
+  mật khẩu luôn trả 204 để không dò được email đã đăng ký; đặt lại mật khẩu đăng xuất mọi phiên. Mail
+  gửi sau khi trả response, máy chủ mail lỗi không làm hỏng đăng ký. Tài khoản có trước khi bật xác
+  minh và admin cấp bằng lệnh được coi như đã xác minh. Khách điền email trong góp ý **không** nhận
+  mail xác nhận: địa chỉ chưa xác minh, gửi tới đó thì form góp ý thành chỗ bắn mail tới địa chỉ bất
+  kỳ. Đổi email chưa làm (cần gửi link xác minh tới email mới).
+- **Giãn cách giữa hai mail** (`EMAIL_RESEND_COOLDOWN_S`, mặc định 60 giây, tính riêng mail xác minh và
+  mail đặt lại mật khẩu): gửi lại sớm hơn vẫn trả 204 nhưng không gửi thêm, link trong mail trước vẫn
+  dùng được; đăng ký lại sớm hơn thì 429 kèm `retry_after_s`. Nút gửi lại trên giao diện đếm ngược
+  cùng số giây.
+- **Chưa xác minh chỉ là đăng ký tạm** (`auth.is_pending`): vẫn là dòng trong `users` để giữ chỗ email
+  và tên, nhưng đăng ký lại cùng email thì ghi đè tên, mật khẩu và link. Quá 24 giờ mà không còn link
+  dùng được thì bị xóa, mỗi lần có người đăng ký và lúc API khởi động. Trang quản trị không liệt kê.
+  Tài khoản bị khóa, từng đăng nhập hay admin không bao giờ bị ghi đè hay xóa theo đường này. Giới
+  hạn: người khác đăng ký bằng email của bạn rồi bạn bấm link trong mail đó thì tài khoản mang mật
+  khẩu của họ; mail dặn bỏ qua nếu không tự đăng ký, và "Quên mật khẩu" lấy lại được.
+- **Tên hiển thị không trùng**, so theo `users.display_name_key` (NFC, gộp khoảng trắng, `casefold`,
+  model tự tính mỗi lần gán tên) có ràng buộc unique: "Đức Anh", "đức  anh" là một tên. Đăng ký không
+  nhập tên thì lấy phần trước @ của email, đã có người dùng thì thêm 2, 3...
+
+### Tài khoản lưu gì trong cơ sở dữ liệu
+
+| Bảng | Cột | Ghi chú |
+|---|---|---|
+| `users` | `email` | chữ thường, unique |
+| | `password_hash` | `scrypt$N$r$p$muối$băm` (base64), không lưu mật khẩu gốc ở đâu cả |
+| | `display_name`, `display_name_key` | tên hiện ra; khóa so trùng (unique) |
+| | `email_verified_at` | trống là chưa bấm link xác minh |
+| | `role`, `is_active`, `locked_*`, `last_login_at`, `created_at` | vai trò, khóa tài khoản, lần đăng nhập gần nhất |
+| `auth_tokens` | `token_hash`, `expires_at` | SHA-256 của token trong cookie phiên (14 ngày); đăng xuất là xóa dòng |
+| `email_tokens` | `purpose` (`verify`, `reset`), `token_hash`, `expires_at`, `used_at` | SHA-256 của token trong link mail; dùng một lần |
 
 ## Dữ liệu cá nhân
 
@@ -348,7 +400,8 @@ chữ ở đó. `RETENTION_DAYS` (mặc định 90) là thời hạn lưu chữ 
 
 | Dữ liệu | Ở đâu | Giữ bao lâu | Xóa thế nào |
 |---|---|---|---|
-| Email, tên hiển thị, mật khẩu (băm), phiên đăng nhập | `users`, `auth_tokens` | Đến khi người dùng xóa tài khoản | `DELETE /auth/me` (nhập lại mật khẩu) |
+| Email, tên hiển thị, mật khẩu (băm), thời điểm xác minh email, phiên đăng nhập, link một lần trong mail | `users`, `auth_tokens`, `email_tokens` | Đến khi người dùng xóa tài khoản; đăng ký không xác minh thì xóa sau 24 giờ; link trong mail hết hạn sau 24 giờ (xác minh) hoặc 30 phút (đặt lại mật khẩu) và bị dọn khi cấp link mới | `DELETE /auth/me` (nhập lại mật khẩu) |
+| Mail gửi đi (xác minh, đặt lại mật khẩu, xác nhận góp ý) | Không lưu trong cơ sở dữ liệu; nhà cung cấp SMTP (Gmail khi demo) thấy người nhận và nội dung | Theo nhà cung cấp mail | Không gửi mail tới email khách tự điền trong góp ý (chưa xác minh) |
 | Lịch sử hội thoại của tài khoản | `sessions`, `messages`, checkpoint | Đến khi người dùng xóa hội thoại hoặc tài khoản | `DELETE /conversations/{id}`; xóa tài khoản thì xóa hết |
 | Câu hỏi và câu trả lời, **cả của khách** | `query_logs` (chữ: câu hỏi, câu hỏi lại, câu bổ sung, câu trả lời) | `RETENTION_DAYS` ngày | `make purge-old` xóa chữ, **giữ số đo** (kết quả, lỗi, độ trễ, token, ngày) để làm số liệu vận hành |
 | Câu không trả lời được | `escalations` | `RETENTION_DAYS` ngày (tính từ lần gặp gần nhất) | `make purge-old` xóa dòng |
@@ -370,6 +423,9 @@ Hệ quả cần nói đúng với người dùng:
 - API tự dọn dữ liệu quá hạn mỗi lần khởi động (chạy nền, không chặn khởi động; PostgreSQL chưa lên
   thì chỉ log cảnh báo). API chạy liền nhiều ngày thì dữ liệu vừa quá hạn nằm tới lần khởi động sau,
   hoặc dọn tay bằng `make purge-old ARGS=--apply` (không có `--apply` thì chỉ đếm).
+- API tự cập nhật nhãn hiệu lực cấp văn bản theo ngày thật lúc khởi động và 00:01 giờ Việt Nam mỗi ngày
+  (`processing/validity_roll.py`, deviation #94; thread nền, lỗi chỉ log). Tắt bằng
+  `VALIDITY_ROLL_ENABLED=false` khi API chạy chung kho cố định dùng để đo.
 
 ## Cách chạy
 

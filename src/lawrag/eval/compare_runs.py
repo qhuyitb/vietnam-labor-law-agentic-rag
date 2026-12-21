@@ -11,14 +11,19 @@ Kết luận chỉ nói "hơn" khi p < 0,05; chênh 1–2 câu thì ghi "không 
 - câu có căn cứ (route kỳ vọng truy xuất, `has_basis`): `đúng căn cứ` (trả lời và có ít nhất một trích
   dẫn trúng nhãn), `không trả lời sai` (không có chuyện trả lời mà không trích dẫn trúng nhãn nào),
   `recall trích dẫn` (số nhãn tìm được chia số nhãn, câu không trả lời tính 0), `số đúng` (nhóm 5 có
-  đáp án số, chỉ câu `answered`);
+  đáp án số, chỉ câu `answered`, chỉ nhận số có đúng đơn vị của đáp án), `đủ căn cứ` (câu có từ hai
+  nhãn: trả lời và mọi nhãn đều có trích dẫn trúng; đo phần tổng hợp nhiều căn cứ của Adaptive RAG);
 - câu không căn cứ (`has_basis=false`): `không bịa` (không ra `answered`);
 - câu ngoài phạm vi (route kỳ vọng từ chối): `không trả lời câu ngoài phạm vi` (từ chối, `no_basis`
   hay hỏi lại, so được cả với bản cơ sở chạy `--include-refuse`) và `từ chối đúng` (outcome
   `refused`, chỉ graph agent có route nên bản cơ sở luôn 0); bản cơ sở chạy mặc định không có câu
   nào loại này, các ô đó bị bỏ;
+- mọi loại câu: `route đúng` (route của run trùng route kỳ vọng; chỉ run có route, tức graph agent);
 - `đúng tổng hợp`: câu có căn cứ thì đúng căn cứ (nhóm 5 có đáp án số thì thêm số đúng), câu không căn
-  cứ thì không bịa, câu ngoài phạm vi thì từ chối đúng.
+  cứ thì không bịa, câu ngoài phạm vi thì không trả lời. Câu ngoài phạm vi không đòi outcome
+  `refused`: bản cơ sở, chỉ semantic và không RAG không có route nên không bao giờ ra `refused`
+  (deviation #84), đòi `refused` là cho chúng điểm 0 cấu trúc (deviation #98). Từ chối đúng nhãn
+  vẫn đo riêng ở `từ chối đúng`.
 """
 
 from __future__ import annotations
@@ -64,20 +69,37 @@ def _numeric(row: RunRow, question: Question) -> float | None:
         row.outcome == "answered"
         and bool(
             number_correct(
-                row.final_answer or "", question.numeric_answer.value, question=question.question
+                row.final_answer or "",
+                question.numeric_answer.value,
+                question=question.question,
+                unit=question.numeric_answer.unit,
             )
         )
     )
 
 
-def _composite(row: RunRow, question: Question) -> float:
+def composite_score(row: RunRow, question: Question) -> float:
+    """Điểm `đúng tổng hợp` của một câu (1 hoặc 0), dùng chung với độ đo theo node của `repeats`."""
     kind = question_kind(question)
-    if kind == "out_of_scope":
-        return float(row.outcome == "refused")
-    if kind == "unanswerable":
+    if kind in ("out_of_scope", "unanswerable"):
+        # Câu ngoài phạm vi: không trả lời là đúng, như câu không căn cứ (deviation #98)
         return float(row.outcome != "answered")
     numeric = _numeric(row, question)
     return float(_gold_hit(row, question) and (numeric is None or numeric == 1.0))
+
+
+def _full_basis(row: RunRow, question: Question) -> float | None:
+    """Câu có từ hai nhãn: trả lời và mọi nhãn đều có trích dẫn trúng; câu một nhãn không chấm."""
+    if len(question.gold) < 2:
+        return None
+    return float(row.outcome == "answered" and gold_found(row, question) == len(question.gold))
+
+
+def _route(row: RunRow, question: Question) -> float | None:
+    """Route của run trùng route kỳ vọng; run không có route (bản cơ sở) không chấm."""
+    if not row.has_route:
+        return None
+    return float(row.route_label == question.expected_route)
 
 
 @dataclass(frozen=True)
@@ -93,7 +115,10 @@ class Metric:
 
 METRICS: tuple[Metric, ...] = (
     Metric(
-        "composite", "đúng tổng hợp", ("answerable", "unanswerable", "out_of_scope"), _composite
+        "composite",
+        "đúng tổng hợp",
+        ("answerable", "unanswerable", "out_of_scope"),
+        composite_score,
     ),
     Metric("gold_hit", "đúng căn cứ", ("answerable",), lambda r, q: float(_gold_hit(r, q))),
     Metric(
@@ -128,6 +153,8 @@ METRICS: tuple[Metric, ...] = (
         ("out_of_scope",),
         lambda r, q: float(r.outcome == "refused"),
     ),
+    Metric("full_basis", "đủ căn cứ", ("answerable",), _full_basis),
+    Metric("route", "route đúng", ("answerable", "unanswerable", "out_of_scope"), _route),
 )
 
 

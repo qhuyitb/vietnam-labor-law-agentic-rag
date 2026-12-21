@@ -25,10 +25,11 @@ export const GUEST_STORAGE_NOTE =
   "khi đóng tab và không gửi đi đâu thêm. Trình duyệt còn giữ một cookie khách chỉ chứa mã ngẫu nhiên " +
   `để đếm số câu hỏi miễn phí (${GUEST_QUOTA} câu mỗi 24 giờ), không gắn với nội dung câu hỏi.`;
 
-// Form đăng ký, đặt phía trên nút "Đăng ký"
+// Form đăng ký, ngay trên ô đồng ý: một câu ngắn (lưu gì, để làm gì, giữ bao lâu, xóa ở đâu).
+// Bản đầy đủ (email nhận những mail nào, góp ý...) ở mục "Dữ liệu của bạn" trang Giới thiệu, form gắn
+// link "Xem chi tiết" tới đó
 export const REGISTER_NOTICE =
-  `Khi đăng ký, hệ thống lưu email, tên hiển thị và lịch sử hội thoại của bạn để bạn xem lại. ` +
-  `Câu hỏi và câu trả lời cũng được lưu để thống kê và cải thiện hệ thống; chữ được giữ tối đa ` +
-  `${RETENTION_DAYS} ngày rồi xóa. Bạn xóa được hội thoại hoặc cả tài khoản bất cứ lúc nào ở trang Hồ sơ.`;
+  `Lưu email, tên và lịch sử hội thoại; câu hỏi giữ tối đa ${RETENTION_DAYS} ngày để thống kê; ` +
+  `xóa tài khoản ở trang Thông tin cá nhân.`;
 
-export const CONSENT_LABEL = "Tôi đã đọc và đồng ý";
+export const CONSENT_LABEL = "Tôi đồng ý với cách lưu dữ liệu của hệ thống";

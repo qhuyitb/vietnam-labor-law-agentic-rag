@@ -22,7 +22,7 @@ from lawrag.agent.deps import AgentDeps
 from lawrag.agent.nodes.agent_retrieve import agent_retrieve, text_tool_call_problem
 from lawrag.agent.state import ToolCallRecord, new_state
 from lawrag.agent.toolbox import TOOLS, cache_key, observation, tool_specs
-from lawrag.tools.base import ToolContext
+from lawrag.tools.base import Passage, ToolContext
 from lawrag.tools.search_legal import SearchLegalResult
 
 CHUNK = make_chunk("139264", "98", "Vào ngày thường, ít nhất bằng 150%", doc_num="45/2019/QH14")
@@ -638,3 +638,29 @@ def test_calculate_ma_van_ban_tron_bi_tu_choi() -> None:
     out, _ = run([search("làm thêm giờ"), calc_call("139264"), DONE])
     assert out["calculations"] == []
     assert out["tool_trace"][-1].summary.startswith("LỖI")
+
+
+def test_followup_tai_su_dung_session_context_khong_ep_fallback() -> None:
+    prior = Passage.from_chunk(
+        make_chunk("139264", "98", "ít nhất bằng 300%", doc_num="45/2019/QH14")
+    )
+    s = new_state("vậy còn làm thêm ngày lễ thì sao?")
+    s.update({"standalone_question": "Làm thêm ngày lễ hưởng bao nhiêu?", "is_followup": True})
+    s["session_context"] = [prior]
+    out, llm = run([DONE], state=s)
+    assert [p.passage_id for p in out["retrieved"]] == ["139264:98"]
+    assert out["tool_trace"] == []
+    assert "ĐOẠN ĐÃ CÓ TỪ LƯỢT TRƯỚC" in llm.seen[0][-1].content
+    assert not any("mô hình không gọi tool" in w for w in out["warnings"])
+
+
+def test_khong_phai_followup_thi_khong_ke_thua_session_context() -> None:
+    prior = Passage.from_chunk(
+        make_chunk("139264", "25", "Thời gian thử việc không quá 60 ngày", doc_num="45/2019/QH14")
+    )
+    s = new_state("làm thêm giờ trả bao nhiêu?")
+    s.update({"standalone_question": "Làm thêm giờ trả bao nhiêu?", "is_followup": False})
+    s["session_context"] = [prior]
+    out, llm = run([search("làm thêm giờ"), DONE], state=s)
+    assert "ĐOẠN ĐÃ CÓ TỪ LƯỢT TRƯỚC" not in llm.seen[0][-1].content
+    assert "139264:25" not in [p.passage_id for p in out["retrieved"]]

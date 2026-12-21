@@ -175,6 +175,33 @@ def as_of_block(state: State) -> str:
     return f"THỜI ĐIỂM ÁP DỤNG: {as_of:%d/%m/%Y} (trả lời theo văn bản có hiệu lực vào ngày này)"
 
 
+FOLLOWUP_HISTORY_TURNS = 2
+FOLLOWUP_ASSISTANT_CHARS = 400
+
+
+def followup_history_block(state: State) -> str:
+    """Tóm tắt ngắn lượt hội thoại trước cho câu hỏi tiếp nối; rỗng với câu đơn lượt."""
+    if not state.get("is_followup"):
+        return ""
+    history = state.get("chat_history") or []
+    if not history:
+        return ""
+    lines: list[str] = []
+    for turn in history[-FOLLOWUP_HISTORY_TURNS:]:
+        text = turn.content
+        if turn.role == "assistant" and len(text) > FOLLOWUP_ASSISTANT_CHARS:
+            text = text[:FOLLOWUP_ASSISTANT_CHARS] + "…"
+        lines.append(f"{turn.role}: {text}")
+    # Hướng dẫn nối mạch nằm trong khối này, không sửa quy tắc 6 của prompt: câu một lượt (mọi câu
+    # của bộ kiểm thử) giữ prompt y hệt bản đã đo (freeze 22/11, đo cuối 29/11)
+    return (
+        "LƯỢT HỘI THOẠI TRƯỚC (chỉ để nối mạch: trả lời đúng ý mới của câu hỏi, không giải thích "
+        "lặp lại phần vừa trả lời; mọi căn cứ và trích dẫn vẫn lấy từ NGỮ CẢNH):\n"
+        + "\n".join(lines)
+        + "\n"
+    )
+
+
 CUT_MARK = " …(đoạn dài, đã cắt bớt)"
 
 
@@ -229,9 +256,12 @@ def fit_context(
     return kept, len(passages) - len(kept)
 
 
-VERIFIED_HEAD = (
-    "KẾT QUẢ TÍNH (đã kiểm theo bảng trường hợp; chép đúng con số, trích dẫn đoạn chứa công thức):"
-)
+# Tiêu đề khối KẾT QUẢ TÍNH nhắc cả quy tắc 9 và 11 của prompt: buổi đo 07/12 (5 lượt, tập cân
+# bằng), câu có bảng trường hợp đạt chỉ còn một câu kết luận trích đúng đoạn công thức (trung bình
+# 1,2 trích dẫn, trung vị 85 ký tự), bỏ mất Điều quy định cách tính thời gian, tiền lương dù đoạn
+# đó có trong ngữ cảnh
+_CALC_CITE = "trích dẫn đoạn chứa công thức và mọi đoạn khác đã dùng, nêu căn cứ theo từng ý"
+VERIFIED_HEAD = f"KẾT QUẢ TÍNH (đã kiểm theo bảng trường hợp; chép đúng con số, {_CALC_CITE}):"
 WITHHELD_BLOCK = (
     "CHƯA TÍNH ĐƯỢC CHẮC CHẮN: phép tính chưa qua bước kiểm ({reason}). Đây là giới hạn của bước "
     "tính, không phải ngữ cảnh thiếu căn cứ: nếu các đoạn có quy định trả lời được câu hỏi thì "
@@ -268,7 +298,7 @@ def calculations_block(state: State) -> str:
             f"(công thức từ passage_id={c.passage_id})"
         )
         lines += [f"  CHÚ Ý: {note.removeprefix('LƯU Ý: ')}" for note in c.notes]
-    head = "KẾT QUẢ TÍNH (chép đúng con số, trích dẫn đoạn chứa công thức):"
+    head = f"KẾT QUẢ TÍNH (chép đúng con số, {_CALC_CITE}):"
     if any(c.notes for c in calculations):
         head += (
             "\nPhép tính có dòng CHÚ Ý có thể thiếu dữ kiện hoặc dùng sai tỷ lệ: có phép tính khác"
@@ -406,6 +436,7 @@ def generate(state: State, deps: AgentDeps, *, use_calc_table: bool = False) -> 
         warnings=retrieval_warnings(state, kept),
         as_of=as_of_block(state),
         calculations=calculations_block(view),
+        history=followup_history_block(state),
         feedback=_feedback(state),
     )
     try:

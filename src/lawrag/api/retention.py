@@ -11,6 +11,9 @@ vô hạn. Quá `RETENTION_DAYS` ngày thì:
   checkpoint và dòng `sessions`; `query_logs` của chúng tách khỏi hội thoại.
 - `site_feedback.email` của khách: xóa email, giữ nội dung góp ý.
 
+Lúc khởi động còn xóa đăng ký tạm quá hạn link xác minh (`auth.purge_pending`, tính theo giờ, không
+theo `RETENTION_DAYS`).
+
 Lịch sử hội thoại của tài khoản (`messages`, checkpoint) không bị dọn: đó là tính năng người dùng tự
 xem và tự xóa (hội thoại, hoặc cả tài khoản bằng `DELETE /auth/me`).
 
@@ -34,6 +37,7 @@ from typing import Any
 from sqlalchemy import Engine, and_, delete, func, or_, select, update
 from sqlalchemy.orm import Session
 
+from lawrag.api.auth import purge_pending
 from lawrag.api.deps import utcnow
 from lawrag.storage.models import Escalation, Message, QueryLog, SiteFeedback
 from lawrag.storage.models import Session as Conversation
@@ -162,12 +166,23 @@ def purge_old(
 
 
 def purge_in_background(
-    engine: Engine, checkpointer: Callable[[], Any] | None, *, days: int
+    engine: Engine,
+    checkpointer: Callable[[], Any] | None,
+    *,
+    days: int,
+    pending_ttl_hours: int | None = None,
 ) -> threading.Thread:
-    """Dọn thật (`apply=True`) dữ liệu quá `days` ngày trong một thread nền, gọi lúc API khởi động.
+    """Dọn thật (`apply=True`) dữ liệu quá `days` ngày, và đăng ký tạm quá `pending_ttl_hours` giờ, trong một thread nền, gọi lúc API khởi động.
     Nhiều bản sao cùng chạy vẫn an toàn vì `purge_old` chỉ đụng dòng còn chữ."""
 
     def run() -> None:
+        if pending_ttl_hours is not None:
+            try:
+                with Session(engine) as db:
+                    purge_pending(db, pending_ttl_hours)
+                    db.commit()
+            except Exception:
+                log.warning("xóa đăng ký tạm quá hạn lúc khởi động lỗi, bỏ qua", exc_info=True)
         try:
             purge_old(engine, checkpointer, days=days, apply=True)
         except Exception:

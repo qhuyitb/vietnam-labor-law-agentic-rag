@@ -9,9 +9,11 @@ from tests.retrieval.fakes import FakeEmbedder, corpus, make_chunk
 
 from lawrag.processing.indexer import (
     PayloadMismatchError,
+    SyncTooLargeError,
     index_chunks,
     iter_chunks,
     refresh_payloads,
+    sync_index,
 )
 from lawrag.storage import qdrant as qdrant_storage
 from lawrag.storage.qdrant import make_client, payload_to_chunk, point_id
@@ -228,3 +230,58 @@ def test_xoa_point_cu_cua_van_ban_khong_con_trong_chunks(client: QdrantClient) -
     assert removed == 1
     ids = {p.payload["chunk_id"] for p in client.scroll(COLLECTION, limit=100)[0]}
     assert ids == {"9:56", "9:57:1", "9:57:2", "8:1"}
+
+
+def _no_model():
+    raise AssertionError("không được nạp mô hình khi không có chunk nào phải embedding")
+
+
+def test_sync_chi_embedding_chunk_moi_hoac_doi_chu_va_xoa_point_thua(client: QdrantClient) -> None:
+    chunks = corpus()
+    gone = make_chunk("8", "1", "văn bản đã bỏ khỏi kho")
+    index_chunks(client, COLLECTION, FakeEmbedder(), [*chunks[:-1], gone])
+    unchanged = point_id(chunks[1].chunk_id)
+    before = client.retrieve(COLLECTION, ids=[unchanged], with_vectors=True)[0].vector
+
+    current = [chunks[0].model_copy(update={"text": "Điều 98 sửa đổi"}), *chunks[1:]]
+    embedder = RecordingEmbedder()
+    result = sync_index(client, COLLECTION, current, lambda: embedder)
+
+    assert sorted(t for b in embedder.batches for t in b) == sorted(
+        [current[0].embedding_text, current[-1].embedding_text]
+    )
+    assert (result.embedded, result.deleted, result.payloads) == (2, 1, len(current))
+    assert client.get_collection(COLLECTION).points_count == len(current)
+    assert client.retrieve(COLLECTION, ids=[unchanged], with_vectors=True)[0].vector == before
+    # Sau sync, chỉ ghi payload phải khớp hoàn toàn
+    assert refresh_payloads(client, COLLECTION, current) == len(current)
+
+
+def test_sync_chi_doi_metadata_thi_khong_nap_mo_hinh(client: QdrantClient) -> None:
+    chunks = corpus()
+    index_chunks(client, COLLECTION, FakeEmbedder(), chunks)
+    updated = [
+        c.model_copy(
+            update={
+                "metadata": c.metadata.model_copy(update={"article_eff_effect": "expired_total"})
+            }
+        )
+        for c in chunks
+    ]
+    result = sync_index(client, COLLECTION, updated, _no_model)
+    assert (result.embedded, result.deleted) == (0, 0)
+    stored = client.retrieve(COLLECTION, ids=[point_id(chunks[0].chunk_id)], with_payload=True)
+    assert payload_to_chunk(stored[0].payload) == updated[0]
+
+
+def test_sync_qua_nguong_thi_dung_truoc_khi_ghi(client: QdrantClient) -> None:
+    """Đổi parser làm hàng nghìn chunk đổi chữ: để GPU làm, collection giữ nguyên."""
+    chunks = corpus()
+    index_chunks(client, COLLECTION, FakeEmbedder(), chunks[:1])
+    first = point_id(chunks[0].chunk_id)
+    before = client.retrieve(COLLECTION, ids=[first], with_payload=True)[0].payload
+
+    with pytest.raises(SyncTooLargeError, match=f"cần embedding {len(chunks) - 1} chunk"):
+        sync_index(client, COLLECTION, chunks, _no_model, max_embed=len(chunks) - 2)
+    assert client.get_collection(COLLECTION).points_count == 1
+    assert client.retrieve(COLLECTION, ids=[first], with_payload=True)[0].payload == before

@@ -425,6 +425,39 @@ def test_bo_crag_mot_vong_truy_xuat_roi_sinh_khong_cham_ngu_canh() -> None:
     assert "câu trả lời có thể chưa đầy đủ: Thiếu mức vùng II." in state["warnings"]
 
 
+def test_bo_adaptive_rag_bo_route_va_cau_con_nhung_giu_tool_quan_he() -> None:
+    """Bỏ Adaptive RAG: intake gán nhãn từ chối và câu con nhưng câu độc lập vẫn được truy xuất."""
+    standalone = "Mức lương tối thiểu vùng I hiện nay và vùng I gồm những đâu?"
+    subs = ["Mức lương tối thiểu vùng I là bao nhiêu?", "Vùng I gồm những địa bàn nào?"]
+    graph, llm, stub = build(
+        [
+            intake_json(standalone, "refuse", refuse_kind="out_of_scope", sub_questions=subs),
+            tool_calls([("search_legal", {"query": standalone})]),
+            DONE,
+            grade_json("correct"),
+            ANSWER,
+            critique_json(),
+        ],
+        adaptive_enabled=False,
+    )
+    state = run_question(graph, standalone, thread_id="t-no-adaptive")
+    assert state["route_label"] == "retrieve" and state["refuse_kind"] is None
+    assert state["sub_questions"] == [] and stub.queries == [standalone]
+    assert "get_related_documents" in llm.bound[0]
+    assert state["outcome"] == "answered"
+
+
+def test_bo_adaptive_rag_khong_hoi_lai() -> None:
+    """Bỏ Adaptive RAG: nhãn clarify của intake bị bỏ, câu vẫn đi truy xuất."""
+    graph, _, stub = build(
+        [intake_json(MIN_WAGE, "clarify", clarify_question="Bạn làm ở vùng nào?"), *happy()[1:]],
+        adaptive_enabled=False,
+    )
+    state = run_question(graph, MIN_WAGE, thread_id="t-no-adaptive-clarify")
+    assert state["clarify_question"] is None and stub.queries
+    assert state["outcome"] == "answered"
+
+
 def test_bo_multihop_khong_tach_cau_con_va_go_get_related_documents() -> None:
     """5c: intake trả câu con nhưng chỉ câu độc lập được tìm; tool quan hệ văn bản không có."""
     standalone = "Mức lương tối thiểu vùng I hiện nay và vùng I gồm những đâu?"
@@ -482,6 +515,7 @@ def test_ten_file_ket_qua_ghi_cau_hinh_ablation() -> None:
         "no-crag-no-calculate"
     )
     assert ablation_tag(settings(agent_retrieve_thinking=True)) == "think-retrieve"
+    assert ablation_tag(settings(adaptive_enabled=False)) == "no-adaptive"
 
 
 def test_agent_retrieve_dung_client_thinking_khi_bat() -> None:
@@ -565,3 +599,42 @@ def test_ask_user_resume_dat_lai_bang(monkeypatch) -> None:
     state["clarify_question"] = ASKED
     out = module.ask_user(state, deps)
     assert "calc_table" in out and out["calc_table"] is None
+
+
+def test_cau_tiep_noi_giu_session_context_va_truyen_lich_su_cho_generate() -> None:
+    q1 = MIN_WAGE
+    q2 = "Còn áp dụng từ khi nào?"
+    q2_standalone = "Mức lương tối thiểu vùng I áp dụng từ khi nào?"
+    graph, llm, stub = build(
+        [
+            *happy(q1),
+            # Lượt 2: chitchat hỏi về hệ thống, không được làm mất session_context của lượt 1
+            intake_json(
+                "Hệ thống lấy dữ liệu từ đâu?",
+                "refuse",
+                refuse_kind="chitchat",
+                chitchat_reply="Kho văn bản lấy từ vbpl.vn.",
+            ),
+            # Lượt 3: tiếp nối lượt 1, Agent thấy đoạn cũ nên trả lời DONE mà không phải tìm lại
+            intake_json(q2_standalone, is_followup=True),
+            DONE,
+            grade_json("correct"),
+            ANSWER,
+            critique_json(),
+        ]
+    )
+    s1 = run_question(graph, q1, thread_id="t-multi")
+    assert s1["outcome"] == "answered" and [p.passage_id for p in s1["session_context"]] == [
+        "183939:3"
+    ]
+
+    s2 = run_question(graph, "Hệ thống lấy dữ liệu từ đâu?", thread_id="t-multi")
+    assert s2["outcome"] == "refused" and s2["final_answer"] == "Kho văn bản lấy từ vbpl.vn."
+    assert [p.passage_id for p in s2["session_context"]] == ["183939:3"]
+
+    s3 = run_question(graph, q2, thread_id="t-multi")
+    assert s3["outcome"] == "answered"
+    assert stub.queries == [q1]  # lượt 3 tái sử dụng session_context, không truy xuất lặp
+    # Prompt của generate ở lượt 3 có khối LƯỢT HỘI THOẠI TRƯỚC
+    generate_prompt = llm.seen[-2][-1].content
+    assert "LƯỢT HỘI THOẠI TRƯỚC" in generate_prompt

@@ -1,4 +1,4 @@
-.PHONY: setup lock lint format test test-all up down gateway-check discover crawl coverage delta process generate-article-metadata metadata-pull metadata-push knowledge formula-audit formula-scope formula-cards-check corpus-stats migrate migration index index-payload load-db reindex llm-check langfuse-check data-pull data-pull-raw data-push index-pull index-ensure index-push search rerank-check testset eval-retrieval eval-tune eval-plots eval-citations eval-compare eval-cv eval-answers judge-sheet judge-agree baseline-dev agent-dev testset-batch4 testset-hitl agent-hitl api demo-fallback demo-primary create-admin reset-password purge-old api-up api-down monitoring-up monitoring-down loadtest-api loadtest loadtest-report airflow-up airflow-down
+.PHONY: setup lock lint format test test-all up down gateway-check discover crawl coverage delta update-check update-fetch process generate-article-metadata metadata-pull metadata-push knowledge formula-audit formula-scope formula-cards-check corpus-stats migrate migration index index-payload index-sync validity-roll load-db reindex llm-check langfuse-check data-pull data-pull-raw data-push index-pull index-ensure index-push search rerank-check testset eval-retrieval eval-tune eval-plots eval-citations eval-compare eval-cv eval-answers judge-sheet judge-agree judge-det baseline-dev agent-dev testset-batch4 testset-hitl agent-hitl api demo-fallback demo-primary modal-up modal-down judge-up judge-down modal-session create-admin reset-password purge-old api-up api-down monitoring-up monitoring-down loadtest-api loadtest loadtest-report admin-traffic airflow-up airflow-down mail-up mail-down eval-repeats
 
 PY ?= .venv/bin/python
 PIP ?= .venv/bin/pip
@@ -6,7 +6,8 @@ HF ?= .venv/bin/hf
 
 # Snapshot dữ liệu thô dùng chung cả nhóm trên Hugging Face; mỗi snapshot là một tag.
 HF_DATASET ?= qhuyisthebest/vietnam-labor-law-vbpl
-SNAPSHOT ?= 2026-10-01
+# 2026-10-01: snapshot gốc. 2026-12-06: sau lượt DAG `mode=incremental` đầu tiên, kho của demo và lượt đo chính 06/12.
+SNAPSHOT ?= 2026-12-06
 # Index Qdrant: file `qdrant/<INDEX_NAME>-<INDEX_ID>.snapshot`, tag `index-<INDEX_ID>`. INDEX_ID đổi mỗi khi
 # chunks.jsonl đổi (cùng raw, code xử lý khác): `2026-10-01` là bản đầu, `2026-10-01-v2` sau khi giữ bảng,
 # `2026-10-01-v3` cùng vector với v2, payload sửa hiệu lực cấp Điều (make index-payload), `2026-10-01-v4`
@@ -24,13 +25,18 @@ SNAPSHOT ?= 2026-10-01
 # `2026-10-01-v11` = v10 + vá công thức NĐ 145/2020 (văn bản 152668 embedding lại trên CPU 17/11, 32.731 chunk)
 # + payload hiệu lực sau #135 (bỏ cờ mâu thuẫn khi history đã sửa) và #137 (bãi bỏ một phần), 2026-11-22.
 # `2026-10-01-v12` = v11 + vá công thức NĐ 158/2025 Điều 23.1, 24.2 (văn bản 178757 embedding lại trên CPU 28/11,
-# 32.731 chunk, chỉ đổi `178757:23:1` và `178757:24`).
+# 32.731 chunk, chỉ đổi `178757:23:1` và `178757:24`). v12 là kho của lượt đo 29/11.
+# `2026-10-01-v13` = v12 vector, payload sau #155 và #176 (2026-12-06), kho demo trước lượt cập nhật.
+# Snapshot mới thì đánh số lại từ v1: `2026-12-06-v1` = kho sau lượt DAG `mode=incremental` 06/12 (raw tag
+# `snapshot-2026-12-06`): v13 + 870 chunk mới, 330 chunk đổi chữ embedding trên CPU (`index-sync`).
+# `2026-12-06-v2` = chạy lại DAG `rebuild` sau khi bỏ 3 cờ "văn bản cùng tên ban hành sau" gắn nhầm (33.325 point);
+# lượt đo chính 06/12 (`docs/results/cv-20261206-final.md`) chạy trên bản này.
 # COLLECTION là collection nhận index khi restore (đổi được để thử vào collection tạm).
 QDRANT_URL ?= http://localhost:6333
 COLLECTION ?= labor_law
 INDEX_DIR ?= data/index
 INDEX_NAME ?= labor_law
-INDEX_ID ?= $(SNAPSHOT)-v12
+INDEX_ID ?= $(SNAPSHOT)-v2
 INDEX_FILE = $(INDEX_NAME)-$(INDEX_ID).snapshot
 # Backend FastAPI (make api); 127.0.0.1 vì demo ra ngoài đi qua Cloudflare Tunnel, không mở cổng LAN
 API_HOST ?= 127.0.0.1
@@ -91,6 +97,12 @@ coverage:         ## Phase 2: page the whole vbpl catalog, list labor documents 
 delta:            ## Phase 2: report what changed upstream since the last crawl; downloads nothing
 	$(PY) -m lawrag.vbpl.delta
 
+update-check:     ## Phase 2: what vbpl published or republished since the last update (by publicDate); writes nothing
+	$(PY) -m lawrag.vbpl.updates --dry-run $(ARGS)
+
+update-fetch:     ## Phase 2: fetch new/republished/affected docs into data/raw, then run discover crawl ... (ARGS=--full refetches all)
+	$(PY) -m lawrag.vbpl.updates $(ARGS)
+
 process:          ## Phase 2: clean, parse and chunk data/raw -> data/processed/chunks.jsonl
 	$(PY) -m lawrag.processing.pipeline
 
@@ -137,6 +149,12 @@ index:            ## Phase 2: embed data/processed/chunks.jsonl with BGE-M3 and 
 index-payload:    ## Phase 2: rewrite Qdrant payloads from chunks.jsonl, keep vectors (refuses if embedded text changed)
 	$(PY) -m lawrag.processing.indexer --payload-only
 
+index-sync:       ## Phase 2: embed only new/changed chunks on CPU, drop stale points, rewrite payloads (stops above 2000 chunks)
+	$(PY) -m lawrag.processing.indexer --sync $(ARGS)
+
+validity-roll:    ## Phase 2: roll document-level validity labels to today (VN time) in PostgreSQL and Qdrant (ARGS="--dry-run --today YYYY-MM-DD")
+	$(PY) -m lawrag.processing.validity_roll $(ARGS)
+
 load-db:          ## Phase 2: load documents, articles, relations, validity, definitions into PostgreSQL
 	$(PY) -m lawrag.processing.loader
 
@@ -170,6 +188,9 @@ eval-compare:     ## Phase 6: per-question A vs B (agent vs baseline): win/loss/
 eval-cv:          ## Phase 6: stratified 5-fold CV over all questions: mean ± std per fold, bootstrap CI, McNemar (deviation #91)
 	$(PY) -m lawrag.eval.cv $(ARGS)
 
+eval-repeats:     ## Phase 6: repeated runs on the balanced split: mean ± std over runs, McNemar vs the first label (deviation #97)
+	$(PY) -m lawrag.eval.repeats $(ARGS)
+
 eval-answers:     ## Phase 6: answer quality with TypeSafe Jev (score|summary|compare|check) -> docs/results/judge
 	$(PY) -m lawrag.eval.answer_eval $(ARGS)
 
@@ -178,6 +199,9 @@ judge-sheet:     ## Phase 6: sample 30 answers for hand labelling -> data/testse
 
 judge-agree:     ## Phase 6: Jev vs hand labels, kappa/Spearman/false-accept -> docs/results/judge/agreement.md
 	$(PY) -m lawrag.eval.judge_agreement agree $(ARGS)
+
+judge-det:       ## Phase 6: judge vs deterministic composite correctness on every judged answer -> docs/results/judge/judge-vs-det.md
+	$(PY) -m lawrag.eval.judge_agreement det $(ARGS)
 
 testset-hitl:     ## Phase 6: clarify (HITL) sheet -> data/testset/questions_hitl.jsonl, labels checked against the corpus
 	SNAPSHOT_DATE=$${SNAPSHOT_DATE:-2026-01-01} $(PY) -m lawrag.eval.testset --csv data/testset/questions_hitl.csv --out data/testset/questions_hitl.jsonl $(ARGS)
@@ -274,6 +298,69 @@ demo-primary:     ## Phase 6: back to the self-hosted vLLM in .env (removes .env
 	@echo "đang dùng LLM trong .env (vLLM tự host)"
 	$(restart_api)
 
+# GPU trên Modal (deviation #99): vLLM + reranker chung một card A10, app ở deploy/modal_gpu.py.
+# Cần modal CLI (uv tool install modal), `modal token new` và secret lawrag-gpu (docs/huong-dan-chay.md
+# mục 3.7.2). Container còn sống là tính tiền GPU; rảnh 10 phút thì Modal tự tắt, xong buổi thì modal-down.
+MODAL ?= modal
+MODAL_APP ?= lawrag-gpu
+
+modal-up:         ## Phase 6: deploy vLLM + reranker on one Modal A10, wake the container, print the env vars to export
+	@command -v $(MODAL) >/dev/null || { echo "chưa có modal CLI: uv tool install modal (rồi modal token new)"; exit 1; }
+	@log=$$(mktemp); $(MODAL) deploy deploy/modal_gpu.py 2>&1 | tee $$log; \
+	llm=$$(grep -o 'https://[^ ]*lawrag-llm[^ ]*\.modal\.run' $$log | head -1); \
+	rerank=$$(grep -o 'https://[^ ]*lawrag-rerank[^ ]*\.modal\.run' $$log | head -1); rm -f $$log; \
+	if [ -z "$$llm" ] || [ -z "$$rerank" ]; then echo "không thấy hai URL *.modal.run: deploy lỗi, xem log phía trên"; exit 1; fi; \
+	echo "đánh thức container (lần đầu tải ~12 GB trọng số vào Volume, tới 20 phút; các lần sau vài phút)..."; \
+	code=000; for i in $$(seq 1 15); do \
+		code=$$(curl -s -o /dev/null -w '%{http_code}' -m 170 -H "Authorization: Bearer $${LLM_API_KEY:-none}" "$$llm/health"); \
+		if [ "$$code" = 200 ] || [ "$$code" = 401 ]; then break; fi; sleep 10; done; \
+	case $$code in \
+		200) echo "LLM sẵn sàng, LLM_API_KEY trong shell khớp secret";; \
+		401) echo "LLM sẵn sàng nhưng trả 401: chưa export LLM_API_KEY hoặc khác giá trị trong secret lawrag-gpu";; \
+		*) echo "chưa sẵn sàng (HTTP $$code): xem log bằng 'modal app logs $(MODAL_APP)', chạy lại make modal-up"; exit 1;; \
+	esac; \
+	echo ""; echo "LLM:      $$llm/v1"; echo "Reranker: $$rerank/<LLM_API_KEY>"; \
+	echo "Trong shell đã export LLM_API_KEY (giá trị của secret), đặt thêm:"; \
+	echo "  export LLM_BASE_URL=$$llm/v1 LLM_MODEL=Qwen/Qwen3-14B-AWQ LLM_PROVIDER_KIND=vllm"; \
+	echo "  export RERANKER_BACKEND=vllm RERANKER_URL=\"$$rerank/\$$LLM_API_KEY\""; \
+	echo "rồi make llm-check && make rerank-check trước khi đo; xong buổi: make modal-down"
+
+modal-down:       ## Phase 6: stop the Modal app (no GPU billed afterwards; weights stay in the Volume)
+	$(MODAL) app stop $(MODAL_APP) -y
+	@echo "đã dừng; kiểm bằng: $(MODAL) app list (lawrag-gpu phải là stopped)"
+
+# Judge Qwen3-32B-AWQ trên Modal (deviation #79): app riêng lawrag-judge, một card L40S, deploy/modal_judge.py.
+# Dùng chung secret lawrag-gpu với modal-up; rảnh 5 phút thì Modal tự tắt, xong buổi chấm thì judge-down.
+JUDGE_APP ?= lawrag-judge
+
+judge-up:         ## Phase 5: deploy the Qwen3-32B judge on one Modal L40S, wake the container, print the env vars to export
+	@command -v $(MODAL) >/dev/null || { echo "chưa có modal CLI: uv tool install modal (rồi modal token new)"; exit 1; }
+	@log=$$(mktemp); $(MODAL) deploy deploy/modal_judge.py 2>&1 | tee $$log; \
+	url=$$(grep -o 'https://[^ ]*lawrag-judge[^ ]*\.modal\.run' $$log | head -1); rm -f $$log; \
+	if [ -z "$$url" ]; then echo "không thấy URL *.modal.run: deploy lỗi, xem log phía trên"; exit 1; fi; \
+	echo "đánh thức container (lần đầu tải ~19 GB trọng số vào Volume, tới 20 phút; các lần sau vài phút)..."; \
+	code=000; for i in $$(seq 1 15); do \
+		code=$$(curl -s -o /dev/null -w '%{http_code}' -m 170 -H "Authorization: Bearer $${LLM_API_KEY:-none}" "$$url/health"); \
+		if [ "$$code" = 200 ] || [ "$$code" = 401 ]; then break; fi; sleep 10; done; \
+	case $$code in \
+		200) echo "judge sẵn sàng, LLM_API_KEY trong shell khớp secret";; \
+		401) echo "judge sẵn sàng nhưng trả 401: chưa export LLM_API_KEY hoặc khác giá trị trong secret lawrag-gpu";; \
+		*) echo "chưa sẵn sàng (HTTP $$code): xem log bằng 'modal app logs $(JUDGE_APP)', chạy lại make judge-up"; exit 1;; \
+	esac; \
+	echo ""; echo "Judge: $$url/v1"; \
+	echo "Trong shell đã export LLM_API_KEY (giá trị của secret), đặt thêm:"; \
+	echo "  export JUDGE_BACKEND=qwen JUDGE_BASE_URL=$$url/v1 JUDGE_MODEL=Qwen/Qwen3-32B-AWQ JUDGE_API_KEY=\"\$$LLM_API_KEY\""; \
+	echo "rồi make eval-answers ARGS=\"check --file <run.jsonl>\" trước khi chấm; xong buổi: make judge-down"
+
+judge-down:       ## Phase 5: stop the Modal judge app (no GPU billed afterwards; weights stay in the Volume)
+	$(MODAL) app stop $(JUDGE_APP) -y
+	@echo "đã dừng; kiểm bằng: $(MODAL) app list (lawrag-judge phải là stopped)"
+
+# Một buổi GPU trên Modal không cần ngồi canh: hàng đợi job (deploy/session_jobs.toml), chặn chi phí ước
+# lượng ở 29 USD (credit 30), tự dừng app khi xong, bị ngắt hay chạm ngưỡng. Cần LLM_API_KEY trong shell.
+modal-session:    ## Phase 6: run the queued Modal GPU jobs under a spend cap, stop the apps when done (ARGS="--phase measure|judge --dry-run")
+	$(PY) deploy/modal_session.py $(ARGS)
+
 # Buổi đo tải (deviation #24): monitoring-up -> loadtest-api -> loadtest (lặp với USERS khác) -> monitoring-down.
 # VLLM_METRICS: địa chỉ /metrics của vLLM trên GPU thuê, ví dụ http://1.2.3.4:41234 (cổng public của Vast)
 # hoặc http://host.docker.internal:8000 (SSH tunnel bind 0.0.0.0 trên máy); để trống thì chỉ đo API.
@@ -285,6 +372,12 @@ LOADTEST_ENDPOINT ?= invoke
 # Cache truy xuất của API khi đo: true|false; `make loadtest-api CACHE=...` rồi `make loadtest CACHE=...`
 CACHE ?= false
 LABEL ?= $(shell date +%Y%m%d)-$(LOADTEST_ENDPOINT)-cache-$(CACHE)
+
+mail-up:          ## Mailpit for dev mail (SMTP 127.0.0.1:1025, inbox http://localhost:8025); set MAIL_BACKEND=smtp in .env
+	docker compose -f docker/docker-compose.yml --profile mail up -d mailpit
+
+mail-down:        ## Stop Mailpit (caught mails are dropped)
+	docker compose -f docker/docker-compose.yml --profile mail rm -s -f mailpit
 
 monitoring-up:    ## Phase 5: Prometheus (127.0.0.1:9090) + Grafana (127.0.0.1:3001) for a load-test session: make monitoring-up VLLM_METRICS=http://<ip>:<port>
 	@mkdir -p docker/monitoring/targets
@@ -311,6 +404,9 @@ loadtest:         ## Phase 6: Locust headless against the API container: make lo
 
 loadtest-report:  ## Phase 6: table of p50/p95/throughput per run from docs/results/loadtest/*_stats.csv -> summary.md
 	$(PY) -m lawrag.eval.loadtest_report
+
+admin-traffic:    ## Phase 6: ask ~50 testset questions through the running API (HITL on) so /admin has real data -> data/admin_traffic; ARGS=--dry-run prints the plan
+	$(PY) -m lawrag.eval.admin_traffic --api http://$(API_HOST):$(API_PORT) $(ARGS)
 
 index-ensure:     ## Create payload indexes the running Qdrant collection is missing (after index-pull)
 	$(PY) -m lawrag.storage.qdrant
