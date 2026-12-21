@@ -99,6 +99,21 @@ curl -s localhost:8000/v1/models | head -c 300                 # có "Qwen/Qwen3
 Cờ bắt buộc, thiếu là `make llm-check` trượt: `--enable-auto-tool-choice --tool-call-parser hermes`
 (tool calling), `--max-model-len 16384` (context 16k theo đề cương), `--enable-prefix-caching` (#21).
 
+**Thử nghiệm độ trễ, chưa dùng chính thức: speculative decoding kiểu ngram.** vLLM đoán trước vài
+token bằng cách tìm chuỗi lặp trong prompt rồi kiểm một lượt. Câu trả lời ở đây hay chép nguyên văn
+điều luật từ ngữ cảnh nên dễ đoán trúng. Theo tài liệu vLLM, cách này lossless về thuật toán (greedy
+ra đúng chuỗi token như khi tắt, sampling giữ phân phối), chỉ lệch do sai số số thực như mọi lượt
+chạy lại. Thêm vào lệnh trên:
+
+```bash
+  --speculative-config '{"method": "ngram", "num_speculative_tokens": 4, "prompt_lookup_min": 2, "prompt_lookup_max": 5}' \
+```
+
+Chưa kiểm trên vLLM 0.11.0 có chạy cùng structured output và tool calling không: bật xong phải
+`make llm-check` đủ 4/4. Đo trong cùng một buổi GPU, `--workers 1`, cùng bộ dev: một lượt tắt, một
+lượt bật; so bảng "thời gian theo node" và p50 của `make agent-dev`, so kết quả bằng
+`make eval-compare`. Chỉ giữ khi nhanh hơn rõ mà không khác biệt có ý nghĩa; khi đó ghi deviation.
+
 `import vllm` báo không có module thì image sai (image chung của Vast, không phải
 `vllm/vllm-openai`); cài tay, ghim đúng bản đã test và `transformers<5` (xem lỗi dưới):
 
