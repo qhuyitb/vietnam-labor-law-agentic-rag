@@ -263,6 +263,7 @@ def ablation_tag(settings: Settings) -> str:
     off = [
         name
         for name, enabled in (
+            ("adaptive", settings.adaptive_enabled),
             ("crag", settings.crag_enabled),
             ("selfrag", settings.self_critique_enabled),
             ("multihop", settings.multihop_enabled),
@@ -288,9 +289,22 @@ def main(argv: list[str] | None = None, *, deps: AgentDeps | None = None) -> int
     """CLI: chọn câu, chạy graph, in bảng, ghi jsonl. Trả 0 nếu xong, 1 nếu không chọn được câu
     nào, 2 nếu LLM hoặc PostgreSQL không kết nối được hoặc index Qdrant không dùng để đo được."""
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--file", type=Path, default=None, help="mặc định questions.jsonl")
+    parser.add_argument(
+        "--file",
+        type=Path,
+        nargs="+",
+        default=None,
+        help="một hoặc nhiều file; mặc định questions.jsonl",
+    )
     parser.add_argument(
         "--split", default="dev", choices=["dev", "test", "all"], help="all: cả hai split"
+    )
+    parser.add_argument(
+        "--split-file",
+        type=Path,
+        default=None,
+        help="file chia dev/test dạng {dev: [id], test: [id]}; --split lấy id từ file này thay cho "
+        "trường split của từng câu",
     )
     parser.add_argument("--limit", type=int, default=10, help="0 là chạy hết")
     parser.add_argument("--ids", default="", help="danh sách id, phân cách bằng dấu phẩy")
@@ -340,11 +354,36 @@ def main(argv: list[str] | None = None, *, deps: AgentDeps | None = None) -> int
         args.graph = "agent"
     if args.file is None:
         name = "questions_hitl.jsonl" if args.hitl else "questions.jsonl"
-        args.file = Path("data/testset") / name
+        args.file = [Path("data/testset") / name]
+    all_questions: list[Question] = []
+    for path in args.file:
+        all_questions.extend(read_questions(path))
+    dup = sorted(i for i, n in Counter(x.id for x in all_questions).items() if n > 1)
+    if dup:
+        print(f"id trùng giữa các file: {', '.join(dup[:5])}", file=sys.stderr)
+        return 1
+    ids = {x.strip() for x in args.ids.split(",") if x.strip()} or None
+    split = args.split
+    if args.split_file:
+        if split == "all":
+            parser.error("--split-file cần --split dev hoặc test")
+        # Tập chia riêng (balanced/multihop) có thể khác trường split trong jsonl: lấy id theo file
+        split_ids = set(json.loads(args.split_file.read_text(encoding="utf-8"))[split])
+        missing = sorted(split_ids - {x.id for x in all_questions})
+        if missing:
+            print(
+                f"{len(missing)} id trong {args.split_file} không có trong --file: "
+                f"{', '.join(missing[:5])}",
+                file=sys.stderr,
+            )
+            return 1
+        ids = split_ids if ids is None else ids & split_ids
+        split = "all"
 
     index: dict[str, int] = {}
     if deps is None:
-        settings = get_settings()
+        # Đánh giá luôn tắt cache truy xuất (CLAUDE.md), không phụ thuộc .env của máy chạy
+        settings = get_settings().model_copy(update={"cache_enabled": False})
         if args.graph != "no-rag":  # cấu hình 1 không truy xuất nên không phụ thuộc index
             total, inferred = index_stats(settings)
             problem = index_problem(total, inferred)
@@ -361,17 +400,17 @@ def main(argv: list[str] | None = None, *, deps: AgentDeps | None = None) -> int
         # Đánh giá tự động không có người trả lời câu hỏi lại (đề cương 3.3); bộ hỏi lại thì bật để
         # đo, câu trả lời bổ sung lấy từ testset
         deps.settings = deps.settings.model_copy(update={"hitl_enabled": args.hitl})
-    if args.no_checkpoint:
-        deps.escalation_engine = None
+    # Lượt đo không ghi hàng đợi leo thang thật: câu testset sẽ lẫn vào trang quản trị (lượt 22/11
+    # để lại 313 câu). outcome và escalation_reason đã có trong file kết quả.
+    deps.escalation_engine = None
     if deps.settings.disabled_docs_enabled != args.disabled_docs:
         deps.settings = deps.settings.model_copy(
             update={"disabled_docs_enabled": args.disabled_docs}
         )
     settings = deps.settings
-    ids = {x.strip() for x in args.ids.split(",") if x.strip()} or None
     questions = select_questions(
-        read_questions(args.file),
-        split=args.split,
+        all_questions,
+        split=split,
         limit=args.limit,
         ids=ids,
         include_refuse=(args.graph == "agent" or args.include_refuse) and not args.hitl,
@@ -416,11 +455,13 @@ def main(argv: list[str] | None = None, *, deps: AgentDeps | None = None) -> int
         ),
         # Chạy song song thì các câu tranh GPU: độ trễ là độ trễ lúc tải, không so với lượt tuần tự
         "workers": args.workers,
+        "cache_enabled": settings.cache_enabled,
     }
     if args.graph == "agent":
         config.update(
             {
                 "hitl_enabled": settings.hitl_enabled,
+                "adaptive_enabled": settings.adaptive_enabled,
                 "crag_enabled": settings.crag_enabled,
                 "self_critique_enabled": settings.self_critique_enabled,
                 "multihop_enabled": settings.multihop_enabled,

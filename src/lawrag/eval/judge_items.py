@@ -26,6 +26,7 @@ import json
 import re
 import unicodedata
 from collections import defaultdict
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any, Literal
 
@@ -284,14 +285,15 @@ def _skip_reason(row: dict[str, Any], question: Question | None) -> SkipReason |
 
 def build_items(
     run_path: Path,
-    questions_path: Path,
+    questions_path: Path | Sequence[Path],
     chunks_path: Path,
     *,
     split: Literal["dev", "test", "all"],
     context_chars: int,
 ) -> tuple[list[JudgeItem], list[SkippedRow]]:
     """Item cho judge và các dòng bị bỏ qua (kèm lý do). Câu ngoài `split` bị lọc im lặng."""
-    questions = {q.id: q for q in read_questions(questions_path)}
+    paths = [questions_path] if isinstance(questions_path, Path) else list(questions_path)
+    questions = {q.id: q for path in paths for q in read_questions(path)}
     rows = _read_raw_rows(run_path)
     doc_ids = {
         (ctx.get("passage_id") or "").split(":")[0]

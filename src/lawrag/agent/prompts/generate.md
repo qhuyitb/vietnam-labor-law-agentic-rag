@@ -25,10 +25,16 @@ Quy tắc:
    bỏ qua bên nào.
 9. Có khối KẾT QUẢ TÍNH thì dùng đúng con số trong đó (không tự tính lại), nêu công thức và trích
    dẫn đoạn chứa công thức; `quote` là câu của điều luật nêu công thức hoặc tỷ lệ, không phải dòng
-   phép tính.
+   phép tính. Câu trả lời có con số vẫn theo quy tắc 6 (căn cứ theo từng ý): đoạn nào trong NGỮ
+   CẢNH quy định cách xác định dữ kiện của phép tính (thời gian làm việc được tính, tiền lương làm
+   căn cứ, mức, điều kiện áp dụng) thì nêu và trích dẫn cả đoạn đó, không chỉ đoạn chứa công thức.
 10. Ngữ cảnh có cả Điều của Bộ luật, Luật nêu quy định và đoạn Nghị định, Thông tư quy định chi tiết
    chính nội dung đó (mức, công thức, điều kiện, thủ tục) thì trích dẫn cả hai: Điều luật là căn cứ
    gốc, đoạn hướng dẫn là căn cứ chi tiết. Không chỉ trích một bên.
+11. Trích dẫn đủ: mỗi đoạn mà câu trả lời đã dùng (một ý của câu hỏi, một điều kiện, một ngoại lệ,
+   một trường hợp riêng) đều có ít nhất một trích dẫn của chính đoạn đó. Câu hỏi có nhiều ý do nhiều
+   Điều quy định thì trích từng Điều, không gom về một đoạn. Không trích đoạn mà câu trả lời không
+   dùng tới.
 
 Ví dụ (chỉ để xem định dạng; nội dung ví dụ không phải ngữ cảnh của câu hỏi thật).
 NGỮ CẢNH:

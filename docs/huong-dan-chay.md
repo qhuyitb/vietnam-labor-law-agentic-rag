@@ -755,7 +755,14 @@ make eval-tune          # lưới top_k × rrf_k × có/không rerank, chọn th
 `make testset` in số câu theo nhóm, số câu thuộc dev, số câu dùng để đo truy xuất, rồi `wrote 50
 câu`; nhãn nào không có trong kho thì in `lỗi:` và không ghi file. `make eval-retrieval` cần Qdrant
 có index và nhóm `models`; cấu hình `hybrid` có rerank nên mất khoảng 40 giây mỗi câu trên CPU, chạy
-riêng hai cấu hình nhanh bằng `ARGS="--modes semantic,no-rerank"`. Ghi kết quả và nhận xét vào
+riêng hai cấu hình nhanh bằng `ARGS="--modes semantic,no-rerank"`. Đo trên nhiều file câu hỏi với
+tập chia dev/test riêng (`--file` nhận nhiều file, `--split-file` lấy id từ file chia):
+
+```bash
+make eval-retrieval ARGS="--file data/testset/questions.jsonl data/testset/questions_batch3.jsonl data/testset/questions_batch4.jsonl data/testset/questions_multihop.jsonl data/testset/questions_nodes.jsonl --split test --split-file data/testset/node_split.json --modes semantic,no-rerank,hybrid"
+```
+
+Ghi kết quả và nhận xét vào
 `docs/notes/retrieval-results.md`.
 
 `make eval-tune` chạy 32 cấu hình (`top_k` 10/20/30/40 × `rrf_k` 10/30/60/100 × có/không rerank) trên
@@ -795,8 +802,17 @@ make agent-dev ARGS="--limit 0"                 # cả 45 câu dev (43 retrieve 
 # Cấu hình ablation (deviation #62): tắt một thành phần bằng cờ env, tên file có hậu tố no-...
 CRAG_ENABLED=false make agent-dev ARGS="--split test --limit 0"           # 5a -> agent-no-crag-test-<giờ>.jsonl
 SELF_CRITIQUE_ENABLED=false make agent-dev ARGS="--split test --limit 0"  # 5b -> agent-no-selfrag-...
-MULTIHOP_ENABLED=false make agent-dev ARGS="--split test --limit 0"       # 5c -> agent-no-multihop-...
+ADAPTIVE_ENABLED=false make agent-dev ARGS="--split test --limit 0"       # 5c bỏ Adaptive RAG -> agent-no-adaptive-...
+MULTIHOP_ENABLED=false make agent-dev ARGS="--split test --limit 0"       # (cũ, chỉ để tái lập số trước 13/12) -> agent-no-multihop-...
 CALCULATE_ENABLED=false make agent-dev ARGS="--split test --limit 0 --ids <câu nhóm 5>"  # 6
+# Tập test nằm ở nhiều file và có file chia riêng (multihop_split.json): một lệnh cho đủ 150 câu.
+# --split-file lấy id test từ file chia, không theo trường split trong jsonl (26 câu ghi dev nhưng
+# thuộc test); thiếu id hoặc trùng id giữa các file thì dừng với mã 1
+Q="data/testset/questions.jsonl data/testset/questions_batch3.jsonl data/testset/questions_batch4.jsonl data/testset/questions_multihop.jsonl"
+make agent-dev ARGS="--file $Q --split test --split-file data/testset/multihop_split.json --limit 0"
+ADAPTIVE_ENABLED=false make agent-dev ARGS="--file $Q --split test --split-file data/testset/multihop_split.json --limit 0"
+# Kiểm đủ 150 câu: wc -l bằng 150 và không dòng nào có error
+wc -l docs/results/<file vừa ghi>.jsonl
 # Thinking chỉ ở agent_retrieve (dựng phép tính; deviation #60) -> agent-think-retrieve-<split>-<giờ>.jsonl
 AGENT_RETRIEVE_THINKING=true make agent-dev ARGS="--limit 0"
 # Bảng trường hợp cho câu tính toán (deviation #78) -> agent-calc-table-<split>-<giờ>.jsonl;
@@ -824,6 +840,14 @@ make eval-compare ARGS="--a docs/results/baseline/agent-test-<giờ>.jsonl --b d
 # in trung bình ± độ lệch chuẩn của 5 fold, KTC bootstrap 95%, McNemar run đầu với từng run sau
 make eval-cv ARGS="--run agent=<agent-all>.jsonl,<b3-agent>.jsonl --run cs=<cs-all>.jsonl,<b3-cs>.jsonl --out docs/results/cv-<nhãn>.md"
 # Kiểm: "Cỡ fold: 66, 66, 66, 65, 65" và dòng "thiếu N câu" đúng bằng số câu chưa chạy của run đó
+# Đo lặp trên tập cân bằng (deviation #97): cùng nhãn là các lượt của một cấu hình (đổi LLM_SEED mỗi lượt)
+make eval-repeats ARGS="--run agent=<seed42>.jsonl --run agent=<seed43>.jsonl --run cs=<cs-seed42>.jsonl --run cs=<cs-seed43>.jsonl --out docs/results/repeats-<nhãn>.md"
+# Kiểm: cột "Số lượt" đúng số file đã đưa vào; thiếu câu thì lệnh báo id câu thiếu và dừng
+# Bảng "Theo node" (deviation #98) đặt agent đủ cạnh từng ablation và RAG truyền thống: thứ tự dòng là thứ
+# tự --run, nên đưa agent đầy đủ trước, rồi ablation (bỏ Adaptive/CRAG/Self-RAG/calculate), rồi RAG một
+# lần, chỉ semantic, không RAG. Tập câu khác: thêm --split-file data/testset/multihop_split.json
+# (và --questions gồm file câu hỏi mới). Kiểm: cột "Thành phần" khớp cấu hình đã chạy; ô CRAG/Self-RAG
+# là "–" ở cấu hình không có node đó
 # Bản cơ sở chạy cả câu ngoài phạm vi (không có route) để so "không trả lời câu ngoài phạm vi"
 make baseline-dev ARGS="--verify --split test --limit 0 --include-refuse"
 ```
@@ -848,7 +872,7 @@ chỉ agent có nên nằm ở "Chỉ có ở A"); cột `Kết luận` chỉ gh
    → `no_basis`.
 5. `generate` (có khối KẾT QUẢ TÍNH khi tool `calculate` đã chạy) → `verify_citations` (sinh lại tối đa
    1 lần) → `self_critique` (chưa bám ngữ cảnh → sinh lại 1 lần; thiếu ý → thêm một vòng truy xuất nếu
-   còn) → `finalize` → `record_escalation` (ghi bảng `escalations` khi có PostgreSQL).
+   còn) → `finalize` → `record_escalation` (API ghi bảng `escalations`; lượt đo `run_baseline` không ghi).
 
 Graph này chạy cả câu kỳ vọng `refuse`: `--limit` chỉ áp lên câu truy xuất, nên mặc định là 10 câu truy
 xuất + mọi câu từ chối của split (12 câu ở dev) và `--limit 0` là 45 câu. Lệnh luôn chạy với
@@ -880,8 +904,8 @@ chạm kho; nhóm 3 (hiệu lực theo thời điểm) có `as_of` đúng 6/6 v�
 `dev-20261022-141447.jsonl`, q3-06 có `as_of` 2024-07-01 và trả lời theo văn bản cũ; nhóm 4 (không có
 căn cứ) ít `answered` hơn bản cơ sở (4/5); không nhóm nào tụt. `p95` lượt tool dùng để chỉnh ngân sách
 (đề cương: hiệu chỉnh theo phân vị 95). Soát `tool_trace` tìm tool call hỏng do parser hermes, và câu có
-cảnh báo `mô hình không gọi tool` (prompt ReAct chưa đủ rõ). Câu `no_basis` có `escalation_reason` và có
-dòng trong bảng `escalations` (`psql ... -c "select reason, count(*) from escalations group by 1"`).
+cảnh báo `mô hình không gọi tool` (prompt ReAct chưa đủ rõ). Câu `no_basis` có `escalation_reason` trong
+file kết quả; lượt đo không ghi bảng `escalations`, để câu testset không lẫn vào hàng đợi trên trang quản trị.
 
 #### 3.7.1. Bật vLLM trên GPU thuê theo buổi (Vast.ai)
 
@@ -963,6 +987,253 @@ số hiệu và số Điều của nhãn (ngữ cảnh chỉ dùng để tra s�
 lời, trích dẫn, `citations_in_context` (số trích dẫn có `passage_id` nằm trong ngữ cảnh), ngữ cảnh (kèm 1.500 ký tự nguyên văn mỗi đoạn, để judge ở GĐ 6 chấm bám ngữ cảnh từ file), `numeric_answer` của câu nhóm 5, cấu hình chạy và thời gian. Không gọi được LLM thì lệnh dừng với mã 2: kiểm
 `LLM_BASE_URL` rồi `make llm-check`. Nếu có khóa Langfuse trong `.env` thì mỗi câu có một trace, thiếu
 khóa thì chạy không trace.
+
+#### 3.7.2. Bật vLLM + reranker trên Modal (credit miễn phí, deviation #99)
+
+Thêm một lựa chọn bên cạnh máy Vast ở mục 3.7.1 (không thay, Vast vẫn là đường chính): dùng khi có credit 30 USD/tháng của Modal. `deploy/modal_gpu.py` chạy trên
+**một card A10 24 GB** (cùng kiến trúc sm86, cùng 24 GB với RTX 3090) đúng bố cục đã đo trên Vast
+(deviation #53): Qwen3-14B-AWQ trên vLLM 0.11.0 (image `vllm/vllm-openai:v0.11.0`, cờ y như mục
+3.7.1 trừ `--gpu-memory-utilization 0.80`) bật trước, rồi reranker `vllm serve BAAI/bge-reranker-v2-m3
+--task score` (0.08) trên cùng card, nên `RERANKER_BACKEND=vllm` như lượt đo chính. Qdrant,
+PostgreSQL, embedding câu hỏi vẫn ở máy cá nhân; máy cá nhân gọi thẳng hai URL `*.modal.run`
+(HTTPS, không cần SSH tunnel). Trọng số nằm trong Volume `lawrag-hf-cache`, cache biên dịch trong
+`lawrag-vllm-cache`, nên chỉ lần đầu phải tải.
+
+Hai URL là công khai nên mọi request phải mang khóa `LLM_API_KEY` (Modal Secret `lawrag-gpu`): LLM qua
+header `Authorization: Bearer` mà client đã gửi sẵn; reranker không gửi header nên khóa nằm trong
+đường dẫn, `RERANKER_URL=https://...--lawrag-rerank.modal.run/<khóa>`. Thiếu khóa thì trả 401
+(`deploy/modal_guard.py`).
+
+Một lần trên máy:
+
+```bash
+uv tool install modal                  # hoặc pipx install modal; CLI riêng, không cài vào .venv
+modal token new                        # đăng nhập trên trình duyệt, token lưu ở ~/.modal.toml
+# Sinh khóa vào .env.modal (khớp .env.* trong .gitignore, không commit), không in khóa ra màn hình
+(umask 077; echo "LLM_API_KEY=$(openssl rand -hex 24)" > .env.modal)
+set -a; . ./.env.modal; set +a
+modal secret create lawrag-gpu LLM_API_KEY="$LLM_API_KEY" --force
+```
+
+Mỗi buổi:
+
+```bash
+make up
+set -a; . ./.env.modal; set +a         # nạp LLM_API_KEY vào shell này
+make modal-up                          # deploy, đánh thức container, in hai URL và hai dòng export
+# chép hai dòng export mà modal-up in ra, dạng:
+export LLM_BASE_URL=https://<workspace>--lawrag-llm.modal.run/v1 LLM_MODEL=Qwen/Qwen3-14B-AWQ LLM_PROVIDER_KIND=vllm
+export RERANKER_BACKEND=vllm RERANKER_URL="https://<workspace>--lawrag-rerank.modal.run/$LLM_API_KEY"
+make llm-check                         # phải 4/4
+make rerank-check                      # phải KHỚP; KHÔNG KHỚP thì không đo
+# ... các lệnh đo ở mục 3.7 và 3.8 (eval) như khi dùng Vast
+make modal-down                        # xong buổi: dừng app, hết tính tiền GPU
+modal app list                         # lawrag-gpu phải là stopped
+```
+
+- Hai URL giữ nguyên giữa các lần deploy (gắn với `label`), nên có thể thêm một lần vào `.env.modal`
+  các dòng `LLM_BASE_URL=...`, `LLM_MODEL=Qwen/Qwen3-14B-AWQ`, `LLM_PROVIDER_KIND=vllm`,
+  `RERANKER_BACKEND=vllm`, `RERANKER_URL=https://<workspace>--lawrag-rerank.modal.run/${LLM_API_KEY}`
+  (dòng khóa đứng trước); các buổi sau chỉ cần `set -a; . ./.env.modal; set +a`. Không sửa `.env`.
+- `make modal-up` in `LLM sẵn sàng, LLM_API_KEY trong shell khớp secret` khi container đã chạy và khóa
+  đúng; `401` là chưa nạp `.env.modal` hoặc secret đã đổi khóa (tạo lại secret thì `make modal-down`
+  rồi `make modal-up` để container mới nhận khóa mới).
+- `make rerank-check` in `RERANKER_URL` ở dòng đầu, tức có khóa: không dán dòng đó vào đâu.
+- Lần đầu container tải khoảng 12 GB trọng số vào Volume (tới 20 phút). Các lần sau khởi động lại vài
+  phút. Xem log: `modal app logs lawrag-gpu`.
+- Container không có request trong 10 phút thì Modal tự tắt (`scaledown_window`); request sau đó khởi
+  động lại container. Muốn chạy tiếp sau khi nghỉ lâu thì `make modal-up` lại trước `llm-check`.
+- Modal ngắt mỗi request HTTP sau 150 giây (trả chuyển hướng 303). Lượt đo bình thường dưới mức đó
+  (p95 06/12 là 63 s mỗi câu, mỗi câu nhiều request); chạy `--workers` lớn làm request chờ lâu hơn, nên
+  giữ số luồng như các lượt trước.
+- `config` trong jsonl không ghi loại card. Số độ trễ đo trên A10 không so thẳng với số đo trên RTX
+  3090 (A10 băng thông bộ nhớ thấp hơn); độ đo đúng/sai so được vì cùng mô hình, cùng cờ, cùng backend
+  reranker sau khi `rerank-check` KHỚP. Ghi "Modal A10" vào file kết quả của buổi.
+
+Chi phí (bảng giá modal.com/pricing xem ngày 13/12/2026, tính theo giây): A10 0,000275 USD/giây
+(0,99 USD/giờ), CPU 0,0000131 USD/nhân/giây, RAM 0,00000222 USD/GiB/giây. Container xin 4 nhân và
+24 GiB nên khoảng **1,37 USD/giờ** khi container sống (kể cả lúc rảnh chờ 10 phút trước khi tắt và lúc
+khởi động), tức 30 USD credit được khoảng 21 giờ. Kiểm số thật ở trang Usage của Modal sau buổi.
+
+App cho phép **tối đa 4 card A10 cùng lúc** (`max_containers=4`, mỗi card nhắm khoảng 8 request đồng
+thời). Chạy nhiều lượt đo song song trong nhiều terminal cùng trỏ một URL thì Modal tự bật thêm card,
+lượt xong thì card rảnh tự tắt sau 10 phút. 4 card khoảng 5,5 USD/giờ, tức 30 USD được khoảng 5,5 giờ
+cả 4 card. Chạy 10 câu trước để đo tốc độ thật rồi mới mở hết các lượt.
+
+#### 3.7.3. Danh sách đo trên GPU: tập test 150 câu theo node (13/12)
+
+Số chính của đồ án đo trên **tập test 150 câu** của `data/testset/node_split.json` (30 câu mỗi nhóm; dev
+125 câu không đo lại ở buổi này). Bổ sung 14/12: 35 câu mới viết riêng cho CRAG và Self-RAG trong
+`questions_nodes.jsonl` thay các câu trùng căn cứ (tiêu chí ghi ở trường `note` của file chia), nên tập
+test có 25 câu gắn nhãn `crag` và 25 câu `self-rag` (dev 22 và 17), vẫn 30 câu mỗi nhóm. Mọi cấu hình **chạy lại từ đầu**, không dùng lại file của lượt
+06–08/12. Judge không nằm trong danh sách này: chấm Qwen3-32B chạy sau, trên các file jsonl đã lưu.
+
+**Chuẩn bị (một lần mỗi buổi)**, endpoint là Vast.ai (mục 3.7.1, tunnel `localhost:8000`) hoặc Modal
+(mục 3.7.2, `make modal-up`; hai đường như nhau với các lệnh đo bên dưới):
+
+```bash
+make up
+# Vast: export LLM_BASE_URL=http://localhost:8000/v1 LLM_MODEL=Qwen/Qwen3-14B-AWQ LLM_API_KEY=EMPTY LLM_PROVIDER_KIND=vllm
+# Modal: set -a; . ./.env.modal; set +a; make modal-up   rồi chép hai dòng export nó in ra
+make llm-check                      # phải 4/4
+make rerank-check                   # phải KHỚP (TEI/vLLM trên GPU box cạnh vLLM), KHÔNG KHỚP thì không đo
+# Cache truy xuất tắt: run_baseline tự ép cache_enabled=false; HITL tắt sẵn ở graph agent
+# Bật bảng tính và thẻ công thức như lượt số chính 06/12 (mặc định trong config là tắt)
+export CALC_TABLE_ENABLED=true FORMULA_CARDS_ENABLED=true
+Q="data/testset/questions.jsonl data/testset/questions_batch3.jsonl data/testset/questions_batch4.jsonl data/testset/questions_multihop.jsonl data/testset/questions_nodes.jsonl"
+S="--file $Q --split test --split-file data/testset/node_split.json --limit 0 --workers 4"
+```
+
+Kiểm mỗi lượt: `wc -l docs/results/baseline/<file>.jsonl` bằng 150 (nhóm 5 một mình: 30) và không dòng nào có
+trường `error`; `config.index_id` là `2026-12-06-v2`. Đổi seed bằng biến `LLM_SEED` (mặc định 42).
+
+| # | Cấu hình | Số lượt | Lệnh |
+|---|---|---|---|
+| 1 | Agent đầy đủ | 5 (seed 42–46) | `for s in 42 43 44 45 46; do LLM_SEED=$s make agent-dev ARGS="$S"; done` |
+| 2 | RAG truyền thống (hybrid + rerank một lần, có `verify_citations`) | 5 (seed 42–46) | `for s in 42 43 44 45 46; do LLM_SEED=$s make baseline-dev ARGS="$S --graph baseline --verify --include-refuse"; done` |
+| 3 | Bỏ Adaptive RAG | 1 | `ADAPTIVE_ENABLED=false make agent-dev ARGS="$S"` |
+| 4 | Bỏ CRAG | 1 | `CRAG_ENABLED=false make agent-dev ARGS="$S"` |
+| 5 | Bỏ Self-RAG | 1 | `SELF_CRITIQUE_ENABLED=false make agent-dev ARGS="$S"` |
+| 6 | Chỉ semantic | 1 | `make baseline-dev ARGS="$S --graph semantic --include-refuse"` |
+| 7 | Không RAG | 1 | `make baseline-dev ARGS="$S --graph no-rag --include-refuse"` |
+| 8 | Bỏ calculate (chỉ nhóm 5) | 1 | xem dưới |
+
+Cấu hình 8 chỉ chạy 30 câu nhóm 5 của tập test:
+
+```bash
+IDS=$(python3 -c "import json;print(','.join(i for i in json.load(open('data/testset/node_split.json'))['test'] if i.startswith('q5-')))")
+CALCULATE_ENABLED=false make agent-dev ARGS="$S --ids $IDS"
+```
+
+Tổng 5 + 5 + 1 + 1 + 1 + 1 + 1 + 1 = 16 lượt. Chạy theo thứ tự bảng; agent đầy đủ lượt seed 42 làm mốc cho
+bảng so sánh. Gộp bảng bằng `make eval-repeats` (mục 3.7), đưa agent trước rồi các ablation, RAG, chỉ
+semantic, không RAG, thêm `--split-file data/testset/node_split.json` và `--questions` gồm đủ năm file câu
+hỏi. Báo cáo có thêm phần "Kích hoạt CRAG và Self-RAG theo vết": đếm trên mọi câu × mọi lượt số lần
+CRAG, Self-RAG kích hoạt và tỷ lệ cuối cùng đúng, rồi so cặp (McNemar) agent với bản bỏ CRAG, bỏ
+Self-RAG trên câu kích hoạt và trên câu gắn nhãn `crag`, `self-rag` (đọc từ `techniques` của file chia).
+Kiểm: ô kích hoạt của bản bỏ node là `–`, số câu × lượt của agent bằng 750. Đo tải và độ trễ không nằm ở đây (`--workers 4` làm độ trễ từng câu không dùng để báo cáo). Xong
+buổi: Vast `vastai destroy instance <ID> -y`, Modal `make modal-down`.
+
+#### 3.7.4. Bật judge Qwen3-32B-AWQ (Modal hoặc Vast, deviation #79)
+
+Judge chấm câu trả lời (mục 3.8 "Chấm chất lượng câu trả lời") là Qwen3-32B-AWQ tự host bằng vLLM
+0.11.0. Code chỉ đọc `JUDGE_BASE_URL`, `JUDGE_MODEL`, `JUDGE_API_KEY` (`JUDGE_BACKEND=qwen` là mặc
+định), nên chạy được với vLLM trên Modal hay trên máy Vast. Judge cần card 48 GB: trọng số ~19 GB, phần
+còn lại là KV cache cho context 32k (request chấm lớn nhất khoảng 22k token). Lệnh vLLM giống nhau ở
+hai nơi: `--max-model-len 32768 --enable-prefix-caching --gpu-memory-utilization 0.92`, không bật tool
+calling, thinking tắt theo từng request.
+
+**Modal** (`deploy/modal_judge.py`, app `lawrag-judge`, một card **L40S 48 GB**). Dùng chung
+Volume và secret `lawrag-gpu` với mục 3.7.2, nên làm phần "Một lần trên máy" của mục 3.7.2 trước:
+
+1. Tạo tài khoản ở modal.com (đăng nhập bằng GitHub), thêm phương thức thanh toán ở Settings > Billing
+   (Modal đòi có thẻ mới cho dùng GPU; credit 30 USD/tháng trừ trước).
+2. `uv tool install modal`, rồi `modal --version` in ra số phiên bản.
+3. `modal token new`: mở trình duyệt, chọn workspace, token lưu ở `~/.modal.toml`. Kiểm bằng
+   `modal profile current` (in tên workspace).
+4. Tạo khóa và secret như mục 3.7.2 (`.env.modal` rồi `modal secret create lawrag-gpu ...`). Kiểm bằng
+   `modal secret list` (có `lawrag-gpu`). Judge dùng đúng khóa `LLM_API_KEY` này.
+
+Mỗi buổi chấm:
+
+```bash
+set -a; . ./.env.modal; set +a         # nạp LLM_API_KEY vào shell này
+make judge-up                          # deploy, đánh thức container (lần đầu tải ~19 GB, tới 20 phút), in dòng export
+# chép dòng export mà judge-up in ra, dạng:
+export JUDGE_BACKEND=qwen JUDGE_BASE_URL=https://<workspace>--lawrag-judge.modal.run/v1 JUDGE_MODEL=Qwen/Qwen3-32B-AWQ JUDGE_API_KEY="$LLM_API_KEY"
+make eval-answers ARGS="check --file <run.jsonl>"                  # in JSON phán quyết, "Id đọc không được: không"
+make eval-answers ARGS="score --file <run.jsonl> --limit 20 --workers 4"   # đo tốc độ trước
+make eval-answers ARGS="score --file <run.jsonl> --workers 4"      # chấm hết, chạy lại được khi bị ngắt
+make judge-down                        # xong buổi: dừng app, hết tính tiền GPU
+modal app list                         # lawrag-judge phải là stopped
+```
+
+- Run gộp câu từ nhiều file (bộ `node_split.json` gồm 5 file) thì thêm `--questions` với đủ các
+  file đó (`--questions a.jsonl b.jsonl ...`), cả cho `judge-sheet`. Thiếu file nào thì câu của file
+  đó bị bỏ với lý do `no_question`, không được chấm.
+- URL giữ nguyên giữa các lần deploy, có thể thêm dòng `JUDGE_BASE_URL=...` vào `.env.modal` (sau dòng
+  khóa, kèm `JUDGE_API_KEY=${LLM_API_KEY}`).
+- `make judge-up` in `judge sẵn sàng, LLM_API_KEY trong shell khớp secret` khi container chạy và khóa
+  đúng; `401` là chưa nạp `.env.modal`. Log: `modal app logs lawrag-judge`.
+- Modal ngắt mỗi request HTTP sau 150 giây. Một request chấm dưới 1 phút; `--workers 4` cho vLLM gộp 4
+  request một batch, nhanh gấp mấy lần chạy tuần tự mà vẫn dưới mức đó. Không đẩy `--workers` quá 8.
+- Không bật cùng lúc với `make modal-up` nếu không cần: hai app là hai card, tính tiền riêng.
+
+Chi phí (modal.com/pricing xem ngày 14/12/2026): L40S 0,000553 USD/giây (1,99 USD/giờ); container xin
+4 nhân và 32 GiB nên khoảng **2,44 USD/giờ** khi sống. Ước lượng thô (chưa đo): mỗi câu ~10–20k token
+vào, ~0,5k token ra; tuần tự khoảng 30 s/câu, `--workers 4` khoảng 8–10 s/câu, nên 1.500 câu trả lời
+mất khoảng 4 giờ, tức **~10 USD** (tuần tự ~12 giờ, ~30 USD, hết credit). Lấy số thật từ lượt
+`--limit 20` rồi nhân lên trước khi chấm hết.
+
+**Vast** (máy 48 GB thuê tay, như mục 3.7.1):
+
+```bash
+# Máy cá nhân: card 48 GB rẻ nhất (RTX A6000, L40S, RTX 6000 Ada), đĩa cho ~19 GB trọng số
+vastai search offers 'num_gpus=1 gpu_ram>=46 reliability>=0.995 cuda_vers>=12.8 inet_down>=300 disk_space>=80 cpu_arch=amd64 rentable=true verified=true' -o 'dph+'
+vastai create instance <ID> --image vllm/vllm-openai:v0.11.0 --disk 80 --ssh --direct --raw
+ssh -o ServerAliveInterval=30 -p <PORT> -L 8001:localhost:8001 root@<IP>
+
+# Trên máy thuê
+nohup python3 -m vllm.entrypoints.openai.api_server \
+  --model Qwen/Qwen3-32B-AWQ --max-model-len 32768 \
+  --enable-prefix-caching --gpu-memory-utilization 0.92 \
+  --host 0.0.0.0 --port 8001 > /root/judge.log 2>&1 &
+tail -f /root/judge.log            # chờ "Application startup complete", Ctrl+C
+
+# Máy cá nhân, terminal thứ hai
+export JUDGE_BACKEND=qwen JUDGE_BASE_URL=http://localhost:8001/v1 JUDGE_MODEL=Qwen/Qwen3-32B-AWQ JUDGE_API_KEY=EMPTY
+make eval-answers ARGS="check --file <run.jsonl>"
+make eval-answers ARGS="score --file <run.jsonl> --workers 4"
+vastai destroy instance <INSTANCE> -y                          # xong thì hủy máy
+```
+
+#### 3.7.5. Chạy cả buổi Modal bằng hàng đợi có chặn chi phí (`make modal-session`)
+
+`deploy/modal_session.py` chạy hết danh sách đo của mục 3.7.3 rồi danh sách chấm của mục 3.7.4 mà không
+cần ngồi canh, và không để tiêu quá credit 30 USD/tháng. Danh sách việc ở `deploy/session_jobs.toml`
+(phase `measure` dùng app `lawrag-gpu`: 16 lượt + lượt HITL, file kết quả cố định
+`docs/results/baseline/node150-<id>.jsonl`; phase `judge` dùng app `lawrag-judge`: chấm đúng 17 file đó).
+
+**Trước tiên, một lần:** đặt ngưỡng cứng trên Modal, đây mới là lớp chặn chắc chắn. Trang Settings >
+Usage & Billing (modal.com/settings/usage): đặt **spend limit = 0 USD** (tiền trả ngoài credit; chạm thì
+Modal dừng mọi workload sẽ tính vào thẻ) và workspace budget (usage limit) = 30 USD. Script dưới đây là
+lớp thứ hai, chỉ ước lượng.
+
+```bash
+make up
+set -a; . ./.env.modal; set +a                     # LLM_API_KEY (script tự lấy URL từ dòng export của modal-up/judge-up)
+make modal-session ARGS="--dry-run"                # in các job còn phải chạy, không gọi Modal
+tmux new -s gpu                                    # nên chạy trong tmux: đóng terminal không giết buổi
+make modal-session                                 # measure rồi judge; hoặc ARGS="--phase measure"
+modal app list                                     # sau buổi: lawrag-gpu và lawrag-judge phải là stopped
+```
+
+Mỗi phase: `up` (`make modal-up` / `judge-up`) → đọc các dòng `export` nó in ra làm env của job →
+preflight tuần tự (`llm-check`, `rerank-check`; judge: `eval-answers check`), lỗi thì dừng phase →
+chạy job song song tối đa `concurrency` (measure 8 lượt × `--workers 4` = 32 request, đủ để app bật 4 card với `target_inputs=8`; judge 2 × `--workers 4`),
+job xong thì job kế vào ngay → `down` và kiểm `modal app list` rồi mới sang phase sau (hai app không
+cùng sống).
+
+- **Log và chạy tiếp:** `logs/modal-session/session.log` (cả ước lượng chi phí mỗi 5 phút),
+  `logs/modal-session/<phase>/<id>.log` mỗi job, trạng thái `logs/modal-session/state.json`. Job thoát
+  khác 0 được chạy lại một lần (xếp cuối hàng). Chạy lại lệnh thì bỏ qua job đã thoát 0 với đúng lệnh
+  đó; muốn đo lại từ đầu thì xóa `state.json`. Log preflight `rerank-check` có `RERANKER_URL` chứa khóa:
+  `logs/` không commit, không dán ra ngoài.
+- **Ước lượng chi phí:** đầu buổi đọc `modal billing summary --json` (`metered_cost`, tiền dùng trong
+  tháng trước khi trừ credit) và `modal billing rates --json` (đơn giá; lỗi thì dùng số 14/12/2026:
+  A10 0,99, L40S 1,99 USD/giờ, CPU 0,0473 USD/nhân/giờ, RAM 0,008 USD/GiB/giờ). Mỗi 60 giây đếm container
+  từng app bằng `modal container list --json`, cộng max(số lần trước, số lần này) × USD/giờ của một
+  container (A10 + 4 nhân + 24 GiB ≈ 1,37; L40S + 4 nhân + 32 GiB ≈ 2,44) × thời gian. Không đếm được thì
+  tính như app đang bật chạy đủ `max_containers`. Mỗi 10 phút đọc lại billing summary (gom theo giờ nên
+  trễ) và lấy số lớn hơn.
+- **Chạm ngưỡng** (`--stop-at`, mặc định 29 USD; `--cap` 30): không mở job mới, giết job đang chạy,
+  `modal app stop` cả `lawrag-gpu` lẫn `lawrag-judge`, kiểm `modal app list`, thoát mã 3. Đầu buổi đã quá
+  ngưỡng thì không bật gì.
+- **Dọn dẹp:** hết job, Ctrl+C, SIGTERM/SIGHUP hay lỗi đều dừng app đã bật và kiểm lại. Mã thoát: 0 xong
+  hết, 1 có job lỗi sau 2 lượt, 2 lỗi cấu hình/up/preflight, 3 chạm ngưỡng chi phí, 4 không kiểm được app
+  đã dừng (chạy tay `modal app stop <tên> -y`), 130 bị ngắt. `kill -9` thì không dọn được: chạy
+  `make modal-down judge-down`.
+- Thêm hay bớt lượt: sửa `deploy/session_jobs.toml` (mỗi job `id` + `cmd` bash, `$S` lấy từ `[phase.env]`).
 
 ### 3.8. Chạy backend API (GĐ 5)
 
@@ -1287,26 +1558,31 @@ make admin-traffic                    # khoảng 25 s mỗi câu; ARGS="--seed 1
 
 ---
 
-### 3.8. Chấm chất lượng câu trả lời bằng Jev (GĐ 6, deviation #79)
+### 3.8. Chấm chất lượng câu trả lời bằng judge Qwen3-32B (GĐ 6, deviation #79)
 
-Cần `TYPESAFE_API_KEY` trong `.env`. Chỉ câu `answered` ngoài nhóm 4 được chấm.
+Judge mặc định (`JUDGE_BACKEND=qwen`) là Qwen3-32B-AWQ tự host: bật theo mục 3.7.4 (Modal hoặc Vast)
+và export `JUDGE_BASE_URL`, `JUDGE_MODEL`, `JUDGE_API_KEY`. Muốn chạy lại kết quả Jev cũ thì
+`JUDGE_BACKEND=jev` và `TYPESAFE_API_KEY` trong `.env`. Chỉ câu `answered` ngoài nhóm 4 được chấm.
+Hai backend hỏi cùng các câu hỏi nguyên tử và tính chỉ số y hệt; Qwen trả phán quyết cứng (1/0)
+thay cho xác suất, temperature 0.
 
 ```bash
 # Thử một request, in phản hồi thô (không ghi file, không in key)
 make eval-answers ARGS="check --file docs/results/baseline/agent-test-<giờ>.jsonl"
 # Chấm (bị ngắt thì chạy lại đúng lệnh này: câu đã chấm được bỏ qua, câu lỗi hỏi lại tối đa 3 lần)
-make eval-answers ARGS="score --file docs/results/baseline/agent-test-<giờ>.jsonl"
-make eval-answers ARGS="summary --file docs/results/baseline/agent-test-<giờ>.jsonl"   # dựng lại .md, không gọi Jev
+make eval-answers ARGS="score --file docs/results/baseline/agent-test-<giờ>.jsonl --workers 4"
+make eval-answers ARGS="summary --file docs/results/baseline/agent-test-<giờ>.jsonl"   # dựng lại .md, không gọi judge
 make eval-answers ARGS="compare --a <agent.jsonl> --b <baseline.jsonl>"
 ```
 
-Đầu ra: `docs/results/judge/<run>.jev-en.jsonl` (mỗi lần hỏi một dòng, không commit) và
-`docs/results/judge/<run>.jev-en.md`; `compare` ghi `<a>-vs-<b>.jev-en.md`. Kiểm: mỗi ô bảng là
+Đầu ra: `docs/results/judge/<run>.qwen-en.jsonl` (mỗi lần hỏi một dòng, không commit) và
+`docs/results/judge/<run>.qwen-en.md`; `compare` ghi `<a>-vs-<b>.qwen-en.md`. Backend `jev` ghi
+`.jev-en.*` như trước, hai judge không ghi đè nhau. Kiểm: mỗi ô bảng là
 `trung bình (hợp lệ/đã hỏi)` và "đã hỏi" bằng số câu answered ngoài nhóm 4 của run; dòng
 "Câu bỏ qua" khớp phân bố outcome của `make eval-citations`; "câu lỗi" bằng 0 sau khi chạy lại;
 `compare` có cột "n ghép" nhỏ hơn hoặc bằng số câu hợp lệ của mỗi run.
 
-Kiểm Jev với người và chọn lời câu hỏi en/vi (bộ 30 câu gán nhãn tay), theo thứ tự:
+Kiểm judge với người và chọn lời câu hỏi en/vi (bộ 30 câu gán nhãn tay), theo thứ tự:
 
 ```bash
 # 1. Lập phiếu 30 câu phân tầng (không ghi đè file có sẵn)
@@ -1317,10 +1593,10 @@ make judge-sheet ARGS="--file docs/results/baseline/agent-test-<giờ>.jsonl --o
 #    (id không có trong run được báo một dòng cảnh báo); `summary` nhận cùng cờ
 make eval-answers ARGS="score --file docs/results/baseline/agent-test-<giờ>.jsonl --ids data/testset/judge_labels.csv --repeats 3 --out-dir docs/results/judge/labelled --lang en"
 make eval-answers ARGS="score --file docs/results/baseline/agent-test-<giờ>.jsonl --ids data/testset/judge_labels.csv --repeats 3 --out-dir docs/results/judge/labelled --lang vi"
-# 4. So Jev với người
+# 4. So judge với người (file điểm mang hậu tố của backend: `.qwen-*` hoặc `.jev-*`)
 make judge-agree ARGS="--labels data/testset/judge_labels.csv --labels2 data/testset/judge_labels_2.csv \
-  --scores docs/results/judge/labelled/agent-test-<giờ>.jev-en.jsonl \
-  --scores docs/results/judge/labelled/agent-test-<giờ>.jev-vi.jsonl"
+  --scores docs/results/judge/labelled/agent-test-<giờ>.qwen-en.jsonl \
+  --scores docs/results/judge/labelled/agent-test-<giờ>.qwen-vi.jsonl"
 ```
 
 Đầu ra: phiếu CSV (UTF-8 có BOM, 30 câu phân tầng nhóm 1, 2, 3, 5, cột nhãn để trống: điền
@@ -1328,6 +1604,21 @@ make judge-agree ARGS="--labels data/testset/judge_labels.csv --labels2 data/tes
 Kiểm: mỗi mục ghi `n` và số câu chưa gán nhãn / Jev lỗi; có kappa, Spearman, tỉ lệ chấp nhận sai
 (Jev nói có khi người nói không; "không có câu" nếu người không đánh dấu câu nào là 0) và mục
 Người–người khi có `--labels2`.
+
+So judge với độ đúng tất định trên mọi câu đã chấm (không cần nhãn người, không cần GPU). Tên file
+run lấy từ trường `run_file` của dòng điểm judge, tìm trong `--run-dir`; `--questions` phải gồm mọi
+file câu hỏi của các run (run HITL cần thêm `questions_hitl.jsonl`):
+
+```bash
+make judge-det ARGS="--scores docs/results/judge/node150-*.qwen-en.jsonl \
+  --questions data/testset/questions.jsonl data/testset/questions_batch3.jsonl data/testset/questions_batch4.jsonl \
+  data/testset/questions_multihop.jsonl data/testset/questions_nodes.jsonl data/testset/questions_hitl.jsonl \
+  --out docs/results/judge/judge-vs-det-node150-20261214.md"
+```
+
+Đầu ra: bảng theo run, theo nhóm và danh sách câu lệch nhiều nhất. Judge nói đúng khi
+`correctness_level` >= 3. Kiểm: dòng **gộp** có `n` bằng tổng số câu judge đã chấm của các run, và
+dòng "Judge lỗi hoặc thiếu điểm" khớp số câu lỗi trong file `.md` của từng run.
 
 ## 4. Cơ sở dữ liệu và dịch vụ nền
 
