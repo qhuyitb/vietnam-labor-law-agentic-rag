@@ -1,4 +1,9 @@
-"""Chấm chất lượng câu trả lời bằng TypeSafe Jev (deviation #79) và tính chỉ số kiểu RAGAS.
+"""Chấm chất lượng câu trả lời bằng judge (deviation #79) và tính chỉ số kiểu RAGAS.
+
+Câu hỏi và cách tính chỉ số ở đây dùng chung cho hai backend (`settings.judge_backend`):
+`qwen` (mặc định từ 14/12, Qwen3-32B tự host, xem `qwen_judge.py`) và `jev` (TypeSafe Jev qua API,
+giữ để chạy lại kết quả cũ). Phần dưới mô tả theo cách Jev nhận câu hỏi; Qwen nhận đúng các câu
+hỏi đó và trả phán quyết cứng, đổi thành xác suất 1/0.
 
 Jev là mô hình quyết định đóng: nhận một state JSON và nhiều câu hỏi có kiểu, trả về xác suất,
 không sinh text. Mỗi câu hỏi là một phán đoán nguyên tử, phát biểu sao cho "cao = có"; đơn vị
@@ -379,20 +384,25 @@ def _retry_after(header: Any, default: float) -> float:
     return min(max(wait, 0.0), MAX_RETRY_AFTER_S)
 
 
-def _post(
+def post_json(
     session: requests.Session,
     url: str,
     body: dict[str, Any],
-    settings: Settings,
+    *,
+    api_key: str,
+    timeout: float,
     sleep: Callable[[float], None],
 ) -> tuple[dict[str, Any] | None, str | None]:
-    """Gửi một request; retry 429/5xx và mọi lỗi `requests` tối đa 3 lần. Trả (payload, lỗi)."""
-    headers = {"Authorization": f"Bearer {settings.typesafe_api_key}"}
+    """Gửi một request; retry 429/5xx và mọi lỗi `requests` tối đa 3 lần. Trả (payload, lỗi).
+
+    Dùng chung cho Jev và Qwen judge (`qwen_judge.py`); payload là object JSON, chưa kiểm nội dung.
+    """
+    headers = {"Authorization": f"Bearer {api_key}"}
     error = ""
     for attempt in range(MAX_RETRIES + 1):
         wait = float(2**attempt)
         try:
-            resp = session.post(url, json=body, headers=headers, timeout=settings.jev_timeout_s)
+            resp = session.post(url, json=body, headers=headers, timeout=timeout)
         except requests.RequestException as exc:
             error = f"lỗi mạng: {type(exc).__name__}: {exc}"
         else:
@@ -401,8 +411,8 @@ def _post(
                     payload = resp.json()
                 except ValueError:
                     return None, "phản hồi không phải JSON"
-                if not isinstance(payload, dict) or not isinstance(payload.get("answers"), dict):
-                    return None, "phản hồi thiếu `answers`"
+                if not isinstance(payload, dict):
+                    return None, "phản hồi không phải object JSON"
                 return payload, None
             error = f"HTTP {resp.status_code}: {resp.text[:200]}"
             if resp.status_code != 429 and resp.status_code < 500:
@@ -411,6 +421,48 @@ def _post(
         if attempt < MAX_RETRIES:
             sleep(wait)
     return None, error
+
+
+def _ask_jev(
+    session: requests.Session,
+    body: dict[str, Any],
+    settings: Settings,
+    sleep: Callable[[float], None],
+) -> tuple[dict[str, Any] | None, str | None]:
+    url = f"{settings.jev_base_url.rstrip('/')}/systemone"
+    payload, err = post_json(
+        session,
+        url,
+        body,
+        api_key=settings.typesafe_api_key,
+        timeout=settings.jev_timeout_s,
+        sleep=sleep,
+    )
+    if payload is not None and not isinstance(payload.get("answers"), dict):
+        return None, "phản hồi thiếu `answers`"
+    return payload, err
+
+
+def ask_judge(
+    session: requests.Session,
+    body: dict[str, Any],
+    settings: Settings,
+    *,
+    lang: Lang,
+    seed: int,
+    sleep: Callable[[float], None],
+) -> tuple[dict[str, Any] | None, str | None]:
+    """Một lần hỏi theo `settings.judge_backend`. Payload luôn có dạng của Jev:
+    `{model, answers, usage: {input_tokens}}`, để phần đọc và tính chỉ số dùng chung."""
+    if settings.judge_backend == "qwen":
+        from lawrag.eval.qwen_judge import ask_qwen  # tránh import vòng
+
+        return ask_qwen(session, body, settings, lang=lang, seed=seed, sleep=sleep)
+    return _ask_jev(session, body, settings, sleep)
+
+
+def judge_model_name(settings: Settings) -> str:
+    return settings.judge_model if settings.judge_backend == "qwen" else settings.jev_model
 
 
 def _instability(runs: list[dict[str, float]]) -> float | None:
@@ -433,17 +485,18 @@ def judge_item(
     repeats: int = 1,
     sleep: Callable[[float], None] = time.sleep,
 ) -> JevScores:
-    """Hỏi Jev `repeats` lần (mỗi lần một `nonce` mới), lấy trung bình xác suất rồi tính chỉ số.
+    """Hỏi judge `repeats` lần, lấy trung bình xác suất rồi tính chỉ số.
 
-    Lần hỏi lỗi bị bỏ, chỉ số tính từ các lần thành công; không lần nào thành công thì mọi chỉ
-    số là None và `error` ghi lỗi cuối cùng. Câu trả lời có mặt mà sai hình dạng được ghi vào
-    `error` dạng "unparsed: <id>, ...", chỉ số vẫn tính từ các đơn vị đọc được.
+    Jev: mỗi lần một `nonce` mới. Qwen: lần thứ i dùng seed `judge_seed + i`, phán quyết cứng
+    thành xác suất 1/0 (`qwen_judge.py`). Lần hỏi lỗi bị bỏ, chỉ số tính từ các lần thành công;
+    không lần nào thành công thì mọi chỉ số là None và `error` ghi lỗi cuối cùng. Câu trả lời có
+    mặt mà sai hình dạng được ghi vào `error` dạng "unparsed: <id>, ...", chỉ số vẫn tính từ các
+    đơn vị đọc được.
     """
     if repeats < 1:
         raise ValueError("repeats phải ≥ 1")
-    if not settings.typesafe_api_key:
+    if settings.judge_backend == "jev" and not settings.typesafe_api_key:
         raise ValueError("thiếu TYPESAFE_API_KEY")
-    url = f"{settings.jev_base_url.rstrip('/')}/systemone"
     runs: list[dict[str, float]] = []
     level_runs: list[dict[str, float]] = []
     plan: dict[str, list[str]] = {}
@@ -451,11 +504,13 @@ def judge_item(
     input_tokens = 0
     error: str | None = None
     unparsed: dict[str, None] = {}
-    for _ in range(repeats):
+    for attempt in range(repeats):
         body, plan = build_request(
-            item, model=settings.jev_model, lang=lang, nonce=uuid.uuid4().hex
+            item, model=judge_model_name(settings), lang=lang, nonce=uuid.uuid4().hex
         )
-        payload, err = _post(session, url, body, settings, sleep)
+        payload, err = ask_judge(
+            session, body, settings, lang=lang, seed=settings.judge_seed + attempt, sleep=sleep
+        )
         if payload is None:
             error = err
             continue

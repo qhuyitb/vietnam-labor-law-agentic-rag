@@ -41,20 +41,28 @@ class Settings(BaseSettings):
     agent_retrieve_thinking: bool = False
     llm_thinking_max_tokens: int = 4096
 
-    # Cũ: Qwen3-32B tự host làm judge. Không còn dùng từ 21/11 (deviation #79: judge là Jev,
-    # xem `typesafe_api_key` bên dưới); giữ nguyên các cài đặt này.
+    # Judge chấm câu trả lời (deviation #79). Từ 14/12 mặc định là Qwen3-32B-AWQ tự host bằng vLLM
+    # (Modal hoặc Vast, chỉ đổi JUDGE_BASE_URL); "jev" giữ để chạy lại kết quả TypeSafe Jev cũ.
+    judge_backend: Literal["qwen", "jev"] = "qwen"
     judge_base_url: str = "http://localhost:8001/v1"
     judge_model: str = "Qwen/Qwen3-32B-AWQ"
     judge_api_key: str = "EMPTY"
-    # Judge duy nhất từ 21/11 là TypeSafe Jev qua API (deviation #79), chỉ để chấm điểm.
-    # `typesafe_api_key` rỗng thì lệnh chấm báo lỗi rõ; ghim phiên bản vì alias `jev-latest` đổi.
+    # Phán quyết cứng nên temperature 0; seed của lần hỏi thứ i là judge_seed + i
+    judge_temperature: float = 0.0
+    judge_seed: int = 42
+    judge_max_tokens: int = 4096
+    judge_timeout_s: float = 300.0
+    # Backend "jev": TypeSafe Jev qua API, chỉ để chấm điểm. `typesafe_api_key` rỗng thì lệnh chấm
+    # báo lỗi rõ; ghim phiên bản vì alias `jev-latest` đổi.
     typesafe_api_key: str = ""
     jev_base_url: str = "https://api.typesafe.ai/v1"
     jev_model: str = "jev-1.14.0"
     jev_timeout_s: float = 60.0
     # Câu có xác suất lưng chừng (0,3-0,7) được hỏi lại ngần này lần rồi lấy trung bình
     jev_uncertain_repeats: int = 3
-    # Ngân sách ký tự của các đoạn ngữ cảnh trong một state gửi judge (giới hạn 64k token/request)
+    # Ngân sách ký tự của các đoạn ngữ cảnh trong một state gửi judge. Qwen judge: 40k ký tự tiếng
+    # Việt khoảng 16k token, cộng câu hỏi và đầu ra vẫn dưới --max-model-len 32768 của
+    # deploy/modal_judge.py; Jev giới hạn 64k token/request.
     judge_context_chars: int = 40000
 
     # Embedding và reranker (mặc định chạy CPU)
@@ -125,7 +133,10 @@ class Settings(BaseSettings):
     # Cấu hình ablation của graph agent (deviation #62), đổi qua env, không sửa code giữa các lượt:
     # 5a tắt CRAG (bỏ grade_context và expand_or_rewrite, một vòng truy xuất rồi sinh); 5b tắt
     # Self-RAG (bỏ self_critique); 5c tắt multi-hop (gỡ get_related_documents khỏi tool, không
-    # tách câu con); 6 gỡ tool calculate (đo trên nhóm 5).
+    # tách câu con); 6 gỡ tool calculate (đo trên nhóm 5). Bỏ Adaptive RAG: intake vẫn viết câu
+    # độc lập và `as_of` nhưng bỏ route (mọi câu đi truy xuất, không từ chối hay hỏi lại) và không
+    # tách câu con; tool `get_related_documents` vẫn giữ (thay 5c trong bảng ablation, deviation #62).
+    adaptive_enabled: bool = True
     crag_enabled: bool = True
     self_critique_enabled: bool = True
     multihop_enabled: bool = True
@@ -184,6 +195,30 @@ class Settings(BaseSettings):
     # khẩu; 0 là tắt
     auth_rate_limit_attempts: int = Field(default=10, ge=0)
     auth_rate_limit_window_s: int = Field(default=300, ge=1)
+    # Đăng ký phải bấm link xác minh gửi qua email rồi mới đăng nhập được. Tắt (false) thì đăng ký
+    # xong đăng nhập luôn như trước, dùng khi đo tải hay chạy thử không có máy gửi mail
+    auth_email_verification: bool = True
+    # Hạn của link xác minh email (giờ) và link đặt lại mật khẩu (phút)
+    email_verify_ttl_hours: int = Field(default=24, ge=1)
+    # Mỗi tài khoản nhận tối đa một mail xác minh (và một mail đặt lại mật khẩu) trong chừng này giây;
+    # 0 là tắt. Giao diện đếm ngược cùng số này (RESEND_COOLDOWN_S ở web/app/components/AuthEmailForms.tsx)
+    email_resend_cooldown_s: int = Field(default=60, ge=0)
+    password_reset_ttl_minutes: int = Field(default=30, ge=5)
+    # Gửi email: `log` chỉ ghi nội dung mail vào log (mặc định, không cần máy chủ mail; dev copy link
+    # từ log), `smtp` gửi thật qua SMTP. Dev dùng Mailpit (`make mail-up`, SMTP cổng 1025, xem mail ở
+    # http://localhost:8025), demo dùng Gmail SMTP với app password (smtp.gmail.com:587, STARTTLS)
+    mail_backend: Literal["log", "smtp"] = "log"
+    smtp_host: str = "localhost"
+    smtp_port: int = Field(default=1025, ge=1, le=65535)
+    smtp_user: str = ""
+    smtp_password: str = ""
+    # `starttls` (cổng 587, Gmail), `ssl` (cổng 465) hoặc `none` (Mailpit)
+    smtp_security: Literal["none", "starttls", "ssl"] = "none"
+    smtp_timeout_s: int = Field(default=15, ge=1)
+    # Địa chỉ người gửi hiện trong mail; với Gmail phải trùng tài khoản đăng nhập SMTP
+    mail_from: str = "Hỏi đáp pháp luật lao động <no-reply@lawrag.local>"
+    # Địa chỉ trang web mà link trong mail trỏ về (trang /verify-email, /reset-password)
+    web_base_url: str = "http://localhost:3000"
     # Số lần gửi đánh giá câu trả lời và góp ý mỗi IP (hoặc tài khoản) trong một cửa sổ, chống spam;
     # 0 là tắt
     feedback_rate_limit_attempts: int = Field(default=30, ge=0)

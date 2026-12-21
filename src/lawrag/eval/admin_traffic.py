@@ -4,7 +4,8 @@ Không ghi dữ liệu giả vào database (người dùng chọn cách B, 06/12
 của API đang chạy (vLLM, PostgreSQL thật), nên mọi dòng ở `/admin` là do API tự ghi.
 
 - Đăng ký vài tài khoản thử (`nguoidung<N>.<nhãn chạy>@example.com`, mật khẩu ngẫu nhiên in ra cuối)
-  và hỏi thêm vài câu với tư cách khách (không đăng nhập, trong hạn mức khách).
+  và hỏi thêm vài câu với tư cách khách (không đăng nhập, trong hạn mức khách). Email thử không nhận
+  được mail xác minh nên API phải chạy với `AUTH_EMAIL_VERIFICATION=false`; còn bật thì script dừng.
 - Khoảng 50 câu lấy từ bộ kiểm thử, đủ bốn loại kết quả: câu có căn cứ nhóm 1, 2, 3, 5 (answered),
   câu ngoài phạm vi (refused), câu không có căn cứ trong kho (no_basis), câu cần hỏi lại của
   `questions_hitl.jsonl` (clarify, trả lời bằng `clarify_reply` qua `/resume`; một câu bỏ dở không
@@ -224,6 +225,12 @@ def sign_up(
         r = post(client, "/auth/login", {"email": email, "password": password}, sleep=sleep)
     if r.status_code not in (200, 201):
         raise SystemExit(f"không đăng ký được {email}: HTTP {r.status_code} {r.text[:200]}")
+    # API bật xác minh email thì đăng ký không đặt cookie: các câu sau sẽ thành câu của khách
+    if r.json().get("email_verified") is False:
+        raise SystemExit(
+            f"{email} chưa xác minh email nên không có phiên đăng nhập: "
+            "chạy API với AUTH_EMAIL_VERIFICATION=false khi dựng dữ liệu cho trang quản trị"
+        )
 
 
 def run_item(
