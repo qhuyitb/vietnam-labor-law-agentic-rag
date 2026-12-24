@@ -78,20 +78,6 @@ function Markdown({
   );
 }
 
-function Warnings({ items }: { items: string[] }) {
-  if (items.length === 0) return null;
-  return (
-    <div className="warnings">
-      <strong>Lưu ý</strong>
-      <ul>
-        {items.map((w, i) => (
-          <li key={i}>{w}</li>
-        ))}
-      </ul>
-    </div>
-  );
-}
-
 // Phép tính của tool calculate: công thức, giá trị đầu vào, kết quả và Điều luật chứa công thức để
 // người dùng tự kiểm (review #129)
 function Calculations({ items }: { items: Calculation[] }) {
@@ -231,7 +217,6 @@ export function AnswerView({
         <NoBasisDocs related={answer.related_docs} missing={answer.missing_docs ?? []} />
       )}
 
-      <Warnings items={answer.warnings} />
     </div>
   );
 }
