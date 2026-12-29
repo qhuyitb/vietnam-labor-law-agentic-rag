@@ -3,7 +3,7 @@
 Trả lời câu hỏi: **hệ thống được phục vụ qua HTTP thế nào?** Package này đóng gói graph agentic
 (`agent/graph.py`, `build_agent_graph`) thành service HTTP cho giao diện Next.js (issue #119) và
 trang quản trị, kèm tài khoản người dùng, quản lý hội thoại và các nghiệp vụ quản trị (AD01–AD04,
-AD06). GĐ 5 trong `TODO.md`, issue #118.
+AD06). Backend cung cấp API cho giao diện Next.js.
 
 ## Module
 
@@ -147,7 +147,7 @@ cũ là gửi kèm id của nó**.
                                    // suspended; null là theo văn bản
     "superseded": false            // văn bản đã bị văn bản khác thay thế
   }],
-  "warnings": ["…"],               // giao diện hiển thị riêng, không nằm trong final_answer
+  "warnings": ["…"],               // giao diện hiện các lưu ý liên quan đến câu trả lời
   "related_docs": [{               // chỉ khi outcome = no_basis: văn bản liên quan trong kho để tự tra
     "doc_id": "139264", "doc_num": "45/2019/QH14", "title": "Bộ luật Lao động"
   }],                              // (câu trả lời cũ lưu dạng chuỗi đọc lại thành {"doc_num": "…"})

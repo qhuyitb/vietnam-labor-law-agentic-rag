@@ -162,8 +162,7 @@ Bản chụp nằm trong volume `qdrant_data`. Với đồ án thì không cần
 
 ## 5. Langfuse Cloud
 
-Dùng Langfuse Cloud gói Hobby ở mọi khâu (dev, eval, demo), không self-host. Lý do và trạng thái
-quyết định: `docs/notes/deviations.md` dòng 12.
+Có thể dùng Langfuse Cloud để theo dõi các lượt chạy của Agent.
 
 ### 5.1. Tạo project, mời thành viên, lấy khóa
 

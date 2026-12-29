@@ -83,8 +83,7 @@ const STAT_ITEMS = [
   ["clauses", "Khoản"],
 ] as const;
 
-// Trang "Giới thiệu hệ thống": phần kỹ thuật tách khỏi trang chủ (review #133), dành cho người muốn
-// biết hệ thống làm việc ra sao, cũng là trang trình bày trước hội đồng
+// Trang giới thiệu các bước xử lý và phạm vi dữ liệu của hệ thống.
 export function AboutPage() {
   const { data: stats, error } = useLoad(0, getPublicStats);
   const [statsRef, statsShown] = useInView<HTMLDivElement>();

@@ -179,8 +179,6 @@ Ba điều phải ghi rõ trong báo cáo nếu dùng mô hình fine-tune:
   toàn bộ.
 - Đưa mô hình lên Hugging Face Hub ở chế độ riêng tư, hoặc lưu vào network volume của GPU box.
   Thư mục mô hình khoảng 2,2 GB, **không commit vào git**.
-- Ghi một dòng vào `docs/notes/deviations.md` nếu quyết định này làm đề cương mục 3.2 không còn
-  đúng, vì ở đó fine-tune đang được mô tả là bước tùy chọn.
 
 ---
 
