@@ -347,5 +347,4 @@ make process && make knowledge                                 # 2.156 văn bả
 
 Chi tiết kỹ thuật và lịch sử quyết định:
 - `docs/notes/discover-audit.md`: soát logic thu thập;
-- `docs/notes/parser-issues.md`: lỗi parser;
-- `docs/notes/deviations.md`, các dòng 14–18: khác biệt so với đề cương.
+- `docs/notes/parser-issues.md`: lỗi parser.

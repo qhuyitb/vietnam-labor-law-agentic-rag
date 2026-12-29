@@ -78,14 +78,30 @@ function Markdown({
   );
 }
 
-function Warnings({ items }: { items: string[] }) {
-  if (items.length === 0) return null;
+const ANSWER_WARNING_PREFIXES = [
+  "Câu hỏi chỉ nêu",
+  "không có văn bản nào có hiệu lực",
+  "đã được thay thế",
+  "văn bản được hỏi bị bộ lọc hiệu lực ẩn",
+  "câu trả lời có thể chưa đầy đủ",
+  "đã loại ",
+  "câu trả lời nhắc Điều",
+  "câu trả lời không trích đoạn chứa công thức",
+  "câu trả lời chưa đạt",
+  "câu trả lời không còn trích dẫn",
+];
+
+function AnswerWarnings({ items }: { items: string[] }) {
+  const visible = items.filter((warning) =>
+    ANSWER_WARNING_PREFIXES.some((prefix) => warning.startsWith(prefix)),
+  );
+  if (visible.length === 0) return null;
   return (
     <div className="warnings">
       <strong>Lưu ý</strong>
       <ul>
-        {items.map((w, i) => (
-          <li key={i}>{w}</li>
+        {visible.map((warning, index) => (
+          <li key={index}>{warning}</li>
         ))}
       </ul>
     </div>
@@ -230,8 +246,7 @@ export function AnswerView({
       {outcome === "no_basis" && (
         <NoBasisDocs related={answer.related_docs} missing={answer.missing_docs ?? []} />
       )}
-
-      <Warnings items={answer.warnings} />
+      <AnswerWarnings items={answer.warnings} />
     </div>
   );
 }

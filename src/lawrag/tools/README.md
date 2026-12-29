@@ -1,6 +1,6 @@
 # `tools` — 8 tool của Agent
 
-**Trạng thái: bảy tool tra cứu đã có** (GĐ 4 trong `TODO.md`): `search_legal`, `keyword_search`,
+**Bảy tool tra cứu** gồm `search_legal`, `keyword_search`,
 `get_document`, `get_document_status`, `get_related_documents`, `lookup_definition`. `calculate`
 cũng đã có. `check_source` chỉ tra metadata số hiệu hoặc tên văn bản trên vbpl.vn sau khi
 `get_document` không tìm thấy văn bản; tool không tải hoặc nạp nội dung.
