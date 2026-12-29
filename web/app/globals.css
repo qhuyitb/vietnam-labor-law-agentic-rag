@@ -1299,10 +1299,6 @@ button.cite-num:hover:not(:disabled) {
   padding-left: 1.2rem;
 }
 
-.warnings {
-  color: var(--muted);
-}
-
 .related strong + ul + strong {
   display: block;
   margin-top: 0.5rem;

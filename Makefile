@@ -4,7 +4,7 @@ PY ?= .venv/bin/python
 PIP ?= .venv/bin/pip
 HF ?= .venv/bin/hf
 
-# Snapshot dữ liệu thô dùng chung cả nhóm trên Hugging Face; mỗi snapshot là một tag.
+# Mỗi snapshot dữ liệu thô trên Hugging Face có một tag.
 HF_DATASET ?= qhuyisthebest/vietnam-labor-law-vbpl
 # 2026-10-01: snapshot gốc. 2026-12-06: sau lượt DAG `mode=incremental` đầu tiên, kho của demo và lượt đo chính 06/12.
 SNAPSHOT ?= 2026-12-06
@@ -30,7 +30,7 @@ SNAPSHOT ?= 2026-12-06
 # Snapshot mới thì đánh số lại từ v1: `2026-12-06-v1` = kho sau lượt DAG `mode=incremental` 06/12 (raw tag
 # `snapshot-2026-12-06`): v13 + 870 chunk mới, 330 chunk đổi chữ embedding trên CPU (`index-sync`).
 # `2026-12-06-v2` = chạy lại DAG `rebuild` sau khi bỏ 3 cờ "văn bản cùng tên ban hành sau" gắn nhầm (33.325 point);
-# lượt đo chính 06/12 (`docs/results/cv-20261206-final.md`) chạy trên bản này.
+# các lượt đánh giá cuối chạy trên bản này.
 # COLLECTION là collection nhận index khi restore (đổi được để thử vào collection tạm).
 QDRANT_URL ?= http://localhost:6333
 COLLECTION ?= labor_law
