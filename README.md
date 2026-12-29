@@ -25,9 +25,10 @@ SNAPSHOT_DATE=2026-12-06 make process knowledge load-db
 
 `make data-pull` tải dữ liệu gốc `snapshot-2026-12-06` và khôi phục chỉ mục Qdrant `index-2026-12-06-v2`. Chỉ mục này có 33.325 điểm. Hãy đánh chỉ mục lại khi đổi dữ liệu hoặc thay đổi bước tiền xử lý làm thay đổi tập chunk.
 
-Trong `.env`, đặt `LLM_BASE_URL`, `LLM_MODEL` và `LLM_API_KEY` theo endpoint của bạn. Chạy API trong một terminal.
+Trong `.env`, đặt `LLM_BASE_URL`, `LLM_MODEL` và `LLM_API_KEY` theo endpoint của bạn. Cài thêm phụ thuộc cho embedding và rerank, rồi chạy API trong một terminal.
 
 ```bash
+.venv/bin/pip install -e ".[models]" -c constraints.txt
 make llm-check
 make api
 ```
