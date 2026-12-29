@@ -18,7 +18,7 @@ Tổng quan từng package nằm ở README.md trong chính package đó, xem `s
 | Đánh chỉ mục (`index`, `load-db`, `reindex`) | có (tải mô hình lần đầu) | có (Qdrant) | không (CPU chạy được) |
 | Chạy Agent (dev, test), đánh giá, demo | có | có | có (vLLM tự host; API provider chỉ dự phòng ngày demo) |
 
-Python 3.12 trở lên. Máy công ty không có `uv` và `docker` thì vẫn làm được toàn bộ phần xử lý
+Python 3.12 trở lên. Máy không có Docker thì vẫn làm được toàn bộ phần xử lý
 offline, xem mục 6.
 
 ---
@@ -79,79 +79,26 @@ do gateway trả HTTP 500 cố định (lỗi phía nguồn, chạy lại vẫn 
 `crawl` resume được: file `docs/{id}.json` đã có chính là điểm đánh dấu, lần chạy sau chỉ tải
 phần còn thiếu. `discover` thì **không**, xem mục 2.2.
 
-### 2.0. Cách nhanh: tải snapshot chung của nhóm từ Hugging Face
+### 2.0. Tải snapshot từ Hugging Face
 
-Thành viên không cần crawl lại và không cần thuê GPU để đánh chỉ mục. Snapshot của nhóm nằm ở
-dataset public
-[`qhuyisthebest/vietnam-labor-law-vbpl`](https://huggingface.co/datasets/qhuyisthebest/vietnam-labor-law-vbpl).
-Cả nhóm dùng cùng một snapshot thì số liệu đánh giá mới so được với nhau. Không cần token.
+Dataset [vietnam-labor-law-vbpl](https://huggingface.co/datasets/qhuyisthebest/vietnam-labor-law-vbpl) tải được mà không cần token. Hai tag mặc định trong `Makefile` ghim dữ liệu gốc và chỉ mục đã dựng từ dữ liệu đó.
 
-| Trong dataset | Tag | Nội dung |
-|---|---|---|
-| `raw/` | `snapshot-YYYY-MM-DD` | `data/raw` đúng như lúc crawl (khoảng 440 MB, 7.299 file) |
-| `qdrant/labor_law-<INDEX_ID>.snapshot` | `index-<INDEX_ID>` | snapshot collection Qdrant đánh chỉ mục từ raw đó với một phiên bản code xử lý; `INDEX_ID` trong Makefile, ví dụ `2026-10-01` (bản đầu, bỏ bảng) và `2026-10-01-v2` (giữ bảng), `2026-10-01-v3` (cùng vector với v2, payload đã sửa hiệu lực cấp Điều), `2026-10-01-v4` (cùng vector, payload thêm văn bản bị thay thế), `2026-10-01-v5` (cùng vector, payload không còn coi Điều chỉ chết một Điểm là chết cả Điều). Từ 2026-10-07 trên HF chỉ còn v5, các bản trước đã xóa (lịch sử đầy đủ trong comment của Makefile). Mỗi snapshot raw mới đánh số index lại từ v1: `2026-12-06-v1` là kho sau lượt DAG `mode=incremental` 06/12, `2026-12-06-v2` là kho sau lượt `rebuild` cùng ngày (bỏ 3 cờ hiệu lực gắn nhầm), dùng cho demo và lượt đo chính 06/12 |
+| Dữ liệu | Tag |
+|---|---|
+| Dữ liệu nguồn trong `raw/` | `snapshot-2026-12-06` |
+| Chỉ mục Qdrant `qdrant/labor_law-2026-12-06-v2.snapshot` | `index-2026-12-06-v2` |
+| Bản dữ liệu nguồn tháng 10 dùng để đối chiếu | `snapshot-2026-10-01` |
 
 ```bash
-make data-pull                       # raw + make up + nạp index vào Qdrant, snapshot ghi trong Makefile
-make data-pull-raw SNAPSHOT=2026-10-01   # chỉ raw của snapshot gốc; index v12, v13 của snapshot này không còn trên HF
+make data-pull
+make metadata-pull
+make migrate
+SNAPSHOT_DATE=2026-12-06 make process knowledge load-db
 ```
 
-`data-pull` gọi lần lượt ba lệnh, chạy riêng từng lệnh cũng được:
+`make data-pull` lần lượt tải dữ liệu vào `data/raw`, bật dịch vụ bằng `make up` và khôi phục chỉ mục vào collection `labor_law`. Chỉ mục mặc định có 33.325 điểm. Lệnh dừng khi thư mục dữ liệu đã có file hoặc collection đã tồn tại. `make metadata-pull` tải bộ nhớ đệm tiêu đề và tóm tắt đã sinh cho các Điều luật để giữ nội dung xử lý khớp với chỉ mục.
 
-- `make data-pull-raw`: tải `raw/` của tag `snapshot-<ngày>` vào `data/raw`. Hugging Face kiểm
-  sha256 từng file nên bản tải về giống hệt bản đã đẩy lên. `data/raw` đang có dữ liệu thì lệnh
-  dừng, vì raw không bao giờ bị ghi đè: dời thư mục cũ sang chỗ khác rồi chạy lại.
-- `make up`: bật Qdrant và PostgreSQL.
-- `make index-pull`: tải file snapshot của tag `index-<INDEX_ID>` vào `data/index/` rồi nạp vào
-  Qdrant thành collection `labor_law`. Qdrant đã có collection đó thì lệnh dừng và in lệnh xóa,
-  không ghi đè ngầm. Cuối lệnh gọi `make index-ensure` tạo payload index còn thiếu (snapshot dựng
-  trước khi thêm trường lọc như `superseded_by_doc_id` không có index đó); in
-  `payload index tạo thêm: ...` hoặc `không có, đã đủ`.
-
-Mong đợi: `manifest: 2313 văn bản, snapshot 2026-10-01` và `index: 32731 point, green` (tag `index-2026-10-01-v11`). Sau đó
-`make metadata-pull` (tiêu đề và tóm tắt máy sinh cho Điều không có tiêu đề, 678 dòng bản 26/10), `make migrate`,
-rồi mục 3 (`make process && make knowledge`), rồi mục 3.3 (`make load-db`). Không chạy `make index`. Muốn dựng
-đúng kho của snapshot đã tải (ví dụ để so với index trên HF) thì đặt `SNAPSHOT_DATE` trong `.env` trùng
-ngày snapshot đó; để trống thì process/knowledge suy hiệu lực theo hôm nay.
-
-Thiếu `metadata-pull` thì `chunks.jsonl` và PostgreSQL không có tiêu đề máy sinh, lệch với payload của index
-(khoảng 700 chunk). Máy đã có `data/processed/generated_article_metadata.jsonl` cũ thì `metadata-pull` dừng để
-không ghi đè: dời file cũ đi rồi chạy lại. Mong đợi ở `make process`: `metadata Điều do máy sinh đã áp dụng: 664;
-cache cũ/không khớp: 0` và `chunks.jsonl` có 32.731 dòng.
-
-**Máy đã chạy Qdrant 1.12 từ trước** (image đổi sang `v1.19.2` ngày 2026-10-23): dữ liệu trong
-volume cũ và snapshot `v6` tạo bằng 1.12 không mở thẳng được bằng 1.19 (lỗi `unknown variant on_disk`).
-Index chỉ là bản sao của HF, nên xóa volume rồi nạp lại index trên HF (từ `v7` là định dạng 1.19; `v8`
-thêm payload hiệu lực đọc từ câu chữ; `v9` đánh chỉ mục lại sau khi sửa chữ bị tách ở #100; `v10` cùng vector với v9, payload thêm ngày hết hiệu lực suy ra cho bộ lọc `as_of`; `v11` thêm vá công thức NĐ 145/2020 và payload hiệu lực sau #135, #137):
-
-```bash
-make down
-docker volume rm lawrag_qdrant_data      # chỉ xóa index Qdrant; PostgreSQL ở volume khác, giữ nguyên
-make up && make index-pull               # tải và nạp index-2026-10-01-v11
-```
-
-Mong đợi `index: 32731 point, green` và không còn cảnh báo `qdrant-client ... is incompatible with
-server version`. Đã đổi payload sau lần đẩy index gần nhất (ví dụ `make index-payload`) thì chạy lại
-bước đó sau `index-pull`. Lần sau nâng bản phụ Qdrant thì đi từng bản một (1.19 → 1.20 → …), mỗi bước
-kiểm collection còn `green` đủ point, rồi `make index-push` với `INDEX_ID` mới.
-
-Index trên HF được dựng từ `chunks.jsonl` của đúng snapshot raw đó với code tại thời điểm đánh chỉ
-mục. Đổi parser hoặc chunker mà `chunks.jsonl` khác đi thì index cũ không còn khớp: phải đánh chỉ
-mục lại (mục 3.2) và đẩy index mới.
-
-Người crawl snapshot mới hoặc đánh chỉ mục lại thì đẩy lên (cần `.venv/bin/hf auth login` bằng
-token quyền Write, chạy trong terminal, không dán token vào đâu khác):
-
-```bash
-make data-push SNAPSHOT=<ngày crawl>    # sau khi make coverage ARGS=--offline ra 0
-make index-push INDEX_ID=<ngày crawl>   # sau khi make index xong và đủ point; đổi code xử lý trên cùng raw thì thêm -v2, -v3…
-```
-
-Rồi sửa `SNAPSHOT ?=` trong `Makefile` sang ngày mới để `make data-pull` mặc định lấy bản đó.
-`data-push` xóa trên `main` của dataset những file trong `raw/` không còn ở `data/raw`; tag cũ vẫn
-giữ nguyên nội dung cũ. Tag đã tồn tại thì lệnh tag báo lỗi, không ghi đè snapshot đã phát hành.
-`index-push` xuất snapshot từ Qdrant đang chạy (vài giây), tải về `data/index/`, xóa bản trên
-server Qdrant rồi upload.
+Dùng `make data-pull-raw SNAPSHOT=2026-10-01` để chỉ tải snapshot tháng 10. Khi đổi snapshot, parser, chunker hay danh sách văn bản loại trừ, hãy xây lại cả PostgreSQL và Qdrant từ cùng dữ liệu. Xem mục 3.4 để chạy lại pipeline.
 
 ### 2.1. Xác nhận gateway (đã chạy, chỉ chạy lại khi nghi nguồn đổi)
 
@@ -239,9 +186,6 @@ print('mở rộng / lá:', collections.Counter(r.get('expand') for r in rows))
 print('lý do lấy:', collections.Counter(r.get('relevance') for r in rows))
 "
 ```
-
-Con số này phải ghi vào `docs/thu-thap-du-lieu-review.md` và cập nhật dòng 6 của
-`docs/notes/deviations.md` (đề cương ước lượng "vài chục văn bản").
 
 ### 2.3. Tải toàn văn
 
@@ -492,8 +436,7 @@ thay thế ...` còn 120, `quan hệ đọc từ câu chữ: 544 (...)`) → `ma
 `make index-payload`. Kiểm `psql -U lawrag -c "SELECT doc_num, eff_to, eff_to_inferred,
 superseded_by_doc_id FROM documents WHERE doc_num IN ('122/2015/NĐ-CP','90/2019/NĐ-CP','102/NQ-CP',
 '111/2022/NĐ-CP');"`: hai văn bản đầu có `eff_to` rỗng và `eff_to_inferred` là 2017-01-01 và
-2022-07-01; hai văn bản sau không còn `superseded_by_doc_id`. Index `index-2026-10-01-v10` trên HF đã có
-payload này (chạy 2026-10-27), máy mới chỉ cần `make index-pull` rồi các bước trên trừ `index-payload`.
+2022-07-01; hai văn bản sau không còn `superseded_by_doc_id`. Chỉ mục hiện hành đã chứa bản sửa payload này.
 
 Đổi ngày 2026-10-27 (tên văn bản ngoài kho cho `get_related_documents`) thêm bảng `external_documents`:
 `make migrate` → `make knowledge && make load-db`, không đụng Qdrant. `make knowledge` in thêm `văn bản
@@ -1321,12 +1264,11 @@ curl -s -b cookies.txt localhost:8090/conversations
 Cookie `lawrag_session` là httpOnly; khi vào bằng HTTPS (Cloudflare Tunnel) đặt `AUTH_COOKIE_SECURE=true`
 trong `.env`. Chi tiết quyền sở hữu hội thoại và các quyết định bảo mật ở README của `api/`.
 
-**Trước buổi demo hay bảo vệ** (nhiều người hỏi cùng lúc, cùng một wifi), đặt trong `.env` rồi chạy
-lại `make api`:
+Khi chạy sau reverse proxy tin cậy, cấu hình cookie HTTPS và hạn mức trong `.env`, rồi khởi động lại API:
 
 ```bash
 API_TRUST_PROXY_HEADERS=true     # qua Cloudflare Tunnel: đếm theo IP thật của người hỏi, không phải IP của proxy
-RATE_LIMIT_PER_IP=200            # tổng câu hỏi mỗi IP (khách và tài khoản); cả phòng chung một IP công khai nên nâng
+RATE_LIMIT_PER_IP=200            # tổng câu hỏi mỗi IP, gồm khách và tài khoản
 RATE_LIMIT_QUESTIONS=20          # mỗi tài khoản đã đăng nhập
 AUTH_COOKIE_SECURE=true
 ```
@@ -1741,15 +1683,15 @@ git checkout -b feature/<ten-viec>
 # sửa code
 make format
 make lint test
-git commit -m "feat(<scope>): ..."   # tiếng Anh, <type>(<scope>): mô tả ngắn, xem CLAUDE.md
-git checkout main && git merge --ff-only feature/<ten-viec>
+git commit -m "feat(<scope>): ..."
+# Đẩy branch lên fork của bạn và mở PR vào main.
 ```
 
 `make test` chỉ chạy test offline, đúng tập mà CI chạy. `make test-all` chạy thêm test mang
 marker `models`, `integration`, `llm` khi máy có mô hình, Docker hoặc endpoint LLM; quy ước
 marker ở `tests/README.md`.
 
-Quy ước đầy đủ nằm trong `CLAUDE.md`.
+Xem mục Đóng góp trong [README](../README.md).
 
 ---
 

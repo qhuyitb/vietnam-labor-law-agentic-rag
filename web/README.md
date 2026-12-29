@@ -1,9 +1,7 @@
 # `web` — giao diện Next.js
 
-Trả lời câu hỏi: **người dùng thấy gì?** App Next.js (React) thay Streamlit (deviation #65), GĐ 5
-trong `TODO.md`, issue #119. App chỉ gọi backend FastAPI (`src/lawrag/api`, issue #118), không tự
-gọi LLM, truy xuất hay cơ sở dữ liệu. Đặt ở `web/` ngoài `src/lawrag` vì là app Node riêng, có
-`package.json`, test và image Docker của nó.
+Giao diện hỏi đáp và tra cứu dùng Next.js. Trình duyệt gọi backend FastAPI qua route proxy.
+Thư mục `web/` chứa cấu hình Node.js, test và Dockerfile của giao diện.
 
 ## Các trang
 
@@ -32,7 +30,7 @@ vĩnh viễn sang đường mới, giữ query string (`redirects()` trong `next
   câu hỏi, tool đã gọi kèm tham số, lọc hiệu lực, chấm ngữ cảnh, sinh, kiểm trích dẫn, tự đánh giá).
   Bốn outcome hiển thị khác nhau; `no_basis` liệt kê văn bản liên quan kèm cảnh báo. Trích dẫn hiện
   số hiệu, Điều/Khoản, đoạn nguyên văn, link vbpl.vn, nhãn hiệu lực (tô màu theo
-  `eff_effect`/`article_eff_effect`) và `verified`; `warnings` hiện riêng. Luôn có dòng cảnh báo
+  `eff_effect`/`article_eff_effect`) và `verified`. Giao diện hiện lưu ý về hiệu lực, thời điểm áp dụng và độ đầy đủ của căn cứ. Luôn có dòng cảnh báo
   câu trả lời không thay thế tư vấn của luật sư.
 - **Bố cục.** Header chung ở trên như mọi trang (điều hướng, sáng/tối, tài khoản; review #133), dưới
   là ba cột: thanh bên trái nền trung tính (nút tạo hội thoại mới và lịch sử), khung chat giữa (tiêu
@@ -138,7 +136,7 @@ vĩnh viễn sang đường mới, giữ query string (`redirects()` trong `next
 | `app/components/Field.tsx`, `lib/validation.ts` | Ô mật khẩu có nút ẩn/hiện, dòng lỗi dưới ô; kiểm tra email, độ dài và khớp mật khẩu (cùng quy tắc backend). |
 | `app/verify-email`, `app/forgot-password`, `app/reset-password`, `app/components/AuthEmailForms.tsx` | Luồng qua email: màn "kiểm tra hộp thư" sau đăng ký và nút gửi lại mail xác minh (cũng hiện ở trang đăng nhập khi backend trả 403 `email_unverified`), trang mở link xác minh (gửi token một lần rồi hiện thẻ kích hoạt thành công, có nút vào `/chat`), quên mật khẩu, đặt mật khẩu mới từ link trong mail. |
 | `app/components/SubmitButton.tsx` | Nút gửi form dùng chung (góp ý, đăng nhập, đăng ký, hồ sơ): sẵn sàng, đang gửi (vòng xoay, `aria-busy`), khóa (viền liền, nền tối mờ, chữ xám, con trỏ not-allowed; dòng nói còn thiếu gì nằm dưới nút). Sẵn sàng là màu nhấn xanh ngọc; `danger` đỏ đặc. |
-| `app/components/StepList.tsx`, `AnswerView.tsx` | Các bước của Agent; câu trả lời theo outcome, thẻ trích dẫn (không hiện `warnings`, chỉ ghi ở API). |
+| `app/components/StepList.tsx`, `AnswerView.tsx` | Các bước của Agent; câu trả lời theo outcome, thẻ trích dẫn (ẩn thông báo kỹ thuật trong `warnings`). |
 | `app/(admin)/admin/`, `app/components/admin/` | Khu quản trị: `(panel)/<mục>/page.tsx` trong khung `AdminShell` (sidebar, chặn theo vai trò, số đếm), `login/` ngoài khung; mỗi mục một component (`AdminOverview`, `Questions`, `Unanswered`, `Feedback`, `Documents`, `Users`, `AdminLog`, `System`), `Dialog`, `Drawer`, `charts/DayCharts`, khối dựng chung `ui.tsx`. Hook `useLoad` (`app/components/`) tải theo bộ lọc, bỏ phản hồi cũ về muộn. |
 | `components/ui/`, `hooks/`, `components.json`, `lib/utils.ts` | Component shadcn/ui sinh bằng `npx shadcn@latest add <tên>` (Base UI, style nova). Giữ bản sinh ra, chỉ sửa token hoặc chữ tiếng Việt; `sonner.tsx` đọc sáng/tối từ `data-theme` thay `next-themes`. ESLint bỏ qua hai thư mục này. |
 | `lib/adminQuery.ts`, `lib/chart.ts` | Bộ lọc trên URL (`readFilters`/`writeFilters`, `safeAdminNext`) và số liệu cho Tổng quan (`pct`, `delta`, `pointDelta`, `formatMs`). |

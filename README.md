@@ -1,88 +1,59 @@
-# Agentic RAG hỏi đáp pháp luật lao động Việt Nam
+# Vietnam Labor Law Agentic RAG
 
 [![CI](https://github.com/qhuyitb/vietnam-labor-law-agentic-rag/actions/workflows/ci.yml/badge.svg)](https://github.com/qhuyitb/vietnam-labor-law-agentic-rag/actions/workflows/ci.yml)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
-![Python 3.12](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)
-[![Ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://github.com/astral-sh/ruff)
-[![Dataset on Hugging Face](https://img.shields.io/badge/%F0%9F%A4%97%20Dataset-vietnam--labor--law--vbpl-FFD21E)](https://huggingface.co/datasets/qhuyisthebest/vietnam-labor-law-vbpl)
-![LangGraph](https://img.shields.io/badge/LangGraph-1C3C3C?logo=langchain&logoColor=white)
-![Qwen3-14B](https://img.shields.io/badge/LLM-Qwen3--14B%20AWQ-7C3AED)
-![vLLM](https://img.shields.io/badge/vLLM-self--host-30A2FF)
-![Qdrant](https://img.shields.io/badge/Qdrant-DC244C?logo=qdrant&logoColor=white)
-![PostgreSQL](https://img.shields.io/badge/PostgreSQL-4169E1?logo=postgresql&logoColor=white)
-![FastAPI](https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white)
-![Next.js](https://img.shields.io/badge/Next.js-000000?logo=nextdotjs&logoColor=white)
-![Docker Compose](https://img.shields.io/badge/Docker%20Compose-2496ED?logo=docker&logoColor=white)
+[![MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-Hỏi đáp pháp luật lao động Việt Nam, trả lời kèm trích dẫn tới Điều, Khoản còn hiệu lực, chạy
-trên Qwen3-14B tự host.
+Hệ thống tra cứu và hỏi đáp pháp luật lao động Việt Nam. Câu trả lời dẫn tới văn bản, Điều hoặc Khoản để người đọc đối chiếu. Khi chưa đủ căn cứ, hệ thống có thể hỏi lại hoặc liệt kê văn bản liên quan. Kết quả phục vụ tra cứu và không thay thế tư vấn pháp lý.
 
-## Bối cảnh
+![Sơ đồ kiến trúc hệ thống](docs/img/architecture.svg)
 
-Câu hỏi lao động thường cần nhiều tầng văn bản (Bộ luật, Nghị định, Thông tư) bị sửa đổi chồng
-lên nhau, hiệu lực đổi theo thời gian, và nhiều câu phải tính toán. RAG một lượt dễ trích văn bản
-đã hết hiệu lực hoặc bịa căn cứ. Hệ thống dùng một Agent ReAct trong LangGraph StateGraph 12 node:
+- LangGraph điều phối truy xuất, lọc hiệu lực theo thời điểm, đánh giá ngữ cảnh và kiểm tra trích dẫn.
+- BGE-M3 và Qdrant hỗ trợ tìm kiếm kết hợp từ khóa và ngữ nghĩa. PostgreSQL lưu dữ liệu tra cứu, Redis hỗ trợ bộ nhớ đệm và hạn mức.
+- Backend FastAPI và giao diện Next.js dùng tiếng Việt. Mô hình mặc định là Qwen3-14B-AWQ qua endpoint tương thích OpenAI.
 
-![Kiến trúc hệ thống](docs/img/architecture.svg)
+## Chạy trên máy local
 
-- Agent tự chọn trong 8 tool (tìm hybrid, lấy toàn văn, tra hiệu lực, `calculate`...). Còn lọc
-  hiệu lực, rerank, chấm ngữ cảnh và kiểm trích dẫn là node bắt buộc, mô hình không bỏ qua được.
-- Hiệu lực lưu ở cả cấp văn bản và cấp Điều, lọc theo thời điểm áp dụng.
-- `verify_citations` kiểm trích dẫn bằng code, không dùng LLM. Không có căn cứ thì trả lời
-  `no_basis`, không trả lời bằng kiến thức nội tại của mô hình.
-- Kho dữ liệu khoảng 2.100 văn bản trên vbpl.vn, 32.700 chunk, công khai trên
-  [Hugging Face](https://huggingface.co/datasets/qhuyisthebest/vietnam-labor-law-vbpl).
-
-Sơ đồ sinh bằng [`docs/img/build_architecture.py`](docs/img/build_architecture.py).
-
-## Cài đặt
-
-Cần Python 3.12, Docker, Node 22.
+Cần Python 3.12+, Docker Compose v2, Node.js 22.18+ và một endpoint vLLM có hỗ trợ gọi công cụ. Các lệnh dưới đây lấy dữ liệu từ [dataset công khai trên Hugging Face](https://huggingface.co/datasets/qhuyisthebest/vietnam-labor-law-vbpl), không cần token để tải.
 
 ```bash
-make setup           # .venv, dependency, .env từ .env.example
-make data-pull       # dữ liệu gốc + index Qdrant từ Hugging Face, bật Qdrant và PostgreSQL
+make setup
+make data-pull
 make metadata-pull
 make migrate
-make process knowledge load-db
+SNAPSHOT_DATE=2026-12-06 make process knowledge load-db
 ```
 
-## Sử dụng
+`make data-pull` tải dữ liệu gốc `snapshot-2026-12-06` và khôi phục chỉ mục Qdrant `index-2026-12-06-v2`. Chỉ mục này có 33.325 điểm. Hãy đánh chỉ mục lại khi đổi dữ liệu hoặc thay đổi bước tiền xử lý làm thay đổi tập chunk.
 
-Đặt `LLM_BASE_URL` trong `.env` trỏ tới vLLM chạy Qwen3-14B
-([cách dựng trên GPU thuê](docs/huong-dan-chay.md)), rồi:
+Trong `.env`, đặt `LLM_BASE_URL`, `LLM_MODEL` và `LLM_API_KEY` theo endpoint của bạn. Chạy API trong một terminal.
 
 ```bash
-make llm-check       # kiểm kết nối LLM
-make api             # FastAPI
-cd web && npm install && cp .env.example .env.local && npm run dev   # http://localhost:3000
+make llm-check
+make api
 ```
 
-Hướng dẫn đầy đủ kèm đầu ra mong đợi: [docs/huong-dan-chay.md](docs/huong-dan-chay.md).
+Trong terminal khác, chạy giao diện rồi mở [localhost:3000](http://localhost:3000).
 
-## Kết quả
+```bash
+cd web
+npm ci
+cp .env.example .env.local
+npm run dev
+```
 
-Bộ test 129 câu, nhãn gán từ văn bản luật. So từng câu với RAG cơ sở (hybrid + rerank, một lượt),
-cùng mô hình Qwen3-14B AWQ, lượt đo 07/11/2026:
+- [Hướng dẫn chạy và xử lý sự cố](docs/huong-dan-chay.md)
+- [Bản đồ mã nguồn](src/lawrag/README.md)
+- [API](src/lawrag/api/README.md)
+- [Giao diện](web/README.md)
 
-| | Agent | RAG cơ sở |
-|---|---:|---:|
-| Đúng tổng hợp | **79,8%** | 60,5% |
-| Câu hỏi về hiệu lực | **82,8%** | 41,4% |
-| Câu ngoài phạm vi hoặc không có căn cứ | **100%** | 22,2% |
+## Đánh giá
 
-Chênh lệch tổng có ý nghĩa thống kê (McNemar, p < 0,001); đổi lại, độ trễ p50 là 23,6 s so với
-7,7 s. Đây chưa phải số chốt. Chi tiết và lượt đo sau: [docs/results/](docs/results/).
+Trên tập 150 câu tiếng Việt, 30 câu mỗi nhóm, Agent đạt **77,6 ± 1,4%** đúng tổng hợp. RAG truy xuất hybrid và rerank một lượt đạt **61,2 ± 0,6%**. Mỗi cấu hình chạy năm lượt với cùng Qwen3-14B-AWQ và chỉ mục `2026-12-06-v2`. RAG một lượt đạt điểm cao hơn ở nhóm câu nhiều bước (94,7% so với 82,7%). [Tập câu hỏi và cấu hình chia tập](data/testset/) · [Cách chạy bộ đánh giá](src/lawrag/eval/README.md).
 
 ## Đóng góp
 
-1. Tạo branch từ `main`, đặt tên `feature/<việc>` hoặc `fix/<việc>`.
-2. Viết commit bằng tiếng Anh theo dạng `<type>(<scope>): <mô tả>`, ví dụ
-   `feat(retrieval): add hybrid search with RRF`. `type` là `feat`, `fix`, `docs`, `test`,
-   `refactor` hoặc `chore`; `scope` là package hoặc vùng chạm tới.
-3. Chạy `make lint test` (ruff và pytest offline, đúng tập CI chạy) và sửa cho tới khi qua.
-4. Mở pull request vào `main`, mô tả thay đổi và cách đã kiểm tra.
+Mở issue khi có lỗi hoặc đề xuất. Khi báo lỗi tra cứu, hãy kèm số hiệu văn bản, Điều/Khoản, thời điểm áp dụng và cách tái hiện bằng dữ liệu mẫu. Chạy `make lint test` trước khi mở PR. Nếu sửa giao diện, chạy thêm `npm run lint` và `npm test` trong `web/`.
 
 ## Giấy phép
 
-Phát hành theo giấy phép [MIT](LICENSE).
+Mã nguồn dùng giấy phép [MIT](LICENSE). Dữ liệu văn bản pháp luật lấy từ [Cơ sở dữ liệu quốc gia về văn bản pháp luật](https://vbpl.vn/) và có thông tin sử dụng đi kèm trong [dataset card](https://huggingface.co/datasets/qhuyisthebest/vietnam-labor-law-vbpl).

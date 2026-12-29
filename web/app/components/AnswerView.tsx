@@ -78,6 +78,36 @@ function Markdown({
   );
 }
 
+const ANSWER_WARNING_PREFIXES = [
+  "Câu hỏi chỉ nêu",
+  "không có văn bản nào có hiệu lực",
+  "đã được thay thế",
+  "văn bản được hỏi bị bộ lọc hiệu lực ẩn",
+  "câu trả lời có thể chưa đầy đủ",
+  "đã loại ",
+  "câu trả lời nhắc Điều",
+  "câu trả lời không trích đoạn chứa công thức",
+  "câu trả lời chưa đạt",
+  "câu trả lời không còn trích dẫn",
+];
+
+function AnswerWarnings({ items }: { items: string[] }) {
+  const visible = items.filter((warning) =>
+    ANSWER_WARNING_PREFIXES.some((prefix) => warning.startsWith(prefix)),
+  );
+  if (visible.length === 0) return null;
+  return (
+    <div className="warnings">
+      <strong>Lưu ý</strong>
+      <ul>
+        {visible.map((warning, index) => (
+          <li key={index}>{warning}</li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 // Phép tính của tool calculate: công thức, giá trị đầu vào, kết quả và Điều luật chứa công thức để
 // người dùng tự kiểm (review #129)
 function Calculations({ items }: { items: Calculation[] }) {
@@ -216,7 +246,7 @@ export function AnswerView({
       {outcome === "no_basis" && (
         <NoBasisDocs related={answer.related_docs} missing={answer.missing_docs ?? []} />
       )}
-
+      <AnswerWarnings items={answer.warnings} />
     </div>
   );
 }

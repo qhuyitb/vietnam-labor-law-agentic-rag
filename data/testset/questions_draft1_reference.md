@@ -1,7 +1,7 @@
 # Bộ câu hỏi kiểm thử đợt 1: 50 câu (bản tham chiếu)
 
 Bản để người đọc. Dữ liệu máy đọc là `data/testset/questions_draft1.csv` (cùng 50 câu, đúng cột của
-`questions_template.csv`). Người viết: Nguyễn Văn Quang; căn cứ và đáp án lấy từ văn bản gốc trên vbpl.vn
+`questions_template.csv`). Người viết: Người soạn; căn cứ và đáp án lấy từ văn bản gốc trên vbpl.vn
 và vanban.chinhphu.vn, không lấy từ hệ thống (`docs/huong-dan-viet-cau-hoi.md`).
 
 Chuyển từ `.docx` sang Markdown ngày 2026-10-05. Sửa khi chuyển, đối chiếu nguyên văn trong kho:
